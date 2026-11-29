@@ -31,4 +31,6 @@ public interface IResultadoConsolidadoRepository
     Task AgregarAsync(
         ResultadoConsolidadoRanking resultado,
         CancellationToken cancellationToken = default);
+
+    void Eliminar(ResultadoConsolidadoRanking resultado);
 }

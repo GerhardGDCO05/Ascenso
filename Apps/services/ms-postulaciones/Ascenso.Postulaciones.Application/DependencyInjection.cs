@@ -9,6 +9,10 @@ using Ascenso.Postulaciones.Application.Comites.Comandos.CrearComiteEvaluador;
 using Ascenso.Postulaciones.Application.Comites.Comandos.DesvincularMiembroComite;
 using Ascenso.Postulaciones.Application.Comites.Consultas.ObtenerComiteEvaluador;
 using Ascenso.Postulaciones.Application.Comites.Consultas.ObtenerComitePorPrograma;
+using Ascenso.Postulaciones.Application.ConflictosInteres.Comandos.AsignarDelegadoConflictoInteres;
+using Ascenso.Postulaciones.Application.ConflictosInteres.Comandos.RegistrarConflictoInteres;
+using Ascenso.Postulaciones.Application.ConflictosInteres.Consultas.ListarConflictosInteres;
+using Ascenso.Postulaciones.Application.ConflictosInteres.Consultas.ObtenerConflictosInteresPostulacion;
 using Ascenso.Postulaciones.Application.Consolidacion.Comandos.ConfirmarRankingConvocatoria;
 using Ascenso.Postulaciones.Application.Consolidacion.Comandos.ConsolidarPostulacion;
 using Ascenso.Postulaciones.Application.Consolidacion.Comandos.ResolverCasoLimiteRanking;
@@ -98,6 +102,10 @@ public static class DependencyInjection
         services.AddScoped<ObtenerSiguienteCandidatoListaEsperaQueryHandler>();
         services.AddScoped<RegistrarVacanteLiberadaCommandHandler>();
         services.AddScoped<PromoverCandidatoListaEsperaCommandHandler>();
+        services.AddScoped<RegistrarConflictoInteresCommandHandler>();
+        services.AddScoped<AsignarDelegadoConflictoInteresCommandHandler>();
+        services.AddScoped<ObtenerConflictosInteresPostulacionQueryHandler>();
+        services.AddScoped<ListarConflictosInteresQueryHandler>();
 
         return services;
     }

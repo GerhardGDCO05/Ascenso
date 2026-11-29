@@ -709,7 +709,7 @@ public sealed class CasosLimitePostgreSqlTests
             new UsuarioActualFijo(usuarioDecisorId),
             new RolesUsuarioActualFijo(rol),
             new ConsultaJefaturaComiteRepository(contexto),
-            new VerificadorConflictoInteresDecisorSinOperacion(),
+            new VerificadorConflictoInteresDecisor(contexto),
             new RankingConvocatoriaRepository(contexto),
             new ConsultaEstadoEvaluacionesConvocatoriaRepository(contexto),
             new ConvocatoriaEvaluacionCerradaFija(timeProvider),

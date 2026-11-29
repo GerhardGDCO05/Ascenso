@@ -162,6 +162,29 @@ public sealed class AsignacionEvaluacion : AggregateRoot
         }
     }
 
+    public void ReasignarPorConflicto(DateTimeOffset fechaModificacion, Guid usuarioDeclaranteId)
+    {
+        ValidarParametrosTransicion(fechaModificacion, usuarioDeclaranteId);
+
+        if (usuarioDeclaranteId != UsuarioEvaluadorId)
+        {
+            throw new EvaluacionConfidencialException();
+        }
+
+        switch (Estado)
+        {
+            case EstadoAsignacionEvaluacion.Pendiente:
+            case EstadoAsignacionEvaluacion.EnProgreso:
+            case EstadoAsignacionEvaluacion.Completada:
+                ActualizarAuditoria(usuarioDeclaranteId, fechaModificacion);
+                Estado = EstadoAsignacionEvaluacion.ReasignadaPorConflicto;
+                return;
+
+            default:
+                throw new AsignacionNoEvaluableException();
+        }
+    }
+
     private static void ValidarParametrosTransicion(
         DateTimeOffset fechaModificacion,
         Guid usuarioEvaluadorId)

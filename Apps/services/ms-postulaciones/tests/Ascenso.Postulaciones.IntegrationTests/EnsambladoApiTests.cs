@@ -1,3 +1,4 @@
+using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
 using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -42,6 +43,10 @@ public sealed class EnsambladoApiTests : IClassFixture<WebApplicationFactory<Pro
                 servicios.AddSingleton(Substitute.For<IVerificadorConflictoInteresDecisor>());
                 servicios.AddSingleton(Substitute.For<IEntradaListaEsperaRepository>());
                 servicios.AddSingleton(Substitute.For<IGestorConcurrenciaListaEspera>());
+                servicios.AddSingleton(Substitute.For<IConflictoInteresRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaContextoConflictoInteresRepository>());
+                servicios.AddSingleton(Substitute.For<IPublicadorAuditoria>());
+                servicios.AddSingleton(Substitute.For<IRegistradorFalloAuditoria>());
                 servicios.AddSingleton(Substitute.For<IDisponibilidadRankingClient>());
                 servicios.AddSingleton(Substitute.For<IProveedorMontoEstimadoBeca>());
                 servicios.AddSingleton(Substitute.For<IPeriodoAcademicoClient>());

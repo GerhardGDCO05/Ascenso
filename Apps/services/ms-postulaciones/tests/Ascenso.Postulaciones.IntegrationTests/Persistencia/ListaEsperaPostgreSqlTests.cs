@@ -122,7 +122,7 @@ public sealed class ListaEsperaPostgreSqlTests : IClassFixture<WebApplicationFac
                 new UsuarioActualFijo(coordinadorId),
                 new RolesUsuarioFijo("COORDINADOR_PROGRAMA"),
                 new ConsultaJefaturaComiteRepository(contextoResolver),
-                new VerificadorConflictoInteresDecisorSinOperacion(),
+                new VerificadorConflictoInteresDecisor(contextoResolver),
                 new RankingConvocatoriaRepository(contextoResolver),
                 new ConsultaEstadoEvaluacionesConvocatoriaRepository(contextoResolver),
                 new ConvocatoriaEvaluacionCerradaFija(timeResolver),
