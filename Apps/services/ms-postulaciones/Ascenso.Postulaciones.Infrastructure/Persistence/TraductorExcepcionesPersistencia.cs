@@ -12,7 +12,6 @@ internal static class TraductorExcepcionesPersistencia
     public const string IndiceDocumentoUnico = "ux_postulante_numero_documento_identidad";
     public const string IndiceUsuarioUnico = "ux_postulante_usuario_id";
     public const string IndiceRubricaProgramaConvocatoriaUnico = "ux_rubricas_programa_convocatoria";
-    public const string IndiceCriterioRubricaOrdenUnico = "ux_criterios_evaluacion_rubrica_orden";
     public const string IndiceComiteProgramaConvocatoriaUnico = "ux_comites_programa_convocatoria";
     public const string IndiceMiembroComiteUsuarioActivoUnico = "ux_miembros_comite_usuario_activo";
     public const string IndiceAsignacionPostulacionEvaluadorVigenteUnico = "ux_asignaciones_postulacion_evaluador_vigente";

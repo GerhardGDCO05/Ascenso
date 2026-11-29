@@ -87,4 +87,24 @@ public sealed class RubricaRepository : IRubricaRepository
         ArgumentNullException.ThrowIfNull(rubrica);
         await _contexto.Rubricas.AddAsync(rubrica, cancellationToken);
     }
+
+    public void DescartarCambiosPendientes(RubricaEvaluacion rubrica)
+    {
+        ArgumentNullException.ThrowIfNull(rubrica);
+
+        foreach (var criterio in rubrica.Criterios)
+        {
+            var entradaCriterio = _contexto.Entry(criterio);
+            if (entradaCriterio.State != EntityState.Detached)
+            {
+                entradaCriterio.State = EntityState.Detached;
+            }
+        }
+
+        var entradaRubrica = _contexto.Entry(rubrica);
+        if (entradaRubrica.State != EntityState.Detached)
+        {
+            entradaRubrica.State = EntityState.Detached;
+        }
+    }
 }

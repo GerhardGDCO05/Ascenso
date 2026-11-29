@@ -127,7 +127,7 @@ public sealed class TraductorExcepcionesPersistenciaTests
     [Fact]
     public void Debe_TraducirAConflictoConCodigoRestriccionUnicidad_Cuando_FallaIndiceDeOrdenDeCriterio()
     {
-        var excepcion = CrearDbUpdateUnicidad(TraductorExcepcionesPersistencia.IndiceCriterioRubricaOrdenUnico);
+        var excepcion = CrearDbUpdateUnicidad("ux_criterios_evaluacion_rubrica_orden");
 
         var traducida = TraductorExcepcionesPersistencia.TraducirSiAplica(excepcion);
 

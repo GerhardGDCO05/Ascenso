@@ -50,6 +50,8 @@ public sealed class BloquearRubricaCommandHandler
         }
         catch (ExcepcionConflictoConcurrencia)
         {
+            _rubricaRepository.DescartarCambiosPendientes(rubrica);
+
             var rubricaActual = await _rubricaRepository
                 .ObtenerPorIdAsync(command.RubricaId, cancellationToken);
 

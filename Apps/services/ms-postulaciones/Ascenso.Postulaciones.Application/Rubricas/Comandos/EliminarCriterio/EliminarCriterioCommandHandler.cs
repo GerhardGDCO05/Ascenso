@@ -31,6 +31,10 @@ public sealed class EliminarCriterioCommandHandler
     {
         ArgumentNullException.ThrowIfNull(command);
 
+        ReglasValidacionRubricas.ValidarIdentificadoresRequeridos(
+            (command.RubricaId, nameof(command.RubricaId), "El identificador de la rúbrica de evaluación es obligatorio."),
+            (command.CriterioId, nameof(command.CriterioId), "El identificador del criterio de evaluación es obligatorio."));
+
         var usuarioId = _usuarioActual.ObtenerUsuarioIdRequerido();
 
         var rubrica = await _rubricaRepository
