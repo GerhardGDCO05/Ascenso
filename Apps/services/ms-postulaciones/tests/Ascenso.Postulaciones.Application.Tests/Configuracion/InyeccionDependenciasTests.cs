@@ -44,6 +44,7 @@ using Ascenso.Postulaciones.Application.Postulantes.Comandos.RegistrarPostulante
 using Ascenso.Postulaciones.Application.Postulantes.Consultas.ObtenerMiPerfil;
 using Ascenso.Postulaciones.Application.Rubricas.Comandos.AgregarCriterio;
 using Ascenso.Postulaciones.Application.Rubricas.Comandos.BloquearRubrica;
+using Ascenso.Postulaciones.Application.Rubricas.Comandos.ClonarRubrica;
 using Ascenso.Postulaciones.Application.Rubricas.Comandos.CrearRubrica;
 using Ascenso.Postulaciones.Application.Rubricas.Comandos.EditarCriterio;
 using Ascenso.Postulaciones.Application.Rubricas.Comandos.EliminarCriterio;
@@ -118,6 +119,8 @@ public sealed class InyeccionDependenciasTests
         alcance.ServiceProvider.GetRequiredService<PublicarRubricaCommandHandler>()
             .Should().NotBeNull();
         alcance.ServiceProvider.GetRequiredService<BloquearRubricaCommandHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<ClonarRubricaCommandHandler>()
             .Should().NotBeNull();
         alcance.ServiceProvider.GetRequiredService<ObtenerRubricaQueryHandler>()
             .Should().NotBeNull();
@@ -229,6 +232,12 @@ public sealed class InyeccionDependenciasTests
 
         validadoresEditarCriterio.Should().ContainSingle(
             validador => validador is EditarCriterioCommandValidator);
+
+        var validadoresClonarRubrica = alcance.ServiceProvider
+            .GetServices<IValidator<ClonarRubricaCommand>>();
+
+        validadoresClonarRubrica.Should().ContainSingle(
+            validador => validador is ClonarRubricaCommandValidator);
 
         var validadoresCrearComite = alcance.ServiceProvider
             .GetServices<IValidator<CrearComiteEvaluadorCommand>>();

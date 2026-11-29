@@ -42,6 +42,7 @@ using Ascenso.Postulaciones.Application.Postulantes.Comandos.RegistrarPostulante
 using Ascenso.Postulaciones.Application.Postulantes.Consultas.ObtenerMiPerfil;
 using Ascenso.Postulaciones.Application.Rubricas.Comandos.AgregarCriterio;
 using Ascenso.Postulaciones.Application.Rubricas.Comandos.BloquearRubrica;
+using Ascenso.Postulaciones.Application.Rubricas.Comandos.ClonarRubrica;
 using Ascenso.Postulaciones.Application.Rubricas.Comandos.CrearRubrica;
 using Ascenso.Postulaciones.Application.Rubricas.Comandos.EditarCriterio;
 using Ascenso.Postulaciones.Application.Rubricas.Comandos.EliminarCriterio;
@@ -69,6 +70,7 @@ public static class DependencyInjection
         services.AddScoped<EliminarCriterioCommandHandler>();
         services.AddScoped<PublicarRubricaCommandHandler>();
         services.AddScoped<BloquearRubricaCommandHandler>();
+        services.AddScoped<ClonarRubricaCommandHandler>();
         services.AddScoped<ObtenerRubricaQueryHandler>();
         services.AddScoped<CrearComiteEvaluadorCommandHandler>();
         services.AddScoped<AgregarMiembroComiteCommandHandler>();

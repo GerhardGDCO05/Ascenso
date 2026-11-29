@@ -1,13 +1,19 @@
+using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Application.Rubricas.Comandos.BloquearRubrica;
+using Ascenso.Postulaciones.Application.Rubricas.Comandos.ClonarRubrica;
+using Ascenso.Postulaciones.Application.Rubricas.DTOs;
 using Ascenso.Postulaciones.Domain.Comun;
 using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Excepciones;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Domain.Rubricas.Agregados;
+using Ascenso.Postulaciones.Infrastructure.Persistence;
 using Ascenso.Postulaciones.Infrastructure.Persistence.Repositorios;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using NSubstitute;
 
 namespace Ascenso.Postulaciones.IntegrationTests.Persistencia;
 
@@ -561,6 +567,261 @@ public sealed class RubricaPostgreSqlTests
         {
             rubricaFinal.MotivoBloqueo.Should().Be(MotivoBloqueoRubrica.PrimeraCalificacion);
             rubricaFinal.FechaBloqueo.Should().Be(fechaHandler2);
+        }
+    }
+
+    [Fact]
+    public async Task Debe_PersistirYRecargarRubricaOrigenClonadaIdYCriteriosIndependientes_Cuando_SeClonaEnPostgreSqlReal()
+    {
+        var usuarioId = Guid.CreateVersion7();
+        var programaOrigenId = Guid.CreateVersion7();
+        var convocatoriaOrigenId = Guid.CreateVersion7();
+        var convocatoriaDestinoId = Guid.CreateVersion7();
+        var fechaCreacion = new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero);
+        var fechaClonacion = fechaCreacion.AddDays(1);
+        Guid rubricaOrigenId;
+        Guid[] criteriosOrigenIds;
+
+        await using (var contextoOrigen = _fixture.CrearContexto())
+        {
+            var repoOrigen = new RubricaRepository(contextoOrigen);
+            var origen = RubricaEvaluacion.Crear(
+                programaOrigenId,
+                convocatoriaOrigenId,
+                "Rúbrica Excelencia 2026-II",
+                fechaCreacion,
+                usuarioId);
+            var criterio1 = origen.AgregarCriterio("Mérito académico", "Promedio ponderado", 60.00m, 0.00m, 20.00m, fechaCreacion, usuarioId);
+            var criterio2 = origen.AgregarCriterio("Entrevista", "Evaluación cualitativa", 40.00m, 0.00m, 100.00m, fechaCreacion, usuarioId);
+            origen.Publicar(fechaCreacion.AddMinutes(5), usuarioId);
+
+            rubricaOrigenId = origen.Id;
+            criteriosOrigenIds = [criterio1.Id, criterio2.Id];
+
+            await repoOrigen.AgregarAsync(origen);
+            await contextoOrigen.GuardarCambiosAsync();
+        }
+
+        Guid rubricaClonadaId;
+
+        await using (var contextoClonar = _fixture.CrearContexto())
+        {
+            var repoClonar = new RubricaRepository(contextoClonar);
+            var origenCargada = await repoClonar.ObtenerPorIdAsync(rubricaOrigenId);
+            origenCargada.Should().NotBeNull();
+
+            var clon = origenCargada!.Clonar(
+                convocatoriaDestinoId,
+                programaBecaDestinoId: null,
+                nombrePersonalizado: null,
+                fechaClonacion,
+                usuarioId);
+            rubricaClonadaId = clon.Id;
+
+            await repoClonar.AgregarAsync(clon);
+            await contextoClonar.GuardarCambiosAsync();
+        }
+
+        await using (var contextoLectura = _fixture.CrearContexto())
+        {
+            var repoLectura = new RubricaRepository(contextoLectura);
+            var clonCargado = await repoLectura.ObtenerPorIdAsync(rubricaClonadaId);
+            var origenCargado = await repoLectura.ObtenerPorIdAsync(rubricaOrigenId);
+
+            clonCargado.Should().NotBeNull();
+            clonCargado!.RubricaOrigenClonadaId.Should().Be(rubricaOrigenId);
+            clonCargado.ProgramaBecaId.Should().Be(programaOrigenId);
+            clonCargado.ConvocatoriaId.Should().Be(convocatoriaDestinoId);
+            clonCargado.Nombre.Should().Be("Rúbrica Excelencia 2026-II");
+            clonCargado.Estado.Should().Be(EstadoRubrica.Borrador);
+            clonCargado.FechaPublicacion.Should().BeNull();
+            clonCargado.MotivoBloqueo.Should().BeNull();
+            clonCargado.FechaBloqueo.Should().BeNull();
+            clonCargado.Criterios.Should().HaveCount(2);
+            clonCargado.Criterios.Select(c => c.Id).Should().NotIntersectWith(criteriosOrigenIds);
+            clonCargado.Criterios.OrderBy(c => c.Orden).Select(c => (c.Nombre, c.PesoPorcentual, c.Orden))
+                .Should().Equal(("Mérito académico", 60.00m, 1), ("Entrevista", 40.00m, 2));
+
+            origenCargado.Should().NotBeNull();
+            origenCargado!.RubricaOrigenClonadaId.Should().BeNull();
+            origenCargado.Estado.Should().Be(EstadoRubrica.Publicada);
+            origenCargado.Criterios.Select(c => c.Id).Should().BeEquivalentTo(criteriosOrigenIds);
+        }
+    }
+
+    [Fact]
+    public async Task Debe_RechazarAutoReferenciaDeClonacion_Cuando_SeViolaCheckOrigenClonadaDistintaEnPostgreSqlReal()
+    {
+        var usuarioId = Guid.CreateVersion7();
+        var ahora = new DateTimeOffset(2026, 11, 29, 10, 0, 0, TimeSpan.Zero);
+        var rubrica = RubricaEvaluacion.Crear(
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            "Rúbrica Auto-referencia CHECK",
+            ahora,
+            usuarioId);
+
+        await using var contexto = _fixture.CrearContexto();
+        contexto.Rubricas.Add(rubrica);
+        await contexto.GuardarCambiosAsync();
+
+        var accionSql = () => contexto.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE postulaciones.rubricas
+            SET rubrica_origen_clonada_id = id
+            WHERE id = {rubrica.Id}
+            """);
+
+        var pgExcepcion = (await accionSql.Should().ThrowAsync<PostgresException>()).Which;
+        pgExcepcion.SqlState.Should().Be(PostgresErrorCodes.CheckViolation);
+        pgExcepcion.ConstraintName.Should().Be("ck_rubricas_origen_clonada_distinta");
+    }
+
+    [Fact]
+    public async Task Debe_RechazarBorradoFisicoDeRubricaOrigenPorFkRestrict_Cuando_TieneClonesEnPostgreSqlReal()
+    {
+        var usuarioId = Guid.CreateVersion7();
+        var ahora = new DateTimeOffset(2026, 11, 29, 10, 0, 0, TimeSpan.Zero);
+        var origen = RubricaEvaluacion.Crear(
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            "Rúbrica Origen Protegida",
+            ahora,
+            usuarioId);
+        origen.AgregarCriterio("Criterio único", "Descripción", 100.00m, 0.00m, 20.00m, ahora, usuarioId);
+        origen.Publicar(ahora.AddMinutes(1), usuarioId);
+
+        await using (var contextoSemilla = _fixture.CrearContexto())
+        {
+            contextoSemilla.Rubricas.Add(origen);
+            await contextoSemilla.GuardarCambiosAsync();
+        }
+
+        Guid clonId;
+        await using (var contextoClon = _fixture.CrearContexto())
+        {
+            var clon = origen.Clonar(
+                Guid.CreateVersion7(),
+                programaBecaDestinoId: null,
+                nombrePersonalizado: "Rúbrica Clon Dependiente",
+                ahora.AddMinutes(2),
+                usuarioId);
+            clonId = clon.Id;
+            contextoClon.Rubricas.Add(clon);
+            await contextoClon.GuardarCambiosAsync();
+        }
+
+        await using var contextoBorrado = _fixture.CrearContexto();
+        var accionBorrado = () => contextoBorrado.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM postulaciones.rubricas
+            WHERE id = {origen.Id}
+            """);
+
+        var pgExcepcion = (await accionBorrado.Should().ThrowAsync<PostgresException>()).Which;
+        pgExcepcion.SqlState.Should().Be(PostgresErrorCodes.ForeignKeyViolation);
+        pgExcepcion.ConstraintName.Should().Be("fk_rubricas_rubrica_origen_clonada");
+
+        var clonSigueEnBd = await contextoBorrado.Rubricas.AnyAsync(r => r.Id == clonId);
+        clonSigueEnBd.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Debe_PersistirUnaYRechazarLaOtraCon409RubricaDuplicada_Cuando_DosClonacionesConcurrentesApuntanAlMismoDestino()
+    {
+        var usuarioId = Guid.CreateVersion7();
+        var programaDestinoId = Guid.CreateVersion7();
+        var convocatoriaDestinoId = Guid.CreateVersion7();
+        var fechaBase = new DateTimeOffset(2026, 11, 29, 10, 0, 0, TimeSpan.Zero);
+        Guid rubricaOrigenId;
+
+        await using (var contextoSemilla = _fixture.CrearContexto())
+        {
+            var origen = RubricaEvaluacion.Crear(
+                Guid.CreateVersion7(),
+                Guid.CreateVersion7(),
+                "Rúbrica Origen Concurrencia",
+                fechaBase,
+                usuarioId);
+            origen.AgregarCriterio("Criterio único", "Descripción", 100.00m, 0.00m, 20.00m, fechaBase, usuarioId);
+            origen.Publicar(fechaBase.AddMinutes(1), usuarioId);
+            rubricaOrigenId = origen.Id;
+
+            contextoSemilla.Rubricas.Add(origen);
+            await contextoSemilla.GuardarCambiosAsync();
+        }
+
+        var servicios = new ServiceCollection();
+        servicios.AddDbContext<PostulacionesDbContext>(opciones =>
+            opciones.UseNpgsql(
+                _fixture.CadenaConexion,
+                npgsql => npgsql.MigrationsHistoryTable(
+                    "__ef_migrations_history",
+                    PostulacionesDbContext.Esquema)));
+        servicios.AddScoped<IRubricaRepository, RubricaRepository>();
+        await using var proveedor = servicios.BuildServiceProvider();
+
+        var lecturaCompletada1 = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lecturaCompletada2 = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task barreraLecturas = Task.WhenAll(lecturaCompletada1.Task, lecturaCompletada2.Task);
+
+        var usuarioActual = Substitute.For<IUsuarioActual>();
+        usuarioActual.EstaAutenticado.Returns(true);
+        usuarioActual.UsuarioId.Returns(usuarioId);
+
+        var comando = new ClonarRubricaCommand(
+            rubricaOrigenId,
+            convocatoriaDestinoId,
+            programaDestinoId,
+            "Rúbrica Clon Concurrente");
+
+        var resultados = await Task.WhenAll(
+            EjecutarClonacionEnScopeAsync(proveedor, usuarioActual, lecturaCompletada1, barreraLecturas, fechaBase.AddMinutes(5), comando),
+            EjecutarClonacionEnScopeAsync(proveedor, usuarioActual, lecturaCompletada2, barreraLecturas, fechaBase.AddMinutes(6), comando));
+
+        resultados.Count(r => r.Resultado is not null).Should().Be(1);
+        resultados.Count(r => r.Excepcion is not null).Should().Be(1);
+
+        var exitoso = resultados.Single(r => r.Resultado is not null).Resultado!;
+        exitoso.RubricaOrigenClonadaId.Should().Be(rubricaOrigenId);
+        exitoso.ProgramaBecaId.Should().Be(programaDestinoId);
+        exitoso.ConvocatoriaId.Should().Be(convocatoriaDestinoId);
+
+        var excepcion = resultados.Single(r => r.Excepcion is not null).Excepcion
+            .Should().BeOfType<RubricaDuplicadaException>().Subject;
+        excepcion.EstadoHttp.Should().Be(409);
+        excepcion.Codigo.Should().Be(RubricaDuplicadaException.CodigoError);
+
+        await using var contextoVerificacion = _fixture.CrearContexto();
+        var cantidadPersistida = await contextoVerificacion.Rubricas
+            .CountAsync(r => r.ProgramaBecaId == programaDestinoId && r.ConvocatoriaId == convocatoriaDestinoId);
+        cantidadPersistida.Should().Be(1);
+    }
+
+    private static async Task<(RubricaDto? Resultado, Exception? Excepcion)> EjecutarClonacionEnScopeAsync(
+        IServiceProvider proveedor,
+        IUsuarioActual usuarioActual,
+        TaskCompletionSource lecturaPropiaLista,
+        Task barreraAmbosLeidos,
+        DateTimeOffset instanteUtc,
+        ClonarRubricaCommand comando)
+    {
+        await using var scope = proveedor.CreateAsyncScope();
+        var contexto = scope.ServiceProvider.GetRequiredService<PostulacionesDbContext>();
+        var repositorio = scope.ServiceProvider.GetRequiredService<IRubricaRepository>();
+        var handler = new ClonarRubricaCommandHandler(
+            usuarioActual,
+            repositorio,
+            new UnitOfWorkConBarrera(contexto, lecturaPropiaLista, barreraAmbosLeidos),
+            new ClonarRubricaCommandValidator(),
+            new ProveedorTiempoFijo(instanteUtc));
+
+        try
+        {
+            var resultado = await handler.HandleAsync(comando);
+            return (resultado, null);
+        }
+        catch (Exception ex)
+        {
+            return (null, ex);
         }
     }
 

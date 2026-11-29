@@ -5,6 +5,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Ascenso.Postulaciones.Api.Seguridad;
 using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
+using Ascenso.Postulaciones.Application.Rubricas.Comandos.ClonarRubrica;
 using Ascenso.Postulaciones.Application.Rubricas.DTOs;
 using Ascenso.Postulaciones.Domain.Comun;
 using Ascenso.Postulaciones.Domain.Enums;
@@ -805,6 +806,315 @@ public sealed class RubricasControllerTests : IClassFixture<WebApplicationFactor
             .Should().Be(PesosInvalidosException.CodigoError);
         documento.RootElement.GetProperty("detail").GetString()
             .Should().Contain("faltan 0.01");
+    }
+
+    [Fact]
+    public async Task Debe_Retornar201CreatedYLocation_Cuando_SeClonaRubricaPublicadaEnElMismoPrograma()
+    {
+        var usuarioId = Guid.NewGuid();
+        var convocatoriaDestinoId = Guid.NewGuid();
+        var rubricaOrigen = CrearRubricaConCriterios(
+            usuarioId,
+            ("Mérito académico", 60.00m),
+            ("Situación socioeconómica", 40.00m));
+        rubricaOrigen.Publicar(new DateTimeOffset(2026, 11, 22, 14, 0, 0, TimeSpan.Zero), usuarioId);
+
+        var repo = Substitute.For<IRubricaRepository>();
+        var uow = Substitute.For<IUnitOfWork>();
+        repo.ObtenerPorIdAsync(rubricaOrigen.Id, Arg.Any<CancellationToken>())
+            .Returns(rubricaOrigen);
+        repo.ExistePorProgramaYConvocatoriaAsync(rubricaOrigen.ProgramaBecaId, convocatoriaDestinoId, Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        using var fabrica = CrearFabrica(repo, uow);
+        using var cliente = CrearClienteAutenticado(fabrica, usuarioId, RolCoordinador);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/rubricas/{rubricaOrigen.Id}/clonar",
+            new { convocatoriaDestinoId });
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Created);
+        respuesta.Headers.Location.Should().NotBeNull();
+
+        var dto = await respuesta.Content.ReadFromJsonAsync<RubricaDto>();
+        dto.Should().NotBeNull();
+        dto!.Id.Should().NotBe(rubricaOrigen.Id);
+        dto.ProgramaBecaId.Should().Be(rubricaOrigen.ProgramaBecaId);
+        dto.ConvocatoriaId.Should().Be(convocatoriaDestinoId);
+        dto.Nombre.Should().Be(rubricaOrigen.Nombre);
+        dto.Estado.Should().Be("BORRADOR");
+        dto.SoloLectura.Should().BeFalse();
+        dto.RubricaOrigenClonadaId.Should().Be(rubricaOrigen.Id);
+        dto.FechaPublicacion.Should().BeNull();
+        dto.MotivoBloqueo.Should().BeNull();
+        dto.FechaBloqueo.Should().BeNull();
+        dto.SumaPesos.Should().Be(100.00m);
+        dto.DiferenciaPara100.Should().Be(0.00m);
+        dto.Criterios.Should().HaveCount(2);
+        dto.Criterios.Select(c => c.Id).Should().NotIntersectWith(rubricaOrigen.Criterios.Select(c => c.Id));
+        dto.Criterios.Select(c => (c.Nombre, c.PesoPorcentual, c.Orden))
+            .Should().Equal(rubricaOrigen.Criterios.OrderBy(c => c.Orden).Select(c => (c.Nombre, c.PesoPorcentual, c.Orden)));
+        respuesta.Headers.Location!.ToString().Should().Contain($"/api/v1/rubricas/{dto.Id}");
+        await uow.Received(1).GuardarCambiosAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Debe_Retornar201CreatedConDestinoYNombrePersonalizado_Cuando_SeClonaRubricaBloqueada()
+    {
+        var usuarioId = Guid.NewGuid();
+        var programaDestinoId = Guid.NewGuid();
+        var convocatoriaDestinoId = Guid.NewGuid();
+        var fechaBloqueo = new DateTimeOffset(2026, 11, 22, 16, 0, 0, TimeSpan.Zero);
+        var rubricaOrigen = CrearRubricaBloqueada(usuarioId, MotivoBloqueoRubrica.PrimeraCalificacion, fechaBloqueo);
+
+        var repo = Substitute.For<IRubricaRepository>();
+        var uow = Substitute.For<IUnitOfWork>();
+        repo.ObtenerPorIdAsync(rubricaOrigen.Id, Arg.Any<CancellationToken>())
+            .Returns(rubricaOrigen);
+        repo.ExistePorProgramaYConvocatoriaAsync(programaDestinoId, convocatoriaDestinoId, Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        using var fabrica = CrearFabrica(repo, uow);
+        using var cliente = CrearClienteAutenticado(fabrica, usuarioId, RolCoordinador);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/rubricas/{rubricaOrigen.Id}/clonar",
+            new
+            {
+                convocatoriaDestinoId,
+                programaBecaDestinoId = programaDestinoId,
+                nombre = "  Rúbrica Excelencia 2027-I  "
+            });
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Created);
+        var dto = await respuesta.Content.ReadFromJsonAsync<RubricaDto>();
+        dto.Should().NotBeNull();
+        dto!.ProgramaBecaId.Should().Be(programaDestinoId);
+        dto.ConvocatoriaId.Should().Be(convocatoriaDestinoId);
+        dto.Nombre.Should().Be("Rúbrica Excelencia 2027-I");
+        dto.Estado.Should().Be("BORRADOR");
+        dto.SoloLectura.Should().BeFalse();
+        dto.RubricaOrigenClonadaId.Should().Be(rubricaOrigen.Id);
+        dto.FechaPublicacion.Should().BeNull();
+        dto.MotivoBloqueo.Should().BeNull();
+        dto.FechaBloqueo.Should().BeNull();
+    }
+
+    [Theory]
+    [MemberData(nameof(PayloadsInvalidosClonacion))]
+    public async Task Debe_Retornar400ConValidacionFallida_Cuando_ClonarRubricaRecibeDatosInvalidos(string jsonPayload)
+    {
+        var uow = Substitute.For<IUnitOfWork>();
+        using var fabrica = CrearFabrica(uow: uow);
+        using var cliente = CrearClienteAutenticado(fabrica, Guid.NewGuid(), RolCoordinador);
+        using var contenido = new StringContent(jsonPayload, System.Text.Encoding.UTF8, "application/json");
+
+        var respuesta = await cliente.PostAsync($"/api/v1/rubricas/{Guid.NewGuid()}/clonar", contenido);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await VerificarCodigoErrorAsync(respuesta, ClonarRubricaCommandValidator.CodigoErrorValidacion);
+        await uow.DidNotReceive().GuardarCambiosAsync(Arg.Any<CancellationToken>());
+    }
+
+    public static TheoryData<string> PayloadsInvalidosClonacion()
+        => new()
+        {
+            "{}",
+            """{"convocatoriaDestinoId":"00000000-0000-0000-0000-000000000000"}""",
+            $$"""{"convocatoriaDestinoId":"{{Guid.NewGuid()}}","programaBecaDestinoId":"00000000-0000-0000-0000-000000000000"}""",
+            $$"""{"convocatoriaDestinoId":"{{Guid.NewGuid()}}","nombre":""}""",
+            $$"""{"convocatoriaDestinoId":"{{Guid.NewGuid()}}","nombre":"   "}""",
+            $$"""{"convocatoriaDestinoId":"{{Guid.NewGuid()}}","nombre":"{{new string('A', 201)}}"}"""
+        };
+
+    [Fact]
+    public async Task Debe_Retornar401Unauthorized_Cuando_ClonarRubricaNoTieneToken()
+    {
+        using var fabrica = CrearFabrica();
+        using var cliente = fabrica.CreateClient();
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/rubricas/{Guid.NewGuid()}/clonar",
+            new { convocatoriaDestinoId = Guid.NewGuid() });
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Theory]
+    [InlineData(RolAdminFinanciero)]
+    [InlineData(RolMiembroComite)]
+    public async Task Debe_Retornar403ConPermisoDenegado_Cuando_ClonarRubricaConRolNoAutorizado(string rol)
+    {
+        using var fabrica = CrearFabrica();
+        using var cliente = CrearClienteAutenticado(fabrica, Guid.NewGuid(), rol);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/rubricas/{Guid.NewGuid()}/clonar",
+            new { convocatoriaDestinoId = Guid.NewGuid() });
+
+        await VerificarPermisoDenegadoAsync(respuesta);
+    }
+
+    [Fact]
+    public async Task Debe_Retornar404ConRubricaNoEncontrada_Cuando_RubricaOrigenAClonarNoExiste()
+    {
+        var repo = Substitute.For<IRubricaRepository>();
+        var uow = Substitute.For<IUnitOfWork>();
+        repo.ObtenerPorIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns((RubricaEvaluacion?)null);
+
+        using var fabrica = CrearFabrica(repo, uow);
+        using var cliente = CrearClienteAutenticado(fabrica, Guid.NewGuid(), RolCoordinador);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/rubricas/{Guid.NewGuid()}/clonar",
+            new { convocatoriaDestinoId = Guid.NewGuid() });
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await VerificarCodigoErrorAsync(respuesta, RubricaNoEncontradaException.CodigoError);
+        await uow.DidNotReceive().GuardarCambiosAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Debe_Retornar409ConRubricaDuplicada_Cuando_YaExisteRubricaEnElDestinoDeClonacion()
+    {
+        var usuarioId = Guid.NewGuid();
+        var convocatoriaDestinoId = Guid.NewGuid();
+        var rubricaOrigen = CrearRubricaPublicada(usuarioId);
+
+        var repo = Substitute.For<IRubricaRepository>();
+        var uow = Substitute.For<IUnitOfWork>();
+        repo.ObtenerPorIdAsync(rubricaOrigen.Id, Arg.Any<CancellationToken>())
+            .Returns(rubricaOrigen);
+        repo.ExistePorProgramaYConvocatoriaAsync(rubricaOrigen.ProgramaBecaId, convocatoriaDestinoId, Arg.Any<CancellationToken>())
+            .Returns(true);
+
+        using var fabrica = CrearFabrica(repo, uow);
+        using var cliente = CrearClienteAutenticado(fabrica, usuarioId, RolCoordinador);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/rubricas/{rubricaOrigen.Id}/clonar",
+            new { convocatoriaDestinoId });
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        await VerificarCodigoErrorAsync(respuesta, RubricaDuplicadaException.CodigoError);
+        await uow.DidNotReceive().GuardarCambiosAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Debe_Retornar422ConRubricaOrigenNoClonable_Cuando_RubricaOrigenEstaEnBorrador()
+    {
+        var usuarioId = Guid.NewGuid();
+        var rubricaBorrador = CrearRubricaConCriterios(usuarioId, ("Criterio único", 100.00m));
+
+        var repo = Substitute.For<IRubricaRepository>();
+        var uow = Substitute.For<IUnitOfWork>();
+        repo.ObtenerPorIdAsync(rubricaBorrador.Id, Arg.Any<CancellationToken>())
+            .Returns(rubricaBorrador);
+
+        using var fabrica = CrearFabrica(repo, uow);
+        using var cliente = CrearClienteAutenticado(fabrica, usuarioId, RolCoordinador);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/rubricas/{rubricaBorrador.Id}/clonar",
+            new { convocatoriaDestinoId = Guid.NewGuid() });
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        await VerificarCodigoErrorAsync(respuesta, RubricaOrigenNoClonableException.CodigoError);
+        await uow.DidNotReceive().GuardarCambiosAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Debe_PermitirEditarRechazarPublicacionInvalidaYPublicarClonSinAlterarOriginal_Cuando_SeEjecutaFlujoCompletoHttp()
+    {
+        var usuarioId = Guid.NewGuid();
+        var convocatoriaDestinoId = Guid.NewGuid();
+        var rubricaOrigen = CrearRubricaConCriterios(
+            usuarioId,
+            ("Mérito académico", 60.00m),
+            ("Entrevista", 40.00m));
+        rubricaOrigen.Publicar(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero), usuarioId);
+
+        var almacen = new Dictionary<Guid, RubricaEvaluacion> { [rubricaOrigen.Id] = rubricaOrigen };
+        var repo = Substitute.For<IRubricaRepository>();
+        var uow = Substitute.For<IUnitOfWork>();
+
+        repo.ObtenerPorIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(call => almacen.GetValueOrDefault(call.Arg<Guid>()));
+        repo.ObtenerParaActualizarPorIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(call => almacen.GetValueOrDefault(call.Arg<Guid>()));
+        repo.ExistePorProgramaYConvocatoriaAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(call => almacen.Values.Any(r =>
+                r.ProgramaBecaId == call.ArgAt<Guid>(0) && r.ConvocatoriaId == call.ArgAt<Guid>(1)));
+        repo.AgregarAsync(Arg.Any<RubricaEvaluacion>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var nueva = call.Arg<RubricaEvaluacion>();
+                almacen[nueva.Id] = nueva;
+                return Task.CompletedTask;
+            });
+
+        using var fabrica = CrearFabrica(repo, uow);
+        using var cliente = CrearClienteAutenticado(fabrica, usuarioId, RolCoordinador);
+
+        // 1. Clonar la rúbrica publicada
+        var respClonar = await cliente.PostAsJsonAsync(
+            $"/api/v1/rubricas/{rubricaOrigen.Id}/clonar",
+            new { convocatoriaDestinoId });
+        respClonar.StatusCode.Should().Be(HttpStatusCode.Created);
+        var clonDto = (await respClonar.Content.ReadFromJsonAsync<RubricaDto>())!;
+        var criterioAEditarId = clonDto.Criterios[0].Id;
+
+        // 2. Editar criterio del clon dejándolo con suma != 100 (50 + 40 = 90)
+        var respEditarInvalido = await cliente.PutAsJsonAsync(
+            $"/api/v1/rubricas/{clonDto.Id}/criterios/{criterioAEditarId}",
+            new
+            {
+                nombre = "Mérito académico ajustado",
+                descripcion = "Nuevo peso temporal",
+                pesoPorcentual = 50.00m,
+                puntajeMinimo = 0.00m,
+                puntajeMaximo = 20.00m
+            });
+        respEditarInvalido.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 3. Intentar publicar con suma != 100 -> 422 PESOS_INVALIDOS
+        var respPublicarInvalido = await cliente.PostAsync($"/api/v1/rubricas/{clonDto.Id}/publicar", content: null);
+        respPublicarInvalido.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        await VerificarCodigoErrorAsync(respPublicarInvalido, PesosInvalidosException.CodigoError);
+
+        // 4. Ajustar criterio para volver a sumar exactamente 100.00 (60 + 40 = 100)
+        var respEditarValido = await cliente.PutAsJsonAsync(
+            $"/api/v1/rubricas/{clonDto.Id}/criterios/{criterioAEditarId}",
+            new
+            {
+                nombre = "Mérito académico 2027",
+                descripcion = "Peso ajustado a 60%",
+                pesoPorcentual = 60.00m,
+                puntajeMinimo = 0.00m,
+                puntajeMaximo = 20.00m
+            });
+        respEditarValido.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 5. Publicar clon -> 200 OK
+        var respPublicarValido = await cliente.PostAsync($"/api/v1/rubricas/{clonDto.Id}/publicar", content: null);
+        respPublicarValido.StatusCode.Should().Be(HttpStatusCode.OK);
+        var clonPublicado = (await respPublicarValido.Content.ReadFromJsonAsync<RubricaDto>())!;
+        clonPublicado.Estado.Should().Be("PUBLICADA");
+        clonPublicado.RubricaOrigenClonadaId.Should().Be(rubricaOrigen.Id);
+        clonPublicado.SumaPesos.Should().Be(100.00m);
+
+        // 6. Verificar que la rúbrica original permanece completamente intacta
+        var respOriginal = await cliente.GetAsync($"/api/v1/rubricas/{rubricaOrigen.Id}");
+        respOriginal.StatusCode.Should().Be(HttpStatusCode.OK);
+        var originalDto = (await respOriginal.Content.ReadFromJsonAsync<RubricaDto>())!;
+        originalDto.Estado.Should().Be("PUBLICADA");
+        originalDto.RubricaOrigenClonadaId.Should().BeNull();
+        originalDto.Criterios.Should().HaveCount(2);
+        originalDto.Criterios[0].Nombre.Should().Be("Mérito académico");
+        originalDto.Criterios[0].PesoPorcentual.Should().Be(60.00m);
+        originalDto.Criterios[1].Nombre.Should().Be("Entrevista");
+        originalDto.Criterios[1].PesoPorcentual.Should().Be(40.00m);
     }
 
     private WebApplicationFactory<Program> CrearFabrica(
