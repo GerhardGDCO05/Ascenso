@@ -817,7 +817,7 @@ public sealed class RubricasControllerTests : IClassFixture<WebApplicationFactor
             usuarioId,
             ("Mérito académico", 60.00m),
             ("Situación socioeconómica", 40.00m));
-        rubricaOrigen.Publicar(DateTimeOffset.UtcNow, usuarioId);
+        rubricaOrigen.Publicar(new DateTimeOffset(2026, 11, 22, 14, 0, 0, TimeSpan.Zero), usuarioId);
 
         var repo = Substitute.For<IRubricaRepository>();
         var uow = Substitute.For<IUnitOfWork>();

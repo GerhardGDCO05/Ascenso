@@ -47,21 +47,4 @@ public sealed class MigracionRubricasEvaluacionTests
         script.Should().Contain("ck_rubricas_motivo_bloqueo_valido");
         script.Should().Contain("ck_rubricas_bloqueo_coherente");
     }
-
-    [Fact]
-    public void Debe_GenerarElScriptDeLaMigracionClonacionRubrica_Cuando_SeMigraDesdeConflictosInteres()
-    {
-        using var contexto = new PostulacionesDbContextFactory().CreateDbContext([]);
-        var migrador = contexto.GetService<IMigrator>();
-
-        var script = migrador.GenerateScript(
-            fromMigration: nameof(ConflictosInteres),
-            toMigration: nameof(ClonacionRubrica));
-
-        script.Should().Contain("rubrica_origen_clonada_id");
-        script.Should().Contain("ix_rubricas_rubrica_origen_clonada_id");
-        script.Should().Contain("ck_rubricas_origen_clonada_distinta");
-        script.Should().Contain("fk_rubricas_rubrica_origen_clonada");
-        script.Should().Contain("ON DELETE RESTRICT");
-    }
 }

@@ -44,8 +44,6 @@ public sealed class ClonarRubricaCommandHandler
             cancellationToken)
             ?? throw new RubricaNoEncontradaException();
 
-        var programaDestinoId = command.ProgramaBecaDestinoId ?? rubricaOrigen.ProgramaBecaId;
-
         var rubricaClonada = rubricaOrigen.Clonar(
             command.ConvocatoriaDestinoId,
             command.ProgramaBecaDestinoId,
@@ -54,7 +52,7 @@ public sealed class ClonarRubricaCommandHandler
             usuarioId);
 
         if (await _rubricaRepository.ExistePorProgramaYConvocatoriaAsync(
-                programaDestinoId,
+                rubricaClonada.ProgramaBecaId,
                 command.ConvocatoriaDestinoId,
                 cancellationToken))
         {

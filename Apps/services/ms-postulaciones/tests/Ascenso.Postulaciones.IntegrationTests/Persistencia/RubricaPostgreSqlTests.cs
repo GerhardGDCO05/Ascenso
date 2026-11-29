@@ -653,7 +653,7 @@ public sealed class RubricaPostgreSqlTests
     public async Task Debe_RechazarAutoReferenciaDeClonacion_Cuando_SeViolaCheckOrigenClonadaDistintaEnPostgreSqlReal()
     {
         var usuarioId = Guid.CreateVersion7();
-        var ahora = DateTimeOffset.UtcNow;
+        var ahora = new DateTimeOffset(2026, 11, 29, 10, 0, 0, TimeSpan.Zero);
         var rubrica = RubricaEvaluacion.Crear(
             Guid.CreateVersion7(),
             Guid.CreateVersion7(),
@@ -680,7 +680,7 @@ public sealed class RubricaPostgreSqlTests
     public async Task Debe_RechazarBorradoFisicoDeRubricaOrigenPorFkRestrict_Cuando_TieneClonesEnPostgreSqlReal()
     {
         var usuarioId = Guid.CreateVersion7();
-        var ahora = DateTimeOffset.UtcNow;
+        var ahora = new DateTimeOffset(2026, 11, 29, 10, 0, 0, TimeSpan.Zero);
         var origen = RubricaEvaluacion.Crear(
             Guid.CreateVersion7(),
             Guid.CreateVersion7(),
