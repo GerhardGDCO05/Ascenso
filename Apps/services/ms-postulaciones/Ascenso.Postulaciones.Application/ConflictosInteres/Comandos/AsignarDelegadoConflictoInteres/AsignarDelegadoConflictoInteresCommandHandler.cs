@@ -75,22 +75,25 @@ public sealed class AsignarDelegadoConflictoInteresCommandHandler
         var delegadoTieneConflicto = await _conflictoRepository
             .ExisteAsync(command.UsuarioDelegadoId, conflicto.PostulacionId, cancellationToken);
 
-        if (delegadoTieneConflicto)
-        {
-            throw new DelegadoInvalidoException(
-                "El usuario propuesto como delegado presenta un conflicto de interés declarado sobre esta postulación.");
-        }
-
         var ahora = _timeProvider.GetUtcNow();
         conflicto.AsignarDelegado(
             command.UsuarioDelegadoId,
             command.TipoDelegado,
             ahora,
-            usuarioActorId);
+            usuarioActorId,
+            delegadoTieneConflicto);
 
         await _unitOfWork.GuardarCambiosAsync(cancellationToken);
 
-        await PublicarAuditoriaDelegacionSinRevertirAsync(conflicto, usuarioActorId, cancellationToken);
+        var ipOrigenActor = string.IsNullOrWhiteSpace(command.IpOrigen)
+            ? null
+            : command.IpOrigen.Trim();
+
+        await PublicarAuditoriaDelegacionSinRevertirAsync(
+            conflicto,
+            usuarioActorId,
+            ipOrigenActor,
+            cancellationToken);
 
         return conflicto.ADto();
     }
@@ -98,6 +101,7 @@ public sealed class AsignarDelegadoConflictoInteresCommandHandler
     private async Task PublicarAuditoriaDelegacionSinRevertirAsync(
         ConflictoInteres conflicto,
         Guid usuarioActorId,
+        string? ipOrigenActor,
         CancellationToken cancellationToken)
     {
         var evento = new EventoDelegadoConflictoAsignado(
@@ -108,7 +112,7 @@ public sealed class AsignarDelegadoConflictoInteresCommandHandler
             usuarioActorId,
             conflicto.RolDeclarante.ACodigo(),
             conflicto.MotivoJustificado,
-            conflicto.IpOrigen,
+            ipOrigenActor,
             conflicto.EstadoSeguimiento.ACodigo(),
             conflicto.UsuarioReemplazoDelegadoId!.Value,
             conflicto.TipoDelegado!.Value.ACodigo(),

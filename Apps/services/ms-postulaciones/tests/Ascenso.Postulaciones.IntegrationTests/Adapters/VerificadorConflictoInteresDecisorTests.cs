@@ -150,7 +150,7 @@ public sealed class VerificadorConflictoInteresDecisorTests
         registrador.Should().BeOfType<RegistradorFalloAuditoriaLogger>();
 
         // Verificar que PublicadorAuditoriaSinOperacion completa sin error con eventos válidos
-        var ahora = DateTimeOffset.UtcNow;
+        var ahora = new DateTimeOffset(2026, 11, 29, 10, 15, 0, TimeSpan.Zero);
         await publicador.PublicarConflictoInteresRegistradoAsync(new EventoConflictoInteresRegistrado(
             EventoConflictoInteresRegistrado.NombreAccion,
             Guid.CreateVersion7(),

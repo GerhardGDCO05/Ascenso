@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Ascenso.Postulaciones.Application.Asignaciones.DTOs;
+using Ascenso.Postulaciones.Application.Auditoria.Eventos;
+using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
 using Ascenso.Postulaciones.Application.ConflictosInteres.DTOs;
 using Ascenso.Postulaciones.Domain.Asignaciones.Agregados;
 using Ascenso.Postulaciones.Domain.Comites.Agregados;
@@ -46,10 +48,13 @@ public sealed class ConflictosInteresControllerTests : IClassFixture<WebApplicat
             [evaluadorA, evaluadorB],
             ahora);
 
+        var publicadorAuditoria = new PublicadorAuditoriaEnMemoria();
+
         using var fabrica = FabricaApiConflictosInteres.Crear(
             _fabricaBase,
             _fixture,
-            new ProveedorTiempoFijo(ahora.AddMinutes(10)));
+            new ProveedorTiempoFijo(ahora.AddMinutes(10)),
+            publicadorAuditoria: publicadorAuditoria);
 
         // Enviar IPv4 mapeada en IPv6 (::ffff:203.0.113.7 -> debe normalizarse a 203.0.113.7)
         // y un campo ipOrigen falso en el cuerpo JSON que DEBE ser ignorado.
@@ -134,13 +139,15 @@ public sealed class ConflictosInteresControllerTests : IClassFixture<WebApplicat
         pagina.Total.Should().Be(1);
         pagina.Items.Should().ContainSingle(c => c.UsuarioDeclaranteId == coordinadorId);
 
-        // Delegación por DIRECCION tampoco expone ipOrigen
+        // Delegación por DIRECCION tampoco expone ipOrigen y audita la IP del actor (no la del declarante)
         var conflictoCoordId = pagina.Items[0].Id;
         var delegadoId = Guid.CreateVersion7();
+        var direccionId = Guid.CreateVersion7();
         using var clienteDireccion = FabricaApiConflictosInteres.CrearClienteAutenticado(
             fabrica,
-            Guid.CreateVersion7(),
-            ["DIRECCION"]);
+            direccionId,
+            ["DIRECCION"],
+            ipRemota: "::ffff:203.0.113.42");
 
         var respDelegacion = await clienteDireccion.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacionId}/conflictos-interes/{conflictoCoordId}/delegacion",
@@ -148,10 +155,23 @@ public sealed class ConflictosInteresControllerTests : IClassFixture<WebApplicat
         respDelegacion.StatusCode.Should().Be(HttpStatusCode.OK);
         var jsonDelegacion = await respDelegacion.Content.ReadAsStringAsync();
         jsonDelegacion.Should().NotContain("ipOrigen");
+        jsonDelegacion.Should().NotContain("203.0.113.42");
         var dtoDelegado = JsonSerializer.Deserialize<ConflictoInteresDto>(jsonDelegacion, _opcionesJson)!;
         dtoDelegado.EstadoSeguimiento.Should().Be("DELEGADO");
         dtoDelegado.UsuarioReemplazoDelegadoId.Should().Be(delegadoId);
         dtoDelegado.TipoDelegado.Should().Be("DIRECCION");
+
+        publicadorAuditoria.EventosDelegacion.Should().ContainSingle();
+        var eventoDelegacion = publicadorAuditoria.EventosDelegacion[0];
+        eventoDelegacion.UsuarioActorId.Should().Be(direccionId);
+        eventoDelegacion.IpOrigen.Should().Be("203.0.113.42");
+
+        await using (var contextoInmutabilidad = _fixture.CrearContexto())
+        {
+            var conflictoCoordPersistido = await new ConflictoInteresRepository(contextoInmutabilidad)
+                .ObtenerPorIdAsync(conflictoCoordId);
+            conflictoCoordPersistido!.IpOrigen.Should().Be("203.0.113.8");
+        }
     }
 
     [Fact]
@@ -178,11 +198,29 @@ public sealed class ConflictosInteresControllerTests : IClassFixture<WebApplicat
             _fixture,
             new ProveedorTiempoFijo(ahora.AddMinutes(10)));
 
-        // 400 VALIDACION_FALLIDA: motivo corto y tamano = 101
+        // 400 VALIDACION_FALLIDA: motivo ausente ({}), vacío (""), solo espacios ("   "), corto y tamano = 101
         using var clienteCoord = FabricaApiConflictosInteres.CrearClienteAutenticado(
             fabrica,
             coordinadorId,
             ["COORDINADOR_PROGRAMA"]);
+
+        var respMotivoAusente = await clienteCoord.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacionId}/conflictos-interes",
+            new { });
+        respMotivoAusente.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await VerificarCodigoErrorAsync(respMotivoAusente, "VALIDACION_FALLIDA");
+
+        var respMotivoVacio = await clienteCoord.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacionId}/conflictos-interes",
+            new { motivoJustificado = string.Empty });
+        respMotivoVacio.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await VerificarCodigoErrorAsync(respMotivoVacio, "VALIDACION_FALLIDA");
+
+        var respMotivoEspacios = await clienteCoord.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacionId}/conflictos-interes",
+            new { motivoJustificado = "   " });
+        respMotivoEspacios.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await VerificarCodigoErrorAsync(respMotivoEspacios, "VALIDACION_FALLIDA");
 
         var respMotivoCorto = await clienteCoord.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacionId}/conflictos-interes",
@@ -315,5 +353,28 @@ public sealed class ConflictosInteresControllerTests : IClassFixture<WebApplicat
     private sealed class ProveedorTiempoFijo(DateTimeOffset instanteUtc) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => instanteUtc;
+    }
+
+    private sealed class PublicadorAuditoriaEnMemoria : IPublicadorAuditoria
+    {
+        public List<EventoConflictoInteresRegistrado> EventosRegistro { get; } = [];
+
+        public List<EventoDelegadoConflictoAsignado> EventosDelegacion { get; } = [];
+
+        public Task PublicarConflictoInteresRegistradoAsync(
+            EventoConflictoInteresRegistrado evento,
+            CancellationToken cancellationToken = default)
+        {
+            EventosRegistro.Add(evento);
+            return Task.CompletedTask;
+        }
+
+        public Task PublicarDelegadoConflictoAsignadoAsync(
+            EventoDelegadoConflictoAsignado evento,
+            CancellationToken cancellationToken = default)
+        {
+            EventosDelegacion.Add(evento);
+            return Task.CompletedTask;
+        }
     }
 }

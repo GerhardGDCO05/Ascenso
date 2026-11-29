@@ -112,19 +112,58 @@ public sealed class AsignarDelegadoConflictoInteresAplicacionTests
     }
 
     [Fact]
-    public async Task Debe_PublicarEventoDeDelegacionTrasCommit_Cuando_DelegacionEsExitosa()
+    public async Task Debe_Mantener409DelegacionYaAsignadaYSinPersistir_Cuando_ConflictoYaEstaDelegadoYDelegadoPropuestoTieneConflicto()
+    {
+        var delegadoOriginal = UuidV7.Nuevo();
+        var delegadoConConflicto = UuidV7.Nuevo();
+
+        var escenario = new AsignarDelegadoAplicacionTestApi()
+            .DadoConflictoDeCoordinadorYaDelegado(delegadoOriginal)
+            .DadoUsuarioConConflictoEnLaPostulacion(delegadoConConflicto);
+
+        await escenario.CuandoSeAsignaDelegadoAsync(delegadoConConflicto, TipoDelegado.Coordinador);
+
+        await escenario.EntoncesFallaConNegocioYSinPersistirAsync<DelegacionYaAsignadaException>(
+            "DELEGACION_YA_ASIGNADA",
+            409);
+    }
+
+    [Fact]
+    public async Task Debe_Mantener422NoRequiereDelegacionYSinPersistir_Cuando_ConflictoEsDeEvaluadorYDelegadoPropuestoTieneConflicto()
+    {
+        var delegadoConConflicto = UuidV7.Nuevo();
+
+        var escenario = new AsignarDelegadoAplicacionTestApi()
+            .DadoConflictoDeEvaluador()
+            .DadoUsuarioConConflictoEnLaPostulacion(delegadoConConflicto);
+
+        await escenario.CuandoSeAsignaDelegadoAsync(delegadoConConflicto, TipoDelegado.Coordinador);
+
+        await escenario.EntoncesFallaConNegocioYSinPersistirAsync<ConflictoNoRequiereDelegacionException>(
+            "CONFLICTO_NO_REQUIERE_DELEGACION",
+            422);
+    }
+
+    [Fact]
+    public async Task Debe_PublicarEventoDeDelegacionConIpDelActorTrasCommit_Cuando_DelegacionEsExitosa()
     {
         var direccionId = UuidV7.Nuevo();
         var delegadoId = UuidV7.Nuevo();
+        const string ipActorDelegacion = "198.51.100.77";
 
         var escenario = new AsignarDelegadoAplicacionTestApi()
             .DadoConflictoDeCoordinadorPendiente()
-            .DadoInvocador(direccionId);
+            .DadoInvocador(direccionId)
+            .DadoIpOrigenActor(ipActorDelegacion);
 
         await escenario.CuandoSeAsignaDelegadoAsync(delegadoId, TipoDelegado.Direccion);
 
         await escenario.EntoncesPersisteUnaSolaVezYRespondeDelegadoAsync(delegadoId, "DIRECCION");
-        await escenario.EntoncesPublicaEventoDeDelegacionTrasCommitAsync(direccionId, delegadoId, "DIRECCION");
+        await escenario.EntoncesPublicaEventoDeDelegacionTrasCommitAsync(
+            direccionId,
+            delegadoId,
+            "DIRECCION",
+            ipActorDelegacion);
     }
 
     [Fact]

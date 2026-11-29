@@ -58,7 +58,7 @@ public sealed class ConflictosInteresController : ControllerBase
 
         var comando = new RegistrarConflictoInteresCommand(
             postulacionId,
-            request.MotivoJustificado,
+            request.MotivoJustificado ?? string.Empty,
             rolDeclaranteSolicitado,
             ipOrigen);
 
@@ -128,12 +128,14 @@ public sealed class ConflictosInteresController : ControllerBase
         ArgumentNullException.ThrowIfNull(request);
 
         var tipoDelegado = CodigoEnum.DesdeCodigo<TipoDelegado>(request.TipoDelegado);
+        var ipOrigen = ObtenerIpOrigenConexion();
 
         var comando = new AsignarDelegadoConflictoInteresCommand(
             postulacionId,
             conflictoId,
             request.UsuarioDelegadoId,
-            tipoDelegado);
+            tipoDelegado,
+            ipOrigen);
 
         var resultado = await _asignarDelegadoHandler.HandleAsync(comando, cancellationToken);
 
@@ -160,7 +162,7 @@ public sealed class ConflictosInteresController : ControllerBase
     /// No incluye ipOrigen (se extrae en el servidor desde la conexión HTTP) y no debe incluir PII del postulante.
     /// </summary>
     public sealed record class RegistrarConflictoInteresRequest(
-        string MotivoJustificado,
+        string? MotivoJustificado = null,
         string? RolDeclarante = null);
 
     public sealed record class AsignarDelegadoConflictoInteresRequest(

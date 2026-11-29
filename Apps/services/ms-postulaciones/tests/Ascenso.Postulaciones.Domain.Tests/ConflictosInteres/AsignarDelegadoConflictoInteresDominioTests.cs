@@ -60,4 +60,39 @@ public sealed class AsignarDelegadoConflictoInteresDominioTests
             "DELEGADO_INVALIDO",
             422);
     }
+
+    [Fact]
+    public void Debe_Mantener409DelegacionYaAsignada_Cuando_ConflictoYaEstaDelegadoYDelegadoPropuestoTieneConflicto()
+    {
+        var delegadoOriginal = UuidV7.Nuevo();
+        var delegadoConConflicto = UuidV7.Nuevo();
+        var escenario = new DelegarConflictoInteresTestApi()
+            .DadoConflictoDeCoordinadorYaDelegado(delegadoOriginal);
+
+        escenario.CuandoSeAsignaDelegado(
+            delegadoConConflicto,
+            TipoDelegado.Coordinador,
+            delegadoTieneConflictoEnPostulacion: true);
+
+        escenario.EntoncesFallaConYConservaEstadoOriginal<DelegacionYaAsignadaException>(
+            "DELEGACION_YA_ASIGNADA",
+            409);
+    }
+
+    [Fact]
+    public void Debe_Mantener422NoRequiereDelegacion_Cuando_ConflictoEsDeEvaluadorYDelegadoPropuestoTieneConflicto()
+    {
+        var delegadoConConflicto = UuidV7.Nuevo();
+        var escenario = new DelegarConflictoInteresTestApi()
+            .DadoConflictoDeEvaluador();
+
+        escenario.CuandoSeAsignaDelegado(
+            delegadoConConflicto,
+            TipoDelegado.Coordinador,
+            delegadoTieneConflictoEnPostulacion: true);
+
+        escenario.EntoncesFallaConYConservaEstadoOriginal<ConflictoNoRequiereDelegacionException>(
+            "CONFLICTO_NO_REQUIERE_DELEGACION",
+            422);
+    }
 }

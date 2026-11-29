@@ -52,7 +52,8 @@ public sealed class DelegarConflictoInteresTestApi
     public DelegarConflictoInteresTestApi CuandoSeAsignaDelegado(
         Guid usuarioDelegadoId,
         TipoDelegado tipoDelegado,
-        Guid? usuarioActorId = null)
+        Guid? usuarioActorId = null,
+        bool delegadoTieneConflictoEnPostulacion = false)
     {
         _excepcionCapturada = null;
 
@@ -62,7 +63,8 @@ public sealed class DelegarConflictoInteresTestApi
                 usuarioDelegadoId,
                 tipoDelegado,
                 _fechaDelegacion,
-                usuarioActorId ?? UuidV7.Nuevo());
+                usuarioActorId ?? UuidV7.Nuevo(),
+                delegadoTieneConflictoEnPostulacion);
         }
         catch (Exception ex)
         {

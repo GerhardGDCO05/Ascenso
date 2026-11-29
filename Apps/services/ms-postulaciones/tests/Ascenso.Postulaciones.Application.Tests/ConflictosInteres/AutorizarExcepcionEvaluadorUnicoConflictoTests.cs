@@ -40,17 +40,33 @@ public sealed class AutorizarExcepcionEvaluadorUnicoConflictoTests
     }
 
     [Fact]
-    public async Task Debe_NoConsultarVerificadorYConservarComportamientoPrevio_Cuando_NoExistenAsignacionesVigentes()
+    public async Task Debe_BloquearCon403ConflictoDecisorYSinPersistir_Cuando_CoordinadorTieneConflictoYPostulacionTieneCeroAsignacionesVigentes()
+    {
+        var coordinadorId = UuidV7.Nuevo();
+        var postulacionReasignada = UuidV7.Nuevo();
+
+        var escenario = new AutorizarExcepcionConflictoTestApi()
+            .DadoCoordinadorAutenticado(coordinadorId)
+            .DadoPostulacionSinAsignacionesVigentesConContexto(postulacionReasignada)
+            .DadoConflictoDeclaradoPorCoordinadorSobre(postulacionReasignada);
+
+        await escenario.CuandoAutorizaExcepcionSobreAsync(postulacionReasignada);
+
+        await escenario.EntoncesBloqueaCon403ConflictoDecisorYSinPersistirAsync();
+    }
+
+    [Fact]
+    public async Task Debe_PermitirExcepcionSinAsignacionesVigentes_Cuando_CoordinadorNoTieneConflictoSobreLaPostulacion()
     {
         var coordinadorId = UuidV7.Nuevo();
         var postulacionSinVigentes = UuidV7.Nuevo();
 
         var escenario = new AutorizarExcepcionConflictoTestApi()
             .DadoCoordinadorAutenticado(coordinadorId)
-            .DadoPostulacionSinAsignacionesVigentes(postulacionSinVigentes);
+            .DadoPostulacionSinAsignacionesVigentesConContexto(postulacionSinVigentes);
 
         await escenario.CuandoAutorizaExcepcionSobreAsync(postulacionSinVigentes);
 
-        await escenario.EntoncesNoConsultaVerificadorYConservaComportamientoPrevioAsync(postulacionSinVigentes);
+        await escenario.EntoncesAutorizaYPersisteNormalmenteAsync(postulacionSinVigentes);
     }
 }

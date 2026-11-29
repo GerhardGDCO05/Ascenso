@@ -6,4 +6,5 @@ public sealed record class AsignarDelegadoConflictoInteresCommand(
     Guid PostulacionId,
     Guid ConflictoInteresId,
     Guid UsuarioDelegadoId,
-    TipoDelegado TipoDelegado);
+    TipoDelegado TipoDelegado,
+    string? IpOrigen = null);

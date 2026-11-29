@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
+using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
 using Ascenso.Postulaciones.Application.ListaEspera.Interfaces;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.IntegrationTests.Persistencia;
@@ -35,7 +36,8 @@ internal static class FabricaApiConflictosInteres
         IConvocatoriaEvaluacionClient? convocatoriaClient = null,
         IDisponibilidadRankingClient? disponibilidadClient = null,
         IProveedorMontoEstimadoBeca? proveedorMonto = null,
-        IGeneradorListaEsperaRanking? generadorListaEspera = null)
+        IGeneradorListaEsperaRanking? generadorListaEspera = null,
+        IPublicadorAuditoria? publicadorAuditoria = null)
     {
         return fabricaBase.WithWebHostBuilder(constructor =>
         {
@@ -73,6 +75,12 @@ internal static class FabricaApiConflictosInteres
                 {
                     servicios.RemoveAll<IGeneradorListaEsperaRanking>();
                     servicios.AddSingleton(generadorListaEspera);
+                }
+
+                if (publicadorAuditoria is not null)
+                {
+                    servicios.RemoveAll<IPublicadorAuditoria>();
+                    servicios.AddSingleton(publicadorAuditoria);
                 }
 
                 servicios.AddAuthentication(opciones =>

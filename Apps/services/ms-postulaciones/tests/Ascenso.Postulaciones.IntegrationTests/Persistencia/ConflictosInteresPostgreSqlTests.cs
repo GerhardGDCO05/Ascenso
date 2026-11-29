@@ -1135,6 +1135,70 @@ public sealed class ConflictosInteresPostgreSqlTests : IClassFixture<WebApplicat
         conflictoCerrado.AsignacionReemplazoId.Should().Be(nuevaAsignacionId);
     }
 
+    [Fact]
+    public async Task Debe_DenegarAccesoAEvaluadorAlIntentarGuardarBorradorYConsultarCoevaluadores_TrasDeclararConflicto()
+    {
+        var ahora = new DateTimeOffset(2026, 11, 29, 14, 0, 0, TimeSpan.Zero);
+        var programaId = Guid.CreateVersion7();
+        var convocatoriaId = Guid.CreateVersion7();
+        var postulacionId = Guid.CreateVersion7();
+        var coordinadorId = Guid.CreateVersion7();
+        var evaluadorA = Guid.CreateVersion7();
+        var evaluadorB = Guid.CreateVersion7();
+        var evaluadorC = Guid.CreateVersion7();
+
+        var (_, criterio, _, asignaciones) = await SembrarBaseEvaluacionAsync(
+            programaId,
+            convocatoriaId,
+            postulacionId,
+            coordinadorId,
+            [evaluadorA, evaluadorB, evaluadorC],
+            [evaluadorA, evaluadorB],
+            ahora);
+
+        var asignacionA = asignaciones[evaluadorA];
+
+        using var fabrica = FabricaApiConflictosInteres.Crear(
+            _fabricaBase,
+            _fixture,
+            new ProveedorTiempoFijo(ahora.AddMinutes(30)),
+            CrearConvocatoriaClient(convocatoriaId, EstadoConvocatoriaExterna.Publicada, ahora.AddMinutes(30)));
+
+        using var clienteA = FabricaApiConflictosInteres.CrearClienteAutenticado(
+            fabrica,
+            evaluadorA,
+            ["MIEMBRO_COMITE"],
+            ipRemota: "203.0.113.60");
+
+        var respRegistro = await clienteA.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacionId}/conflictos-interes",
+            new { motivoJustificado = "Relación académica incompatible con la evaluación imparcial." });
+        respRegistro.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var respBorrador = await clienteA.PutAsJsonAsync(
+            $"/api/v1/evaluaciones/asignaciones/{asignacionA.Id}/borrador",
+            new
+            {
+                calificaciones = new[]
+                {
+                    new
+                    {
+                        criterioEvaluacionId = criterio.Id,
+                        puntajeAsignado = 75.00m,
+                        comentario = "Intento de borrador tras declarar conflicto."
+                    }
+                },
+                comentariosGenerales = "Intento posterior al conflicto."
+            });
+        respBorrador.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        await VerificarCodigoErrorAsync(respBorrador, "ASIGNACION_NO_EVALUABLE");
+
+        var respCoevaluadores = await clienteA.GetAsync(
+            $"/api/v1/evaluaciones/postulaciones/{postulacionId}/coevaluadores");
+        respCoevaluadores.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await VerificarCodigoErrorAsync(respCoevaluadores, "EVALUACION_CONFIDENCIAL");
+    }
+
     private async Task<(
         RubricaEvaluacion Rubrica,
         Domain.Rubricas.Entidades.CriterioEvaluacion Criterio,

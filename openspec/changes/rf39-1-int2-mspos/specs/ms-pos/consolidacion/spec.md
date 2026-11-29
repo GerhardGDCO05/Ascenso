@@ -2,7 +2,7 @@
 
 ### Requirement: Bloqueo del decisor con conflicto de interés real en casos límite y excepción de evaluador único
 
-El sistema `MS-POS` SHALL consultar el puerto `IVerificadorConflictoInteresDecisor`, implementado por un adaptador real sobre `ConflictoInteres` que reemplaza al adaptador *no-op*, antes de ejecutar `ResolverCasoLimiteRanking` (RF-10) y `AutorizarExcepcionEvaluadorUnico`. El adaptador SHALL reportar conflicto cuando el usuario decisor tenga un `ConflictoInteres` declarado sobre al menos una de las postulaciones consultadas de la convocatoria indicada. En la excepción de evaluador único el alcance SHALL ser exactamente la `postulacionId` de la excepción y su `convocatoriaId` SHALL derivarse de las asignaciones vigentes de esa postulación. Ante conflicto, ambas operaciones SHALL responder `403 Forbidden` con `codigo = CONFLICTO_INTERES_DECISOR` sin persistir cambios. El mismo puerto SHALL ser el mecanismo de bloqueo reutilizable por RF-04 `AnularElegibilidad` cuando exista.
+El sistema `MS-POS` SHALL consultar el puerto `IVerificadorConflictoInteresDecisor`, implementado por un adaptador real sobre `ConflictoInteres` que reemplaza al adaptador *no-op*, antes de ejecutar `ResolverCasoLimiteRanking` (RF-10) y `AutorizarExcepcionEvaluadorUnico`. El adaptador SHALL reportar conflicto cuando el usuario decisor tenga un `ConflictoInteres` declarado sobre al menos una de las postulaciones consultadas de la convocatoria indicada. En la excepción de evaluador único el alcance SHALL ser exactamente la `postulacionId` de la excepción y su `convocatoriaId` SHALL derivarse de las asignaciones vigentes de esa postulación o, si no existen asignaciones vigentes (por ejemplo, tras `REASIGNADA_POR_CONFLICTO`), desde el contexto local de evaluación de la postulación (`IConsultaContextoConflictoInteresRepository`). Ante conflicto, ambas operaciones SHALL responder `403 Forbidden` con `codigo = CONFLICTO_INTERES_DECISOR` sin persistir cambios. El mismo puerto SHALL ser el mecanismo de bloqueo reutilizable por RF-04 `AnularElegibilidad` cuando exista.
 
 #### Scenario: El adaptador real reemplaza al no-op en RF-10
 
@@ -34,11 +34,17 @@ El sistema `MS-POS` SHALL consultar el puerto `IVerificadorConflictoInteresDecis
 - **WHEN** autoriza la excepción sobre Q
 - **THEN** la excepción se crea normalmente.
 
-#### Scenario: Excepción sin asignaciones vigentes conserva el rechazo de dominio existente
+#### Scenario: Excepción bloqueada por conflicto incluso sin asignaciones vigentes
 
-- **GIVEN** una postulación sin asignaciones vigentes
-- **WHEN** un coordinador intenta autorizar la excepción
-- **THEN** se mantiene el rechazo de dominio vigente (`EXCEPCION_EVALUADOR_UNICO_NO_APLICABLE`) sin consultar al verificador.
+- **GIVEN** una postulación P sin asignaciones vigentes (por ejemplo, tras quedar su asignación en `REASIGNADA_POR_CONFLICTO`) pero con contexto de evaluación local y un coordinador con `ConflictoInteres` declarado sobre P
+- **WHEN** el coordinador intenta autorizar `excepcion-evaluador-unico` sobre P
+- **THEN** el sistema resuelve la `convocatoriaId` desde el contexto local de P, responde `403 Forbidden` con `codigo = CONFLICTO_INTERES_DECISOR`, no crea la `ExcepcionEvaluadorUnico` y no dispara consolidación.
+
+#### Scenario: Excepción sin asignaciones vigentes permitida cuando no existe conflicto
+
+- **GIVEN** una postulación P sin asignaciones vigentes y un coordinador sin `ConflictoInteres` declarado sobre P
+- **WHEN** el coordinador autoriza `excepcion-evaluador-unico` sobre P
+- **THEN** se conserva el comportamiento de dominio vigente (`ServicioExcepcionEvaluadorUnico.Autorizar` permite `< 2` vigentes) y la excepción se crea normalmente.
 
 ### Requirement: Evaluaciones invalidadas por conflicto excluidas de la consolidación
 

@@ -31,9 +31,12 @@ public sealed class AutorizarExcepcionConflictoTestApi
         Substitute.For<IConsolidadorPostulacionEvaluacion>();
     private readonly IVerificadorConflictoInteresDecisor _verificadorConflicto =
         Substitute.For<IVerificadorConflictoInteresDecisor>();
+    private readonly IConsultaContextoConflictoInteresRepository _consultaContextoRepository =
+        Substitute.For<IConsultaContextoConflictoInteresRepository>();
     private readonly IUnitOfWork _unitOfWork = Substitute.For<IUnitOfWork>();
 
     private readonly Dictionary<Guid, List<AsignacionEvaluacion>> _vigentesPorPostulacion = [];
+    private readonly Dictionary<Guid, Guid> _convocatoriaContextoPorPostulacion = [];
     private readonly HashSet<(Guid ConvocatoriaId, Guid DecisorId, Guid PostulacionId)> _conflictosRegistrados = [];
 
     private Guid _convocatoriaId = UuidV7.Nuevo();
@@ -85,6 +88,13 @@ public sealed class AutorizarExcepcionConflictoTestApi
         return this;
     }
 
+    public AutorizarExcepcionConflictoTestApi DadoPostulacionSinAsignacionesVigentesConContexto(Guid postulacionId)
+    {
+        _vigentesPorPostulacion[postulacionId] = [];
+        _convocatoriaContextoPorPostulacion[postulacionId] = _convocatoriaId;
+        return this;
+    }
+
     public AutorizarExcepcionConflictoTestApi DadoConflictoDeclaradoPorCoordinadorSobre(Guid postulacionId)
     {
         _conflictosRegistrados.Add((_convocatoriaId, _coordinadorId, postulacionId));
@@ -104,6 +114,17 @@ public sealed class AutorizarExcepcionConflictoTestApi
                     ? items.ToArray()
                     : [];
                 return Task.FromResult<IReadOnlyList<AsignacionEvaluacion>>(lista);
+            });
+
+        _consultaContextoRepository
+            .ObtenerConvocatoriaIdPorPostulacionAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                var id = callInfo.Arg<Guid>();
+                Guid? convocatoria = _convocatoriaContextoPorPostulacion.TryGetValue(id, out var encontrada)
+                    ? encontrada
+                    : null;
+                return Task.FromResult(convocatoria);
             });
 
         _verificadorConflicto
@@ -128,6 +149,7 @@ public sealed class AutorizarExcepcionConflictoTestApi
             _asignacionRepository,
             _consolidadorPostulacion,
             _verificadorConflicto,
+            _consultaContextoRepository,
             _unitOfWork,
             new AutorizarExcepcionEvaluadorUnicoCommandValidator(),
             new RelojFijo(_ahora));
@@ -177,19 +199,6 @@ public sealed class AutorizarExcepcionConflictoTestApi
             .AgregarAsync(Arg.Any<AutorizacionExcepcionEvaluadorUnico>(), Arg.Any<CancellationToken>());
         await _unitOfWork.Received(1)
             .GuardarCambiosAsync(Arg.Any<CancellationToken>());
-
-        return this;
-    }
-
-    public async Task<AutorizarExcepcionConflictoTestApi> EntoncesNoConsultaVerificadorYConservaComportamientoPrevioAsync(
-        Guid postulacionEsperadaId)
-    {
-        _excepcionCapturada.Should().BeNull();
-        _resultado.Should().NotBeNull();
-        _resultado!.PostulacionId.Should().Be(postulacionEsperadaId);
-
-        await _verificadorConflicto.DidNotReceiveWithAnyArgs()
-            .TieneConflictoEnPostulacionesAsync(default, default, default!, default);
 
         return this;
     }

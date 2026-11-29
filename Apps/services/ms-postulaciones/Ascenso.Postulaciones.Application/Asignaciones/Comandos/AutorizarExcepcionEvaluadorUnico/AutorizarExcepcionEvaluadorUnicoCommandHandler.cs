@@ -18,6 +18,7 @@ public sealed class AutorizarExcepcionEvaluadorUnicoCommandHandler
     private readonly IAsignacionEvaluacionRepository _asignacionRepository;
     private readonly IConsolidadorPostulacionEvaluacion _consolidadorPostulacion;
     private readonly IVerificadorConflictoInteresDecisor _verificadorConflictoInteres;
+    private readonly IConsultaContextoConflictoInteresRepository _consultaContextoRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IValidator<AutorizarExcepcionEvaluadorUnicoCommand> _validator;
     private readonly TimeProvider _timeProvider;
@@ -29,6 +30,7 @@ public sealed class AutorizarExcepcionEvaluadorUnicoCommandHandler
         IAsignacionEvaluacionRepository asignacionRepository,
         IConsolidadorPostulacionEvaluacion consolidadorPostulacion,
         IVerificadorConflictoInteresDecisor verificadorConflictoInteres,
+        IConsultaContextoConflictoInteresRepository consultaContextoRepository,
         IUnitOfWork unitOfWork,
         IValidator<AutorizarExcepcionEvaluadorUnicoCommand> validator,
         TimeProvider timeProvider)
@@ -39,6 +41,8 @@ public sealed class AutorizarExcepcionEvaluadorUnicoCommandHandler
         _consolidadorPostulacion = consolidadorPostulacion ?? throw new ArgumentNullException(nameof(consolidadorPostulacion));
         _verificadorConflictoInteres = verificadorConflictoInteres
             ?? throw new ArgumentNullException(nameof(verificadorConflictoInteres));
+        _consultaContextoRepository = consultaContextoRepository
+            ?? throw new ArgumentNullException(nameof(consultaContextoRepository));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _validator = validator ?? throw new ArgumentNullException(nameof(validator));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
@@ -58,6 +62,7 @@ public sealed class AutorizarExcepcionEvaluadorUnicoCommandHandler
             asignacionRepository,
             consolidadorPostulacion,
             VerificadorSinConflictoInterno.Instancia,
+            ConsultaContextoSinOperacion.Instancia,
             unitOfWork,
             validator,
             timeProvider)
@@ -80,10 +85,15 @@ public sealed class AutorizarExcepcionEvaluadorUnicoCommandHandler
         var vigentes = await _asignacionRepository
             .ListarVigentesPorPostulacionAsync(command.PostulacionId, cancellationToken);
 
-        if (vigentes.Count > 0)
+        var convocatoriaId = vigentes.Count > 0
+            ? vigentes[0].ConvocatoriaId
+            : await _consultaContextoRepository
+                .ObtenerConvocatoriaIdPorPostulacionAsync(command.PostulacionId, cancellationToken);
+
+        if (convocatoriaId.HasValue)
         {
             var tieneConflicto = await _verificadorConflictoInteres.TieneConflictoEnPostulacionesAsync(
-                vigentes[0].ConvocatoriaId,
+                convocatoriaId.Value,
                 usuarioId,
                 [command.PostulacionId],
                 cancellationToken);
@@ -123,5 +133,15 @@ public sealed class AutorizarExcepcionEvaluadorUnicoCommandHandler
             IReadOnlyCollection<Guid> postulacionIds,
             CancellationToken cancellationToken = default)
             => Task.FromResult(false);
+    }
+
+    private sealed class ConsultaContextoSinOperacion : IConsultaContextoConflictoInteresRepository
+    {
+        public static readonly ConsultaContextoSinOperacion Instancia = new();
+
+        public Task<Guid?> ObtenerConvocatoriaIdPorPostulacionAsync(
+            Guid postulacionId,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult<Guid?>(null);
     }
 }

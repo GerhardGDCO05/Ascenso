@@ -1,3 +1,4 @@
+using Ascenso.Postulaciones.Domain.ConflictosInteres.Agregados;
 using FluentValidation;
 
 namespace Ascenso.Postulaciones.Application.ConflictosInteres.Comandos.AsignarDelegadoConflictoInteres;
@@ -28,5 +29,13 @@ public sealed class AsignarDelegadoConflictoInteresCommandValidator
             .IsInEnum()
             .WithErrorCode(CodigoValidacionFallida)
             .WithMessage("El tipo de delegado indicado no es válido.");
+
+        RuleFor(x => x.IpOrigen)
+            .Must(ip => string.IsNullOrWhiteSpace(ip)
+                || ip.Trim().Length <= ConflictoInteres.LongitudMaximaIpOrigen)
+            .When(x => x.IpOrigen is not null)
+            .WithErrorCode(CodigoValidacionFallida)
+            .WithMessage(
+                $"La dirección IP de origen no puede superar los {ConflictoInteres.LongitudMaximaIpOrigen} caracteres.");
     }
 }

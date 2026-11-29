@@ -35,6 +35,7 @@ public sealed class AsignarDelegadoAplicacionTestApi
     private Guid _postulacionSolicitudId;
     private Guid _conflictoSolicitudId;
     private Guid _usuarioActorId = UuidV7.Nuevo();
+    private string? _ipOrigenActor = "198.51.100.44";
     private DateTimeOffset _ahora = new(2026, 11, 25, 18, 0, 0, TimeSpan.Zero);
 
     private EventoDelegadoConflictoAsignado? _eventoPublicado;
@@ -77,6 +78,22 @@ public sealed class AsignarDelegadoAplicacionTestApi
         return this;
     }
 
+    public AsignarDelegadoAplicacionTestApi DadoConflictoDeCoordinadorYaDelegado(Guid delegadoOriginalId)
+    {
+        _conflictoExistente = ConflictoInteresMother.Delegado(usuarioDelegadoId: delegadoOriginalId);
+        _postulacionSolicitudId = _conflictoExistente.PostulacionId;
+        _conflictoSolicitudId = _conflictoExistente.Id;
+        return this;
+    }
+
+    public AsignarDelegadoAplicacionTestApi DadoConflictoDeEvaluador()
+    {
+        _conflictoExistente = ConflictoInteresMother.DeEvaluador();
+        _postulacionSolicitudId = _conflictoExistente.PostulacionId;
+        _conflictoSolicitudId = _conflictoExistente.Id;
+        return this;
+    }
+
     public AsignarDelegadoAplicacionTestApi DadoConflictoInexistente()
     {
         _conflictoExistente = null;
@@ -94,6 +111,12 @@ public sealed class AsignarDelegadoAplicacionTestApi
     public AsignarDelegadoAplicacionTestApi DadoInvocador(Guid usuarioActorId)
     {
         _usuarioActorId = usuarioActorId;
+        return this;
+    }
+
+    public AsignarDelegadoAplicacionTestApi DadoIpOrigenActor(string? ipOrigenActor)
+    {
+        _ipOrigenActor = ipOrigenActor;
         return this;
     }
 
@@ -158,7 +181,8 @@ public sealed class AsignarDelegadoAplicacionTestApi
                     _postulacionSolicitudId,
                     _conflictoSolicitudId,
                     usuarioDelegadoId,
-                    tipoDelegado),
+                    tipoDelegado,
+                    _ipOrigenActor),
                 cancellationToken);
         }
         catch (Exception ex)
@@ -189,7 +213,8 @@ public sealed class AsignarDelegadoAplicacionTestApi
     public async Task<AsignarDelegadoAplicacionTestApi> EntoncesPublicaEventoDeDelegacionTrasCommitAsync(
         Guid usuarioActorEsperadoId,
         Guid delegadoEsperadoId,
-        string tipoDelegadoEsperado)
+        string tipoDelegadoEsperado,
+        string? ipOrigenActorEsperada = null)
     {
         await _publicadorAuditoria.Received(1)
             .PublicarDelegadoConflictoAsignadoAsync(
@@ -204,7 +229,7 @@ public sealed class AsignarDelegadoAplicacionTestApi
         _eventoPublicado.UsuarioDelegadoId.Should().Be(delegadoEsperadoId);
         _eventoPublicado.TipoDelegado.Should().Be(tipoDelegadoEsperado);
         _eventoPublicado.MotivoJustificado.Should().NotBeNullOrWhiteSpace();
-        _eventoPublicado.IpOrigen.Should().NotBeNullOrWhiteSpace();
+        _eventoPublicado.IpOrigen.Should().Be(ipOrigenActorEsperada ?? _ipOrigenActor);
 
         return this;
     }

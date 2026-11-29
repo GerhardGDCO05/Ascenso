@@ -164,7 +164,8 @@ public sealed class ConflictoInteres : AggregateRoot
         Guid usuarioDelegadoId,
         TipoDelegado tipoDelegado,
         DateTimeOffset fechaDelegacion,
-        Guid usuarioActorId)
+        Guid usuarioActorId,
+        bool delegadoTieneConflictoEnPostulacion = false)
     {
         ValidarArgumentosTemporalesYUsuario(fechaDelegacion, usuarioActorId, nameof(usuarioActorId));
 
@@ -187,6 +188,12 @@ public sealed class ConflictoInteres : AggregateRoot
         {
             throw new DelegadoInvalidoException(
                 "El usuario delegado debe ser válido y distinto del coordinador declarante.");
+        }
+
+        if (delegadoTieneConflictoEnPostulacion)
+        {
+            throw new DelegadoInvalidoException(
+                "El usuario propuesto como delegado presenta un conflicto de interés declarado sobre esta postulación.");
         }
 
         if (!Enum.IsDefined(tipoDelegado))
