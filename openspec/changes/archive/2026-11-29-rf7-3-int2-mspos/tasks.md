@@ -15,7 +15,7 @@
 ## 3. Verificación Integral y Actualización de Roadmaps
 
 - [x] 3.1 Ejecutar `dotnet format Ascenso.Postulaciones.sln --no-restore --include <archivos-tocados>`, `dotnet restore --locked-mode`, `dotnet build Ascenso.Postulaciones.sln --configuration Release` (0 advertencias, 0 errores) y la suite completa `dotnet test Ascenso.Postulaciones.sln` (incluyendo `ArchitectureTests` intacto) 100% en verde.
-- [ ] 3.2 Actualizar `openspec/roadmaps/por_integrante.md` y `openspec/roadmaps/por_microservicio.md` marcando `[x] HU 7.3` y completando `[x] RF-07`, y redactar la bitácora del cambio antes de archivar.
+- [x] 3.2 Actualizar `openspec/roadmaps/por_integrante.md` y `openspec/roadmaps/por_microservicio.md` marcando `[x] HU 7.3` y completando `[x] RF-07`, y redactar la bitácora del cambio antes de archivar (`ascenso-code-review` ejecutado, 3 ajustes aplicados y suite completa `1,769/1,769` en verde).
 
 ## Workflow follow-up
 

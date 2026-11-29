@@ -25,9 +25,10 @@
   - [x] HU 6.1: Conformación del comité evaluador por programa y convocatoria (2026-11-22)
   - [x] HU 6.2: Asignación de postulaciones a evaluadores del comité (2026-11-24)
   - [x] HU 6.3: Autorización de excepción de evaluador único por el coordinador (2026-11-24)
-- [ ] **RF-07**: Configuración de rúbricas de evaluación
+- [x] **RF-07**: Configuración de rúbricas de evaluación
   - [x] HU 7.1: Gestión de criterios, pesos porcentuales y publicación de rúbricas (2026-11-21)
   - [x] HU 7.2: Bloqueo de rúbricas publicadas al iniciar evaluación o primera calificación (2026-11-22)
+  - [x] HU 7.3: Duplicación y plantillas de rúbricas para futuros ciclos (2026-11-29)
 - [x] **RF-08**: Registro de puntuaciones y comentarios
   - [x] HU 8.1: Registro de puntuaciones y comentarios de evaluadores sobre postulaciones asignadas (2026-11-25)
   - [x] HU 8.2: Visibilidad post-cierre entre coevaluadores y validación del cierre del periodo de revisión (2026-11-25)
