@@ -22,6 +22,7 @@ internal static class TraductorExcepcionesPersistencia
     public const string IndiceResultadoConsolidadoConvocatoriaPosicionUnico = "ux_resultados_consolidados_ranking_convocatoria_posicion";
     public const string IndiceEntradaListaEsperaPostulacionUnico = "ux_entradas_lista_espera_postulacion";
     public const string IndiceEntradaListaEsperaConvocatoriaPosicionUnico = "ux_entradas_lista_espera_convocatoria_posicion";
+    public const string IndiceConflictoInteresDeclarantePostulacionUnico = "ux_conflictos_interes_declarante_postulacion";
 
     public static Exception? TraducirSiAplica(DbUpdateException excepcion)
     {
@@ -95,6 +96,11 @@ internal static class TraductorExcepcionesPersistencia
             return new ExcepcionConflictoConcurrencia(
                 "Ya existe una entrada en lista de espera con la misma posición de orden en la convocatoria.",
                 ExcepcionConflictoConcurrencia.CodigoRestriccionUnicidad);
+        }
+
+        if (string.Equals(pg.ConstraintName, IndiceConflictoInteresDeclarantePostulacionUnico, StringComparison.OrdinalIgnoreCase))
+        {
+            return new ConflictoInteresYaDeclaradoException();
         }
 
         return new ExcepcionConflictoConcurrencia(

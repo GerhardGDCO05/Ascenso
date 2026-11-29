@@ -160,6 +160,31 @@ builder.Services.AddAuthorization(options =>
             || context.User.Claims.Any(claim =>
                 string.Equals(claim.Type, "permissions", StringComparison.OrdinalIgnoreCase)
                 && string.Equals(claim.Value, PoliticasAutorizacionListaEspera.PermisoEscrituraInterna, StringComparison.Ordinal))));
+
+    options.AddPolicy(
+        PoliticasAutorizacionConflictosInteres.RegistroConflictoInteres,
+        policy => policy.RequireRole(
+            PoliticasAutorizacionConflictosInteres.RolMiembroComite,
+            PoliticasAutorizacionConflictosInteres.RolCoordinadorPrograma));
+
+    options.AddPolicy(
+        PoliticasAutorizacionConflictosInteres.ConsultaConflictosInteresPostulacion,
+        policy => policy.RequireRole(
+            PoliticasAutorizacionConflictosInteres.RolMiembroComite,
+            PoliticasAutorizacionConflictosInteres.RolCoordinadorPrograma,
+            PoliticasAutorizacionConflictosInteres.RolDireccion));
+
+    options.AddPolicy(
+        PoliticasAutorizacionConflictosInteres.ListadoAlertasConflictosInteres,
+        policy => policy.RequireRole(
+            PoliticasAutorizacionConflictosInteres.RolCoordinadorPrograma,
+            PoliticasAutorizacionConflictosInteres.RolDireccion));
+
+    options.AddPolicy(
+        PoliticasAutorizacionConflictosInteres.GestionDelegacionConflictoInteres,
+        policy => policy.RequireRole(
+            PoliticasAutorizacionConflictosInteres.RolCoordinadorPrograma,
+            PoliticasAutorizacionConflictosInteres.RolDireccion));
 });
 builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, ManejadorResultadoAutorizacionRubricas>();
 

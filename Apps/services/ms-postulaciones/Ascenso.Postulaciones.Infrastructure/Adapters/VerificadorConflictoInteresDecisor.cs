@@ -1,13 +1,22 @@
 using Ascenso.Postulaciones.Domain.Interfaces;
+using Ascenso.Postulaciones.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace Ascenso.Postulaciones.Infrastructure.Adapters;
 
 /// <summary>
-/// Adaptador por defecto sin operación para la verificación de conflictos de interés del usuario decisor
-/// hasta la implementación de RF-39 (<c>ConflictoInteres</c>).
+/// Adaptador EF Core real para verificar si un usuario decisor tiene un <c>ConflictoInteres</c>
+/// declarado sobre alguna de las postulaciones consultadas de la convocatoria (RN-POS-06).
 /// </summary>
-public sealed class VerificadorConflictoInteresDecisorSinOperacion : IVerificadorConflictoInteresDecisor
+public sealed class VerificadorConflictoInteresDecisor : IVerificadorConflictoInteresDecisor
 {
+    private readonly PostulacionesDbContext _contexto;
+
+    public VerificadorConflictoInteresDecisor(PostulacionesDbContext contexto)
+    {
+        _contexto = contexto ?? throw new ArgumentNullException(nameof(contexto));
+    }
+
     public Task<bool> TieneConflictoEnPostulacionesAsync(
         Guid convocatoriaId,
         Guid usuarioDecisorId,
@@ -37,6 +46,12 @@ public sealed class VerificadorConflictoInteresDecisorSinOperacion : IVerificado
                 nameof(postulacionIds));
         }
 
-        return Task.FromResult(false);
+        return _contexto.ConflictosInteres
+            .AsNoTracking()
+            .AnyAsync(
+                conflicto => conflicto.UsuarioDeclaranteId == usuarioDecisorId
+                    && conflicto.ConvocatoriaId == convocatoriaId
+                    && postulacionIds.Contains(conflicto.PostulacionId),
+                cancellationToken);
     }
 }

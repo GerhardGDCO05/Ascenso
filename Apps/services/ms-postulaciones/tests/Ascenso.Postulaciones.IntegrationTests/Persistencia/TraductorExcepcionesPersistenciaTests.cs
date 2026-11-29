@@ -149,6 +149,19 @@ public sealed class TraductorExcepcionesPersistenciaTests
     }
 
     [Fact]
+    public void Debe_TraducirAConflictoInteresYaDeclarado_Cuando_FallaIndiceDeConflictoPorDeclaranteYPostulacion()
+    {
+        var excepcion = CrearDbUpdateUnicidad(
+            TraductorExcepcionesPersistencia.IndiceConflictoInteresDeclarantePostulacionUnico);
+
+        var traducida = TraductorExcepcionesPersistencia.TraducirSiAplica(excepcion);
+
+        var duplicado = traducida.Should().BeOfType<ConflictoInteresYaDeclaradoException>().Subject;
+        duplicado.Codigo.Should().Be(ConflictoInteresYaDeclaradoException.CodigoError);
+        duplicado.EstadoHttp.Should().Be(409);
+    }
+
+    [Fact]
     public void Debe_TraducirAConflictoConCodigoRestriccionUnicidad_Cuando_FallaOtraRestriccionUnica()
     {
         var excepcion = CrearDbUpdateUnicidad("ux_otra_restriccion");

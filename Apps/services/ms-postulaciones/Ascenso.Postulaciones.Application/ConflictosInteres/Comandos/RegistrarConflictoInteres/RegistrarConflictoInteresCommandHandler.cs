@@ -185,7 +185,15 @@ public sealed class RegistrarConflictoInteresCommandHandler
             _resultadoConsolidadoRepository.Eliminar(resultadoConsolidado);
         }
 
-        await _unitOfWork.GuardarCambiosAsync(cancellationToken);
+        try
+        {
+            await _unitOfWork.GuardarCambiosAsync(cancellationToken);
+        }
+        catch (AsignacionDuplicadaException) when (resultado.AsignacionReemplazo is not null)
+        {
+            throw new ExcepcionConflictoConcurrencia(
+                "El evaluador seleccionado como reemplazo fue asignado concurrentemente a la postulación. Reintente la operación.");
+        }
 
         if (resultadoConsolidado is not null)
         {

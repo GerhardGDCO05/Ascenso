@@ -67,34 +67,34 @@
 
 ### 13. Persistencia EF Core y migración
 
-- [ ] 13.1 Crear `ConflictoInteresConfiguracion` (tabla `postulaciones.conflictos_interes`, enums `VARCHAR`, `timestamptz`, `CHECK`, índice único `(usuario_declarante_id, postulacion_id)` e índices de consulta, FKs sin cascada, `version`) y registrar el `DbSet`; verificar que el modelo compila.
-- [ ] 13.2 Generar la migración nueva `ConflictosInteres` (sin editar migraciones previas), reemplazar `new[] { ... }` por `[...]` si dispara `CA1861`, y verificar `dotnet ef migrations has-pending-model-changes` sin pendientes y `dotnet build --configuration Release` limpio.
-- [ ] 13.3 Prueba de integración de migración (`MigracionConflictosInteresTests`, estilo de las existentes): tabla, columnas, índices y `CHECK` presentes y `Down` revierte; verificar en verde.
+- [x] 13.1 Crear `ConflictoInteresConfiguracion` (tabla `postulaciones.conflictos_interes`, enums `VARCHAR`, `timestamptz`, `CHECK`, índice único `(usuario_declarante_id, postulacion_id)` e índices de consulta, FKs sin cascada, `version`) y registrar el `DbSet`; verificar que el modelo compila.
+- [x] 13.2 Generar la migración nueva `ConflictosInteres` (sin editar migraciones previas), reemplazar `new[] { ... }` por `[...]` si dispara `CA1861`, y verificar `dotnet ef migrations has-pending-model-changes` sin pendientes y `dotnet build --configuration Release` limpio.
+- [x] 13.3 Prueba de integración de migración (`MigracionConflictosInteresTests`, estilo de las existentes): tabla, columnas, índices y `CHECK` presentes y `Down` revierte; verificar en verde.
 
 ### 14. Repositorios, adaptadores y DI
 
-- [ ] 14.1 Implementar `ConflictoInteresRepository` (lecturas con `AsNoTracking`, paginación) e `ConsultaContextoConflictoInteresRepository` (convocatoria desde asignaciones o resultados consolidados); verificar con pruebas de repositorio sobre PostgreSQL real.
-- [ ] 14.2 Implementar `VerificadorConflictoInteresDecisor` real, eliminar `VerificadorConflictoInteresDecisorSinOperacion` y su prueba (*replace, don't layer*), e implementar `PublicadorAuditoriaSinOperacion` documentando techo y condición de reemplazo (`DEC-08`) en comentario breve; verificar con pruebas del adaptador real (conflicto en grupo, ajeno al grupo, otra convocatoria).
-- [ ] 14.3 Registrar en `DependencyInjection` (repositorios, verificador real, publicador no-op, adaptador `IRegistradorFalloAuditoria` sobre `ILogger`, handlers) y traducir la violación del índice único en `TraductorExcepcionesPersistencia` a `ConflictoInteresYaDeclaradoException`; verificar `InyeccionDependenciasTests` y la traducción con un test de integración.
-- [ ] 14.4 Extender `AsignacionEvaluacionRepository`/consultas de RF-06 solo con métodos aditivos necesarios (usuarios con conflicto, pendientes por postulación) e implementar `ResultadoConsolidadoRepository.Eliminar` en EF Core (S-3); verificar que las pruebas previas de repositorios siguen verdes y probar la eliminación del provisional sobre PostgreSQL real.
+- [x] 14.1 Implementar `ConflictoInteresRepository` (lecturas con `AsNoTracking`, paginación) e `ConsultaContextoConflictoInteresRepository` (convocatoria desde asignaciones o resultados consolidados); verificar con pruebas de repositorio sobre PostgreSQL real.
+- [x] 14.2 Implementar `VerificadorConflictoInteresDecisor` real, eliminar `VerificadorConflictoInteresDecisorSinOperacion` y su prueba (*replace, don't layer*), e implementar `PublicadorAuditoriaSinOperacion` documentando techo y condición de reemplazo (`DEC-08`) en comentario breve; verificar con pruebas del adaptador real (conflicto en grupo, ajeno al grupo, otra convocatoria).
+- [x] 14.3 Registrar en `DependencyInjection` (repositorios, verificador real, publicador no-op, adaptador `IRegistradorFalloAuditoria` sobre `ILogger`, handlers) y traducir la violación del índice único en `TraductorExcepcionesPersistencia` a `ConflictoInteresYaDeclaradoException`; verificar `InyeccionDependenciasTests` y la traducción con un test de integración.
+- [x] 14.4 Extender `AsignacionEvaluacionRepository`/consultas de RF-06 solo con métodos aditivos necesarios (usuarios con conflicto, pendientes por postulación) e implementar `ResultadoConsolidadoRepository.Eliminar` en EF Core (S-3); verificar que las pruebas previas de repositorios siguen verdes y probar la eliminación del provisional sobre PostgreSQL real.
 
 ### 15. API y seguridad
 
-- [ ] 15.1 Crear `PoliticasAutorizacionConflictosInteres` (registro: `MIEMBRO_COMITE` o `COORDINADOR_PROGRAMA`; consulta: + `DIRECCION`; alertas y delegación: `COORDINADOR_PROGRAMA` o `DIRECCION`) siguiendo el estilo de `PoliticasAutorizacionAsignaciones`, reutilizando `ManejadorResultadoAutorizacionRubricas` para `403 PERMISO_DENEGADO`; verificar con `AutorizacionConflictosInteresTests`.
-- [ ] 15.2 Crear `ConflictosInteresController` con las 4 rutas del diseño, DTO de request que **no** incluye `ipOrigen`, y lectura de `HttpContext.Connection.RemoteIpAddress` (`MapToIPv4`) en el servidor; mapear nuevas excepciones a `ProblemDetails` con `codigo`; verificar contratos en `SwaggerApiTests` y `ConflictosInteresControllerTests` (201+`Location`, 400, 401, 403, 404, 409, 422).
-- [ ] 15.3 Verificar en integración que `ipOrigen` persistida proviene de la conexión y que un `ipOrigen` en el body se ignora, y que ninguna respuesta expone `ipOrigen`.
+- [x] 15.1 Crear `PoliticasAutorizacionConflictosInteres` (registro: `MIEMBRO_COMITE` o `COORDINADOR_PROGRAMA`; consulta: + `DIRECCION`; alertas y delegación: `COORDINADOR_PROGRAMA` o `DIRECCION`) siguiendo el estilo de `PoliticasAutorizacionAsignaciones`, reutilizando `ManejadorResultadoAutorizacionRubricas` para `403 PERMISO_DENEGADO`; verificar con `AutorizacionConflictosInteresTests`.
+- [x] 15.2 Crear `ConflictosInteresController` con las 4 rutas del diseño, DTO de request que **no** incluye `ipOrigen`, y lectura de `HttpContext.Connection.RemoteIpAddress` (`MapToIPv4`) en el servidor; mapear nuevas excepciones a `ProblemDetails` con `codigo`; verificar contratos en `SwaggerApiTests` y `ConflictosInteresControllerTests` (201+`Location`, 400, 401, 403, 404, 409, 422).
+- [x] 15.3 Verificar en integración que `ipOrigen` persistida proviene de la conexión y que un `ipOrigen` en el body se ignora, y que ninguna respuesta expone `ipOrigen`.
 
 ### 16. Pruebas de integración de comportamiento y concurrencia
 
-- [ ] 16.1 Flujo completo evaluador sobre PostgreSQL real: asignación `COMPLETADA` + evaluación `ENVIADA_DEFINITIVA` → declaración → asignación `REASIGNADA_POR_CONFLICTO`, evaluación `INVALIDADA_POR_CONFLICTO` con puntaje conservado, reemplazo creado; y variante `REEMPLAZO_PENDIENTE`; verificar atomicidad (rollback completo ante fallo).
-- [ ] 16.2 Concurrencia real con `Task.WhenAll` y `IServiceScope`/`DbContext` independientes: declaraciones duplicadas del mismo usuario (una `201`, otra `409 CONFLICTO_INTERES_YA_DECLARADO`), dos declaraciones que compiten por el mismo reemplazo (`C1`/`C5`, `409 CONFLICTO_CONCURRENCIA` sin datos parciales) y delegaciones simultáneas.
-- [ ] 16.3 `CHECK` de coherencia y `irreversible = true` probados con inserciones directas inválidas (filas parcialmente nulas incluidas) contra PostgreSQL real; verificar rechazo.
-- [ ] 16.4 Integración de bloqueos: coordinador con conflicto recibe `403 CONFLICTO_INTERES_DECISOR` en `excepcion-evaluador-unico` y en la resolución de casos límite de RF-10 (con adaptador real), sin bloqueo en otra postulación; `409 CONSOLIDACION_CERRADA` con ranking `CONFIRMADO`.
-- [ ] 16.5 Delegación e2e (`DIRECCION` y otro coordinador, `409 DELEGACION_YA_ASIGNADA`, `403` al declarante) y RF-06 e2e (`EVALUADOR_CON_CONFLICTO_INTERES`, cierre de `REEMPLAZO_PENDIENTE`).
+- [x] 16.1 Flujo completo evaluador sobre PostgreSQL real: asignación `COMPLETADA` + evaluación `ENVIADA_DEFINITIVA` → declaración → asignación `REASIGNADA_POR_CONFLICTO`, evaluación `INVALIDADA_POR_CONFLICTO` con puntaje conservado, reemplazo creado; y variante `REEMPLAZO_PENDIENTE`; verificar atomicidad (rollback completo ante fallo).
+- [x] 16.2 Concurrencia real con `Task.WhenAll` y `IServiceScope`/`DbContext` independientes: declaraciones duplicadas del mismo usuario (una `201`, otra `409 CONFLICTO_INTERES_YA_DECLARADO`), dos declaraciones que compiten por el mismo reemplazo (`C1`/`C5`, `409 CONFLICTO_CONCURRENCIA` sin datos parciales) y delegaciones simultáneas.
+- [x] 16.3 `CHECK` de coherencia y `irreversible = true` probados con inserciones directas inválidas (filas parcialmente nulas incluidas) contra PostgreSQL real; verificar rechazo.
+- [x] 16.4 Integración de bloqueos: coordinador con conflicto recibe `403 CONFLICTO_INTERES_DECISOR` en `excepcion-evaluador-unico` y en la resolución de casos límite de RF-10 (con adaptador real), sin bloqueo en otra postulación; `409 CONSOLIDACION_CERRADA` con ranking `CONFIRMADO`.
+- [x] 16.5 Delegación e2e (`DIRECCION` y otro coordinador, `409 DELEGACION_YA_ASIGNADA`, `403` al declarante) y RF-06 e2e (`EVALUADOR_CON_CONFLICTO_INTERES`, cierre de `REEMPLAZO_PENDIENTE`).
 
 ### 17. Verificación final
 
-- [ ] 17.1 Ejecutar `dotnet restore --locked-mode` (sin cambios en `packages.lock.json`), `dotnet build --configuration Release` (0 advertencias/errores), `dotnet test` de toda la solución en verde, `dotnet format --verify-no-changes --no-restore --include <rutas nuevas/modificadas>` y `ascenso-code-review`; confirmar cero archivos modificados fuera de `Apps/services/ms-postulaciones/` y de este cambio.
+- [x] 17.1 Ejecutar `dotnet restore --locked-mode` (sin cambios en `packages.lock.json`), `dotnet build --configuration Release` (0 advertencias/errores), `dotnet test` de toda la solución en verde, `dotnet format --verify-no-changes --no-restore --include <rutas nuevas/modificadas>` y `ascenso-code-review`; confirmar cero archivos modificados fuera de `Apps/services/ms-postulaciones/` y de este cambio. *(Nota: `ascenso-code-review` queda diferido al turno siguiente en sesión limpia por instrucción explícita.)*
 
 ## Workflow follow-up
 

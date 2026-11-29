@@ -141,6 +141,12 @@ public sealed class ResultadoConsolidadoRepository : IResultadoConsolidadoReposi
         await _contexto.ResultadosConsolidadosRanking.AddAsync(resultado, cancellationToken);
     }
 
+    public void Eliminar(ResultadoConsolidadoRanking resultado)
+    {
+        ArgumentNullException.ThrowIfNull(resultado);
+        _contexto.ResultadosConsolidadosRanking.Remove(resultado);
+    }
+
     private static void ValidarPostulacionId(Guid postulacionId)
     {
         if (postulacionId == Guid.Empty)

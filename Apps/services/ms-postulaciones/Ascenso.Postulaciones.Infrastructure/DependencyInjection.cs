@@ -1,3 +1,4 @@
+using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Infrastructure.Adapters;
 using Ascenso.Postulaciones.Infrastructure.Persistence;
@@ -50,9 +51,13 @@ public static class DependencyInjection
         services.AddScoped<IRankingConvocatoriaRepository, RankingConvocatoriaRepository>();
         services.AddScoped<IConsultaEstadoEvaluacionesConvocatoriaRepository, ConsultaEstadoEvaluacionesConvocatoriaRepository>();
         services.AddScoped<IConsultaJefaturaComiteRepository, ConsultaJefaturaComiteRepository>();
-        services.AddScoped<IVerificadorConflictoInteresDecisor, VerificadorConflictoInteresDecisorSinOperacion>();
+        services.AddScoped<IVerificadorConflictoInteresDecisor, VerificadorConflictoInteresDecisor>();
         services.AddScoped<IEntradaListaEsperaRepository, EntradaListaEsperaRepository>();
         services.AddScoped<IGestorConcurrenciaListaEspera, GestorConcurrenciaListaEsperaPostgreSql>();
+        services.AddScoped<IConflictoInteresRepository, ConflictoInteresRepository>();
+        services.AddScoped<IConsultaContextoConflictoInteresRepository, ConsultaContextoConflictoInteresRepository>();
+        services.AddScoped<IPublicadorAuditoria, PublicadorAuditoriaSinOperacion>();
+        services.AddScoped<IRegistradorFalloAuditoria, RegistradorFalloAuditoriaLogger>();
 
         if (configuration is not null)
         {

@@ -2,6 +2,7 @@ using Ascenso.Postulaciones.Domain.Asignaciones.Agregados;
 using Ascenso.Postulaciones.Domain.Asignaciones.Entidades;
 using Ascenso.Postulaciones.Domain.Comites.Agregados;
 using Ascenso.Postulaciones.Domain.Comites.Entidades;
+using Ascenso.Postulaciones.Domain.ConflictosInteres.Agregados;
 using Ascenso.Postulaciones.Domain.Consolidacion.Agregados;
 using Ascenso.Postulaciones.Domain.Evaluaciones.Agregados;
 using Ascenso.Postulaciones.Domain.Evaluaciones.Entidades;
@@ -51,6 +52,8 @@ public sealed class PostulacionesDbContext : DbContext, IUnitOfWork
     public DbSet<ResultadoConsolidadoRanking> ResultadosConsolidadosRanking => Set<ResultadoConsolidadoRanking>();
 
     public DbSet<EntradaListaEspera> EntradasListaEspera => Set<EntradaListaEspera>();
+
+    public DbSet<ConflictoInteres> ConflictosInteres => Set<ConflictoInteres>();
 
     public async Task<int> GuardarCambiosAsync(CancellationToken cancellationToken = default)
     {

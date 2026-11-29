@@ -303,6 +303,136 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.ConflictosInteres.Agregados.ConflictoInteres", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AsignacionReasignadaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asignacion_reasignada_id");
+
+                    b.Property<Guid?>("AsignacionReemplazoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asignacion_reemplazo_id");
+
+                    b.Property<Guid>("ConvocatoriaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("convocatoria_id");
+
+                    b.Property<Guid?>("DelegadoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delegado_por_usuario_id");
+
+                    b.Property<string>("EstadoSeguimiento")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar")
+                        .HasColumnName("estado_seguimiento");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateTimeOffset>("FechaDeclaracion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_declaracion");
+
+                    b.Property<DateTimeOffset?>("FechaDelegacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_delegacion");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<string>("IpOrigen")
+                        .HasMaxLength(45)
+                        .HasColumnType("character varying(45)")
+                        .HasColumnName("ip_origen");
+
+                    b.Property<bool>("Irreversible")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("irreversible");
+
+                    b.Property<string>("MotivoJustificado")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("motivo_justificado");
+
+                    b.Property<Guid>("PostulacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("postulacion_id");
+
+                    b.Property<string>("RolDeclarante")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar")
+                        .HasColumnName("rol_declarante");
+
+                    b.Property<string>("TipoDelegado")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar")
+                        .HasColumnName("tipo_delegado");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioDeclaranteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_declarante_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<Guid?>("UsuarioReemplazoDelegadoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_reemplazo_delegado_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_conflictos_interes");
+
+                    b.HasIndex("AsignacionReasignadaId");
+
+                    b.HasIndex("AsignacionReemplazoId");
+
+                    b.HasIndex("PostulacionId")
+                        .HasDatabaseName("ix_conflictos_interes_postulacion");
+
+                    b.HasIndex("UsuarioDeclaranteId", "PostulacionId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_conflictos_interes_declarante_postulacion");
+
+                    b.HasIndex("ConvocatoriaId", "EstadoSeguimiento", "FechaDeclaracion")
+                        .HasDatabaseName("ix_conflictos_interes_convocatoria_estado");
+
+                    b.ToTable("conflictos_interes", "postulaciones", t =>
+                        {
+                            t.HasCheckConstraint("ck_conflictos_interes_coherencia", "(rol_declarante = 'EVALUADOR' AND asignacion_reasignada_id IS NOT NULL AND estado_seguimiento IN ('REEMPLAZADO', 'REEMPLAZO_PENDIENTE') AND tipo_delegado IS NULL AND usuario_reemplazo_delegado_id IS NULL AND fecha_delegacion IS NULL AND delegado_por_usuario_id IS NULL AND ((estado_seguimiento = 'REEMPLAZADO' AND asignacion_reemplazo_id IS NOT NULL AND asignacion_reemplazo_id <> asignacion_reasignada_id) OR (estado_seguimiento = 'REEMPLAZO_PENDIENTE' AND asignacion_reemplazo_id IS NULL))) OR (rol_declarante = 'COORDINADOR' AND asignacion_reasignada_id IS NULL AND asignacion_reemplazo_id IS NULL AND ((estado_seguimiento = 'DELEGACION_PENDIENTE' AND tipo_delegado IS NULL AND usuario_reemplazo_delegado_id IS NULL AND fecha_delegacion IS NULL AND delegado_por_usuario_id IS NULL) OR (estado_seguimiento = 'DELEGADO' AND tipo_delegado IS NOT NULL AND usuario_reemplazo_delegado_id IS NOT NULL AND fecha_delegacion IS NOT NULL AND delegado_por_usuario_id IS NOT NULL))) OR rol_declarante NOT IN ('EVALUADOR', 'COORDINADOR') OR estado_seguimiento NOT IN ('REEMPLAZADO', 'REEMPLAZO_PENDIENTE', 'DELEGACION_PENDIENTE', 'DELEGADO') OR (tipo_delegado IS NOT NULL AND tipo_delegado NOT IN ('COORDINADOR', 'DIRECCION'))");
+
+                            t.HasCheckConstraint("ck_conflictos_interes_estado", "estado_seguimiento IN ('REEMPLAZADO', 'REEMPLAZO_PENDIENTE', 'DELEGACION_PENDIENTE', 'DELEGADO')");
+
+                            t.HasCheckConstraint("ck_conflictos_interes_irreversible", "irreversible = true");
+
+                            t.HasCheckConstraint("ck_conflictos_interes_motivo", "length(btrim(motivo_justificado)) >= 10");
+
+                            t.HasCheckConstraint("ck_conflictos_interes_rol", "rol_declarante IN ('EVALUADOR', 'COORDINADOR')");
+
+                            t.HasCheckConstraint("ck_conflictos_interes_tipo_delegado", "tipo_delegado IS NULL OR tipo_delegado IN ('COORDINADOR', 'DIRECCION')");
+                        });
+                });
+
             modelBuilder.Entity("Ascenso.Postulaciones.Domain.Consolidacion.Agregados.ResultadoConsolidadoRanking", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1163,6 +1293,21 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_miembros_comite_comites");
+                });
+
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.ConflictosInteres.Agregados.ConflictoInteres", b =>
+                {
+                    b.HasOne("Ascenso.Postulaciones.Domain.Asignaciones.Agregados.AsignacionEvaluacion", null)
+                        .WithMany()
+                        .HasForeignKey("AsignacionReasignadaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_conflictos_interes_asignacion_reasignada");
+
+                    b.HasOne("Ascenso.Postulaciones.Domain.Asignaciones.Agregados.AsignacionEvaluacion", null)
+                        .WithMany()
+                        .HasForeignKey("AsignacionReemplazoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_conflictos_interes_asignacion_reemplazo");
                 });
 
             modelBuilder.Entity("Ascenso.Postulaciones.Domain.Evaluaciones.Agregados.Evaluacion", b =>
