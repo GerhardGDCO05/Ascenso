@@ -40,7 +40,7 @@ El sistema `MS-POS` SHALL excluir de toda asignación (manual o automática, RF-
 
 ### Requirement: Cierre de reemplazos pendientes al completar la asignación
 
-El sistema `MS-POS` SHALL, cuando una asignación manual de RF-06 cree nuevas asignaciones vigentes sobre una postulación con conflictos en `REEMPLAZO_PENDIENTE`, vincular cada nueva asignación al conflicto pendiente más antiguo (orden `fechaDeclaracion ASC`) llevándolo a `REEMPLAZADO` con `asignacionReemplazoId`, dentro de la misma transacción, sin exceder la cantidad de asignaciones nuevas creadas.
+El sistema `MS-POS` SHALL, cuando cualquier asignación nueva de RF-06 (manual o automática) cree nuevas asignaciones vigentes sobre una postulación con conflictos en `REEMPLAZO_PENDIENTE`, vincular cada nueva asignación al conflicto pendiente más antiguo (orden `fechaDeclaracion ASC`) llevándolo a `REEMPLAZADO` con `asignacionReemplazoId`, dentro de la misma transacción, sin exceder la cantidad de asignaciones nuevas creadas.
 
 #### Scenario: Asignación manual cierra un reemplazo pendiente
 

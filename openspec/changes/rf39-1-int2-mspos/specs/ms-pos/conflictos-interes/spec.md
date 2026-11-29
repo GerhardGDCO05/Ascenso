@@ -139,13 +139,13 @@ El sistema `MS-POS` SHALL intentar, dentro de la misma transacción de la declar
 
 #### Scenario: Reemplazo simultáneo del mismo candidato por dos declaraciones
 
-- **GIVEN** dos evaluadores de postulaciones distintas o de la misma postulación que declaran a la vez y cuyo mejor candidato coincide
+- **GIVEN** dos evaluadores de la misma postulación que declaran a la vez y cuyo mejor candidato coincide
 - **WHEN** ambas transacciones confirman
 - **THEN** ninguna deja datos parciales: la que pierde la carrera responde `409 Conflict` con `codigo = CONFLICTO_CONCURRENCIA` y puede reintentarse.
 
 ### Requirement: Consolidación cerrada bloquea la declaración del evaluador
 
-El sistema `MS-POS` SHALL rechazar con `409 Conflict` y `codigo = CONSOLIDACION_CERRADA` la declaración de un evaluador cuando el `ResultadoConsolidadoRanking` de la postulación esté en `CONFIRMADO` (RF-09), sin persistir cambios. Cuando el resultado esté `PROVISIONAL`, SHALL persistir la declaración y SHALL solicitar el recálculo automático de la consolidación tras confirmar la transacción.
+El sistema `MS-POS` SHALL rechazar con `409 Conflict` y `codigo = CONSOLIDACION_CERRADA` la declaración de un evaluador cuando el `ResultadoConsolidadoRanking` de la postulación esté en `CONFIRMADO` (RF-09) o posea una decisión formal de caso límite (`TieneDecisionCasoLimite = true`, RF-10), sin persistir cambios. Cuando el resultado esté `PROVISIONAL` sin decisión de caso límite, SHALL eliminar ese resultado provisional dentro de la misma transacción del conflicto y SHALL solicitar `IntentarConsolidarAutomaticamenteAsync` una vez tras confirmar la transacción (recreando un `PROVISIONAL` limpio si quedan al menos dos evaluaciones definitivas y ninguna asignación pendiente, o dejándola sin resultado consolidado en caso contrario para que `ConfirmarRanking` bloquee correctamente).
 
 #### Scenario: Ranking confirmado
 
@@ -153,11 +153,17 @@ El sistema `MS-POS` SHALL rechazar con `409 Conflict` y `codigo = CONSOLIDACION_
 - **WHEN** el evaluador declara conflicto
 - **THEN** responde `409 Conflict` con `codigo = CONSOLIDACION_CERRADA`, la evaluación sigue `ENVIADA_DEFINITIVA`, la asignación sigue `COMPLETADA` y no existe `ConflictoInteres` nuevo.
 
-#### Scenario: Consolidación provisional
+#### Scenario: Consolidación provisional con decisión formal de caso límite
 
-- **GIVEN** una postulación con consolidación `PROVISIONAL` calculada con la evaluación del declarante
+- **GIVEN** una postulación con consolidación `PROVISIONAL` que ya cuenta con una decisión de caso límite de RF-10
+- **WHEN** un evaluador declara conflicto
+- **THEN** responde `409 Conflict` con `codigo = CONSOLIDACION_CERRADA` y no persiste cambios.
+
+#### Scenario: Consolidación provisional sin decisión de caso límite
+
+- **GIVEN** una postulación con consolidación `PROVISIONAL` (sin decisión de caso límite) calculada con la evaluación del declarante
 - **WHEN** el evaluador declara conflicto
-- **THEN** la declaración se persiste y el recálculo automático se solicita una vez tras el commit, excluyendo la evaluación invalidada.
+- **THEN** el resultado provisional previo se elimina en la misma transacción de la declaración y el recálculo automático se solicita una vez tras el commit, excluyendo la evaluación invalidada (sin dejar un resultado provisional obsoleto si quedan menos de dos evaluaciones definitivas o una asignación pendiente).
 
 ### Requirement: Declaración del coordinador con bloqueo real de facultades
 

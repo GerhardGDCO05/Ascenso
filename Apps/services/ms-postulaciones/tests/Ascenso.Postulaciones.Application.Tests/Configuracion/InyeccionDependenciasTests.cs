@@ -4,11 +4,16 @@ using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerAsignacion
 using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerCargaEvaluadoresComite;
 using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerExcepcionEvaluadorUnico;
 using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerMisAsignaciones;
+using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
 using Ascenso.Postulaciones.Application.Comites.Comandos.AgregarMiembroComite;
 using Ascenso.Postulaciones.Application.Comites.Comandos.CrearComiteEvaluador;
 using Ascenso.Postulaciones.Application.Comites.Comandos.DesvincularMiembroComite;
 using Ascenso.Postulaciones.Application.Comites.Consultas.ObtenerComiteEvaluador;
 using Ascenso.Postulaciones.Application.Comites.Consultas.ObtenerComitePorPrograma;
+using Ascenso.Postulaciones.Application.ConflictosInteres.Comandos.AsignarDelegadoConflictoInteres;
+using Ascenso.Postulaciones.Application.ConflictosInteres.Comandos.RegistrarConflictoInteres;
+using Ascenso.Postulaciones.Application.ConflictosInteres.Consultas.ListarConflictosInteres;
+using Ascenso.Postulaciones.Application.ConflictosInteres.Consultas.ObtenerConflictosInteresPostulacion;
 using Ascenso.Postulaciones.Application.Consolidacion.Comandos.ConfirmarRankingConvocatoria;
 using Ascenso.Postulaciones.Application.Consolidacion.Comandos.ConsolidarPostulacion;
 using Ascenso.Postulaciones.Application.Consolidacion.Comandos.ResolverCasoLimiteRanking;
@@ -85,6 +90,10 @@ public sealed class InyeccionDependenciasTests
         servicios.AddSingleton(Substitute.For<IUnitOfWork>());
         servicios.AddSingleton(Substitute.For<IEntradaListaEsperaRepository>());
         servicios.AddSingleton(Substitute.For<IGestorConcurrenciaListaEspera>());
+        servicios.AddSingleton(Substitute.For<IConflictoInteresRepository>());
+        servicios.AddSingleton(Substitute.For<IConsultaContextoConflictoInteresRepository>());
+        servicios.AddSingleton(Substitute.For<IPublicadorAuditoria>());
+        servicios.AddSingleton(Substitute.For<IRegistradorFalloAuditoria>());
         servicios.AddSingleton(TimeProvider.System);
 
         servicios.AgregarAplicacionPostulaciones();
@@ -175,6 +184,14 @@ public sealed class InyeccionDependenciasTests
         alcance.ServiceProvider.GetRequiredService<RegistrarVacanteLiberadaCommandHandler>()
             .Should().NotBeNull();
         alcance.ServiceProvider.GetRequiredService<PromoverCandidatoListaEsperaCommandHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<RegistrarConflictoInteresCommandHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<AsignarDelegadoConflictoInteresCommandHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<ObtenerConflictosInteresPostulacionQueryHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<ListarConflictosInteresQueryHandler>()
             .Should().NotBeNull();
 
         var validadoresRegistro = alcance.ServiceProvider
@@ -374,5 +391,29 @@ public sealed class InyeccionDependenciasTests
 
         validadoresPromoverCandidato.Should().ContainSingle(
             validador => validador is PromoverCandidatoListaEsperaCommandValidator);
+
+        var validadoresRegistrarConflicto = alcance.ServiceProvider
+            .GetServices<IValidator<RegistrarConflictoInteresCommand>>();
+
+        validadoresRegistrarConflicto.Should().ContainSingle(
+            validador => validador is RegistrarConflictoInteresCommandValidator);
+
+        var validadoresAsignarDelegado = alcance.ServiceProvider
+            .GetServices<IValidator<AsignarDelegadoConflictoInteresCommand>>();
+
+        validadoresAsignarDelegado.Should().ContainSingle(
+            validador => validador is AsignarDelegadoConflictoInteresCommandValidator);
+
+        var validadoresObtenerConflictos = alcance.ServiceProvider
+            .GetServices<IValidator<ObtenerConflictosInteresPostulacionQuery>>();
+
+        validadoresObtenerConflictos.Should().ContainSingle(
+            validador => validador is ObtenerConflictosInteresPostulacionQueryValidator);
+
+        var validadoresListarConflictos = alcance.ServiceProvider
+            .GetServices<IValidator<ListarConflictosInteresQuery>>();
+
+        validadoresListarConflictos.Should().ContainSingle(
+            validador => validador is ListarConflictosInteresQueryValidator);
     }
 }

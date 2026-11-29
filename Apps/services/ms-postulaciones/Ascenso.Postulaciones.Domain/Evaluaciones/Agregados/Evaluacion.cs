@@ -18,6 +18,8 @@ public sealed class Evaluacion : AggregateRoot
 {
     public const int LongitudMaximaComentariosGenerales = 2000;
 
+    public const int LongitudMaximaMotivoInvalidacion = 1000;
+
     private readonly List<CalificacionCriterio> _calificaciones = [];
 
     // Constructor requerido por los adaptadores de persistencia.
@@ -237,6 +239,37 @@ public sealed class Evaluacion : AggregateRoot
         PuntajeTotalPonderado = puntajeTotal;
         FechaEnvio = FechaUltimaModificacion;
         Estado = EstadoEvaluacion.EnviadaDefinitiva;
+    }
+
+    public void InvalidarPorConflicto(
+        string motivoInvalidacion,
+        DateTimeOffset ahora,
+        Guid usuarioEvaluadorId)
+    {
+        ValidarArgumentosTemporalesYUsuario(ahora, usuarioEvaluadorId);
+        AsegurarPertenencia(usuarioEvaluadorId);
+
+        if (Estado == EstadoEvaluacion.InvalidadaPorConflicto)
+        {
+            throw new EvaluacionInvalidadaException();
+        }
+
+        if (string.IsNullOrWhiteSpace(motivoInvalidacion))
+        {
+            throw new EvaluacionInvalidaException(
+                "El motivo de invalidación por conflicto de interés es obligatorio.");
+        }
+
+        var motivoNormalizado = motivoInvalidacion.Trim();
+        if (motivoNormalizado.Length > LongitudMaximaMotivoInvalidacion)
+        {
+            throw new EvaluacionInvalidaException(
+                $"El motivo de invalidación no puede superar los {LongitudMaximaMotivoInvalidacion} caracteres.");
+        }
+
+        ActualizarAuditoria(usuarioEvaluadorId, ahora);
+        MotivoInvalidacion = motivoNormalizado;
+        Estado = EstadoEvaluacion.InvalidadaPorConflicto;
     }
 
     private void AsegurarPertenencia(Guid usuarioEvaluadorId)

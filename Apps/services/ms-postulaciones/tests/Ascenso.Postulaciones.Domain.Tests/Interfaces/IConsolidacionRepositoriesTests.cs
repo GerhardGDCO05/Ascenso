@@ -23,7 +23,13 @@ public sealed class IConsolidacionRepositoriesTests
             nameof(IResultadoConsolidadoRepository.AgregarAsync)
         };
 
-        Assert.Equal(nombresEsperados.Length, metodos.Length);
+        Assert.Equal(nombresEsperados.Length + 1, metodos.Length);
+
+        var metodoEliminar = Assert.Single(
+            metodos,
+            m => m.Name == nameof(IResultadoConsolidadoRepository.Eliminar));
+        Assert.Equal(typeof(void), metodoEliminar.ReturnType);
+        Assert.Single(metodoEliminar.GetParameters(), p => p.ParameterType == typeof(ResultadoConsolidadoRanking));
 
         foreach (var nombre in nombresEsperados)
         {

@@ -46,12 +46,18 @@ El sistema `MS-POS` SHALL excluir de la consolidación y del recálculo toda `Ev
 
 #### Scenario: Recálculo tras invalidación de una evaluación enviada
 
-- **GIVEN** una postulación con consolidación `PROVISIONAL` de tres evaluaciones definitivas y una de ellas invalidada por conflicto
-- **WHEN** se recalcula la consolidación
-- **THEN** el puntaje consolidado se calcula únicamente con las dos evaluaciones `ENVIADA_DEFINITIVA` restantes.
+- **GIVEN** una postulación con consolidación `PROVISIONAL` (sin decisión de caso límite) de tres evaluaciones definitivas y una de ellas invalidada por conflicto sin asignación pendiente
+- **WHEN** se elimina el provisional previo en la transacción del conflicto y se solicita la consolidación automática tras el commit
+- **THEN** el nuevo puntaje consolidado se calcula únicamente con las dos evaluaciones `ENVIADA_DEFINITIVA` restantes.
 
-#### Scenario: Ranking confirmado no se recalcula por conflicto posterior
+#### Scenario: Invalidación deja menos de dos evaluaciones definitivas sin resultado provisional obsoleto
 
-- **GIVEN** una postulación con ranking `CONFIRMADO`
+- **GIVEN** una postulación con consolidación `PROVISIONAL` de dos evaluaciones definitivas y una de ellas invalidada por conflicto
+- **WHEN** se confirma el conflicto y se solicita la consolidación automática tras el commit
+- **THEN** el resultado provisional previo fue eliminado en la transacción del conflicto, el consolidador no crea uno nuevo y la postulación queda sin resultado consolidado (bloqueando `ConfirmarRanking`).
+
+#### Scenario: Ranking confirmado o con decisión de caso límite no se recalcula por conflicto posterior
+
+- **GIVEN** una postulación con ranking `CONFIRMADO` o con decisión formal de caso límite (RF-10)
 - **WHEN** un evaluador intenta declarar conflicto
 - **THEN** la declaración se rechaza con `409 CONSOLIDACION_CERRADA` y el resultado consolidado permanece intacto.

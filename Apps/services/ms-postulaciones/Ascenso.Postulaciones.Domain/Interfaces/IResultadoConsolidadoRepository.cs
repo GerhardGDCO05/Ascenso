@@ -31,4 +31,8 @@ public interface IResultadoConsolidadoRepository
     Task AgregarAsync(
         ResultadoConsolidadoRanking resultado,
         CancellationToken cancellationToken = default);
+
+    void Eliminar(ResultadoConsolidadoRanking resultado)
+        => throw new NotSupportedException(
+            "La eliminación de resultados consolidados provisionales debe implementarse en el adaptador de persistencia.");
 }
