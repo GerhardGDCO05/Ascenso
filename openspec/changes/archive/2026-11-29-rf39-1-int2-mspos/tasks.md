@@ -94,7 +94,7 @@
 
 ### 17. Verificación final
 
-- [x] 17.1 Ejecutar `dotnet restore --locked-mode` (sin cambios en `packages.lock.json`), `dotnet build --configuration Release` (0 advertencias/errores), `dotnet test` de toda la solución en verde, `dotnet format --verify-no-changes --no-restore --include <rutas nuevas/modificadas>` y `ascenso-code-review`; confirmar cero archivos modificados fuera de `Apps/services/ms-postulaciones/` y de este cambio. *(Nota: `ascenso-code-review` queda diferido al turno siguiente en sesión limpia por instrucción explícita.)*
+- [x] 17.1 Ejecutar `dotnet restore --locked-mode` (sin cambios en `packages.lock.json`), `dotnet build --configuration Release` (0 advertencias/errores), `dotnet test` de toda la solución en verde, `dotnet format --verify-no-changes --no-restore --include <rutas nuevas/modificadas>` y `ascenso-code-review`; confirmar cero archivos modificados fuera de `Apps/services/ms-postulaciones/` y de este cambio. *(Nota: `ascenso-code-review` y sus correcciones quirúrgicas completadas y validadas con `1,725/1,725` pruebas en verde.)*
 
 ## Workflow follow-up
 
