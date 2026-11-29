@@ -108,6 +108,16 @@ public sealed class AutorizacionRubricasTests : IClassFixture<WebApplicationFact
                 .Should().Be(ManejadorResultadoAutorizacionRubricas.CodigoPermisoDenegado);
         }
 
+        var clonacionComite = await clienteComite.PostAsJsonAsync(
+            $"/api/v1/rubricas/{rubrica.Id}/clonar",
+            new { convocatoriaDestinoId = Guid.NewGuid() });
+        clonacionComite.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        using (var docClonComite = JsonDocument.Parse(await clonacionComite.Content.ReadAsStringAsync()))
+        {
+            docClonComite.RootElement.GetProperty("codigo").GetString()
+                .Should().Be(ManejadorResultadoAutorizacionRubricas.CodigoPermisoDenegado);
+        }
+
         using var clienteFinanciero = fabrica.CreateClient();
         clienteFinanciero.DefaultRequestHeaders.Add(HeaderSub, usuarioId.ToString());
         clienteFinanciero.DefaultRequestHeaders.Add(HeaderRol, "ADMIN_FINANCIERO");
@@ -132,6 +142,16 @@ public sealed class AutorizacionRubricasTests : IClassFixture<WebApplicationFact
         using (var docEscrituraFin = JsonDocument.Parse(await escrituraFinanciero.Content.ReadAsStringAsync()))
         {
             docEscrituraFin.RootElement.GetProperty("codigo").GetString()
+                .Should().Be(ManejadorResultadoAutorizacionRubricas.CodigoPermisoDenegado);
+        }
+
+        var clonacionFinanciero = await clienteFinanciero.PostAsJsonAsync(
+            $"/api/v1/rubricas/{rubrica.Id}/clonar",
+            new { convocatoriaDestinoId = Guid.NewGuid() });
+        clonacionFinanciero.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        using (var docClonFin = JsonDocument.Parse(await clonacionFinanciero.Content.ReadAsStringAsync()))
+        {
+            docClonFin.RootElement.GetProperty("codigo").GetString()
                 .Should().Be(ManejadorResultadoAutorizacionRubricas.CodigoPermisoDenegado);
         }
     }

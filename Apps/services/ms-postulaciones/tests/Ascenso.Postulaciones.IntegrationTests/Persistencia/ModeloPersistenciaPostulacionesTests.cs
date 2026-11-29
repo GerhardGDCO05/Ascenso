@@ -239,8 +239,12 @@ public sealed class ModeloPersistenciaPostulacionesTests
         script.Should().Contain("ck_rubricas_estado_valido");
         script.Should().Contain("ck_rubricas_motivo_bloqueo_valido");
         script.Should().Contain("ck_rubricas_bloqueo_coherente");
+        script.Should().Contain("ck_rubricas_origen_clonada_distinta");
         script.Should().Contain("motivo_bloqueo");
         script.Should().Contain("fecha_bloqueo");
+        script.Should().Contain("rubrica_origen_clonada_id");
+        script.Should().Contain("fk_rubricas_rubrica_origen_clonada");
+        script.Should().Contain("ix_rubricas_rubrica_origen_clonada_id");
         script.Should().Contain("CREATE TABLE postulaciones.criterios_evaluacion");
         script.Should().Contain("fk_criterios_evaluacion_rubricas");
         script.Should().Contain("ux_criterios_evaluacion_rubrica_orden");
@@ -315,6 +319,16 @@ public sealed class ModeloPersistenciaPostulacionesTests
         fechaBloqueo.GetColumnType().Should().Be("timestamptz");
         fechaBloqueo.IsNullable.Should().BeTrue();
 
+        var rubricaOrigenClonadaId = entidad.FindProperty(nameof(RubricaEvaluacion.RubricaOrigenClonadaId))!;
+        rubricaOrigenClonadaId.GetColumnName().Should().Be("rubrica_origen_clonada_id");
+        rubricaOrigenClonadaId.GetColumnType().Should().Be("uuid");
+        rubricaOrigenClonadaId.IsNullable.Should().BeTrue();
+
+        var fkOrigenClonada = entidad.GetForeignKeys()
+            .Single(clave => clave.GetConstraintName() == "fk_rubricas_rubrica_origen_clonada");
+        fkOrigenClonada.PrincipalEntityType.ClrType.Should().Be<RubricaEvaluacion>();
+        fkOrigenClonada.DeleteBehavior.Should().Be(DeleteBehavior.Restrict);
+
         entidad.FindProperty(nameof(RubricaEvaluacion.SumaPesos)).Should().BeNull();
         entidad.FindProperty(nameof(RubricaEvaluacion.DiferenciaPara100)).Should().BeNull();
 
@@ -329,13 +343,23 @@ public sealed class ModeloPersistenciaPostulacionesTests
             .Select(indice => indice.GetDatabaseName())
             .Should().Contain("ux_rubricas_programa_convocatoria");
 
+        entidad.GetIndexes()
+            .Where(indice => !indice.IsUnique)
+            .Select(indice => indice.GetDatabaseName())
+            .Should().Contain("ix_rubricas_rubrica_origen_clonada_id");
+
         var checks = entidad.GetCheckConstraints().ToList();
         checks.Select(check => check.Name)
             .Should().Contain([
                 "ck_rubricas_estado_valido",
                 "ck_rubricas_motivo_bloqueo_valido",
-                "ck_rubricas_bloqueo_coherente"
+                "ck_rubricas_bloqueo_coherente",
+                "ck_rubricas_origen_clonada_distinta"
             ]);
+
+        var checkOrigenDistinta = checks.Single(check => check.Name == "ck_rubricas_origen_clonada_distinta");
+        checkOrigenDistinta.Sql.Should().Contain("rubrica_origen_clonada_id IS NULL");
+        checkOrigenDistinta.Sql.Should().Contain("rubrica_origen_clonada_id <> id");
 
         var checkMotivo = checks.Single(check => check.Name == "ck_rubricas_motivo_bloqueo_valido");
         checkMotivo.Sql.Should().Contain("motivo_bloqueo IS NULL");

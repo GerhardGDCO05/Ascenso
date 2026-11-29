@@ -1159,6 +1159,10 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("programa_beca_id");
 
+                    b.Property<Guid?>("RubricaOrigenClonadaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rubrica_origen_clonada_id");
+
                     b.Property<Guid>("UsuarioCreacionId")
                         .HasColumnType("uuid")
                         .HasColumnName("usuario_creacion_id");
@@ -1175,6 +1179,9 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_rubricas");
 
+                    b.HasIndex("RubricaOrigenClonadaId")
+                        .HasDatabaseName("ix_rubricas_rubrica_origen_clonada_id");
+
                     b.HasIndex("ProgramaBecaId", "ConvocatoriaId")
                         .IsUnique()
                         .HasDatabaseName("ux_rubricas_programa_convocatoria");
@@ -1186,6 +1193,8 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_rubricas_estado_valido", "estado IN ('BORRADOR', 'PUBLICADA', 'BLOQUEADA')");
 
                             t.HasCheckConstraint("ck_rubricas_motivo_bloqueo_valido", "motivo_bloqueo IS NULL OR motivo_bloqueo IN ('INICIO_EVALUACION', 'PRIMERA_CALIFICACION')");
+
+                            t.HasCheckConstraint("ck_rubricas_origen_clonada_distinta", "rubrica_origen_clonada_id IS NULL OR rubrica_origen_clonada_id <> id");
                         });
                 });
 
@@ -1383,6 +1392,15 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_miembros_familiares_postulantes");
+                });
+
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.Rubricas.Agregados.RubricaEvaluacion", b =>
+                {
+                    b.HasOne("Ascenso.Postulaciones.Domain.Rubricas.Agregados.RubricaEvaluacion", null)
+                        .WithMany()
+                        .HasForeignKey("RubricaOrigenClonadaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rubricas_rubrica_origen_clonada");
                 });
 
             modelBuilder.Entity("Ascenso.Postulaciones.Domain.Rubricas.Entidades.CriterioEvaluacion", b =>
