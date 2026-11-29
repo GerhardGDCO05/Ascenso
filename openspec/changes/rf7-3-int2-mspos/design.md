@@ -82,8 +82,8 @@ Carpeta `Application/Rubricas/Comandos/ClonarRubrica/`:
   2. `var usuarioId = _usuarioActual.ObtenerUsuarioIdRequerido();`
   3. Cargar origen en solo lectura (con criterios) mediante `_rubricaRepository.ObtenerPorIdAsync(command.RubricaOrigenId, cancellationToken)` → si es `null`, lanzar `RubricaNoEncontradaException`. (Usar `AsNoTracking` garantiza que el grafo origen nunca entra al `ChangeTracker` ni puede mutarse accidentalmente).
   4. Resolver `programaDestinoId = command.ProgramaBecaDestinoId ?? rubricaOrigen.ProgramaBecaId`.
-  5. Verificar unicidad con `await _rubricaRepository.ExistePorProgramaYConvocatoriaAsync(programaDestinoId, command.ConvocatoriaDestinoId, cancellationToken)` → si existe, lanzar `RubricaDuplicadaException` (`409 RUBRICA_DUPLICADA`). Esto cubre también el caso en que se intente clonar sobre el mismo `(programa, convocatoria)` origen.
-  6. Ejecutar `var rubricaClonada = rubricaOrigen.Clonar(command.ConvocatoriaDestinoId, command.ProgramaBecaDestinoId, command.Nombre, _timeProvider.GetUtcNow(), usuarioId);`.
+  5. Ejecutar `var rubricaClonada = rubricaOrigen.Clonar(command.ConvocatoriaDestinoId, command.ProgramaBecaDestinoId, command.Nombre, _timeProvider.GetUtcNow(), usuarioId);` (valida primero el estado clonable del recurso origen, garantizando `422 RUBRICA_ORIGEN_NO_CLONABLE` para un `BORRADOR` incluso sobre su misma convocatoria).
+  6. Verificar unicidad con `await _rubricaRepository.ExistePorProgramaYConvocatoriaAsync(programaDestinoId, command.ConvocatoriaDestinoId, cancellationToken)` → si existe, lanzar `RubricaDuplicadaException` (`409 RUBRICA_DUPLICADA`). Esto cubre también el caso en que se intente clonar sobre el mismo `(programa, convocatoria)` origen.
   7. Persistir con `await _rubricaRepository.AgregarAsync(rubricaClonada, cancellationToken);` y `await _unitOfWork.GuardarCambiosAsync(cancellationToken);`.
   8. Devolver `rubricaClonada.ADto()`.
 

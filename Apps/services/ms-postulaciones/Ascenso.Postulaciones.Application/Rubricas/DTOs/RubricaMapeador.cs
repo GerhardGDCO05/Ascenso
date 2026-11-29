@@ -25,7 +25,8 @@ public static class RubricaMapeador
             rubrica.DiferenciaPara100,
             rubrica.MotivoBloqueo?.ACodigo(),
             rubrica.FechaBloqueo,
-            rubrica.Estado != EstadoRubrica.Borrador);
+            rubrica.Estado != EstadoRubrica.Borrador,
+            rubrica.RubricaOrigenClonadaId);
     }
 
     public static CriterioEvaluacionDto ADto(this CriterioEvaluacion criterio)

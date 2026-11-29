@@ -108,10 +108,10 @@ El sistema `MS-POS` SHALL exigir la política de escritura `CoordinadorPrograma`
 
 ### Requirement: Consulta de la rúbrica
 
-El sistema `MS-POS` SHALL devolver la rúbrica con `id`, `programaBecaId`, `convocatoriaId`, `nombre`, `estado`, `fechaPublicacion`, la lista de criterios ordenada por `orden`, la suma de pesos, la diferencia respecto de `100.00` y `rubricaOrigenClonadaId` (nulo cuando no fue clonada).
+El sistema `MS-POS` SHALL devolver la rúbrica con `id`, `programaBecaId`, `convocatoriaId`, `nombre`, `estado`, `soloLectura`, `fechaPublicacion`, `motivoBloqueo`, `fechaBloqueo`, la lista de criterios ordenada por `orden`, la suma de pesos, la diferencia respecto de `100.00` y `rubricaOrigenClonadaId` (nulo cuando no fue clonada).
 
 #### Scenario: Consulta exitosa
 
 - **GIVEN** una rúbrica existente (creada desde cero o clonada)
 - **WHEN** el coordinador o un miembro de comité la consulta por identificador
-- **THEN** el sistema responde `200 OK` con todos sus datos, criterios ordenados, suma de pesos, diferencia y `rubricaOrigenClonadaId` (`null` si fue creada desde cero o el identificador de origen si fue clonada).
+- **THEN** el sistema responde `200 OK` con todos sus datos (`soloLectura`, `fechaPublicacion`, `motivoBloqueo`, `fechaBloqueo`), criterios ordenados, suma de pesos, diferencia y `rubricaOrigenClonadaId` (`null` si fue creada desde cero o el identificador de origen si fue clonada).
