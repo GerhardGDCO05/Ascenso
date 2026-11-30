@@ -13,9 +13,9 @@
 
 ## 3. Shared Kernel en `Domain/Comun/` y Pruebas de Arquitectura
 
-- [ ] 3.1 Implementar el _Shared Kernel_ en `Ascenso.Auditoria.Domain/Comun/` y `Ascenso.Auditoria.Domain/Excepciones/` (`EntidadAuditable`, `EntidadInmutable`, `AggregateRoot`, `ValueObject`, `IDomainEvent`, `DomainEvent`, `EventoDominio`, `UuidV7`, `Result` y `DomainException`) y verificar su comportamiento con pruebas unitarias en `Ascenso.Auditoria.Domain.Tests`.
-- [ ] 3.2 Implementar en `Ascenso.Auditoria.ArchitectureTests/Arquitectura/` las pruebas `DependenciasEntreCapasTests.cs` y `DomainIndependenceTests.cs` que validen: (a) que `Ascenso.Auditoria.Domain` no tenga dependencias externas (`EntityFrameworkCore`, `AspNetCore`, `MassTransit`, `Npgsql`, `Firebase`, `Keycloak`), (b) la dirección de dependencias entre `Domain`, `Application`, `Infrastructure` y `Api`, y (c) que ninguna entidad de `Domain` tenga setters públicos; verificar que pasen en verde.
-- [ ] 3.3 Agregar las pruebas humo de ensamblado en `Ascenso.Auditoria.Application.Tests` (`EnsambladoAplicacionTests.cs`) y `Ascenso.Auditoria.IntegrationTests` (`EnsambladoApiTests.cs`) y verificar que ambos proyectos ejecuten sus pruebas en verde.
+- [x] 3.1 Implementar el _Shared Kernel_ en `Ascenso.Auditoria.Domain/Comun/` y `Ascenso.Auditoria.Domain/Excepciones/` (`EntidadAuditable`, `EntidadInmutable`, `AggregateRoot`, `ValueObject`, `IDomainEvent`, `DomainEvent`, `EventoDominio`, `UuidV7`, `Result` y `DomainException`) y verificar su comportamiento con pruebas unitarias en `Ascenso.Auditoria.Domain.Tests`.
+- [x] 3.2 Implementar en `Ascenso.Auditoria.ArchitectureTests/Arquitectura/` las pruebas `DependenciasEntreCapasTests.cs` y `DomainIndependenceTests.cs` que validen: (a) que `Ascenso.Auditoria.Domain` no tenga dependencias externas (`EntityFrameworkCore`, `AspNetCore`, `MassTransit`, `Npgsql`, `Firebase`, `Keycloak`), (b) la dirección de dependencias entre `Domain`, `Application`, `Infrastructure` y `Api`, y (c) que ninguna entidad de `Domain` tenga setters públicos; verificar que pasen en verde.
+- [x] 3.3 Agregar las pruebas humo de ensamblado en `Ascenso.Auditoria.Application.Tests` (`EnsambladoAplicacionTests.cs`) y `Ascenso.Auditoria.IntegrationTests` (`EnsambladoApiTests.cs`) y verificar que ambos proyectos ejecuten sus pruebas en verde.
 
 ## 4. Bloqueo de Paquetes, Verificación Integral y Bitácora OpenSpec
 
