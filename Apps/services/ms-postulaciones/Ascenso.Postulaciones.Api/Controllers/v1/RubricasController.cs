@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Ascenso.Postulaciones.Api.Controllers.v1;
 
 [ApiController]
+[Authorize]
 [Route("api/v1/rubricas")]
 public sealed class RubricasController : ControllerBase
 {
@@ -58,7 +59,7 @@ public sealed class RubricasController : ControllerBase
         var comando = new CrearRubricaCommand(
             request.ProgramaBecaId,
             request.ConvocatoriaId,
-            request.Nombre);
+            request.Nombre ?? string.Empty);
 
         var resultado = await _crearRubricaHandler.HandleAsync(comando, cancellationToken);
 
@@ -99,8 +100,8 @@ public sealed class RubricasController : ControllerBase
 
         var comando = new AgregarCriterioCommand(
             id,
-            request.Nombre,
-            request.Descripcion,
+            request.Nombre ?? string.Empty,
+            request.Descripcion ?? string.Empty,
             request.PesoPorcentual,
             request.PuntajeMinimo,
             request.PuntajeMaximo);
@@ -129,8 +130,8 @@ public sealed class RubricasController : ControllerBase
         var comando = new EditarCriterioCommand(
             id,
             criterioId,
-            request.Nombre,
-            request.Descripcion,
+            request.Nombre ?? string.Empty,
+            request.Descripcion ?? string.Empty,
             request.PesoPorcentual,
             request.PuntajeMinimo,
             request.PuntajeMaximo);
@@ -208,7 +209,7 @@ public sealed class RubricasController : ControllerBase
     public sealed record class CrearRubricaRequest(
         Guid ProgramaBecaId,
         Guid ConvocatoriaId,
-        string Nombre);
+        string? Nombre = null);
 
     public sealed record class ClonarRubricaRequest(
         Guid ConvocatoriaDestinoId,
@@ -216,9 +217,9 @@ public sealed class RubricasController : ControllerBase
         string? Nombre = null);
 
     public sealed record class GuardarCriterioRequest(
-        string Nombre,
-        string Descripcion,
-        decimal PesoPorcentual,
-        decimal PuntajeMinimo,
-        decimal PuntajeMaximo);
+        string? Nombre = null,
+        string? Descripcion = null,
+        decimal PesoPorcentual = 0m,
+        decimal PuntajeMinimo = 0m,
+        decimal PuntajeMaximo = 0m);
 }

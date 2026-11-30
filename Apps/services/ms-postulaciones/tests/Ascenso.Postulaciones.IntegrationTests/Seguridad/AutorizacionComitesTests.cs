@@ -10,6 +10,7 @@ using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Domain.Postulantes.Agregados;
 using Ascenso.Postulaciones.Domain.Postulantes.ObjetosValor;
+using Ascenso.Postulaciones.IntegrationTests.Compartido;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -183,16 +184,18 @@ public sealed class AutorizacionComitesTests : IClassFixture<WebApplicationFacto
         var convocatoriaId = Guid.NewGuid();
         var jefaturaId = Guid.NewGuid();
         var evaluadorId = Guid.NewGuid();
-        var ahora = DateTimeOffset.UtcNow;
+        var reloj = new FakeTimeProvider(new DateTimeOffset(2026, 11, 29, 23, 59, 14, TimeSpan.Zero));
 
         var comite = ComiteEvaluador.Crear(
             programaId,
             convocatoriaId,
             "Comité Autorización",
             jefaturaId,
-            ahora,
+            reloj.GetUtcNow(),
             usuarioId);
-        var miembro = comite.AgregarMiembro(evaluadorId, TipoEvaluador.Interno, ahora.AddMinutes(1), usuarioId);
+        reloj.Avanzar(TimeSpan.FromMinutes(1));
+        var miembro = comite.AgregarMiembro(evaluadorId, TipoEvaluador.Interno, reloj.GetUtcNow(), usuarioId);
+        reloj.Avanzar(TimeSpan.FromMinutes(1));
 
         var repoComites = Substitute.For<IComiteEvaluadorRepository>();
         repoComites.ExistePorProgramaYConvocatoriaAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
@@ -204,7 +207,7 @@ public sealed class AutorizacionComitesTests : IClassFixture<WebApplicationFacto
         repoComites.ObtenerParaActualizarPorIdAsync(comite.Id, Arg.Any<CancellationToken>())
             .Returns(comite);
 
-        using var fabrica = CrearFabrica(repoComites: repoComites);
+        using var fabrica = CrearFabrica(repoComites: repoComites, reloj: reloj);
         using var cliente = fabrica.CreateClient();
         cliente.DefaultRequestHeaders.Add(HeaderSub, usuarioId.ToString());
         cliente.DefaultRequestHeaders.Add(HeaderRol, "COORDINADOR_PROGRAMA");
@@ -257,7 +260,7 @@ public sealed class AutorizacionComitesTests : IClassFixture<WebApplicationFacto
             periodoActualId: Guid.NewGuid(),
             condicionAcademica: CondicionAcademicaIngreso.Matriculado,
             aceptaTratamientoDatos: true,
-            fechaRegistro: DateTimeOffset.UtcNow);
+            fechaRegistro: FakeTimeProvider.InstantePorDefecto);
 
         var repo = Substitute.For<IPostulanteRepository>();
         repo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>())
@@ -278,7 +281,8 @@ public sealed class AutorizacionComitesTests : IClassFixture<WebApplicationFacto
 
     private WebApplicationFactory<Program> CrearFabrica(
         IPostulanteRepository? repo = null,
-        IComiteEvaluadorRepository? repoComites = null)
+        IComiteEvaluadorRepository? repoComites = null,
+        TimeProvider? reloj = null)
     {
         return _fabricaBase.WithWebHostBuilder(constructor =>
         {
@@ -312,6 +316,7 @@ public sealed class AutorizacionComitesTests : IClassFixture<WebApplicationFacto
                 servicios.RemoveAll<ICatalogoAcademicoClient>();
                 servicios.RemoveAll<IConvocatoriaEvaluacionClient>();
                 servicios.RemoveAll<IUnitOfWork>();
+                servicios.RemoveAll<TimeProvider>();
 
                 servicios.AddSingleton(repo ?? Substitute.For<IPostulanteRepository>());
                 servicios.AddSingleton(Substitute.For<IRubricaRepository>());
@@ -341,7 +346,7 @@ public sealed class AutorizacionComitesTests : IClassFixture<WebApplicationFacto
                 servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
                 servicios.AddSingleton(Substitute.For<IConvocatoriaEvaluacionClient>());
                 servicios.AddSingleton(Substitute.For<IUnitOfWork>());
-                servicios.AddSingleton(TimeProvider.System);
+                servicios.AddSingleton<TimeProvider>(reloj ?? new FakeTimeProvider());
 
                 servicios.AddAuthentication(opciones =>
                     {

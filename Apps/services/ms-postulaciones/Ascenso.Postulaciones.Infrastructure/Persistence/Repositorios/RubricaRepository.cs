@@ -25,15 +25,12 @@ public sealed class RubricaRepository : IRubricaRepository
             throw new ArgumentException("El identificador de la rúbrica es obligatorio.", nameof(id));
         }
 
-        return ConsultarPorId(id)
-            .SingleOrDefaultAsync(cancellationToken);
-    }
-
-    internal IQueryable<RubricaEvaluacion> ConsultarPorId(Guid id)
-        => _contexto.Rubricas
+        return _contexto.Rubricas
             .AsNoTracking()
             .Include(rubrica => rubrica.Criterios)
-            .Where(rubrica => rubrica.Id == id);
+            .Where(rubrica => rubrica.Id == id)
+            .SingleOrDefaultAsync(cancellationToken);
+    }
 
     public Task<RubricaEvaluacion?> ObtenerParaActualizarPorIdAsync(
         Guid id,
@@ -44,14 +41,11 @@ public sealed class RubricaRepository : IRubricaRepository
             throw new ArgumentException("El identificador de la rúbrica es obligatorio.", nameof(id));
         }
 
-        return ConsultarParaActualizarPorId(id)
+        return _contexto.Rubricas
+            .Include(rubrica => rubrica.Criterios)
+            .Where(rubrica => rubrica.Id == id)
             .SingleOrDefaultAsync(cancellationToken);
     }
-
-    internal IQueryable<RubricaEvaluacion> ConsultarParaActualizarPorId(Guid id)
-        => _contexto.Rubricas
-            .Include(rubrica => rubrica.Criterios)
-            .Where(rubrica => rubrica.Id == id);
 
     public Task<bool> ExistePorProgramaYConvocatoriaAsync(
         Guid programaBecaId,
@@ -86,5 +80,25 @@ public sealed class RubricaRepository : IRubricaRepository
     {
         ArgumentNullException.ThrowIfNull(rubrica);
         await _contexto.Rubricas.AddAsync(rubrica, cancellationToken);
+    }
+
+    public void DescartarCambiosPendientes(RubricaEvaluacion rubrica)
+    {
+        ArgumentNullException.ThrowIfNull(rubrica);
+
+        foreach (var criterio in rubrica.Criterios)
+        {
+            var entradaCriterio = _contexto.Entry(criterio);
+            if (entradaCriterio.State != EntityState.Detached)
+            {
+                entradaCriterio.State = EntityState.Detached;
+            }
+        }
+
+        var entradaRubrica = _contexto.Entry(rubrica);
+        if (entradaRubrica.State != EntityState.Detached)
+        {
+            entradaRubrica.State = EntityState.Detached;
+        }
     }
 }
