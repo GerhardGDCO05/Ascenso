@@ -14,6 +14,45 @@ public static class RubricaEvaluacionMother
     public static readonly DateTimeOffset FechaBase =
         new(2026, 11, 20, 10, 0, 0, TimeSpan.Zero);
 
+    public static readonly DateTimeOffset FechaBloqueoPorDefecto =
+        new(2026, 11, 21, 16, 0, 0, TimeSpan.Zero);
+
+    public static RubricaEvaluacion EnBorradorSinCriterios(
+        Guid? programaBecaId = null,
+        Guid? convocatoriaId = null,
+        string nombre = NombrePorDefecto)
+        => RubricaEvaluacion.Crear(
+            programaBecaId ?? UuidV7.Nuevo(),
+            convocatoriaId ?? UuidV7.Nuevo(),
+            nombre,
+            FechaBase,
+            UuidV7.Nuevo());
+
+    public static RubricaEvaluacion EnBorradorConPesosIncompletos(
+        Guid? programaBecaId = null,
+        Guid? convocatoriaId = null,
+        string nombre = NombrePorDefecto)
+    {
+        var autor = UuidV7.Nuevo();
+        var rubrica = RubricaEvaluacion.Crear(
+            programaBecaId ?? UuidV7.Nuevo(),
+            convocatoriaId ?? UuidV7.Nuevo(),
+            nombre,
+            FechaBase,
+            autor);
+
+        rubrica.AgregarCriterio(
+            "Mérito Académico",
+            "Promedio ponderado y trayectoria académica.",
+            60.00m,
+            0.00m,
+            100.00m,
+            FechaBase.AddMinutes(5),
+            autor);
+
+        return rubrica;
+    }
+
     public static RubricaEvaluacion EnBorrador(
         Guid? programaBecaId = null,
         Guid? convocatoriaId = null,
@@ -62,10 +101,11 @@ public static class RubricaEvaluacionMother
         MotivoBloqueoRubrica motivo = MotivoBloqueoRubrica.InicioEvaluacion,
         Guid? programaBecaId = null,
         Guid? convocatoriaId = null,
-        string nombre = NombrePorDefecto)
+        string nombre = NombrePorDefecto,
+        DateTimeOffset? fechaBloqueo = null)
     {
         var rubrica = Publicada(programaBecaId, convocatoriaId, nombre);
-        rubrica.Bloquear(motivo, FechaBase.AddHours(1), UsuarioSistema.Id);
+        rubrica.Bloquear(motivo, fechaBloqueo ?? FechaBloqueoPorDefecto, UsuarioSistema.Id);
         return rubrica;
     }
 }

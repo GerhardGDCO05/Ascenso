@@ -14,6 +14,44 @@ public static class RubricaEvaluacionMother
     public static readonly DateTimeOffset FechaBase =
         new(2026, 11, 20, 10, 0, 0, TimeSpan.Zero);
 
+    public static readonly DateTimeOffset FechaBloqueoPorDefecto =
+        new(2026, 11, 22, 14, 30, 0, TimeSpan.Zero);
+
+    public static RubricaEvaluacion EnBorradorSinCriterios(
+        Guid? programaBecaId = null,
+        Guid? convocatoriaId = null,
+        string nombre = NombrePorDefecto,
+        DateTimeOffset? fechaCreacion = null,
+        Guid? usuarioCreacionId = null)
+        => EnBorrador(
+            programaBecaId,
+            convocatoriaId,
+            nombre,
+            conCriteriosCompletos: false,
+            fechaCreacion: fechaCreacion,
+            usuarioCreacionId: usuarioCreacionId);
+
+    public static RubricaEvaluacion EnBorradorConPesos(
+        params decimal[] pesos)
+    {
+        var autor = UuidV7.Nuevo();
+        var rubrica = EnBorradorSinCriterios(usuarioCreacionId: autor);
+
+        for (var i = 0; i < pesos.Length; i++)
+        {
+            rubrica.AgregarCriterio(
+                $"Criterio {i + 1}",
+                $"Descripción del criterio {i + 1}.",
+                pesos[i],
+                0.00m,
+                100.00m,
+                FechaBase.AddMinutes(i + 1),
+                autor);
+        }
+
+        return rubrica;
+    }
+
     public static RubricaEvaluacion EnBorrador(
         Guid? programaBecaId = null,
         Guid? convocatoriaId = null,
@@ -89,11 +127,10 @@ public static class RubricaEvaluacionMother
         var fecha = fechaCreacion ?? FechaBase;
         var autor = usuarioCreacionId ?? UuidV7.Nuevo();
 
-        var rubrica = EnBorrador(
+        var rubrica = EnBorradorSinCriterios(
             programaBecaId,
             convocatoriaId,
             nombre,
-            conCriteriosCompletos: false,
             fechaCreacion: fecha,
             usuarioCreacionId: autor);
 
@@ -136,6 +173,7 @@ public static class RubricaEvaluacionMother
         Guid? convocatoriaId = null,
         string nombre = NombrePorDefecto,
         DateTimeOffset? fechaCreacion = null,
+        DateTimeOffset? fechaBloqueo = null,
         Guid? usuarioCreacionId = null)
     {
         var fecha = fechaCreacion ?? FechaBase;
@@ -148,8 +186,16 @@ public static class RubricaEvaluacionMother
             fechaCreacion: fecha,
             usuarioCreacionId: autor);
 
-        rubrica.Bloquear(motivo, fecha.AddHours(1), autor);
+        rubrica.Bloquear(motivo, fechaBloqueo ?? FechaBloqueoPorDefecto, UsuarioSistema.Id);
 
         return rubrica;
     }
+
+    public static RubricaEvaluacion EnEstadoInmutable(EstadoRubrica estado)
+        => estado switch
+        {
+            EstadoRubrica.Publicada => Publicada(),
+            EstadoRubrica.Bloqueada => Bloqueada(),
+            _ => throw new ArgumentOutOfRangeException(nameof(estado), estado, "El estado indicado no es inmutable.")
+        };
 }
