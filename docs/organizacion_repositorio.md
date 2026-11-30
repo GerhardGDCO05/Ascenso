@@ -12,7 +12,7 @@ Ascenso/
 │       ├── ms-postulaciones/     # MS-POS — Ascenso.Postulaciones (equipo de admisión)
 │       ├── ms-plt/               # MS-PLT — Ascenso.Plataforma (pendiente)
 │       ├── ms-prg/               # MS-PRG — Ascenso.Programas (pendiente)
-│       └── ms-aud/               # MS-AUD — Ascenso.Auditoria (pendiente)
+│       └── ms-aud/               # MS-AUD — Ascenso.Auditoria (equipo de auditoría y reportería)
 ├── docs/                         # Contexto general y documentación compartida
 ├── frontend/                     # Aplicación web
 ├── openspec/
@@ -26,33 +26,34 @@ Ascenso/
 
 ## 2. Microservicios de la Plataforma
 
-| Microservicio | Carpeta de código | Solución .NET | Visión general del dominio |
-| :--- | :--- | :--- | :--- |
-| **MS-PLT** | `Apps/services/ms-plt/` | `Ascenso.Plataforma.sln` | `openspec/specs/ms-plt/spec_plt.md` (contexto) |
-| **MS-PRG** | `Apps/services/ms-prg/` | `Ascenso.Programas.sln` | `openspec/specs/ms-prg/spec_prg.md` |
-| **MS-POS** | `Apps/services/ms-postulaciones/` | `Ascenso.Postulaciones.sln` | `openspec/specs/ms-pos/spec_pos.md` |
-| **MS-BECA** | `Apps/services/ms-becas/` | `Ascenso.Becas.sln` | `openspec/specs/ms-beca/spec_beca.md` |
-| **MS-AUD** | `Apps/services/ms-aud/` | `Ascenso.Auditoria.sln` | `openspec/specs/ms-aud/spec_aud.md` (pendiente) |
+| Microservicio | Carpeta de código                 | Solución .NET               | Visión general del dominio                     |
+| :------------ | :-------------------------------- | :-------------------------- | :--------------------------------------------- |
+| **MS-PLT**    | `Apps/services/ms-plt/`           | `Ascenso.Plataforma.sln`    | `openspec/specs/ms-plt/spec_plt.md` (contexto) |
+| **MS-PRG**    | `Apps/services/ms-prg/`           | `Ascenso.Programas.sln`     | `openspec/specs/ms-prg/spec_prg.md`            |
+| **MS-POS**    | `Apps/services/ms-postulaciones/` | `Ascenso.Postulaciones.sln` | `openspec/specs/ms-pos/spec_pos.md`            |
+| **MS-BECA**   | `Apps/services/ms-becas/`         | `Ascenso.Becas.sln`         | `openspec/specs/ms-beca/spec_beca.md`          |
+| **MS-AUD**    | `Apps/services/ms-aud/`           | `Ascenso.Auditoria.sln`     | `openspec/specs/ms-aud/spec_aud.md`            |
 
 Estado actual:
 
 - `ms-becas` y `ms-postulaciones` cuentan con estructura de código y equipos activos.
-- `ms-plt`, `ms-prg` y `ms-aud` se incorporarán cuando sus equipos creen sus carpetas, soluciones y especificaciones.
+- `ms-aud` cuenta con estructura de código y especificación (`tech-setup-int5-msaud`).
+- `ms-plt` y `ms-prg` se incorporarán cuando sus equipos creen sus carpetas, soluciones y especificaciones.
 - Cada equipo es responsable de su carpeta; los cambios que afecten a otro microservicio se coordinan con su equipo y se documentan en el cambio correspondiente.
 
 ## 3. Dónde Va Cada Cosa
 
-| Contenido | Ubicación | Regla |
-| :--- | :--- | :--- |
-| Contexto general, PRD, DDD y convenciones | `docs/` | Fuente única compartida; no duplicar en `openspec/specs/`. |
-| Visión general del dominio | `openspec/specs/<microservicio>/spec_<código>.md` | Contexto e invariantes del microservicio; este archivo no aparece en `openspec list --specs`. |
-| Especificaciones OpenSpec duraderas | `openspec/specs/<microservicio>/<capacidad>/spec.md` | Requisitos y escenarios por capacidad; se incorporan desde los deltas de un cambio al sincronizar o archivar. |
-| Deltas de un cambio activo | `openspec/changes/<cambio>/specs/<microservicio>/<capacidad>/spec.md` | Propuesta de requisitos nuevos o modificados; permanecen junto al cambio mientras esté activo. |
-| Cambios activos | `openspec/changes/[ID-Cambio]-[Integrante]-[Microservicio]/` | Solo el microservicio afectado. |
-| Históricos de sesión | `openspec/changes/archive/YYYY-MM-DD-[ID-Cambio]-[Integrante]-[Microservicio]/` | Sin hora `HHMM`; incluye `.openspec.yaml`, `proposal.md`, `design.md`, `tasks.md` y `log-...md`. |
-| Planificación general | `openspec/roadmaps/` | Roadmaps por integrante y por microservicio. |
-| Código y pruebas | `Apps/services/<microservicio>/` | Cuatro proyectos hexagonales más los proyectos de prueba. |
-| Pipeline | `.github/workflows/ci-cd.yml` | Descubre todas las soluciones bajo `Apps/services/` y ejecuta build + pruebas por microservicio. |
+| Contenido                                 | Ubicación                                                                       | Regla                                                                                                         |
+| :---------------------------------------- | :------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------ |
+| Contexto general, PRD, DDD y convenciones | `docs/`                                                                         | Fuente única compartida; no duplicar en `openspec/specs/`.                                                    |
+| Visión general del dominio                | `openspec/specs/<microservicio>/spec_<código>.md`                               | Contexto e invariantes del microservicio; este archivo no aparece en `openspec list --specs`.                 |
+| Especificaciones OpenSpec duraderas       | `openspec/specs/<microservicio>/<capacidad>/spec.md`                            | Requisitos y escenarios por capacidad; se incorporan desde los deltas de un cambio al sincronizar o archivar. |
+| Deltas de un cambio activo                | `openspec/changes/<cambio>/specs/<microservicio>/<capacidad>/spec.md`           | Propuesta de requisitos nuevos o modificados; permanecen junto al cambio mientras esté activo.                |
+| Cambios activos                           | `openspec/changes/[ID-Cambio]-[Integrante]-[Microservicio]/`                    | Solo el microservicio afectado.                                                                               |
+| Históricos de sesión                      | `openspec/changes/archive/YYYY-MM-DD-[ID-Cambio]-[Integrante]-[Microservicio]/` | Sin hora `HHMM`; incluye `.openspec.yaml`, `proposal.md`, `design.md`, `tasks.md` y `log-...md`.              |
+| Planificación general                     | `openspec/roadmaps/`                                                            | Roadmaps por integrante y por microservicio.                                                                  |
+| Código y pruebas                          | `Apps/services/<microservicio>/`                                                | Cuatro proyectos hexagonales más los proyectos de prueba.                                                     |
+| Pipeline                                  | `.github/workflows/ci-cd.yml`                                                   | Descubre todas las soluciones bajo `Apps/services/` y ejecuta build + pruebas por microservicio.              |
 
 ### 3.1 Convención de nombres de cambios
 

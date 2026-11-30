@@ -2,12 +2,12 @@
 
 ## 1. Especificación Duradera del Microservicio MS-AUD
 
-- [ ] 1.1 Crear `openspec/specs/ms-aud/spec_aud.md` con el contexto, las invariantes globales y las reglas de `RegistroAuditoria` y `RegistroAccesoConsulta` (`RN-AUD-01`), `EventoHistorialBecario`, las proyecciones de reportería (`ReporteConsolidadoInstitucional`, `ReporteFinancieroPrograma`, `IndicadorDireccion`), `ReporteImpactoDonante` y `ConsentimientoDatosBecario` (`RN-AUD-02`), `PlantillaExportacionAuditoria` y `ExportacionAuditoriaExterna`, y la integración por eventos (`C8`, `DEC-03`), verificando que respete la terminología del glosario DDD en español.
-- [ ] 1.2 Actualizar `docs/organizacion_repositorio.md` (sección 2) para reflejar que `openspec/specs/ms-aud/spec_aud.md` y `Apps/services/ms-aud/` están activos, verificando la consistencia de las rutas documentadas.
+- [x] 1.1 Crear `openspec/specs/ms-aud/spec_aud.md` con el contexto, las invariantes globales y las reglas de `RegistroAuditoria` y `RegistroAccesoConsulta` (`RN-AUD-01`), `EventoHistorialBecario`, las proyecciones de reportería (`ReporteConsolidadoInstitucional`, `ReporteFinancieroPrograma`, `IndicadorDireccion`), `ReporteImpactoDonante` y `ConsentimientoDatosBecario` (`RN-AUD-02`), `PlantillaExportacionAuditoria` y `ExportacionAuditoriaExterna`, y la integración por eventos (`C8`, `DEC-03`), verificando que respete la terminología del glosario DDD en español.
+- [x] 1.2 Actualizar `docs/organizacion_repositorio.md` (sección 2) para reflejar que `openspec/specs/ms-aud/spec_aud.md` y `Apps/services/ms-aud/` están activos, verificando la consistencia de las rutas documentadas.
 
 ## 2. Estructura Hexagonal y Configuración de Solución en `Apps/services/ms-aud/`
 
-- [ ] 2.1 Crear el directorio `Apps/services/ms-aud/` y copiar `.editorconfig`, `Directory.Build.props` (`net10.0`, `TreatWarningsAsErrors=true`, `RestorePackagesWithLockFile=true`) y `Directory.Packages.props` desde `Apps/services/ms-prg/`, verificando que los tres archivos existan en la raíz del microservicio.
+- [x] 2.1 Crear el directorio `Apps/services/ms-aud/` y copiar `.editorconfig`, `Directory.Build.props` (`net10.0`, `TreatWarningsAsErrors=true`, `RestorePackagesWithLockFile=true`) y `Directory.Packages.props` desde `Apps/services/ms-prg/`, verificando que los tres archivos existan en la raíz del microservicio.
 - [ ] 2.2 Crear la solución `Apps/services/ms-aud/Ascenso.Auditoria.sln` y los 4 proyectos de las capas hexagonales (`Ascenso.Auditoria.Domain`, `Ascenso.Auditoria.Application`, `Ascenso.Auditoria.Infrastructure`, `Ascenso.Auditoria.Api`) con sus referencias estrictas hacia adentro (`Api` → `Infrastructure`/`Application` → `Domain`), verificando que la solución compile.
 - [ ] 2.3 Crear en `Apps/services/ms-aud/tests/` los 4 proyectos de pruebas (`Ascenso.Auditoria.Domain.Tests`, `Ascenso.Auditoria.Application.Tests`, `Ascenso.Auditoria.ArchitectureTests`, `Ascenso.Auditoria.IntegrationTests`), registrarlos en `Ascenso.Auditoria.sln` y verificar con `dotnet sln Apps/services/ms-aud/Ascenso.Auditoria.sln list` que los 8 proyectos estén registrados.
 
