@@ -10,6 +10,7 @@ using Ascenso.Postulaciones.Domain.Comites.Agregados;
 using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Excepciones;
 using Ascenso.Postulaciones.Domain.Interfaces;
+using Ascenso.Postulaciones.IntegrationTests.Compartido;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -137,7 +138,7 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
     public async Task Debe_Retornar200OkConCodigosEnMayusculas_Cuando_ObtenerComitePorIdExiste()
     {
         var usuarioId = Guid.NewGuid();
-        var ahora = DateTimeOffset.UtcNow;
+        var ahora = FakeTimeProvider.InstantePorDefecto;
         var comite = ComiteEvaluador.Crear(
             Guid.NewGuid(),
             Guid.NewGuid(),
@@ -200,7 +201,7 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
             convocatoriaId,
             "Comité Programa",
             Guid.NewGuid(),
-            DateTimeOffset.UtcNow,
+            FakeTimeProvider.InstantePorDefecto,
             usuarioId);
 
         var repo = Substitute.For<IComiteEvaluadorRepository>();
@@ -250,7 +251,7 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
             Guid.NewGuid(),
             "Comité Miembros",
             Guid.NewGuid(),
-            DateTimeOffset.UtcNow,
+            FakeTimeProvider.InstantePorDefecto,
             usuarioId);
 
         var repo = Substitute.For<IComiteEvaluadorRepository>();
@@ -348,7 +349,7 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
             Guid.NewGuid(),
             "Comité Duplicado",
             jefaturaId,
-            DateTimeOffset.UtcNow,
+            FakeTimeProvider.InstantePorDefecto,
             usuarioId);
 
         var repo = Substitute.For<IComiteEvaluadorRepository>();
@@ -376,22 +377,24 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
     public async Task Debe_Retornar200OkYSerIdempotenteEnSegundaDesvinculacion_Cuando_DesvincularMiembroEsValido()
     {
         var usuarioId = Guid.NewGuid();
-        var ahora = DateTimeOffset.UtcNow;
+        var reloj = new FakeTimeProvider(new DateTimeOffset(2026, 11, 29, 23, 59, 14, TimeSpan.Zero));
         var comite = ComiteEvaluador.Crear(
             Guid.NewGuid(),
             Guid.NewGuid(),
             "Comité Desvinculación",
             Guid.NewGuid(),
-            ahora,
+            reloj.GetUtcNow(),
             usuarioId);
-        var miembro = comite.AgregarMiembro(Guid.NewGuid(), TipoEvaluador.Externo, ahora.AddMinutes(1), usuarioId);
+        reloj.Avanzar(TimeSpan.FromMinutes(1));
+        var miembro = comite.AgregarMiembro(Guid.NewGuid(), TipoEvaluador.Externo, reloj.GetUtcNow(), usuarioId);
+        reloj.Avanzar(TimeSpan.FromMinutes(1));
 
         var repo = Substitute.For<IComiteEvaluadorRepository>();
         var uow = Substitute.For<IUnitOfWork>();
         repo.ObtenerParaActualizarPorIdAsync(comite.Id, Arg.Any<CancellationToken>())
             .Returns(comite);
 
-        using var fabrica = CrearFabrica(repo, uow);
+        using var fabrica = CrearFabrica(repo, uow, reloj);
         using var cliente = CrearClienteAutenticado(fabrica, usuarioId, RolCoordinador);
 
         var primera = await cliente.DeleteAsync(
@@ -428,7 +431,7 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
             Guid.NewGuid(),
             "Comité Jefatura",
             Guid.NewGuid(),
-            DateTimeOffset.UtcNow,
+            FakeTimeProvider.InstantePorDefecto,
             usuarioId);
         var miembroJefatura = comite.Miembros.Single();
 
@@ -457,7 +460,7 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
             Guid.NewGuid(),
             "Comité Miembro Inexistente",
             Guid.NewGuid(),
-            DateTimeOffset.UtcNow,
+            FakeTimeProvider.InstantePorDefecto,
             usuarioId);
 
         var repo = Substitute.For<IComiteEvaluadorRepository>();
@@ -501,7 +504,8 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
 
     private WebApplicationFactory<Program> CrearFabrica(
         IComiteEvaluadorRepository? repo = null,
-        IUnitOfWork? uow = null)
+        IUnitOfWork? uow = null,
+        TimeProvider? reloj = null)
     {
         return _fabricaBase.WithWebHostBuilder(constructor =>
         {
@@ -535,6 +539,7 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
                 servicios.RemoveAll<ICatalogoAcademicoClient>();
                 servicios.RemoveAll<IConvocatoriaEvaluacionClient>();
                 servicios.RemoveAll<IUnitOfWork>();
+                servicios.RemoveAll<TimeProvider>();
 
                 servicios.AddSingleton(Substitute.For<IPostulanteRepository>());
                 servicios.AddSingleton(Substitute.For<IRubricaRepository>());
@@ -564,7 +569,7 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
                 servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
                 servicios.AddSingleton(Substitute.For<IConvocatoriaEvaluacionClient>());
                 servicios.AddSingleton(uow ?? Substitute.For<IUnitOfWork>());
-                servicios.AddSingleton(TimeProvider.System);
+                servicios.AddSingleton<TimeProvider>(reloj ?? new FakeTimeProvider());
 
                 servicios.AddAuthentication(opciones =>
                     {
