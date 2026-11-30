@@ -19,9 +19,9 @@
 
 ## 4. Bloqueo de Paquetes, Verificación Integral y Bitácora OpenSpec
 
-- [ ] 4.1 Ejecutar `dotnet restore Apps/services/ms-aud/Ascenso.Auditoria.sln` para generar los `packages.lock.json` de los 8 proyectos y verificar que `dotnet restore Apps/services/ms-aud/Ascenso.Auditoria.sln --locked-mode` finalice con código `0`.
-- [ ] 4.2 Ejecutar `dotnet build Apps/services/ms-aud/Ascenso.Auditoria.sln --configuration Release --no-restore` y `dotnet test Apps/services/ms-aud/Ascenso.Auditoria.sln --configuration Release --no-build`, verificando `0` advertencias, `0` errores y el 100 % de las pruebas en verde.
-- [ ] 4.3 Crear la bitácora `openspec/changes/tech-setup-int5-msaud/log-2026-11-30-tech-setup-int5-msaud.md` documentando el resumen de actividades, las decisiones aplicadas y las salidas de validación (`dotnet restore`, `dotnet build`, `dotnet test` y `openspec validate tech-setup-int5-msaud --strict`).
+- [x] 4.1 Ejecutar `dotnet restore Apps/services/ms-aud/Ascenso.Auditoria.sln` para generar los `packages.lock.json` de los 8 proyectos y verificar que `dotnet restore Apps/services/ms-aud/Ascenso.Auditoria.sln --locked-mode` finalice con código `0`.
+- [x] 4.2 Ejecutar `dotnet build Apps/services/ms-aud/Ascenso.Auditoria.sln --configuration Release --no-restore` y `dotnet test Apps/services/ms-aud/Ascenso.Auditoria.sln --configuration Release --no-build`, verificando `0` advertencias, `0` errores y el 100 % de las pruebas en verde.
+- [x] 4.3 Crear la bitácora `openspec/changes/tech-setup-int5-msaud/log-2026-11-29-tech-setup-int5-msaud.md` documentando el resumen de actividades, las decisiones aplicadas y las salidas de validación (`dotnet restore`, `dotnet build`, `dotnet test` y `openspec validate tech-setup-int5-msaud --strict`).
 
 ## Workflow follow-up
 
