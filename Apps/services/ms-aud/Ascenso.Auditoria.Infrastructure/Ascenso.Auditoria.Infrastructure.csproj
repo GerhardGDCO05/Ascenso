@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ascenso.Auditoria.Application\Ascenso.Auditoria.Application.csproj" />
+    <ProjectReference Include="..\Ascenso.Auditoria.Domain\Ascenso.Auditoria.Domain.csproj" />
+  </ItemGroup>
+
+</Project>
