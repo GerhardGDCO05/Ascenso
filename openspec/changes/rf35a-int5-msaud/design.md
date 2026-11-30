@@ -1,0 +1,59 @@
+# Design
+
+## Context
+
+`MS-AUD` cuenta con su fundación hexagonal (`tech-setup-int5-msaud`), pero aún no tiene persistencia ni mensajería. `HU-35A` exige registrar automáticamente cada decisión con usuario resolutor, fecha/hora, tipo de decisión y justificación obligatorios, en una bitácora que no pueda editarse ni borrarse (`RN-AUD-01`). Los eventos actuales de `MS-BEC` (`docs/contratos/ms-bec/eventos.md`) no incluyen usuario resolutor ni justificación, por lo que se define un contrato propio de decisión auditable.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Modelar `RegistroAuditoria` como `EntidadInmutable` con cadena SHA-256 verificable.
+- Persistir la bitácora en PostgreSQL (esquema `audit`) con bloqueo de `UPDATE`/`DELETE` a nivel de motor.
+- Recibir decisiones por RabbitMQ de forma idempotente, sin bloquear al productor.
+
+**Non-Goals:**
+
+- Consulta, permisos por rol y verificación de integridad de la bitácora (`HU-35B`, `rf35b-int5-msaud`).
+- Modificar el código de otros microservicios.
+
+## Decisions
+
+### 1. Modelo de dominio
+
+- `RegistroAuditoria : EntidadInmutable` en `Domain/Auditoria/Agregados/`. Reutiliza `Id` (UUIDv7), `FechaCreacion`, `UsuarioAutorId` (obligatorio) y `CorrelacionId` de la base, y agrega `Secuencia`, `FechaHoraExacta`, `MicroservicioOrigen`, `RolAutor`, `NombreAutor`, `TipoAccion`, `EntidadAfectada`, `IdEntidadAfectada`, `PostulanteEstudianteId?`, `BecaId?`, `ProgramaBecaId?`, `EstadoAnterior?`, `EstadoNuevo`, `MotivoJustificado`, `OperacionCriticaConOtp`, `EventoOrigenId`, `HashAnterior` y `HashRegistro`.
+- `NombreAutor` extiende el DDD para mostrar el nombre del responsable (`HU-35B`) sin consultar `MS-PLT` en cada lectura.
+- Fábrica `RegistroAuditoria.Registrar(...)`: valida los obligatorios y lanza `DecisionAuditadaInvalidaException` si falta alguno.
+- `TipoAccionAuditoria`: `APROBACION`, `RECHAZO`, `OTORGAMIENTO`, `ACTIVACION`, `SUSPENSION`, `REANUDACION`, `REVOCACION`, `RENOVACION`, `CIERRE_OFERTA` (derivados de `HU-35A` y `DEC-03`).
+- `CalculadoraHashAuditoria`: SHA-256 hexadecimal sobre una representación canónica (campos separados por `|`, fechas ISO 8601 UTC, nulos como cadena vacía) que incluye `HashAnterior`. Génesis: 64 ceros.
+
+### 2. Aplicación
+
+- `RegistrarDecisionAuditadaCommand` + handler: en una transacción bloquea la cadena, obtiene el último eslabón, crea el registro y lo guarda. Si `EventoOrigenId` ya existe, termina sin cambios.
+- Puertos: `IRegistroAuditoriaRepository`, `IUnitOfWork` e `IClock`.
+
+### 3. Persistencia
+
+- `AuditoriaDbContext` (Npgsql) con esquema `audit` y tabla `registro_auditoria` en `snake_case`; enums como `varchar` en mayúsculas.
+- Índices únicos en `secuencia` y `evento_origen_id`; índices de consulta en `beca_id`, `postulante_estudiante_id`, `programa_beca_id`, `usuario_autor_id` y `fecha_hora_exacta`.
+- Migración con la función `audit.bloquear_modificacion_registro()` y triggers `BEFORE UPDATE OR DELETE` y `BEFORE TRUNCATE` que lanzan excepción.
+- Serialización de la cadena con `pg_advisory_xact_lock` dentro de la transacción (`C1`).
+
+### 4. Mensajería
+
+- Contrato `DecisionAuditable` envuelto en `EventoIntegracion<T>` (mismo sobre que `MS-BEC`), en el espacio de nombres `Ascenso.Contratos.Auditoria` para que el tipo de MassTransit coincida entre productores y consumidor.
+- Intercambio `Ascenso.Auditoria:DecisionAuditable`; cola `ms-aud.registro-auditoria`, con reintentos exponenciales y cola de error.
+- `DecisionAuditableConsumidor` traduce el mensaje al comando, con _Idempotent Inbox_ de MassTransit más el índice único de `evento_origen_id`.
+- Contrato documentado en `docs/contratos/ms-aud/eventos.md`.
+
+### 5. Pruebas
+
+- **Dominio:** hash determinista, génesis, encadenamiento y rechazo de datos obligatorios.
+- **Aplicación:** handler con `NSubstitute` (registro e idempotencia).
+- **Integración (Testcontainers):** PostgreSQL (migración, trigger y concurrencia) y RabbitMQ (consumo y duplicados).
+
+## Risks / Trade-offs
+
+- **[Riesgo] Los productores aún no publican `DecisionAuditable`** → contrato documentado y probado con mensajes de prueba; publicación coordinada con cada integrante.
+- **[Trade-off] Bloqueo global de la cadena** → serializa las escrituras de auditoría; aceptable por el bajo volumen y porque los productores publican de forma asíncrona.
+- **[Riesgo] Cambio de la representación canónica del hash** → invalidaría registros previos; queda fijada por pruebas de dominio.
