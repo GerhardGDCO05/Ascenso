@@ -1,0 +1,35 @@
+# Tasks
+
+## 1. Dominio: RegistroAuditoria y cadena SHA-256 (HU-35A)
+
+- [ ] 1.1 Crear la enumeración `TipoAccionAuditoria` (`APROBACION`, `RECHAZO`, `OTORGAMIENTO`, `ACTIVACION`, `SUSPENSION`, `REANUDACION`, `REVOCACION`, `RENOVACION`, `CIERRE_OFERTA`) en `Ascenso.Auditoria.Domain/Auditoria/Enums/`, verificando con pruebas que los valores coinciden con el diseño.
+- [ ] 1.2 Crear el objeto de valor `DatosDecisionAuditada` y la excepción `DecisionAuditadaInvalidaException`, verificando que una decisión sin `UsuarioAutorId`, `RolAutor`, `MotivoJustificado`, entidad afectada o `EventoOrigenId` es rechazada.
+- [ ] 1.3 Implementar `CalculadoraHashAuditoria` (SHA-256 hexadecimal sobre la representación canónica, génesis de 64 ceros), verificando con pruebas que el hash es determinista y que cambia si se altera cualquier campo o el `HashAnterior`.
+- [ ] 1.4 Implementar el agregado `RegistroAuditoria : EntidadInmutable` con la fábrica `Registrar(...)`, sin setters públicos, verificando el encadenamiento (`Secuencia` N + 1 y `HashAnterior` igual al hash previo) y la clasificación `CIERRE_OFERTA` (`DEC-03`).
+
+## 2. Aplicación: registro idempotente de decisiones
+
+- [ ] 2.1 Definir los puertos `IRegistroAuditoriaRepository` (bloqueo de la cadena, último eslabón, existencia por `EventoOrigenId` y alta), `IUnitOfWork` e `IClock`, verificando que pasan las pruebas de arquitectura.
+- [ ] 2.2 Implementar `RegistrarDecisionAuditadaCommand` y su handler, verificando con `NSubstitute` el registro del primer eslabón, el encadenamiento con el anterior y que un `EventoOrigenId` repetido no crea un segundo registro.
+
+## 3. Persistencia: PostgreSQL inmutable (esquema `audit`)
+
+- [ ] 3.1 Agregar a `Infrastructure` los paquetes `Microsoft.EntityFrameworkCore`, `Npgsql.EntityFrameworkCore.PostgreSQL` y `Microsoft.EntityFrameworkCore.Design`, y a `IntegrationTests` el paquete `Testcontainers.PostgreSql`, regenerando los `packages.lock.json`.
+- [ ] 3.2 Implementar `AuditoriaDbContext` y la configuración de `registro_auditoria` (esquema `audit`, `snake_case`, enums `varchar`, índices únicos en `secuencia` y `evento_origen_id`), verificando que el modelo compila.
+- [ ] 3.3 Crear la migración inicial con la función `audit.bloquear_modificacion_registro()` y los triggers `BEFORE UPDATE OR DELETE` y `BEFORE TRUNCATE`, verificando con Testcontainers que un `UPDATE` o `DELETE` directo es rechazado.
+- [ ] 3.4 Implementar `RegistroAuditoriaRepository` y `UnitOfWork` con `pg_advisory_xact_lock`, verificando con Testcontainers que dos registros simultáneos obtienen secuencias consecutivas sin bifurcar la cadena.
+
+## 4. Mensajería: contrato `DecisionAuditable` (RabbitMQ)
+
+- [ ] 4.1 Definir el contrato `DecisionAuditable` y el sobre `EventoIntegracion<T>` en el espacio de nombres `Ascenso.Contratos.Auditoria`, y documentarlo en `docs/contratos/ms-aud/eventos.md`.
+- [ ] 4.2 Implementar `DecisionAuditableConsumidor` y su registro en MassTransit (intercambio `Ascenso.Auditoria:DecisionAuditable`, cola `ms-aud.registro-auditoria`, reintentos, cola de error e _Idempotent Inbox_), verificando con Testcontainers RabbitMQ que un mensaje válido crea el registro y que un duplicado no crea otro.
+
+## 5. Verificación, bitácora y cierre
+
+- [ ] 5.1 Ejecutar `dotnet restore --locked-mode`, `dotnet build -c Release --warnaserror`, `dotnet format --verify-no-changes` y `dotnet test -c Release` sobre `Apps/services/ms-aud/Ascenso.Auditoria.sln`, verificando 0 advertencias y el 100 % de las pruebas en verde.
+- [ ] 5.2 Ejecutar `openspec validate rf35a-int5-msaud --strict` y crear la bitácora `log-YYYY-MM-DD-rf35a-int5-msaud.md` con las salidas reales de validación.
+- [ ] 5.3 Marcar `HU-35A` en `openspec/roadmaps/por_integrante.md` y `openspec/roadmaps/por_microservicio.md`.
+
+## Workflow follow-up
+
+- Archivar con `openspec archive rf35a-int5-msaud` y abrir el Pull Request hacia `develop`.
