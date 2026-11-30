@@ -1,12 +1,12 @@
-# Spec Delta: MS-AUD Trazabilidad Inmutable y Auditoría de Decisiones (RF-35)
+# Spec Delta: MS-AUD Registro Inmutable de Decisiones (HU-35A)
 
 ## Purpose
 
-Garantizar que toda decisión que afecte a un postulante o becario quede registrada de forma inmutable y verificable, indicando quién la tomó, cuándo, sobre qué expediente y por qué (`RN-AUD-01`, `HU-35A`, `HU-35B`).
+Garantizar que toda decisión que afecte a un postulante o becario quede registrada automáticamente de forma inmutable y encadenada, indicando quién la tomó, cuándo, sobre qué expediente y por qué (`RF-35`, `HU-35A`, `RN-AUD-01`).
 
 ## ADDED Requirements
 
-### Requirement: Registro automático de decisiones con datos obligatorios (HU-35A)
+### Requirement: Registro automático de decisiones con datos obligatorios
 
 `MS-AUD` SHALL crear automáticamente un `RegistroAuditoria` por cada decisión de aprobación, rechazo, suspensión, revocación o renovación recibida, capturando obligatoriamente `usuarioAutorId`, `rolAutor`, `fechaHoraExacta`, `tipoAccion` y `motivoJustificado`, junto con `microservicioOrigen`, `entidadAfectada`, `idEntidadAfectada`, `estadoAnterior`, `estadoNuevo` y `eventoOrigenId`.
 
@@ -50,37 +50,15 @@ Cada `RegistroAuditoria` SHALL tener una `secuencia` única y creciente, y su `h
 - **WHEN** ambas se registran
 - **THEN** obtienen secuencias distintas y consecutivas sin bifurcar la cadena
 
-### Requirement: Inmutabilidad del registro (HU-35A)
+### Requirement: Inmutabilidad del registro
 
-Un `RegistroAuditoria` registrado no SHALL poder modificarse ni eliminarse: no SHALL existir ninguna operación ni interfaz de edición o borrado, y el almacenamiento SHALL rechazar cualquier intento directo.
+Un `RegistroAuditoria` registrado no SHALL poder modificarse ni eliminarse: no SHALL existir ninguna operación de edición o borrado, y el almacenamiento SHALL rechazar cualquier intento directo.
 
 #### Scenario: Intento de modificar o eliminar un registro en el almacenamiento
 
 - **GIVEN** un `RegistroAuditoria` registrado
 - **WHEN** se intenta actualizarlo o eliminarlo directamente en el almacenamiento
 - **THEN** la operación es rechazada y el registro permanece sin cambios
-
-#### Scenario: Ausencia de operaciones de edición
-
-- **GIVEN** las operaciones expuestas por `MS-AUD` sobre la bitácora de decisiones
-- **WHEN** se inspeccionan
-- **THEN** solo existen operaciones de consulta y verificación, sin ninguna de modificación o eliminación
-
-### Requirement: Verificación de integridad de la cadena
-
-`MS-AUD` SHALL permitir verificar la integridad de la cadena recalculando cada `hashRegistro`, e informar la primera `secuencia` comprometida si existe una discrepancia.
-
-#### Scenario: Cadena íntegra
-
-- **GIVEN** una cadena de registros sin alteraciones
-- **WHEN** un auditor interno solicita la verificación de integridad
-- **THEN** el resultado indica que la cadena es íntegra y la cantidad de registros verificados
-
-#### Scenario: Cadena alterada
-
-- **GIVEN** una cadena en la que el contenido de un registro fue alterado
-- **WHEN** un auditor interno solicita la verificación de integridad
-- **THEN** el resultado indica que la cadena está comprometida e identifica la `secuencia` alterada
 
 ### Requirement: Idempotencia ante eventos duplicados
 
@@ -101,25 +79,3 @@ Las becas cerradas por oferta rechazada, expirada o anulada SHALL registrarse co
 - **GIVEN** una oferta cerrada con `tipoCierre` `OFERTA_EXPIRADA`
 - **WHEN** `MS-AUD` registra la decisión
 - **THEN** el `RegistroAuditoria` tiene `tipoAccion` `CIERRE_OFERTA`
-
-### Requirement: Búsqueda de la bitácora por Dirección y Auditoría Interna (HU-35B)
-
-Solo los roles `DIRECCION` y `AUDITOR_INTERNO` SHALL consultar la bitácora de decisiones, de forma paginada y filtrable por rango de fechas, postulante o becario, programa y usuario resolutor, ordenada cronológicamente por `secuencia`. Cada registro consultado SHALL mostrar fecha, hora, responsable, estado asignado y justificación.
-
-#### Scenario: Reconstrucción cronológica de un expediente
-
-- **GIVEN** un usuario con rol `AUDITOR_INTERNO` y varias decisiones registradas sobre un mismo becario
-- **WHEN** consulta la bitácora filtrando por ese becario
-- **THEN** obtiene todas sus decisiones en orden cronológico, cada una con fecha, hora, responsable, estado asignado y justificación
-
-#### Scenario: Búsqueda por usuario resolutor y rango de fechas
-
-- **GIVEN** un usuario con rol `DIRECCION`
-- **WHEN** consulta la bitácora filtrando por un coordinador resolutor y un rango de fechas
-- **THEN** obtiene únicamente las decisiones de ese coordinador dentro del rango, paginadas
-
-#### Scenario: Usuario sin rol autorizado
-
-- **GIVEN** un usuario con rol `COORDINADOR_PROGRAMA` o `BECARIO`
-- **WHEN** intenta consultar la bitácora de decisiones
-- **THEN** el acceso es denegado
