@@ -2,7 +2,7 @@
 
 ## ⚙️ MS-PLT (Plataforma y Base)
 
-*Gestión transversal de usuarios, identidad, calendario y comunicaciones.*
+_Gestión transversal de usuarios, identidad, calendario y comunicaciones._
 
 - [ ] **RF-29**: Notificaciones automáticas de hitos clave
 - [ ] **RF-30**: Recordatorios preventivos antes de un vencimiento
@@ -13,7 +13,7 @@
 
 ## 📝 MS-POS (Postulaciones y Evaluación)
 
-*Postulación, elegibilidad, comité y selección. MS-POS consume el contrato interno de lectura de convocatorias publicado por MS-PRG; no crea ni duplica el agregado.*
+_Postulación, elegibilidad, comité y selección. MS-POS consume el contrato interno de lectura de convocatorias publicado por MS-PRG; no crea ni duplica el agregado._
 
 - [x] **RF-01**: Registro de postulantes y perfil socioeconómico
   - [x] HU 1.1: Registro de datos personales y académicos base (2026-11-15)
@@ -44,7 +44,7 @@
 
 ## 💼 MS-PRG (Programas y Presupuesto)
 
-*Programas, fondos, donantes, convenios, control presupuestario y convocatorias.*
+_Programas, fondos, donantes, convenios, control presupuestario y convocatorias._
 
 - [x] **RF-02**: Creación, configuración y publicación de convocatorias (HU 2.1; contrato de lectura consumido por MS-POS)
 - [x] **RF-11**: Registro y configuración de programas de becas
@@ -54,7 +54,7 @@
 
 ## 🎓 MS-BEC (Becas y Seguimiento)
 
-*Otorgamiento, ciclo de vida de la beca, desembolsos y seguimiento académico.*
+_Otorgamiento, ciclo de vida de la beca, desembolsos y seguimiento académico._
 
 - [ ] **RF-15**: Emisión de carta de otorgamiento / Oferta (flujo base implementado; integraciones pendientes)
 - [ ] **RF-16**: Aceptación o rechazo formal de la beca (flujo base implementado; cierre de reserva pendiente)
@@ -70,13 +70,14 @@
 
 ## 📊 MS-AUD (Auditoría y Reportería CQRS)
 
-*Auditoría inmutable, historial unificado y reportería institucional.*
+_Auditoría inmutable, historial unificado y reportería institucional._
 
 - [ ] **RF-18**: Historial de becas por persona
 - [ ] **RF-23**: Reporte de estado financiero por programa
 - [ ] **RF-28**: Historial completo y consolidado del becario
 - [ ] **RF-33**: Reporte de impacto anonimizado para donantes
 - [ ] **RF-34**: Reporte consolidado institucional
-- [ ] **RF-35**: Trazabilidad inmutable y auditoría de decisiones
+- [ ] **RF-35**: Trazabilidad inmutable y auditoría de decisiones ...
+  - [x] HU-35A: Registro automático e inmutable de bitácora de decisiones (2026-12-02)
 - [ ] **RF-36**: Exportación de paquetes para auditorías externas
 - [ ] **RF-40**: Panel de indicadores para dirección en tiempo real

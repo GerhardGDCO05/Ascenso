@@ -26,9 +26,9 @@
 
 ## 5. Verificación, bitácora y cierre
 
-- [ ] 5.1 Ejecutar `dotnet restore --locked-mode`, `dotnet build -c Release --warnaserror`, `dotnet format --verify-no-changes` y `dotnet test -c Release` sobre `Apps/services/ms-aud/Ascenso.Auditoria.sln`, verificando 0 advertencias y el 100 % de las pruebas en verde.
-- [ ] 5.2 Ejecutar `openspec validate rf35a-int5-msaud --strict` y crear la bitácora `log-YYYY-MM-DD-rf35a-int5-msaud.md` con las salidas reales de validación.
-- [ ] 5.3 Marcar `HU-35A` en `openspec/roadmaps/por_integrante.md` y `openspec/roadmaps/por_microservicio.md`.
+- [x] 5.1 Ejecutar `dotnet restore --locked-mode`, `dotnet build -c Release --warnaserror`, `dotnet format --verify-no-changes` y `dotnet test -c Release` sobre `Apps/services/ms-aud/Ascenso.Auditoria.sln`, verificando 0 advertencias y el 100 % de las pruebas en verde.
+- [x] 5.2 Ejecutar `openspec validate rf35a-int5-msaud --strict` y crear la bitácora `log-2026-12-02-rf35a-int5-msaud.md` con las salidas reales de validación.
+- [x] 5.3 Marcar `HU-35A` en `openspec/roadmaps/por_integrante.md` y `openspec/roadmaps/por_microservicio.md`.
 
 ## Workflow follow-up
 
