@@ -1,34 +1,24 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Security.Claims;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using Ascenso.Postulaciones.Application.Convocatorias.DTOs;
 using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Excepciones;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Domain.Interfaces.Contratos;
+using Ascenso.Postulaciones.IntegrationTests.Compartido;
 using FluentAssertions;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 
 namespace Ascenso.Postulaciones.IntegrationTests.Controllers;
 
-public sealed class ConvocatoriasControllerTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class ConvocatoriasControllerTests : IClassFixture<PostulacionesWebApplicationFactory>
 {
-    private const string EsquemaPrueba = "TestJwt";
-    private const string HeaderSub = "X-Test-Sub";
+    private readonly PostulacionesWebApplicationFactory _fabricaBase;
 
-    private readonly WebApplicationFactory<Program> _fabricaBase;
-
-    public ConvocatoriasControllerTests(WebApplicationFactory<Program> fabricaBase)
+    public ConvocatoriasControllerTests(PostulacionesWebApplicationFactory fabricaBase)
     {
         _fabricaBase = fabricaBase;
     }
@@ -41,8 +31,7 @@ public sealed class ConvocatoriasControllerTests : IClassFixture<WebApplicationF
             .Returns([CrearAbierta("CONV-01")]);
 
         using var fabrica = CrearFabrica(clienteConvocatorias);
-        using var cliente = fabrica.CreateClient();
-        cliente.DefaultRequestHeaders.Add(HeaderSub, Guid.NewGuid().ToString());
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, Guid.NewGuid());
 
         var respuesta = await cliente.GetAsync("/api/v1/convocatorias/abiertas");
 
@@ -59,8 +48,7 @@ public sealed class ConvocatoriasControllerTests : IClassFixture<WebApplicationF
             .Returns(Array.Empty<ConvocatoriaAbiertaInformacion>());
 
         using var fabrica = CrearFabrica(clienteConvocatorias);
-        using var cliente = fabrica.CreateClient();
-        cliente.DefaultRequestHeaders.Add(HeaderSub, Guid.NewGuid().ToString());
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, Guid.NewGuid());
 
         var respuesta = await cliente.GetAsync("/api/v1/convocatorias/abiertas");
 
@@ -77,8 +65,7 @@ public sealed class ConvocatoriasControllerTests : IClassFixture<WebApplicationF
             .ThrowsAsync(new DependenciaNoDisponibleException());
 
         using var fabrica = CrearFabrica(clienteConvocatorias);
-        using var cliente = fabrica.CreateClient();
-        cliente.DefaultRequestHeaders.Add(HeaderSub, Guid.NewGuid().ToString());
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, Guid.NewGuid());
 
         var respuesta = await cliente.GetAsync("/api/v1/convocatorias/abiertas");
 
@@ -91,7 +78,7 @@ public sealed class ConvocatoriasControllerTests : IClassFixture<WebApplicationF
     {
         var clienteConvocatorias = Substitute.For<IConvocatoriasClient>();
         using var fabrica = CrearFabrica(clienteConvocatorias);
-        using var cliente = fabrica.CreateClient();
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAnonimo(fabrica);
 
         var abiertas = await cliente.GetAsync("/api/v1/convocatorias/abiertas");
         var detalle = await cliente.GetAsync($"/api/v1/convocatorias/{Guid.NewGuid():D}");
@@ -114,9 +101,8 @@ public sealed class ConvocatoriasControllerTests : IClassFixture<WebApplicationF
         clienteConvocatorias.ObtenerPorIdAsync(convocatoria.Id, Arg.Any<CancellationToken>())
             .Returns(convocatoria);
 
-        using var fabrica = CrearFabrica(clienteConvocatorias, new RelojFijo(ahora));
-        using var cliente = fabrica.CreateClient();
-        cliente.DefaultRequestHeaders.Add(HeaderSub, Guid.NewGuid().ToString());
+        using var fabrica = CrearFabrica(clienteConvocatorias, new FakeTimeProvider(ahora));
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, Guid.NewGuid());
 
         var respuesta = await cliente.GetAsync($"/api/v1/convocatorias/{convocatoria.Id:D}");
 
@@ -141,9 +127,8 @@ public sealed class ConvocatoriasControllerTests : IClassFixture<WebApplicationF
         clienteConvocatorias.ObtenerPorIdAsync(convocatoria.Id, Arg.Any<CancellationToken>())
             .Returns(convocatoria);
 
-        using var fabrica = CrearFabrica(clienteConvocatorias, new RelojFijo(ahora));
-        using var cliente = fabrica.CreateClient();
-        cliente.DefaultRequestHeaders.Add(HeaderSub, Guid.NewGuid().ToString());
+        using var fabrica = CrearFabrica(clienteConvocatorias, new FakeTimeProvider(ahora));
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, Guid.NewGuid());
 
         var respuesta = await cliente.GetAsync($"/api/v1/convocatorias/{convocatoria.Id:D}");
 
@@ -166,9 +151,8 @@ public sealed class ConvocatoriasControllerTests : IClassFixture<WebApplicationF
         clienteConvocatorias.ObtenerPorIdAsync(convocatoria.Id, Arg.Any<CancellationToken>())
             .Returns(convocatoria);
 
-        using var fabrica = CrearFabrica(clienteConvocatorias, new RelojFijo(ahora));
-        using var cliente = fabrica.CreateClient();
-        cliente.DefaultRequestHeaders.Add(HeaderSub, Guid.NewGuid().ToString());
+        using var fabrica = CrearFabrica(clienteConvocatorias, new FakeTimeProvider(ahora));
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, Guid.NewGuid());
 
         var respuesta = await cliente.GetAsync($"/api/v1/convocatorias/{convocatoria.Id:D}");
 
@@ -185,8 +169,7 @@ public sealed class ConvocatoriasControllerTests : IClassFixture<WebApplicationF
             .Returns((ConvocatoriaInformacion?)null);
 
         using var fabrica = CrearFabrica(clienteConvocatorias);
-        using var cliente = fabrica.CreateClient();
-        cliente.DefaultRequestHeaders.Add(HeaderSub, Guid.NewGuid().ToString());
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, Guid.NewGuid());
 
         var respuesta = await cliente.GetAsync($"/api/v1/convocatorias/{id:D}");
 
@@ -199,8 +182,7 @@ public sealed class ConvocatoriasControllerTests : IClassFixture<WebApplicationF
     {
         var clienteConvocatorias = Substitute.For<IConvocatoriasClient>();
         using var fabrica = CrearFabrica(clienteConvocatorias);
-        using var cliente = fabrica.CreateClient();
-        cliente.DefaultRequestHeaders.Add(HeaderSub, Guid.NewGuid().ToString());
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, Guid.NewGuid());
 
         var respuesta = await cliente.GetAsync("/api/v1/convocatorias/00000000-0000-0000-0000-000000000000");
 
@@ -217,8 +199,7 @@ public sealed class ConvocatoriasControllerTests : IClassFixture<WebApplicationF
             .ThrowsAsync(new DependenciaNoDisponibleException());
 
         using var fabrica = CrearFabrica(clienteConvocatorias);
-        using var cliente = fabrica.CreateClient();
-        cliente.DefaultRequestHeaders.Add(HeaderSub, Guid.NewGuid().ToString());
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, Guid.NewGuid());
 
         var respuesta = await cliente.GetAsync($"/api/v1/convocatorias/{id:D}");
 
@@ -228,46 +209,10 @@ public sealed class ConvocatoriasControllerTests : IClassFixture<WebApplicationF
 
     private WebApplicationFactory<Program> CrearFabrica(
         IConvocatoriasClient clienteConvocatorias,
-        TimeProvider? timeProvider = null)
-    {
-        return _fabricaBase.WithWebHostBuilder(constructor =>
-        {
-            constructor.ConfigureTestServices(servicios =>
-            {
-                servicios.RemoveAll<IPostulanteRepository>();
-                servicios.RemoveAll<IRubricaRepository>();
-                servicios.RemoveAll<IComiteEvaluadorRepository>();
-                servicios.RemoveAll<IAsignacionEvaluacionRepository>();
-                servicios.RemoveAll<IExcepcionEvaluadorUnicoRepository>();
-                servicios.RemoveAll<IPeriodoAcademicoClient>();
-                servicios.RemoveAll<ICatalogoAcademicoClient>();
-                servicios.RemoveAll<IConvocatoriasClient>();
-                servicios.RemoveAll<IUnitOfWork>();
-                servicios.RemoveAll<TimeProvider>();
-
-                servicios.AddSingleton(Substitute.For<IPostulanteRepository>());
-                servicios.AddSingleton(Substitute.For<IRubricaRepository>());
-                servicios.AddSingleton(Substitute.For<IComiteEvaluadorRepository>());
-                servicios.AddSingleton(Substitute.For<IAsignacionEvaluacionRepository>());
-                servicios.AddSingleton(Substitute.For<IExcepcionEvaluadorUnicoRepository>());
-                servicios.AddSingleton(Substitute.For<IPeriodoAcademicoClient>());
-                servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
-                servicios.AddSingleton(clienteConvocatorias);
-                servicios.AddSingleton(Substitute.For<IUnitOfWork>());
-                servicios.AddSingleton(timeProvider ?? TimeProvider.System);
-
-                servicios.AddAuthentication(opciones =>
-                    {
-                        opciones.DefaultAuthenticateScheme = EsquemaPrueba;
-                        opciones.DefaultChallengeScheme = EsquemaPrueba;
-                        opciones.DefaultScheme = EsquemaPrueba;
-                    })
-                    .AddScheme<AuthenticationSchemeOptions, ManejadorAutenticacionPrueba>(
-                        EsquemaPrueba,
-                        _ => { });
-            });
-        });
-    }
+        FakeTimeProvider? reloj = null)
+        => _fabricaBase.ConConfiguracion(
+            servicios => PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, clienteConvocatorias),
+            reloj);
 
     private static async Task VerificarCodigoErrorAsync(HttpResponseMessage respuesta, string codigoEsperado)
     {
@@ -320,35 +265,4 @@ public sealed class ConvocatoriasControllerTests : IClassFixture<WebApplicationF
             estado == EstadoConvocatoria.Borrador ? null : apertura.AddDays(-1),
             apertura.AddDays(-2),
             apertura.AddDays(-1));
-
-    private sealed class RelojFijo(DateTimeOffset ahora) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => ahora;
-    }
-
-    private sealed class ManejadorAutenticacionPrueba : AuthenticationHandler<AuthenticationSchemeOptions>
-    {
-        public ManejadorAutenticacionPrueba(
-            IOptionsMonitor<AuthenticationSchemeOptions> options,
-            ILoggerFactory logger,
-            UrlEncoder encoder)
-            : base(options, logger, encoder)
-        {
-        }
-
-        protected override Task<AuthenticateResult> HandleAuthenticateAsync()
-        {
-            if (Request.Headers.TryGetValue(HeaderSub, out var valoresSub))
-            {
-                var sub = valoresSub.FirstOrDefault();
-                var identidad = new ClaimsIdentity(
-                    [new Claim("sub", sub ?? string.Empty)],
-                    EsquemaPrueba);
-                return Task.FromResult(AuthenticateResult.Success(
-                    new AuthenticationTicket(new ClaimsPrincipal(identidad), EsquemaPrueba)));
-            }
-
-            return Task.FromResult(AuthenticateResult.NoResult());
-        }
-    }
 }
