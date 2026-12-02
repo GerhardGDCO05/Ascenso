@@ -2,15 +2,15 @@
 
 ## 1. Dominio: RegistroAuditoria y cadena SHA-256 (HU-35A)
 
-- [ ] 1.1 Crear la enumeración `TipoAccionAuditoria` (`APROBACION`, `RECHAZO`, `OTORGAMIENTO`, `ACTIVACION`, `SUSPENSION`, `REANUDACION`, `REVOCACION`, `RENOVACION`, `CIERRE_OFERTA`) en `Ascenso.Auditoria.Domain/Auditoria/Enums/`, verificando con pruebas que los valores coinciden con el diseño.
-- [ ] 1.2 Crear el objeto de valor `DatosDecisionAuditada` y la excepción `DecisionAuditadaInvalidaException`, verificando que una decisión sin `UsuarioAutorId`, `RolAutor`, `MotivoJustificado`, entidad afectada o `EventoOrigenId` es rechazada.
-- [ ] 1.3 Implementar `CalculadoraHashAuditoria` (SHA-256 hexadecimal sobre la representación canónica, génesis de 64 ceros), verificando con pruebas que el hash es determinista y que cambia si se altera cualquier campo o el `HashAnterior`.
-- [ ] 1.4 Implementar el agregado `RegistroAuditoria : EntidadInmutable` con la fábrica `Registrar(...)`, sin setters públicos, verificando el encadenamiento (`Secuencia` N + 1 y `HashAnterior` igual al hash previo) y la clasificación `CIERRE_OFERTA` (`DEC-03`).
+- [x] 1.1 Crear la enumeración `TipoAccionAuditoria` (`APROBACION`, `RECHAZO`, `OTORGAMIENTO`, `ACTIVACION`, `SUSPENSION`, `REANUDACION`, `REVOCACION`, `RENOVACION`, `CIERRE_OFERTA`) en `Ascenso.Auditoria.Domain/Auditoria/Enums/`, verificando con pruebas que los valores coinciden con el diseño.
+- [x] 1.2 Crear el objeto de valor `DatosDecisionAuditada` y la excepción `DecisionAuditadaInvalidaException`, verificando que una decisión sin `UsuarioAutorId`, `RolAutor`, `MotivoJustificado`, entidad afectada o `EventoOrigenId` es rechazada.
+- [x] 1.3 Implementar `CalculadoraHashAuditoria` (SHA-256 hexadecimal sobre la representación canónica, génesis de 64 ceros), verificando con pruebas que el hash es determinista y que cambia si se altera cualquier campo o el `HashAnterior`.
+- [x] 1.4 Implementar el agregado `RegistroAuditoria : EntidadInmutable` con la fábrica `Registrar(...)`, sin setters públicos, verificando el encadenamiento (`Secuencia` N + 1 y `HashAnterior` igual al hash previo) y la clasificación `CIERRE_OFERTA` (`DEC-03`).
 
 ## 2. Aplicación: registro idempotente de decisiones
 
-- [ ] 2.1 Definir los puertos `IRegistroAuditoriaRepository` (bloqueo de la cadena, último eslabón, existencia por `EventoOrigenId` y alta), `IUnitOfWork` e `IClock`, verificando que pasan las pruebas de arquitectura.
-- [ ] 2.2 Implementar `RegistrarDecisionAuditadaCommand` y su handler, verificando con `NSubstitute` el registro del primer eslabón, el encadenamiento con el anterior y que un `EventoOrigenId` repetido no crea un segundo registro.
+- [x] 2.1 Definir los puertos `IRegistroAuditoriaRepository` (bloqueo de la cadena, último eslabón, existencia por `EventoOrigenId` y alta) e `IUnitOfWork` (el reloj se inyecta con `TimeProvider` de .NET), verificando que pasan las pruebas de arquitectura.
+- [x] 2.2 Implementar `RegistrarDecisionAuditadaCommand` y su handler, verificando con `NSubstitute` el registro del primer eslabón, el encadenamiento con el anterior y que un `EventoOrigenId` repetido no crea un segundo registro.
 
 ## 3. Persistencia: PostgreSQL inmutable (esquema `audit`)
 

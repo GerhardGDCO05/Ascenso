@@ -23,14 +23,15 @@
 
 - `RegistroAuditoria : EntidadInmutable` en `Domain/Auditoria/Agregados/`. Reutiliza `Id` (UUIDv7), `FechaCreacion`, `UsuarioAutorId` (obligatorio) y `CorrelacionId` de la base, y agrega `Secuencia`, `FechaHoraExacta`, `MicroservicioOrigen`, `RolAutor`, `NombreAutor`, `TipoAccion`, `EntidadAfectada`, `IdEntidadAfectada`, `PostulanteEstudianteId?`, `BecaId?`, `ProgramaBecaId?`, `EstadoAnterior?`, `EstadoNuevo`, `MotivoJustificado`, `OperacionCriticaConOtp`, `EventoOrigenId`, `HashAnterior` y `HashRegistro`.
 - `NombreAutor` extiende el DDD para mostrar el nombre del responsable (`HU-35B`) sin consultar `MS-PLT` en cada lectura.
-- Fábrica `RegistroAuditoria.Registrar(...)`: valida los obligatorios y lanza `DecisionAuditadaInvalidaException` si falta alguno.
+- Objeto de valor `DatosDecisionAuditada` (`Domain/Auditoria/ObjetosValor/`): valida los datos obligatorios al construirse y lanza `DecisionAuditadaInvalidaException` (`400 DECISION_AUDITADA_INVALIDA`) si falta alguno, por lo que no puede existir una decisión sin justificación ni usuario resolutor.
+- Fábrica `RegistroAuditoria.Registrar(datos, ultimoEslabon, fechaRegistro)`: calcula `Secuencia` y `HashAnterior` a partir del último eslabón (o del génesis) y el `HashRegistro` del nuevo eslabón. El agregado solo expone `ADatosDecision()` y `TieneHashIntegro()`, sin operaciones de modificación.
 - `TipoAccionAuditoria`: `APROBACION`, `RECHAZO`, `OTORGAMIENTO`, `ACTIVACION`, `SUSPENSION`, `REANUDACION`, `REVOCACION`, `RENOVACION`, `CIERRE_OFERTA` (derivados de `HU-35A` y `DEC-03`).
 - `CalculadoraHashAuditoria`: SHA-256 hexadecimal sobre una representación canónica (campos separados por `|`, fechas ISO 8601 UTC, nulos como cadena vacía) que incluye `HashAnterior`. Génesis: 64 ceros.
 
 ### 2. Aplicación
 
-- `RegistrarDecisionAuditadaCommand` + handler: en una transacción bloquea la cadena, obtiene el último eslabón, crea el registro y lo guarda. Si `EventoOrigenId` ya existe, termina sin cambios.
-- Puertos: `IRegistroAuditoriaRepository`, `IUnitOfWork` e `IClock`.
+- `RegistrarDecisionAuditadaCommand` + handler: valida la decisión antes de abrir la transacción; dentro de ella bloquea la cadena, descarta el evento si su `EventoOrigenId` ya existe, obtiene el último eslabón, crea el registro y lo guarda. Devuelve `RegistrarDecisionAuditadaResponse` (`EsDuplicado`, `Secuencia`, `HashRegistro`).
+- Puertos: `IRegistroAuditoriaRepository` e `IUnitOfWork`, definidos en `Domain/Interfaces/` como en `MS-PRG`; el reloj se inyecta con `TimeProvider` de .NET para poder fijarlo en las pruebas.
 
 ### 3. Persistencia
 
@@ -48,8 +49,8 @@
 
 ### 5. Pruebas
 
-- **Dominio:** hash determinista, génesis, encadenamiento y rechazo de datos obligatorios.
-- **Aplicación:** handler con `NSubstitute` (registro e idempotencia).
+- **Dominio:** hash determinista, génesis, encadenamiento, detección de manipulación y rechazo de datos obligatorios.
+- **Aplicación:** handler con `NSubstitute` (registro, encadenamiento, idempotencia y rechazo sin abrir transacción).
 - **Integración (Testcontainers):** PostgreSQL (migración, trigger y concurrencia) y RabbitMQ (consumo y duplicados).
 
 ## Risks / Trade-offs
