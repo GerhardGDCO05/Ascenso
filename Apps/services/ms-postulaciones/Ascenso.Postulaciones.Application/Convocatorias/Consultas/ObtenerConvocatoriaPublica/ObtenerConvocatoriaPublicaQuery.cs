@@ -1,0 +1,3 @@
+namespace Ascenso.Postulaciones.Application.Convocatorias.Consultas.ObtenerConvocatoriaPublica;
+
+public sealed record ObtenerConvocatoriaPublicaQuery(Guid ConvocatoriaId);

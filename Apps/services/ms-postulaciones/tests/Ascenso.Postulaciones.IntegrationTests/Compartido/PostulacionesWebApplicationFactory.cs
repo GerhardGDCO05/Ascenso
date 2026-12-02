@@ -258,6 +258,7 @@ public sealed class PostulacionesWebApplicationFactory : WebApplicationFactory<P
         ReemplazarServicio(servicios, Substitute.For<IProveedorMontoEstimadoBeca>());
         ReemplazarServicio(servicios, Substitute.For<IPeriodoAcademicoClient>());
         ReemplazarServicio(servicios, Substitute.For<ICatalogoAcademicoClient>());
+        ReemplazarServicio(servicios, Substitute.For<IConvocatoriasClient>());
         ReemplazarServicio(servicios, Substitute.For<IConvocatoriaEvaluacionClient>());
         ReemplazarServicio(servicios, Substitute.For<IUnitOfWork>());
     }

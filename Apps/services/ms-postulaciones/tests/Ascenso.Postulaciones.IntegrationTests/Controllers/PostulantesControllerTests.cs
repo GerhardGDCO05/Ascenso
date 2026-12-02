@@ -606,6 +606,7 @@ public sealed class PostulantesControllerTests : IClassFixture<WebApplicationFac
                 servicios.RemoveAll<IProveedorMontoEstimadoBeca>();
                 servicios.RemoveAll<IPeriodoAcademicoClient>();
                 servicios.RemoveAll<ICatalogoAcademicoClient>();
+                servicios.RemoveAll<IConvocatoriasClient>();
                 servicios.RemoveAll<IConvocatoriaEvaluacionClient>();
                 servicios.RemoveAll<IUnitOfWork>();
 
@@ -635,6 +636,7 @@ public sealed class PostulantesControllerTests : IClassFixture<WebApplicationFac
                 servicios.AddSingleton(Substitute.For<IProveedorMontoEstimadoBeca>());
                 servicios.AddSingleton(periodoClient ?? Substitute.For<IPeriodoAcademicoClient>());
                 servicios.AddSingleton(catalogoClient ?? Substitute.For<ICatalogoAcademicoClient>());
+                servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
                 servicios.AddSingleton(Substitute.For<IConvocatoriaEvaluacionClient>());
                 servicios.AddSingleton(uow ?? Substitute.For<IUnitOfWork>());
                 servicios.AddSingleton(TimeProvider.System);

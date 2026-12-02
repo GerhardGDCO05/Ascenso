@@ -1,7 +1,7 @@
 namespace Ascenso.Postulaciones.Domain.Excepciones;
 
 /// <summary>
-/// Se produce cuando la convocatoria asociada no existe en MS-PRG.
+/// Se produce cuando la convocatoria solicitada no existe o no es visible para el usuario.
 /// </summary>
 public sealed class ConvocatoriaNoEncontradaException : ExcepcionEntidadNoEncontrada
 {
@@ -10,7 +10,7 @@ public sealed class ConvocatoriaNoEncontradaException : ExcepcionEntidadNoEncont
     public ConvocatoriaNoEncontradaException(string? mensaje = null)
         : base(
             string.IsNullOrWhiteSpace(mensaje)
-                ? "No se encontró la convocatoria asociada a la evaluación."
+                ? "No se encontró la convocatoria solicitada."
                 : mensaje,
             CodigoError)
     {

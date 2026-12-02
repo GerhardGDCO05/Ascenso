@@ -18,6 +18,7 @@
 - [x] **RF-01**: Registro de postulantes y perfil socioeconómico
   - [x] HU 1.1: Registro de datos personales y académicos base (2026-11-15)
   - [x] HU 1.2: Registro del perfil socioeconómico y grupo familiar (2026-11-19)
+- [x] **RF-02**: Consumo interno de convocatorias y consultas públicas (HU 2.1, `rf2-1-int1-mspos`)
 - [ ] **RF-03**: Carga de documentos de soporte
 - [ ] **RF-04**: Verificación automática de elegibilidad básica
 - [ ] **RF-05**: Retiro voluntario de postulación

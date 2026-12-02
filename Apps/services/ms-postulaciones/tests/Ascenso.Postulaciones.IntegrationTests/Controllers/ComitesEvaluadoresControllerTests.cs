@@ -537,6 +537,7 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
                 servicios.RemoveAll<IProveedorMontoEstimadoBeca>();
                 servicios.RemoveAll<IPeriodoAcademicoClient>();
                 servicios.RemoveAll<ICatalogoAcademicoClient>();
+                servicios.RemoveAll<IConvocatoriasClient>();
                 servicios.RemoveAll<IConvocatoriaEvaluacionClient>();
                 servicios.RemoveAll<IUnitOfWork>();
                 servicios.RemoveAll<TimeProvider>();
@@ -567,6 +568,7 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
                 servicios.AddSingleton(Substitute.For<IProveedorMontoEstimadoBeca>());
                 servicios.AddSingleton(Substitute.For<IPeriodoAcademicoClient>());
                 servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
+                servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
                 servicios.AddSingleton(Substitute.For<IConvocatoriaEvaluacionClient>());
                 servicios.AddSingleton(uow ?? Substitute.For<IUnitOfWork>());
                 servicios.AddSingleton<TimeProvider>(reloj ?? new FakeTimeProvider());

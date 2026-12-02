@@ -23,6 +23,8 @@ using Ascenso.Postulaciones.Application.Consolidacion.Consultas.ObtenerRankingCo
 using Ascenso.Postulaciones.Application.Consolidacion.Consultas.ObtenerResultadoConsolidadoPostulacion;
 using Ascenso.Postulaciones.Application.Consolidacion.Interfaces;
 using Ascenso.Postulaciones.Application.Consolidacion.Servicios;
+using Ascenso.Postulaciones.Application.Convocatorias.Consultas.ConsultarConvocatoriasAbiertas;
+using Ascenso.Postulaciones.Application.Convocatorias.Consultas.ObtenerConvocatoriaPublica;
 using Ascenso.Postulaciones.Application.Evaluaciones.Comandos.EnviarEvaluacionDefinitiva;
 using Ascenso.Postulaciones.Application.Evaluaciones.Comandos.GuardarBorradorEvaluacion;
 using Ascenso.Postulaciones.Application.Evaluaciones.Consultas.ObtenerEvaluacionesCoevaluadoresPostulacion;
@@ -83,6 +85,8 @@ public static class DependencyInjection
         services.AddScoped<ObtenerMisAsignacionesQueryHandler>();
         services.AddScoped<AutorizarExcepcionEvaluadorUnicoCommandHandler>();
         services.AddScoped<ObtenerExcepcionEvaluadorUnicoQueryHandler>();
+        services.AddScoped<ConsultarConvocatoriasAbiertasQueryHandler>();
+        services.AddScoped<ObtenerConvocatoriaPublicaQueryHandler>();
         services.AddScoped<IBloqueadorRubricaEvaluacion, BloqueadorRubricaEvaluacionAdapter>();
         services.AddScoped<GuardarBorradorEvaluacionCommandHandler>();
         services.AddScoped<EnviarEvaluacionDefinitivaCommandHandler>();
