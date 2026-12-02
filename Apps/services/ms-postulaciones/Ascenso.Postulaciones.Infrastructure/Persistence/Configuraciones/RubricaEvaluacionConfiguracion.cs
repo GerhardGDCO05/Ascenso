@@ -25,6 +25,9 @@ internal sealed class RubricaEvaluacionConfiguracion : IEntityTypeConfiguration<
             tabla.HasCheckConstraint(
                 "ck_rubricas_bloqueo_coherente",
                 "(estado = 'BLOQUEADA' AND motivo_bloqueo IS NOT NULL AND fecha_bloqueo IS NOT NULL) OR (estado IN ('BORRADOR', 'PUBLICADA') AND motivo_bloqueo IS NULL AND fecha_bloqueo IS NULL)");
+            tabla.HasCheckConstraint(
+                "ck_rubricas_origen_clonada_distinta",
+                "rubrica_origen_clonada_id IS NULL OR rubrica_origen_clonada_id <> id");
         });
 
         builder.HasKey(rubrica => rubrica.Id)
@@ -70,6 +73,16 @@ internal sealed class RubricaEvaluacionConfiguracion : IEntityTypeConfiguration<
             .HasColumnName("fecha_bloqueo")
             .HasColumnType("timestamptz");
 
+        builder.Property(rubrica => rubrica.RubricaOrigenClonadaId)
+            .HasColumnName("rubrica_origen_clonada_id")
+            .HasColumnType("uuid");
+
+        builder.HasOne<RubricaEvaluacion>()
+            .WithMany()
+            .HasForeignKey(rubrica => rubrica.RubricaOrigenClonadaId)
+            .HasConstraintName("fk_rubricas_rubrica_origen_clonada")
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasMany(rubrica => rubrica.Criterios)
             .WithOne()
             .HasForeignKey(criterio => criterio.RubricaEvaluacionId)
@@ -83,5 +96,8 @@ internal sealed class RubricaEvaluacionConfiguracion : IEntityTypeConfiguration<
         builder.HasIndex(rubrica => new { rubrica.ProgramaBecaId, rubrica.ConvocatoriaId })
             .IsUnique()
             .HasDatabaseName("ux_rubricas_programa_convocatoria");
+
+        builder.HasIndex(rubrica => rubrica.RubricaOrigenClonadaId)
+            .HasDatabaseName("ix_rubricas_rubrica_origen_clonada_id");
     }
 }

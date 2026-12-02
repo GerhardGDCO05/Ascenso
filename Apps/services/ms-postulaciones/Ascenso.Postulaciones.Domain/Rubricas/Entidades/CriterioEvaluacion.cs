@@ -56,7 +56,7 @@ public sealed class CriterioEvaluacion : EntidadAuditable
 
     public int Orden { get; private set; }
 
-    public static CriterioEvaluacion Crear(
+    internal static CriterioEvaluacion Crear(
         Guid rubricaEvaluacionId,
         string nombre,
         string descripcion,

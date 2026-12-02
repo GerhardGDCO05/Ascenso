@@ -1,0 +1,3 @@
+namespace Ascenso.Postulaciones.Application.ConflictosInteres.Consultas.ObtenerConflictosInteresPostulacion;
+
+public sealed record class ObtenerConflictosInteresPostulacionQuery(Guid PostulacionId);

@@ -31,6 +31,9 @@ public sealed class PublicarRubricaCommandHandler
     {
         ArgumentNullException.ThrowIfNull(command);
 
+        ReglasValidacionRubricas.ValidarIdentificadoresRequeridos(
+            (command.RubricaId, nameof(command.RubricaId), "El identificador de la rúbrica de evaluación es obligatorio."));
+
         var usuarioId = _usuarioActual.ObtenerUsuarioIdRequerido();
 
         var rubrica = await _rubricaRepository

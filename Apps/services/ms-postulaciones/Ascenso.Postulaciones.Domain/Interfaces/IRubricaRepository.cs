@@ -23,4 +23,6 @@ public interface IRubricaRepository
     Task AgregarAsync(
         RubricaEvaluacion rubrica,
         CancellationToken cancellationToken = default);
+
+    void DescartarCambiosPendientes(RubricaEvaluacion rubrica);
 }

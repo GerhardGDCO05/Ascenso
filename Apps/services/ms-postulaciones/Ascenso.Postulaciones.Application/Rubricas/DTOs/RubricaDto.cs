@@ -12,4 +12,5 @@ public sealed record class RubricaDto(
     decimal DiferenciaPara100,
     string? MotivoBloqueo,
     DateTimeOffset? FechaBloqueo,
-    bool SoloLectura);
+    bool SoloLectura,
+    Guid? RubricaOrigenClonadaId = null);

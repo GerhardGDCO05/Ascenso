@@ -26,13 +26,22 @@
   - [x] HU 6.1: Conformación del comité evaluador por programa y convocatoria (2026-11-22)
   - [x] HU 6.2: Asignación de postulaciones a evaluadores del comité (2026-11-24)
   - [x] HU 6.3: Autorización de excepción de evaluador único por el coordinador (2026-11-24)
-- [ ] **RF-07**: Configuración de rúbricas de evaluación
+- [x] **RF-07**: Configuración de rúbricas de evaluación
   - [x] HU 7.1: Gestión de criterios, pesos porcentuales y publicación de rúbricas (2026-11-21)
   - [x] HU 7.2: Bloqueo de rúbricas publicadas al iniciar evaluación o primera calificación (2026-11-22)
-- [ ] **RF-08**: Registro de puntuaciones y comentarios
-- [ ] **RF-09**: Consolidación y ranking de postulantes
-- [ ] **RF-10**: Resolución de empates y casos límite / Lista de espera
-- [ ] **RF-39**: Registro de conflictos de interés
+  - [x] HU 7.3: Duplicación y plantillas de rúbricas para futuros ciclos (2026-11-29)
+- [x] **RF-08**: Registro de puntuaciones y comentarios
+  - [x] HU 8.1: Registro de puntuaciones y comentarios de evaluadores sobre postulaciones asignadas (2026-11-25)
+  - [x] HU 8.2: Visibilidad post-cierre entre coevaluadores y validación del cierre del periodo de revisión (2026-11-25)
+- [x] **RF-09**: Consolidación y ranking de postulantes
+  - [x] HU 9.1: Consolidación automática de puntuaciones definitivas, alertas de discrepancia y excepción de evaluador único (2026-11-26)
+  - [x] HU 9.2: Ranking de postulantes, línea de corte por cupo/presupuesto y confirmación final (2026-11-26)
+- [x] **RF-10**: Resolución de empates y casos límite / Lista de espera
+  - [x] HU 10.1: Resolución de empates y casos límite con justificación obligatoria (2026-11-26)
+  - [x] HU 10.2: Gestión de lista de espera y reasignación por vacante (2026-11-27)
+- [x] **RF-39**: Registro de conflictos de interés
+  - [x] HU 39.1: Declaración de conflicto de interés por parte del evaluador (2026-11-29)
+  - [x] HU 39.2: Declaración de conflicto de interés por parte del coordinador de programa (2026-11-29)
 
 ## 💼 MS-PRG (Programas y Presupuesto)
 
@@ -48,8 +57,8 @@
 
 *Otorgamiento, ciclo de vida de la beca, desembolsos y seguimiento académico.*
 
-- [x] **RF-15**: Emisión de carta de otorgamiento / Oferta
-- [x] **RF-16**: Aceptación o rechazo formal de la beca
+- [ ] **RF-15**: Emisión de carta de otorgamiento / Oferta (flujo base implementado; integraciones pendientes)
+- [ ] **RF-16**: Aceptación o rechazo formal de la beca (flujo base implementado; cierre de reserva pendiente)
 - [x] **RF-17**: Firma de compromiso del becario
 - [ ] **RF-19**: Programación de calendarios de desembolsos
 - [ ] **RF-20**: Registro y confirmación de pagos con OTP
