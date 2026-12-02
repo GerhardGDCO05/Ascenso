@@ -1,7 +1,6 @@
 # Roadmap y Asignación de RFs
 
 ## 👤 Integrante 1 (Admisión, Registro y Convocatorias)
-
 - [x] **RF-01**: Registro de postulantes y perfil socioeconómico (Microservicio POS)
   - [x] HU 1.1: Registro de datos personales y académicos base (2026-11-15)
   - [x] HU 1.2: Registro del perfil socioeconómico y grupo familiar (2026-11-19)
@@ -17,7 +16,6 @@
 ---
 
 ## 👥 Integrante 2 (Evaluación, Comités y Selección de Mérito)
-
 - [x] **RF-06**: Conformación de comités evaluadores (Microservicio POS)
   - [x] HU 6.1: Conformación del comité evaluador por programa y convocatoria (2026-11-22)
   - [x] HU 6.2: Asignación de postulaciones a evaluadores del comité (2026-11-24)
@@ -44,7 +42,6 @@
 ---
 
 ## 👥 Integrante 3 (Programas, Fondos, Donantes y Otorgamiento)
-
 - [x] **RF-11**: Registro y configuración de programas de becas (Microservicio PRG)
 - [x] **RF-12**: Gestión de presupuesto y disponibilidad de cupos (Microservicio PRG)
 - [x] **RF-13**: Alta y gestión de donantes / aportes (Microservicio PRG)
@@ -57,7 +54,6 @@
 ---
 
 ## 👥 Integrante 4 (Desembolsos, Pagos y Seguimiento Académico)
-
 - [ ] **RF-19**: Programación de calendarios de desembolsos (Microservicio BEC)
 - [ ] **RF-20**: Registro y confirmación de pagos con OTP (Microservicio BEC)
 - [ ] **RF-21**: Suspensión temporal de desembolsos (Microservicio BEC)
@@ -70,7 +66,6 @@
 ---
 
 ## 👥 Integrante 5 (Pausas, Auditoría, Reportería y Comunicaciones)
-
 - [ ] **RF-27**: Solicitud de pausa o aplazamiento (Microservicio BEC)
 - [ ] **RF-28**: Historial completo y consolidado del becario (Microservicio AUD)
 - [ ] **RF-29**: Notificaciones automáticas de hitos clave (Microservicio PLT)
