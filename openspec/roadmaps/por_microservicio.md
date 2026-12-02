@@ -78,5 +78,6 @@
 - [ ] **RF-33**: Reporte de impacto anonimizado para donantes
 - [ ] **RF-34**: Reporte consolidado institucional
 - [ ] **RF-35**: Trazabilidad inmutable y auditoría de decisiones
+  - [x] HU-35A: Registro automático e inmutable de bitácora de decisiones (2026-12-02)
 - [ ] **RF-36**: Exportación de paquetes para auditorías externas
 - [ ] **RF-40**: Panel de indicadores para dirección en tiempo real

@@ -73,4 +73,5 @@
 - [ ] **RF-33**: Reporte de impacto anonimizado para donantes (Microservicio AUD)
 - [ ] **RF-34**: Reporte consolidado institucional (Microservicio AUD)
 - [ ] **RF-35**: Trazabilidad inmutable y auditoría de decisiones (Microservicio AUD)
+  - [x] HU-35A: Registro automático e inmutable de bitácora de decisiones (2026-12-02)
 - [ ] **RF-36**: Exportación de paquetes para auditorías externas (Microservicio AUD)

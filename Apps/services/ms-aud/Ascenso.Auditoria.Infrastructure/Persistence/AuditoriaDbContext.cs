@@ -1,0 +1,29 @@
+using Ascenso.Auditoria.Domain.Auditoria.Agregados;
+using Microsoft.EntityFrameworkCore;
+
+namespace Ascenso.Auditoria.Infrastructure.Persistence;
+
+/// <summary>
+/// Contexto de EF Core de MS-AUD. Todas las tablas viven en el esquema <c>audit</c>.
+/// </summary>
+public sealed class AuditoriaDbContext : DbContext
+{
+    public const string Esquema = "audit";
+
+    public AuditoriaDbContext(DbContextOptions<AuditoriaDbContext> options)
+        : base(options)
+    {
+    }
+
+    public DbSet<RegistroAuditoria> RegistrosAuditoria => Set<RegistroAuditoria>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(modelBuilder);
+
+        base.OnModelCreating(modelBuilder);
+
+        modelBuilder.HasDefaultSchema(Esquema);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(AuditoriaDbContext).Assembly);
+    }
+}
