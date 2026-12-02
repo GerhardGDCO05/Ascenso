@@ -9,6 +9,8 @@ using Ascenso.Postulaciones.Application.Comites.Comandos.CrearComiteEvaluador;
 using Ascenso.Postulaciones.Application.Comites.Comandos.DesvincularMiembroComite;
 using Ascenso.Postulaciones.Application.Comites.Consultas.ObtenerComiteEvaluador;
 using Ascenso.Postulaciones.Application.Comites.Consultas.ObtenerComitePorPrograma;
+using Ascenso.Postulaciones.Application.Convocatorias.Consultas.ConsultarConvocatoriasAbiertas;
+using Ascenso.Postulaciones.Application.Convocatorias.Consultas.ObtenerConvocatoriaPublica;
 using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Application.Postulantes.Comandos.ActualizarPerfilSocioeconomico;
 using Ascenso.Postulaciones.Application.Postulantes.Comandos.RegistrarPostulante;
@@ -43,6 +45,7 @@ public sealed class InyeccionDependenciasTests
         servicios.AddSingleton(Substitute.For<IExcepcionEvaluadorUnicoRepository>());
         servicios.AddSingleton(Substitute.For<IPeriodoAcademicoClient>());
         servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
+        servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
         servicios.AddSingleton(Substitute.For<IUnitOfWork>());
         servicios.AddSingleton(TimeProvider.System);
 
@@ -92,6 +95,10 @@ public sealed class InyeccionDependenciasTests
         alcance.ServiceProvider.GetRequiredService<AutorizarExcepcionEvaluadorUnicoCommandHandler>()
             .Should().NotBeNull();
         alcance.ServiceProvider.GetRequiredService<ObtenerExcepcionEvaluadorUnicoQueryHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<ConsultarConvocatoriasAbiertasQueryHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<ObtenerConvocatoriaPublicaQueryHandler>()
             .Should().NotBeNull();
 
         var validadoresRegistro = alcance.ServiceProvider
@@ -183,5 +190,11 @@ public sealed class InyeccionDependenciasTests
 
         validadoresObtenerExcepcion.Should().ContainSingle(
             validador => validador is ObtenerExcepcionEvaluadorUnicoQueryValidator);
+
+        var validadoresObtenerConvocatoriaPublica = alcance.ServiceProvider
+            .GetServices<IValidator<ObtenerConvocatoriaPublicaQuery>>();
+
+        validadoresObtenerConvocatoriaPublica.Should().ContainSingle(
+            validador => validador is ObtenerConvocatoriaPublicaQueryValidator);
     }
 }

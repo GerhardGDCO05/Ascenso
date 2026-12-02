@@ -9,6 +9,8 @@ using Ascenso.Postulaciones.Application.Comites.Comandos.CrearComiteEvaluador;
 using Ascenso.Postulaciones.Application.Comites.Comandos.DesvincularMiembroComite;
 using Ascenso.Postulaciones.Application.Comites.Consultas.ObtenerComiteEvaluador;
 using Ascenso.Postulaciones.Application.Comites.Consultas.ObtenerComitePorPrograma;
+using Ascenso.Postulaciones.Application.Convocatorias.Consultas.ConsultarConvocatoriasAbiertas;
+using Ascenso.Postulaciones.Application.Convocatorias.Consultas.ObtenerConvocatoriaPublica;
 using Ascenso.Postulaciones.Application.Postulantes.Comandos.ActualizarPerfilSocioeconomico;
 using Ascenso.Postulaciones.Application.Postulantes.Comandos.RegistrarPostulante;
 using Ascenso.Postulaciones.Application.Postulantes.Consultas.ObtenerMiPerfil;
@@ -53,6 +55,8 @@ public static class DependencyInjection
         services.AddScoped<ObtenerMisAsignacionesQueryHandler>();
         services.AddScoped<AutorizarExcepcionEvaluadorUnicoCommandHandler>();
         services.AddScoped<ObtenerExcepcionEvaluadorUnicoQueryHandler>();
+        services.AddScoped<ConsultarConvocatoriasAbiertasQueryHandler>();
+        services.AddScoped<ObtenerConvocatoriaPublicaQueryHandler>();
 
         return services;
     }

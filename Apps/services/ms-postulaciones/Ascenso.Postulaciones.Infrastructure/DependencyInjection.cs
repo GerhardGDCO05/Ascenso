@@ -1,5 +1,6 @@
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Infrastructure.Adapters;
+using Ascenso.Postulaciones.Infrastructure.Adapters.Seguridad;
 using Ascenso.Postulaciones.Infrastructure.Persistence;
 using Ascenso.Postulaciones.Infrastructure.Persistence.Repositorios;
 using Microsoft.EntityFrameworkCore;
@@ -65,6 +66,32 @@ public static class DependencyInjection
             var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
             cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
         });
+
+        var opcionesToken = configuration is not null
+            ? ServiceTokenOptions.Leer(configuration)
+            : new ServiceTokenOptions();
+        services.AddSingleton(opcionesToken);
+        services.AddSingleton(proveedor =>
+        {
+            var opciones = proveedor.GetRequiredService<ServiceTokenOptions>();
+            return new ServiceTokenProvider(
+                new HttpClient { Timeout = ResolverTimeout(opciones.TimeoutSegundos) },
+                opciones);
+        });
+        services.AddTransient<TokenServicioDelegatingHandler>();
+
+        var convocatoriasBuilder = services.AddHttpClient<IConvocatoriasClient, ConvocatoriasClient>((proveedor, cliente) =>
+        {
+            var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
+            cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
+        });
+
+        var usaServiceToken = configuration?.GetValue<bool>(
+            $"{ServiciosExternosOptions.Seccion}:Programas:UsaServiceToken") == true;
+        if (usaServiceToken)
+        {
+            convocatoriasBuilder.AddHttpMessageHandler<TokenServicioDelegatingHandler>();
+        }
 
         return services;
     }
