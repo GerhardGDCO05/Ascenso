@@ -1007,6 +1007,9 @@ public sealed class EvaluacionesControllerTests : IClassFixture<WebApplicationFa
                 servicios.AddSingleton(Substitute.For<IPeriodoAcademicoClient>());
                 servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
                 servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
+                servicios.AddSingleton(Substitute.For<IBorradorPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IProgramasClient>());
+                servicios.AddSingleton(Substitute.For<IBecasActivasClient>());
                 servicios.AddSingleton(convocatoriaClient ?? clienteConvocatoriaPorDefecto);
                 servicios.AddSingleton(uow ?? Substitute.For<IUnitOfWork>());
                 servicios.AddSingleton(TimeProvider.System);

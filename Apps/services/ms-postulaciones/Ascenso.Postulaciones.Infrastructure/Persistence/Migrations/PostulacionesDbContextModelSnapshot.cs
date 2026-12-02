@@ -152,6 +152,68 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.Borradores.Agregados.BorradorPostulacion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ConvocatoriaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("convocatoria_id");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar")
+                        .HasColumnName("estado");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<Guid>("PeriodoAcademicoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("periodo_academico_id");
+
+                    b.Property<Guid>("PostulanteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("postulante_id");
+
+                    b.Property<Guid>("ProgramaBecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("programa_beca_id");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_borradores_postulacion");
+
+                    b.HasIndex("PostulanteId", "ConvocatoriaId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_borradores_postulacion_postulante_convocatoria");
+
+                    b.ToTable("borradores_postulacion", "postulaciones", t =>
+                        {
+                            t.HasCheckConstraint("ck_borradores_postulacion_estado_valido", "estado IN ('EN_PROGRESO', 'ENVIADO', 'DESCARTADO')");
+                        });
+                });
+
             modelBuilder.Entity("Ascenso.Postulaciones.Domain.Comites.Agregados.ComiteEvaluador", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1292,6 +1354,16 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_asignaciones_miembros_comite");
+                });
+
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.Borradores.Agregados.BorradorPostulacion", b =>
+                {
+                    b.HasOne("Ascenso.Postulaciones.Domain.Postulantes.Agregados.Postulante", null)
+                        .WithMany()
+                        .HasForeignKey("PostulanteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_borradores_postulacion_postulantes");
                 });
 
             modelBuilder.Entity("Ascenso.Postulaciones.Domain.Comites.Entidades.MiembroComite", b =>

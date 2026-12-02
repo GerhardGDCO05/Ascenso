@@ -233,6 +233,7 @@ public sealed class PostulacionesWebApplicationFactory : WebApplicationFactory<P
     private static void RegistrarDoblesInfraestructuraPorDefecto(IServiceCollection servicios)
     {
         ReemplazarServicio(servicios, Substitute.For<IPostulanteRepository>());
+        ReemplazarServicio(servicios, Substitute.For<IBorradorPostulacionRepository>());
         ReemplazarServicio(servicios, Substitute.For<IRubricaRepository>());
         ReemplazarServicio(servicios, Substitute.For<IComiteEvaluadorRepository>());
         ReemplazarServicio(servicios, Substitute.For<IAsignacionEvaluacionRepository>());
@@ -259,6 +260,8 @@ public sealed class PostulacionesWebApplicationFactory : WebApplicationFactory<P
         ReemplazarServicio(servicios, Substitute.For<IPeriodoAcademicoClient>());
         ReemplazarServicio(servicios, Substitute.For<ICatalogoAcademicoClient>());
         ReemplazarServicio(servicios, Substitute.For<IConvocatoriasClient>());
+        ReemplazarServicio(servicios, Substitute.For<IProgramasClient>());
+        ReemplazarServicio(servicios, Substitute.For<IBecasActivasClient>());
         ReemplazarServicio(servicios, Substitute.For<IConvocatoriaEvaluacionClient>());
         ReemplazarServicio(servicios, Substitute.For<IUnitOfWork>());
     }

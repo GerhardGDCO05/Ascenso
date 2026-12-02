@@ -30,7 +30,8 @@ public sealed class ConvocatoriasControllerTests : IClassFixture<PostulacionesWe
         clienteConvocatorias.ConsultarAbiertasAsync(Arg.Any<CancellationToken>())
             .Returns([CrearAbierta("CONV-01")]);
 
-        using var fabrica = CrearFabrica(clienteConvocatorias);
+        var ahora = new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
+        using var fabrica = CrearFabrica(clienteConvocatorias, new FakeTimeProvider(ahora));
         using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, Guid.NewGuid());
 
         var respuesta = await cliente.GetAsync("/api/v1/convocatorias/abiertas");

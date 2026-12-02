@@ -38,6 +38,7 @@ public static class DependencyInjection
             proveedor.GetRequiredService<PostulacionesDbContext>());
 
         services.AddScoped<IPostulanteRepository, PostulanteRepository>();
+        services.AddScoped<IBorradorPostulacionRepository, BorradorPostulacionRepository>();
         services.AddScoped<IRubricaRepository, RubricaRepository>();
         services.AddScoped<IComiteEvaluadorRepository, ComiteEvaluadorRepository>();
         services.AddScoped<IAsignacionEvaluacionRepository, AsignacionEvaluacionRepository>();
@@ -115,6 +116,30 @@ public static class DependencyInjection
         if (usaServiceToken)
         {
             convocatoriasBuilder.AddHttpMessageHandler<TokenServicioDelegatingHandler>();
+        }
+
+        var programasBuilder = services.AddHttpClient<IProgramasClient, ProgramasClient>((proveedor, cliente) =>
+        {
+            var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
+            cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
+        });
+
+        if (usaServiceToken)
+        {
+            programasBuilder.AddHttpMessageHandler<TokenServicioDelegatingHandler>();
+        }
+
+        var becasBuilder = services.AddHttpClient<IBecasActivasClient, BecasActivasClient>((proveedor, cliente) =>
+        {
+            var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
+            cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
+        });
+
+        var usaServiceTokenBecas = configuration?.GetValue<bool>(
+            $"{ServiciosExternosOptions.Seccion}:Becas:UsaServiceToken") == true;
+        if (usaServiceTokenBecas)
+        {
+            becasBuilder.AddHttpMessageHandler<TokenServicioDelegatingHandler>();
         }
 
         services.AddHttpClient<IConvocatoriaEvaluacionClient, ConvocatoriaEvaluacionClient>((proveedor, cliente) =>

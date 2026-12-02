@@ -8,6 +8,8 @@ public sealed class ServiciosExternosOptions
 
     public ServicioExternoEndpointOptions Programas { get; init; } = new();
 
+    public ServicioExternoEndpointOptions Becas { get; init; } = new();
+
     public int TimeoutSegundos { get; init; } = 3;
 }
 

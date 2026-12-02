@@ -34,7 +34,7 @@ public sealed class PostulanteRepositoryTests
             periodoActualId: Guid.NewGuid(),
             condicionAcademica: CondicionAcademicaIngreso.Admitido,
             aceptaTratamientoDatos: true,
-            fechaRegistro: DateTimeOffset.UtcNow);
+            fechaRegistro: new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
 
         await repositorio.AgregarAsync(postulante);
 
