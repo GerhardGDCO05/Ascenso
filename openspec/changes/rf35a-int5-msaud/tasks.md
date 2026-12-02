@@ -14,10 +14,10 @@
 
 ## 3. Persistencia: PostgreSQL inmutable (esquema `audit`)
 
-- [ ] 3.1 Agregar a `Infrastructure` los paquetes `Microsoft.EntityFrameworkCore`, `Npgsql.EntityFrameworkCore.PostgreSQL` y `Microsoft.EntityFrameworkCore.Design`, y a `IntegrationTests` el paquete `Testcontainers.PostgreSql`, regenerando los `packages.lock.json`.
-- [ ] 3.2 Implementar `AuditoriaDbContext` y la configuración de `registro_auditoria` (esquema `audit`, `snake_case`, enums `varchar`, índices únicos en `secuencia` y `evento_origen_id`), verificando que el modelo compila.
-- [ ] 3.3 Crear la migración inicial con la función `audit.bloquear_modificacion_registro()` y los triggers `BEFORE UPDATE OR DELETE` y `BEFORE TRUNCATE`, verificando con Testcontainers que un `UPDATE` o `DELETE` directo es rechazado.
-- [ ] 3.4 Implementar `RegistroAuditoriaRepository` y `UnitOfWork` con `pg_advisory_xact_lock`, verificando con Testcontainers que dos registros simultáneos obtienen secuencias consecutivas sin bifurcar la cadena.
+- [x] 3.1 Agregar a `Infrastructure` los paquetes `Microsoft.EntityFrameworkCore`, `Microsoft.EntityFrameworkCore.Relational`, `Npgsql.EntityFrameworkCore.PostgreSQL` y `Microsoft.EntityFrameworkCore.Design`, y a `IntegrationTests` el paquete `Testcontainers.PostgreSql`, regenerando los `packages.lock.json`.
+- [x] 3.2 Implementar `AuditoriaDbContext` y la configuración de `registro_auditoria` (esquema `audit`, `snake_case`, enums `varchar`, índices únicos en `secuencia` y `evento_origen_id`), verificando que el modelo compila.
+- [x] 3.3 Crear la migración inicial con la función `audit.bloquear_modificacion_registro()` y los triggers `BEFORE UPDATE OR DELETE` y `BEFORE TRUNCATE`, verificando con Testcontainers que un `UPDATE`, `DELETE` o `TRUNCATE` directo es rechazado.
+- [x] 3.4 Implementar `RegistroAuditoriaRepository` y `UnitOfWork` con `pg_advisory_xact_lock`, verificando con Testcontainers que diez registros simultáneos obtienen secuencias consecutivas sin bifurcar la cadena y que la fecha se trunca a microsegundos para conservar el hash íntegro.
 
 ## 4. Mensajería: contrato `DecisionAuditable` (RabbitMQ)
 

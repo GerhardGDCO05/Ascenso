@@ -37,7 +37,7 @@ public sealed record class DatosDecisionAuditada : ValueObject
         MicroservicioOrigen = Requerir(microservicioOrigen, "microservicioOrigen");
         FechaHoraExacta = fechaHoraExacta == default
             ? throw new DecisionAuditadaInvalidaException("fechaHoraExacta", "es obligatoria")
-            : fechaHoraExacta.ToUniversalTime();
+            : TruncarAMicrosegundos(fechaHoraExacta.ToUniversalTime());
         UsuarioAutorId = Requerir(usuarioAutorId, "usuarioAutorId");
         RolAutor = Requerir(rolAutor, "rolAutor");
         NombreAutor = Requerir(nombreAutor, "nombreAutor");
@@ -95,6 +95,11 @@ public sealed record class DatosDecisionAuditada : ValueObject
     public Guid? ProgramaBecaId { get; }
 
     public bool OperacionCriticaConOtp { get; }
+
+    // PostgreSQL guarda las fechas con precisión de microsegundos; se trunca aquí
+    // para que el hash calculado al registrar coincida con el recalculado al leer.
+    private static DateTimeOffset TruncarAMicrosegundos(DateTimeOffset fecha)
+        => fecha.AddTicks(-(fecha.Ticks % TimeSpan.TicksPerMicrosecond));
 
     private static Guid Requerir(Guid valor, string campo)
         => valor == Guid.Empty
