@@ -15,6 +15,29 @@ public sealed class DatosDecisionAuditadaTests
         Assert.Equal(TimeSpan.Zero, datos.FechaHoraExacta.Offset);
     }
 
+    [Fact]
+    public void Debe_TruncarLaFechaAMicrosegundos_Cuando_TraePrecisionMayorQueLaDePostgreSql()
+    {
+        var fechaConTicks = new DateTimeOffset(2026, 11, 30, 14, 0, 0, TimeSpan.Zero).AddTicks(1_234_567);
+
+        var datos = new DatosDecisionAuditada(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "ms-bec",
+            fechaConTicks,
+            Guid.NewGuid(),
+            "COORDINADOR_PROGRAMA",
+            "Coordinador de Prueba",
+            TipoAccionAuditoria.Aprobacion,
+            "Postulacion",
+            Guid.NewGuid(),
+            "EN_EVALUACION",
+            "OTORGADA",
+            "Puntaje dentro de la línea de corte.");
+
+        Assert.Equal(fechaConTicks.AddTicks(-7), datos.FechaHoraExacta);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
