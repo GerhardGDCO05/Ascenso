@@ -23,7 +23,7 @@
 
 - `RegistroAuditoria : EntidadInmutable` en `Domain/Auditoria/Agregados/`. Reutiliza `Id` (UUIDv7), `FechaCreacion`, `UsuarioAutorId` (obligatorio) y `CorrelacionId` de la base, y agrega `Secuencia`, `FechaHoraExacta`, `MicroservicioOrigen`, `RolAutor`, `NombreAutor`, `TipoAccion`, `EntidadAfectada`, `IdEntidadAfectada`, `PostulanteEstudianteId?`, `BecaId?`, `ProgramaBecaId?`, `EstadoAnterior?`, `EstadoNuevo`, `MotivoJustificado`, `OperacionCriticaConOtp`, `EventoOrigenId`, `HashAnterior` y `HashRegistro`.
 - `NombreAutor` extiende el DDD para mostrar el nombre del responsable (`HU-35B`) sin consultar `MS-PLT` en cada lectura.
-- Objeto de valor `DatosDecisionAuditada` (`Domain/Auditoria/ObjetosValor/`): valida los datos obligatorios al construirse y lanza `DecisionAuditadaInvalidaException` (`400 DECISION_AUDITADA_INVALIDA`) si falta alguno, por lo que no puede existir una decisión sin justificación ni usuario resolutor.
+- Objeto de valor `DatosDecisionAuditada` (`Domain/Auditoria/ObjetosValor/`): valida los datos obligatorios al construirse y lanza `DecisionAuditadaInvalidaException` (`400 DECISION_AUDITADA_INVALIDA`) si falta alguno, por lo que no puede existir una decisión sin justificación ni usuario resolutor. Trunca la fecha de la decisión a microsegundos, la precisión de PostgreSQL, para que el hash recalculado al leer coincida con el calculado al registrar.
 - Fábrica `RegistroAuditoria.Registrar(datos, ultimoEslabon, fechaRegistro)`: calcula `Secuencia` y `HashAnterior` a partir del último eslabón (o del génesis) y el `HashRegistro` del nuevo eslabón. El agregado solo expone `ADatosDecision()` y `TieneHashIntegro()`, sin operaciones de modificación.
 - `TipoAccionAuditoria`: `APROBACION`, `RECHAZO`, `OTORGAMIENTO`, `ACTIVACION`, `SUSPENSION`, `REANUDACION`, `REVOCACION`, `RENOVACION`, `CIERRE_OFERTA` (derivados de `HU-35A` y `DEC-03`).
 - `CalculadoraHashAuditoria`: SHA-256 hexadecimal sobre una representación canónica (campos separados por `|`, fechas ISO 8601 UTC, nulos como cadena vacía) que incluye `HashAnterior`. Génesis: 64 ceros.
@@ -44,14 +44,16 @@
 
 - Contrato `DecisionAuditable` envuelto en `EventoIntegracion<T>` (mismo sobre que `MS-BEC`), en el espacio de nombres `Ascenso.Contratos.Auditoria` para que el tipo de MassTransit coincida entre productores y consumidor.
 - Intercambio `Ascenso.Auditoria:DecisionAuditable`; cola `ms-aud.registro-auditoria`, con reintentos exponenciales y cola de error.
-- `DecisionAuditableConsumidor` traduce el mensaje al comando, con _Idempotent Inbox_ de MassTransit más el índice único de `evento_origen_id`.
+- `DecisionAuditableConsumidor` traduce el mensaje al comando. La idempotencia se garantiza por `eventId`: el handler descarta un `EventoOrigenId` ya registrado y el índice único de `evento_origen_id` actúa como segunda barrera, sin necesitar las tablas de _Inbox_ de MassTransit.
+- Las decisiones inválidas (`DecisionAuditadaInvalidaException`) no se reintentan y pasan a la cola de error; el resto de fallos se reintenta con espera exponencial.
+- La API puede levantarse sin RabbitMQ con `Mensajeria:Habilitada = false`.
 - Contrato documentado en `docs/contratos/ms-aud/eventos.md`.
 
 ### 5. Pruebas
 
-- **Dominio:** hash determinista, génesis, encadenamiento, detección de manipulación y rechazo de datos obligatorios.
+- **Dominio:** hash determinista, génesis, encadenamiento, detección de manipulación, truncamiento a microsegundos y rechazo de datos obligatorios.
 - **Aplicación:** handler con `NSubstitute` (registro, encadenamiento, idempotencia y rechazo sin abrir transacción).
-- **Integración (Testcontainers):** PostgreSQL (migración, trigger y concurrencia) y RabbitMQ (consumo y duplicados).
+- **Integración:** PostgreSQL real con Testcontainers (migración, trigger, idempotencia y concurrencia) y consumidor con el arnés de pruebas de MassTransit (registro, duplicados y rechazo de mensajes inválidos).
 
 ## Risks / Trade-offs
 

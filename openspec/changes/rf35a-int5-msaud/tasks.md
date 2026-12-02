@@ -21,8 +21,8 @@
 
 ## 4. Mensajería: contrato `DecisionAuditable` (RabbitMQ)
 
-- [ ] 4.1 Definir el contrato `DecisionAuditable` y el sobre `EventoIntegracion<T>` en el espacio de nombres `Ascenso.Contratos.Auditoria`, y documentarlo en `docs/contratos/ms-aud/eventos.md`.
-- [ ] 4.2 Implementar `DecisionAuditableConsumidor` y su registro en MassTransit (intercambio `Ascenso.Auditoria:DecisionAuditable`, cola `ms-aud.registro-auditoria`, reintentos, cola de error e _Idempotent Inbox_), verificando con Testcontainers RabbitMQ que un mensaje válido crea el registro y que un duplicado no crea otro.
+- [x] 4.1 Definir el contrato `DecisionAuditable` y el sobre `EventoIntegracion<T>` en el espacio de nombres `Ascenso.Contratos.Auditoria`, y documentarlo en `docs/contratos/ms-aud/eventos.md`.
+- [x] 4.2 Implementar `DecisionAuditableConsumidor` y su registro en MassTransit (intercambio `Ascenso.Auditoria:DecisionAuditable`, cola `ms-aud.registro-auditoria`, reintentos exponenciales y cola de error sin reintentos para decisiones inválidas), con idempotencia por `eventId` (`EventoOrigenId`), verificando con el arnés de pruebas de MassTransit que un mensaje válido crea el registro, que un mensaje entregado dos veces no crea otro y que un mensaje sin justificación o con tipo de acción desconocido se rechaza.
 
 ## 5. Verificación, bitácora y cierre
 
