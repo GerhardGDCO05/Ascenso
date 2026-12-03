@@ -111,7 +111,7 @@ public sealed class ObtenerConvocatoriaPublicaQueryHandlerTests
         var handler = new ObtenerConvocatoriaPublicaQueryHandler(
             _cliente,
             _validator,
-            new RelojFijo(DateTimeOffset.UtcNow));
+            new RelojFijo(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero)));
 
         var accion = () => handler.HandleAsync(new ObtenerConvocatoriaPublicaQuery(convocatoriaId));
 
@@ -124,7 +124,7 @@ public sealed class ObtenerConvocatoriaPublicaQueryHandlerTests
         var handler = new ObtenerConvocatoriaPublicaQueryHandler(
             _cliente,
             _validator,
-            new RelojFijo(DateTimeOffset.UtcNow));
+            new RelojFijo(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero)));
 
         var accion = () => handler.HandleAsync(new ObtenerConvocatoriaPublicaQuery(Guid.Empty));
 

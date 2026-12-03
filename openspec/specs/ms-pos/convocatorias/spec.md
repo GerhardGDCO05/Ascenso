@@ -8,17 +8,23 @@ Definir el consumo del contrato interno de convocatorias de `MS-PRG` mediante Se
 
 ### Requirement: Consulta pública de convocatorias abiertas
 
-El sistema `MS-POS` SHALL exponer `GET /api/v1/convocatorias/abiertas` para usuarios autenticados, devolviendo las convocatorias actualmente abiertas obtenidas en tiempo real desde el contrato interno de `MS-PRG`, incluyendo fechas, cupos, indicador de revisión previa, criterios de elegibilidad y documentos requeridos.
+El sistema `MS-POS` SHALL exponer `GET /api/v1/convocatorias/abiertas` para usuarios autenticados, devolviendo únicamente las convocatorias obtenidas en tiempo real desde `MS-PRG` cuya ventana esté vigente según el reloj del servidor (`fechaApertura <= ahora <= fechaCierre`), incluyendo fechas, cupos, indicador de revisión previa, criterios de elegibilidad y documentos requeridos.
 
 #### Scenario: Consulta exitosa de convocatorias abiertas
 
-- **GIVEN** un usuario autenticado y convocatorias abiertas devueltas por `MS-PRG`
+- **GIVEN** un usuario autenticado y convocatorias abiertas vigentes devueltas por `MS-PRG`
 - **WHEN** envía `GET /api/v1/convocatorias/abiertas`
 - **THEN** el sistema responde `200 OK` con el listado completo de convocatorias abiertas, sus criterios de elegibilidad y documentos requeridos.
 
+#### Scenario: Exclusión síncrona de convocatorias fuera de ventana
+
+- **GIVEN** un usuario autenticado y una convocatoria devuelta por `MS-PRG` cuya `fechaCierre` ya fue superada por el reloj del servidor
+- **WHEN** envía `GET /api/v1/convocatorias/abiertas`
+- **THEN** el sistema responde `200 OK` excluyendo las convocatorias fuera de su ventana vigente.
+
 #### Scenario: Listado vacío cuando no hay convocatorias abiertas
 
-- **GIVEN** un usuario autenticado y ninguna convocatoria abierta en `MS-PRG`
+- **GIVEN** un usuario autenticado y ninguna convocatoria abierta vigente
 - **WHEN** envía `GET /api/v1/convocatorias/abiertas`
 - **THEN** el sistema responde `200 OK` con un arreglo vacío `[]`.
 

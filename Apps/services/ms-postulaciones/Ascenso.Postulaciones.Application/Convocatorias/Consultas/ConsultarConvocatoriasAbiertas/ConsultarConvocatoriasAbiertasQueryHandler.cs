@@ -6,10 +6,14 @@ namespace Ascenso.Postulaciones.Application.Convocatorias.Consultas.ConsultarCon
 public sealed class ConsultarConvocatoriasAbiertasQueryHandler
 {
     private readonly IConvocatoriasClient _convocatoriasClient;
+    private readonly TimeProvider _timeProvider;
 
-    public ConsultarConvocatoriasAbiertasQueryHandler(IConvocatoriasClient convocatoriasClient)
+    public ConsultarConvocatoriasAbiertasQueryHandler(
+        IConvocatoriasClient convocatoriasClient,
+        TimeProvider timeProvider)
     {
         _convocatoriasClient = convocatoriasClient ?? throw new ArgumentNullException(nameof(convocatoriasClient));
+        _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
     }
 
     public async Task<IReadOnlyList<ConvocatoriaAbiertaDto>> HandleAsync(
@@ -18,7 +22,12 @@ public sealed class ConsultarConvocatoriasAbiertasQueryHandler
     {
         ArgumentNullException.ThrowIfNull(query);
 
+        var ahora = _timeProvider.GetUtcNow();
         var abiertas = await _convocatoriasClient.ConsultarAbiertasAsync(cancellationToken);
-        return abiertas.Select(convocatoria => convocatoria.ADto()).ToArray();
+
+        return abiertas
+            .Where(convocatoria => convocatoria.FechaApertura <= ahora && ahora <= convocatoria.FechaCierre)
+            .Select(convocatoria => convocatoria.ADto())
+            .ToArray();
     }
 }

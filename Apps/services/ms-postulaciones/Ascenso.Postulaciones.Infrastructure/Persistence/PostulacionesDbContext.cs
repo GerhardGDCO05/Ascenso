@@ -1,5 +1,6 @@
 using Ascenso.Postulaciones.Domain.Asignaciones.Agregados;
 using Ascenso.Postulaciones.Domain.Asignaciones.Entidades;
+using Ascenso.Postulaciones.Domain.Borradores.Agregados;
 using Ascenso.Postulaciones.Domain.Comites.Agregados;
 using Ascenso.Postulaciones.Domain.Comites.Entidades;
 using Ascenso.Postulaciones.Domain.ConflictosInteres.Agregados;
@@ -30,6 +31,8 @@ public sealed class PostulacionesDbContext : DbContext, IUnitOfWork
     }
 
     public DbSet<Postulante> Postulantes => Set<Postulante>();
+
+    public DbSet<BorradorPostulacion> BorradoresPostulacion => Set<BorradorPostulacion>();
 
     public DbSet<MiembroFamiliar> MiembrosFamiliares => Set<MiembroFamiliar>();
 

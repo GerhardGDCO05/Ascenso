@@ -399,6 +399,9 @@ public sealed class AutorizacionRankingTests : IClassFixture<WebApplicationFacto
                 servicios.AddSingleton(Substitute.For<IPeriodoAcademicoClient>());
                 servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
                 servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
+                servicios.AddSingleton(Substitute.For<IBorradorPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IProgramasClient>());
+                servicios.AddSingleton(Substitute.For<IBecasActivasClient>());
                 servicios.AddSingleton(convocatoriaClient ?? Substitute.For<IConvocatoriaEvaluacionClient>());
                 servicios.AddSingleton(Substitute.For<IUnitOfWork>());
                 servicios.AddSingleton(TimeProvider.System);
