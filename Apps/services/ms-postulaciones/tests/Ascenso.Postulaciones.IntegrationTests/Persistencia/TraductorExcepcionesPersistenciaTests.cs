@@ -101,9 +101,71 @@ public sealed class TraductorExcepcionesPersistenciaTests
     }
 
     [Fact]
+    public void Debe_TraducirAEvaluacionDuplicada_Cuando_FallaIndiceDeEvaluacionPorAsignacion()
+    {
+        var excepcion = CrearDbUpdateUnicidad(TraductorExcepcionesPersistencia.IndiceEvaluacionAsignacionUnico);
+
+        var traducida = TraductorExcepcionesPersistencia.TraducirSiAplica(excepcion);
+
+        var duplicada = traducida.Should().BeOfType<EvaluacionDuplicadaException>().Subject;
+        duplicada.Codigo.Should().Be(EvaluacionDuplicadaException.CodigoError);
+        duplicada.EstadoHttp.Should().Be(409);
+    }
+
+    [Fact]
+    public void Debe_TraducirAResultadoConsolidadoDuplicado_Cuando_FallaIndiceDeResultadoConsolidadoPorPostulacion()
+    {
+        var excepcion = CrearDbUpdateUnicidad(TraductorExcepcionesPersistencia.IndiceResultadoConsolidadoPostulacionUnico);
+
+        var traducida = TraductorExcepcionesPersistencia.TraducirSiAplica(excepcion);
+
+        var duplicado = traducida.Should().BeOfType<ResultadoConsolidadoDuplicadoException>().Subject;
+        duplicado.Codigo.Should().Be(ResultadoConsolidadoDuplicadoException.CodigoError);
+        duplicado.EstadoHttp.Should().Be(409);
+    }
+
+    [Fact]
     public void Debe_TraducirAConflictoConCodigoRestriccionUnicidad_Cuando_FallaIndiceDeOrdenDeCriterio()
     {
-        var excepcion = CrearDbUpdateUnicidad(TraductorExcepcionesPersistencia.IndiceCriterioRubricaOrdenUnico);
+        var excepcion = CrearDbUpdateUnicidad("ux_criterios_evaluacion_rubrica_orden");
+
+        var traducida = TraductorExcepcionesPersistencia.TraducirSiAplica(excepcion);
+
+        var conflicto = traducida.Should().BeOfType<ExcepcionConflictoConcurrencia>().Subject;
+        conflicto.Codigo.Should().Be(ExcepcionConflictoConcurrencia.CodigoRestriccionUnicidad);
+        conflicto.EstadoHttp.Should().Be(409);
+    }
+
+    [Fact]
+    public void Debe_TraducirAConflictoConCodigoRestriccionUnicidad_Cuando_FallaIndiceDePosicionDeRankingPorConvocatoria()
+    {
+        var excepcion = CrearDbUpdateUnicidad(TraductorExcepcionesPersistencia.IndiceResultadoConsolidadoConvocatoriaPosicionUnico);
+
+        var traducida = TraductorExcepcionesPersistencia.TraducirSiAplica(excepcion);
+
+        var conflicto = traducida.Should().BeOfType<ExcepcionConflictoConcurrencia>().Subject;
+        conflicto.Codigo.Should().Be(ExcepcionConflictoConcurrencia.CodigoRestriccionUnicidad);
+        conflicto.EstadoHttp.Should().Be(409);
+    }
+
+    [Fact]
+    public void Debe_TraducirAConflictoInteresYaDeclarado_Cuando_FallaIndiceDeConflictoPorDeclaranteYPostulacion()
+    {
+        var excepcion = CrearDbUpdateUnicidad(
+            TraductorExcepcionesPersistencia.IndiceConflictoInteresDeclarantePostulacionUnico);
+
+        var traducida = TraductorExcepcionesPersistencia.TraducirSiAplica(excepcion);
+
+        var duplicado = traducida.Should().BeOfType<ConflictoInteresYaDeclaradoException>().Subject;
+        duplicado.Codigo.Should().Be(ConflictoInteresYaDeclaradoException.CodigoError);
+        duplicado.EstadoHttp.Should().Be(409);
+    }
+
+    [Fact]
+    public void Debe_TraducirAConflictoConCodigoRestriccionUnicidad_Cuando_FallaIndiceDeBorradorPorPostulanteYConvocatoria()
+    {
+        var excepcion = CrearDbUpdateUnicidad(
+            TraductorExcepcionesPersistencia.IndiceBorradorPostulanteConvocatoriaUnico);
 
         var traducida = TraductorExcepcionesPersistencia.TraducirSiAplica(excepcion);
 

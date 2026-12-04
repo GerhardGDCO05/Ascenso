@@ -130,6 +130,12 @@ La confirmación de una cuota y el cambio de datos bancarios SHALL consumir un O
 - **WHEN** `MS-PLT` devuelve `OTP_EXPIRADO` u `OTP_BLOQUEADO` para la cuota o la cuenta bancaria
 - **THEN** la operación se rechaza y no cambia el estado local
 
+#### Scenario: Respuesta OTP ambigua
+
+- **WHEN** `MS-PLT` responde `200` sin `consumido: true` explícito o con JSON inválido
+- **THEN** `MS-BEC` falla cerrado como dependencia no disponible
+- **AND** no confirma el desembolso ni modifica la cuenta bancaria
+
 ### Requirement: Eventos de desembolsos sin datos sensibles
 
 `MS-BEC` SHALL publicar por Outbox los hitos de programación, confirmación con OTP, fallo, devolución, reintento y cancelación de cuotas mediante `EventoIntegracion<T>`. Los payloads SHALL incluir solo los identificadores de beca, calendario y desembolso; la cancelación se emitirá al implementar la revocación en la sección 17.

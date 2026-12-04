@@ -42,7 +42,8 @@ public sealed class ConsultasBeca : IConsultasBeca
             .Select(registro => new
             {
                 registro.PeriodoVigenteActualId,
-                registro.ProgramaBecaId
+                registro.ProgramaBecaId,
+                registro.NombreProgramaSnapshot
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -51,15 +52,11 @@ public sealed class ConsultasBeca : IConsultasBeca
             return null;
         }
 
-        var nombrePrograma = await ObtenerNombreProgramaAsync(
-            beca.ProgramaBecaId,
-            cancellationToken);
-
         return MapearOferta(
             oferta,
             beca.ProgramaBecaId,
             beca.PeriodoVigenteActualId,
-            nombrePrograma);
+            beca.NombreProgramaSnapshot);
     }
 
     public async Task<RecursoOfertaDto?> ObtenerRecursoOfertaAsync(
@@ -121,11 +118,7 @@ public sealed class ConsultasBeca : IConsultasBeca
             return null;
         }
 
-        var nombrePrograma = await ObtenerNombreProgramaAsync(
-            beca.ProgramaBecaId,
-            cancellationToken);
-
-        return MapearBeca(beca, nombrePrograma);
+        return MapearBeca(beca, beca.NombreProgramaSnapshot);
     }
 
     public async Task<IReadOnlyList<BecaActivaDto>> ConsultarActivasAsync(
@@ -165,15 +158,6 @@ public sealed class ConsultasBeca : IConsultasBeca
                 fila.PermiteAcumulacion))
             .ToArray();
     }
-
-    private Task<string?> ObtenerNombreProgramaAsync(
-        Guid programaBecaId,
-        CancellationToken cancellationToken)
-        => _contexto.ProgramasBecaRef
-            .AsNoTracking()
-            .Where(programa => programa.ProgramaBecaId == programaBecaId)
-            .Select(programa => programa.Nombre)
-            .SingleOrDefaultAsync(cancellationToken);
 
     private static BecaDto MapearBeca(Beca beca, string? nombrePrograma)
         => new(

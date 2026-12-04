@@ -1,4 +1,7 @@
+using Ascenso.Becas.Application.Otorgamiento.Comandos.CicloVidaBeca;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
+using Ascenso.Becas.Application.Pausas.Comandos;
+using Ascenso.Becas.Application.SeguimientoAcademico.Comandos.AplicarConsecuenciaPermanencia;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -33,14 +36,25 @@ public static class RegistroTrabajosHangfire
                 opciones => opciones.LimiteOfertasPorReconciliacion > 0,
                 "El límite de ofertas por reconciliación debe ser mayor que cero.")
             .Validate(
+                opciones => opciones.LimiteRenovacionesPorReconciliacion > 0,
+                "El límite de renovaciones por reconciliación debe ser mayor que cero.")
+            .Validate(
                 opciones => opciones.LimiteSuspensionesPorPagina > 0,
                 "El tamaño de página de suspensiones debe ser mayor que cero.")
             .ValidateOnStart();
 
         servicios.AddScoped<IProgramadorExpiracionOfertas, ProgramadorExpiracionHangfire>();
         servicios.AddScoped<ExpirarOfertaBecaJob>();
+        servicios.AddScoped<ConcluirBecaJob>();
+        servicios.AddScoped<DescubrirConclusionesRenovacionJob>();
+        servicios.AddScoped<ReconciliarRenovacionesJob>();
+        servicios.AddScoped<ReconciliarAprobacionesRenovacionJob>();
         servicios.AddScoped<ReconciliarEmisionesOfertaJob>();
         servicios.AddScoped<ReconciliarAceptacionesOfertaJob>();
+        servicios.AddScoped<ReconciliarMovimientosFinancierosJob>();
+        servicios.AddScoped<CasosUsoCicloVidaBeca>();
+        servicios.AddScoped<CasosUsoPausa>();
+        servicios.AddScoped<AplicarConsecuenciaPermanenciaHandler>();
         servicios.AddScoped<ReconciliarCalendariosInicialesJob>();
         servicios.AddScoped<ReconciliarOfertasPendientesJob>();
         servicios.AddScoped<LimpiarIdempotenciaJob>();

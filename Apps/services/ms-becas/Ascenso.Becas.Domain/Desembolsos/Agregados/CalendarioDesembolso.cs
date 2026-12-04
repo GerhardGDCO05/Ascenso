@@ -144,6 +144,26 @@ public sealed class CalendarioDesembolso : AggregateRoot
         return cuotas.Length;
     }
 
+    public int ReanudarCuotasTrasPausa(Guid becaId, EstadoBeca estadoBeca,
+        Guid suspensionId, Guid pausaId, bool cumpleCondiciones,
+        ContextoOperacion contexto)
+    {
+        ArgumentNullException.ThrowIfNull(contexto);
+        if (suspensionId == Guid.Empty || pausaId == Guid.Empty
+            || BecaId != becaId || estadoBeca != EstadoBeca.Activa
+            || !cumpleCondiciones)
+            throw new InvalidOperationException(
+                "La reanudación de cuotas exige la pausa y la evaluación académica favorable.");
+        var cuotas = _desembolsos.Where(item => item.EsVigente
+            && item.Estado == EstadoDesembolso.Suspendido
+            && item.SuspensionDesembolsoId == suspensionId).ToArray();
+        if (cuotas.Any(item => item.PausaAplazamientoId != pausaId))
+            throw new InvalidOperationException("Las cuotas no pertenecen a esta pausa.");
+        foreach (var cuota in cuotas)
+            ReanudarCuota(cuota.NumeroCuota, estadoBeca, contexto);
+        return cuotas.Length;
+    }
+
     public void CancelarCuota(int numeroCuota, EstadoBeca estadoBeca, ContextoOperacion contexto)
     {
         if (estadoBeca is not (EstadoBeca.Revocada or EstadoBeca.Concluida))

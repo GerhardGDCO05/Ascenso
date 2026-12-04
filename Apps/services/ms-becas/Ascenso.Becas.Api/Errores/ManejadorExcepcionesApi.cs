@@ -29,7 +29,11 @@ public sealed partial class ManejadorExcepcionesApi : IExceptionHandler
 
         if (resultado.EstadoHttp >= 500)
         {
-            RegistrarErrorNoControlado(_logger, exception, correlacionId, resultado.Codigo);
+            RegistrarErrorNoControlado(
+                _logger,
+                correlacionId,
+                resultado.Codigo,
+                exception.GetType().Name);
         }
         else
         {
@@ -53,12 +57,12 @@ public sealed partial class ManejadorExcepcionesApi : IExceptionHandler
     [LoggerMessage(
         EventId = 5000,
         Level = LogLevel.Error,
-        Message = "Error no controlado. CorrelationId={correlacionId} Codigo={codigo}")]
+        Message = "Error no controlado. CorrelationId={correlacionId} Codigo={codigo} Tipo={tipoExcepcion}")]
     private static partial void RegistrarErrorNoControlado(
         ILogger logger,
-        Exception exception,
         string correlacionId,
-        string codigo);
+        string codigo,
+        string tipoExcepcion);
 
     [LoggerMessage(
         EventId = 5001,

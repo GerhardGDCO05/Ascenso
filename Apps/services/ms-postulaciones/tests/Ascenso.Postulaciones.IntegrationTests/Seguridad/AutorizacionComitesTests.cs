@@ -4,11 +4,13 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Ascenso.Postulaciones.Api.Seguridad;
+using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
 using Ascenso.Postulaciones.Domain.Comites.Agregados;
 using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Domain.Postulantes.Agregados;
 using Ascenso.Postulaciones.Domain.Postulantes.ObjetosValor;
+using Ascenso.Postulaciones.IntegrationTests.Compartido;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -182,16 +184,18 @@ public sealed class AutorizacionComitesTests : IClassFixture<WebApplicationFacto
         var convocatoriaId = Guid.NewGuid();
         var jefaturaId = Guid.NewGuid();
         var evaluadorId = Guid.NewGuid();
-        var ahora = DateTimeOffset.UtcNow;
+        var reloj = new FakeTimeProvider(new DateTimeOffset(2026, 11, 29, 23, 59, 14, TimeSpan.Zero));
 
         var comite = ComiteEvaluador.Crear(
             programaId,
             convocatoriaId,
             "Comité Autorización",
             jefaturaId,
-            ahora,
+            reloj.GetUtcNow(),
             usuarioId);
-        var miembro = comite.AgregarMiembro(evaluadorId, TipoEvaluador.Interno, ahora.AddMinutes(1), usuarioId);
+        reloj.Avanzar(TimeSpan.FromMinutes(1));
+        var miembro = comite.AgregarMiembro(evaluadorId, TipoEvaluador.Interno, reloj.GetUtcNow(), usuarioId);
+        reloj.Avanzar(TimeSpan.FromMinutes(1));
 
         var repoComites = Substitute.For<IComiteEvaluadorRepository>();
         repoComites.ExistePorProgramaYConvocatoriaAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
@@ -203,7 +207,7 @@ public sealed class AutorizacionComitesTests : IClassFixture<WebApplicationFacto
         repoComites.ObtenerParaActualizarPorIdAsync(comite.Id, Arg.Any<CancellationToken>())
             .Returns(comite);
 
-        using var fabrica = CrearFabrica(repoComites: repoComites);
+        using var fabrica = CrearFabrica(repoComites: repoComites, reloj: reloj);
         using var cliente = fabrica.CreateClient();
         cliente.DefaultRequestHeaders.Add(HeaderSub, usuarioId.ToString());
         cliente.DefaultRequestHeaders.Add(HeaderRol, "COORDINADOR_PROGRAMA");
@@ -256,7 +260,7 @@ public sealed class AutorizacionComitesTests : IClassFixture<WebApplicationFacto
             periodoActualId: Guid.NewGuid(),
             condicionAcademica: CondicionAcademicaIngreso.Matriculado,
             aceptaTratamientoDatos: true,
-            fechaRegistro: DateTimeOffset.UtcNow);
+            fechaRegistro: FakeTimeProvider.InstantePorDefecto);
 
         var repo = Substitute.For<IPostulanteRepository>();
         repo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>())
@@ -277,7 +281,8 @@ public sealed class AutorizacionComitesTests : IClassFixture<WebApplicationFacto
 
     private WebApplicationFactory<Program> CrearFabrica(
         IPostulanteRepository? repo = null,
-        IComiteEvaluadorRepository? repoComites = null)
+        IComiteEvaluadorRepository? repoComites = null,
+        TimeProvider? reloj = null)
     {
         return _fabricaBase.WithWebHostBuilder(constructor =>
         {
@@ -288,19 +293,65 @@ public sealed class AutorizacionComitesTests : IClassFixture<WebApplicationFacto
                 servicios.RemoveAll<IComiteEvaluadorRepository>();
                 servicios.RemoveAll<IAsignacionEvaluacionRepository>();
                 servicios.RemoveAll<IExcepcionEvaluadorUnicoRepository>();
+                servicios.RemoveAll<IEvaluacionRepository>();
+                servicios.RemoveAll<IConsultaAsignacionParaEvaluacionRepository>();
+                servicios.RemoveAll<IConsultaRubricaParaEvaluacionRepository>();
+                servicios.RemoveAll<IConsultaEvaluacionesCoevaluadoresRepository>();
+                servicios.RemoveAll<IResultadoConsolidadoRepository>();
+                servicios.RemoveAll<IConsultaDatosConsolidacionRepository>();
+                servicios.RemoveAll<IProveedorParametrosConsolidacion>();
+                servicios.RemoveAll<IRankingConvocatoriaRepository>();
+                servicios.RemoveAll<IConsultaEstadoEvaluacionesConvocatoriaRepository>();
+                servicios.RemoveAll<IConsultaJefaturaComiteRepository>();
+                servicios.RemoveAll<IVerificadorConflictoInteresDecisor>();
+                servicios.RemoveAll<IEntradaListaEsperaRepository>();
+                servicios.RemoveAll<IGestorConcurrenciaListaEspera>();
+                servicios.RemoveAll<IConflictoInteresRepository>();
+                servicios.RemoveAll<IConsultaContextoConflictoInteresRepository>();
+                servicios.RemoveAll<IPublicadorAuditoria>();
+                servicios.RemoveAll<IRegistradorFalloAuditoria>();
+                servicios.RemoveAll<IDisponibilidadRankingClient>();
+                servicios.RemoveAll<IProveedorMontoEstimadoBeca>();
                 servicios.RemoveAll<IPeriodoAcademicoClient>();
                 servicios.RemoveAll<ICatalogoAcademicoClient>();
+                servicios.RemoveAll<IConvocatoriasClient>();
+                servicios.RemoveAll<IConvocatoriaEvaluacionClient>();
                 servicios.RemoveAll<IUnitOfWork>();
+                servicios.RemoveAll<TimeProvider>();
 
                 servicios.AddSingleton(repo ?? Substitute.For<IPostulanteRepository>());
                 servicios.AddSingleton(Substitute.For<IRubricaRepository>());
                 servicios.AddSingleton(repoComites ?? Substitute.For<IComiteEvaluadorRepository>());
                 servicios.AddSingleton(Substitute.For<IAsignacionEvaluacionRepository>());
                 servicios.AddSingleton(Substitute.For<IExcepcionEvaluadorUnicoRepository>());
+                servicios.AddSingleton(Substitute.For<IEvaluacionRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaAsignacionParaEvaluacionRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaRubricaParaEvaluacionRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaEvaluacionesCoevaluadoresRepository>());
+                servicios.AddSingleton(Substitute.For<IResultadoConsolidadoRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaDatosConsolidacionRepository>());
+                servicios.AddSingleton(Substitute.For<IProveedorParametrosConsolidacion>());
+                servicios.AddSingleton(Substitute.For<IRankingConvocatoriaRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaEstadoEvaluacionesConvocatoriaRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaJefaturaComiteRepository>());
+                servicios.AddSingleton(Substitute.For<IVerificadorConflictoInteresDecisor>());
+                servicios.AddSingleton(Substitute.For<IEntradaListaEsperaRepository>());
+                servicios.AddSingleton(Substitute.For<IGestorConcurrenciaListaEspera>());
+                servicios.AddSingleton(Substitute.For<IConflictoInteresRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaContextoConflictoInteresRepository>());
+                servicios.AddSingleton(Substitute.For<IPublicadorAuditoria>());
+                servicios.AddSingleton(Substitute.For<IRegistradorFalloAuditoria>());
+                servicios.AddSingleton(Substitute.For<IDisponibilidadRankingClient>());
+                servicios.AddSingleton(Substitute.For<IProveedorMontoEstimadoBeca>());
                 servicios.AddSingleton(Substitute.For<IPeriodoAcademicoClient>());
                 servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
+                servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
+                servicios.AddSingleton(Substitute.For<IBorradorPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IProgramasClient>());
+                servicios.AddSingleton(Substitute.For<IBecasActivasClient>());
+                servicios.AddSingleton(Substitute.For<IConvocatoriaEvaluacionClient>());
                 servicios.AddSingleton(Substitute.For<IUnitOfWork>());
-                servicios.AddSingleton(TimeProvider.System);
+                servicios.AddSingleton<TimeProvider>(reloj ?? new FakeTimeProvider());
 
                 servicios.AddAuthentication(opciones =>
                     {

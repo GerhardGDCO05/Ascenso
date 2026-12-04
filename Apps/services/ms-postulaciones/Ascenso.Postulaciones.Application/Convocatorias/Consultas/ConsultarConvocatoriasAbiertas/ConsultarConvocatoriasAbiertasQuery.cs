@@ -1,0 +1,3 @@
+namespace Ascenso.Postulaciones.Application.Convocatorias.Consultas.ConsultarConvocatoriasAbiertas;
+
+public sealed record ConsultarConvocatoriasAbiertasQuery;

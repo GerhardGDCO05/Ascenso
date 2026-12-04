@@ -1,0 +1,186 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using Ascenso.Becas.Application.Otorgamiento.Puertos;
+using Ascenso.Becas.Domain.Enums;
+using Ascenso.Becas.Domain.Ports;
+using Ascenso.Becas.Infrastructure.Seguridad;
+using Ascenso.Becas.IntegrationTests.Persistencia;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using NSubstitute;
+
+namespace Ascenso.Becas.IntegrationTests.EndToEnd;
+
+/// <summary>Recorrido local de pagos por API y PostgreSQL; los MS externos son dobles.</summary>
+[Collection(ColeccionExtremoAExtremo.Nombre)]
+public sealed class DesembolsosExtremoAExtremoTests
+{
+    private readonly ExtremoAExtremoFixture _fixture;
+
+    public DesembolsosExtremoAExtremoTests(ExtremoAExtremoFixture fixture)
+        => _fixture = fixture;
+
+    [Fact]
+    public async Task FallaDevuelveReintentaYConfirmaSinSuperarLaOferta()
+    {
+        var beca = DatosPrueba.CrearBecaActiva(DatosPrueba.CrearDatosBeca(),
+            DatosPrueba.CrearContextoOperacion());
+        await using (var inicio = _fixture.CrearContexto())
+        {
+            inicio.Becas.Add(beca);
+            await inicio.SaveChangesAsync();
+        }
+
+        var movimientos = Substitute.For<IMovimientoPresupuestoPrograma>();
+        var otp = Substitute.For<IOtpClient>();
+        otp.ConsumirAsync(Arg.Any<Guid>(), Arg.Any<Guid>(),
+                Arg.Any<TipoOperacionOTP>(), Arg.Any<string>(), Arg.Any<Guid>(),
+                Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new ResultadoConsumoOtp(true));
+        var cuenta = Substitute.For<ICuentaInstitucionalPrograma>();
+        cuenta.ObtenerSnapshotCifradoAsync(Arg.Any<Guid>(), Arg.Any<Guid>(),
+                Arg.Any<CancellationToken>())
+            .Returns("v1:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA==:AQ==");
+        using var fabricaBase = new FabricaApiExtremoAExtremo(_fixture);
+        using var fabrica = fabricaBase.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(servicios =>
+            {
+                servicios.RemoveAll<IMovimientoPresupuestoPrograma>();
+                servicios.AddSingleton(movimientos);
+                servicios.RemoveAll<IOtpClient>();
+                servicios.AddSingleton(otp);
+                servicios.RemoveAll<ICuentaInstitucionalPrograma>();
+                servicios.AddSingleton(cuenta);
+                servicios.RemoveAll<ICifradorCuentaBancaria>();
+                servicios.AddSingleton<ICifradorCuentaBancaria>(
+                    new CifradorCuentaBancariaAesGcm(Convert.ToBase64String(
+                        RandomNumberGenerator.GetBytes(32))));
+            }));
+        using var financiero = fabrica.CreateClient();
+        financiero.DefaultRequestHeaders.Add("X-Test-Roles", "ADMIN_FINANCIERO");
+        financiero.DefaultRequestHeaders.Add("X-Test-Programas",
+            beca.ProgramaBecaId.ToString());
+        financiero.DefaultRequestHeaders.Add("X-Test-Acr", "urn:ascenso:loa:2fa");
+        var fecha = new DateOnly(2026, 9, 1);
+        var rutaCalendario = $"/api/v1/becas/{beca.Id}/calendarios-desembolso";
+
+        using (var exceso = await PostAsync(financiero, rutaCalendario, new
+        {
+            periodoAcademicoId = beca.PeriodoVigenteActualId,
+            frecuencia = "MENSUAL",
+            destinatario = "INSTITUCION",
+            montoMaximoAprobadoPeriodo = 1501m,
+            fechaInicio = fecha,
+            fechaFin = fecha,
+            cuotas = new[]
+            {
+                new { numeroCuota = 1, fechaProgramada = fecha, monto = 1501m }
+            }
+        }))
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, exceso.StatusCode);
+            Assert.Contains("EXCEDE_OFERTA", await exceso.Content.ReadAsStringAsync());
+        }
+
+        using var programacion = await PostAsync(financiero, rutaCalendario, new
+        {
+            periodoAcademicoId = beca.PeriodoVigenteActualId,
+            frecuencia = "MENSUAL",
+            destinatario = "INSTITUCION",
+            montoMaximoAprobadoPeriodo = 100m,
+            fechaInicio = fecha,
+            fechaFin = fecha,
+            cuotas = new[]
+            {
+                new { numeroCuota = 1, fechaProgramada = fecha, monto = 100m }
+            }
+        });
+        Assert.Equal(HttpStatusCode.Created, programacion.StatusCode);
+        var calendarioId = await programacion.Content.ReadFromJsonAsync<Guid>();
+        var cuota = $"/api/v1/becas/calendarios-desembolso/{calendarioId}/cuotas/1";
+
+        await EjecutarAsync("REF-FALLO");
+        var fallida = await IncidenciaAsync("FALLIDO", "El banco rechazó el abono");
+        await ResolverYReintentarAsync(fallida);
+        await EjecutarAsync("REF-DEVOLUCION");
+        var devuelta = await IncidenciaAsync("DEVUELTO", "El banco devolvió el abono");
+        await ResolverYReintentarAsync(devuelta);
+        await EjecutarAsync("REF-CONFIRMACION");
+        using (var confirmacion = await PostAsync(financiero, $"{cuota}/confirmar",
+            new { codigoOtp = "123456" }, Guid.CreateVersion7()))
+        {
+            Assert.Equal(HttpStatusCode.OK, confirmacion.StatusCode);
+            Assert.Contains("PAGADO_CONFIRMADO",
+                await confirmacion.Content.ReadAsStringAsync());
+        }
+
+        await otp.Received(1).ConsumirAsync(Arg.Any<Guid>(), Arg.Any<Guid>(),
+            TipoOperacionOTP.ConfirmarDesembolso, "DESEMBOLSO", Arg.Any<Guid>(),
+            Arg.Any<string>(), "123456", Arg.Any<CancellationToken>());
+        await movimientos.Received(1).RegistrarAsync(
+            Arg.Is<MovimientoPresupuestoPrograma>(item =>
+                item.BecaId == beca.Id
+                && item.Tipo == TipoMovimientoPresupuestoPrograma.DesembolsoConfirmado
+                && item.Monto == 100m), Arg.Any<CancellationToken>());
+        await using var lectura = _fixture.CrearContexto();
+        var intentos = await lectura.Desembolsos
+            .Where(item => item.CalendarioDesembolsoId == calendarioId)
+            .OrderBy(item => item.IntentosEjecucion).ToListAsync();
+        Assert.Equal(3, intentos.Count);
+        Assert.Equal(EstadoDesembolso.Fallido, intentos[0].Estado);
+        Assert.Equal(EstadoDesembolso.Devuelto, intentos[1].Estado);
+        Assert.Equal(EstadoDesembolso.PagadoConfirmado, intentos[2].Estado);
+        Assert.Equal(intentos[0].Id, intentos[1].DesembolsoOrigenReintentoId);
+        Assert.Equal(intentos[1].Id, intentos[2].DesembolsoOrigenReintentoId);
+        var persistida = await lectura.Becas.SingleAsync(item => item.Id == beca.Id);
+        Assert.Equal(100m, persistida.MontoDesembolsadoPeriodoActual);
+
+        async Task EjecutarAsync(string referencia)
+        {
+            using var respuesta = await PostAsync(financiero, $"{cuota}/ejecucion", new
+            {
+                monto = 100m,
+                fechaEjecucion = fecha,
+                destinatario = "INSTITUCION",
+                datosPagoBecarioId = (Guid?)null,
+                cuentaDestinoCifrada = "v1:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA==:AQ==",
+                metodoPago = "TRANSFERENCIA_BANCARIA",
+                referenciaBancaria = referencia
+            });
+            Assert.True(respuesta.StatusCode == HttpStatusCode.OK,
+                await respuesta.Content.ReadAsStringAsync());
+        }
+
+        async Task<Guid> IncidenciaAsync(string estado, string observacion)
+        {
+            using var respuesta = await PostAsync(financiero, $"{cuota}/incidencias",
+                new { estado, motivo = "Rechazo bancario", observacionBanco = observacion });
+            Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
+            return await respuesta.Content.ReadFromJsonAsync<Guid>();
+        }
+
+        async Task ResolverYReintentarAsync(Guid incidenciaId)
+        {
+            using var resolucion = await PostAsync(financiero,
+                $"{cuota}/incidencias/{incidenciaId}/resolver");
+            Assert.Equal(HttpStatusCode.OK, resolucion.StatusCode);
+            using var reintento = await PostAsync(financiero, $"{cuota}/reintentar");
+            Assert.Equal(HttpStatusCode.OK, reintento.StatusCode);
+        }
+    }
+
+    private static async Task<HttpResponseMessage> PostAsync(HttpClient cliente,
+        string ruta, object? contenido = null, Guid? otpId = null)
+    {
+        using var solicitud = new HttpRequestMessage(HttpMethod.Post, ruta);
+        solicitud.Headers.Add("Idempotency-Key", Guid.CreateVersion7().ToString());
+        if (otpId.HasValue)
+            solicitud.Headers.Add("X-Autorizacion-OTP-Id", otpId.Value.ToString());
+        if (contenido is not null)
+            solicitud.Content = JsonContent.Create(contenido);
+        return await cliente.SendAsync(solicitud);
+    }
+}

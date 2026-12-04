@@ -1,5 +1,6 @@
 using Ascenso.Postulaciones.Application.Common;
 using Ascenso.Postulaciones.Application.Interfaces;
+using Ascenso.Postulaciones.Application.Rubricas.Comandos;
 using Ascenso.Postulaciones.Application.Rubricas.DTOs;
 using Ascenso.Postulaciones.Domain.Excepciones;
 using Ascenso.Postulaciones.Domain.Interfaces;
@@ -24,6 +25,9 @@ public sealed class ObtenerRubricaQueryHandler
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
+
+        ReglasValidacionRubricas.ValidarIdentificadoresRequeridos(
+            (query.RubricaId, nameof(query.RubricaId), "El identificador de la rúbrica de evaluación es obligatorio."));
 
         _ = _usuarioActual.ObtenerUsuarioIdRequerido();
 

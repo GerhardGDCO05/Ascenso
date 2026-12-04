@@ -11,12 +11,11 @@ using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Domain.Interfaces.Contratos;
 using Ascenso.Postulaciones.Domain.Postulantes.Agregados;
 using Ascenso.Postulaciones.Domain.Postulantes.ObjetosValor;
+using Ascenso.Postulaciones.IntegrationTests.Compartido;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -24,15 +23,16 @@ using NSubstitute.ExceptionExtensions;
 
 namespace Ascenso.Postulaciones.IntegrationTests.Controllers;
 
-public sealed class PostulantesControllerTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class PostulantesControllerTests : IClassFixture<PostulacionesWebApplicationFactory>
 {
-    private const string EsquemaPrueba = "TestJwt";
+    private const string EsquemaPrueba = "TestJwtPostulantes";
     private const string HeaderSub = "X-Test-Sub";
     private const string HeaderAutenticadoSinSub = "X-Test-Sin-Sub";
+    private static readonly DateTimeOffset _fechaBase = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
 
-    private readonly WebApplicationFactory<Program> _fabricaBase;
+    private readonly PostulacionesWebApplicationFactory _fabricaBase;
 
-    public PostulantesControllerTests(WebApplicationFactory<Program> fabricaBase)
+    public PostulantesControllerTests(PostulacionesWebApplicationFactory fabricaBase)
     {
         _fabricaBase = fabricaBase;
     }
@@ -87,7 +87,7 @@ public sealed class PostulantesControllerTests : IClassFixture<WebApplicationFac
             periodoActualId: Guid.NewGuid(),
             condicionAcademica: CondicionAcademicaIngreso.Matriculado,
             aceptaTratamientoDatos: true,
-            fechaRegistro: DateTimeOffset.UtcNow);
+            fechaRegistro: _fechaBase);
 
         var repo = Substitute.For<IPostulanteRepository>();
         repo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>())
@@ -122,7 +122,7 @@ public sealed class PostulantesControllerTests : IClassFixture<WebApplicationFac
                 new DatosMiembroFamiliar(Parentesco.Hijo, 10, Ocupacion.Estudiante, 0m)
             ],
             usuarioId,
-            DateTimeOffset.UtcNow);
+            _fechaBase.AddDays(1));
 
         var repo = Substitute.For<IPostulanteRepository>();
         repo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>())
@@ -166,7 +166,7 @@ public sealed class PostulantesControllerTests : IClassFixture<WebApplicationFac
             0m,
             [],
             usuarioId,
-            DateTimeOffset.UtcNow);
+            _fechaBase.AddDays(1));
 
         var repo = Substitute.For<IPostulanteRepository>();
         repo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>())
@@ -575,28 +575,28 @@ public sealed class PostulantesControllerTests : IClassFixture<WebApplicationFac
         ICatalogoAcademicoClient? catalogoClient = null,
         IUnitOfWork? uow = null)
     {
-        return _fabricaBase.WithWebHostBuilder(constructor =>
-        {
-            constructor.ConfigureTestServices(servicios =>
+        return _fabricaBase.ConConfiguracion(
+            servicios =>
             {
-                servicios.RemoveAll<IPostulanteRepository>();
-                servicios.RemoveAll<IRubricaRepository>();
-                servicios.RemoveAll<IComiteEvaluadorRepository>();
-                servicios.RemoveAll<IAsignacionEvaluacionRepository>();
-                servicios.RemoveAll<IExcepcionEvaluadorUnicoRepository>();
-                servicios.RemoveAll<IPeriodoAcademicoClient>();
-                servicios.RemoveAll<ICatalogoAcademicoClient>();
-                servicios.RemoveAll<IUnitOfWork>();
+                if (repo is not null)
+                {
+                    PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repo);
+                }
 
-                servicios.AddSingleton(repo ?? Substitute.For<IPostulanteRepository>());
-                servicios.AddSingleton(Substitute.For<IRubricaRepository>());
-                servicios.AddSingleton(Substitute.For<IComiteEvaluadorRepository>());
-                servicios.AddSingleton(Substitute.For<IAsignacionEvaluacionRepository>());
-                servicios.AddSingleton(Substitute.For<IExcepcionEvaluadorUnicoRepository>());
-                servicios.AddSingleton(periodoClient ?? Substitute.For<IPeriodoAcademicoClient>());
-                servicios.AddSingleton(catalogoClient ?? Substitute.For<ICatalogoAcademicoClient>());
-                servicios.AddSingleton(uow ?? Substitute.For<IUnitOfWork>());
-                servicios.AddSingleton(TimeProvider.System);
+                if (periodoClient is not null)
+                {
+                    PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, periodoClient);
+                }
+
+                if (catalogoClient is not null)
+                {
+                    PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, catalogoClient);
+                }
+
+                if (uow is not null)
+                {
+                    PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
+                }
 
                 servicios.AddAuthentication(opciones =>
                     {
@@ -607,8 +607,8 @@ public sealed class PostulantesControllerTests : IClassFixture<WebApplicationFac
                     .AddScheme<AuthenticationSchemeOptions, ManejadorAutenticacionPrueba>(
                         EsquemaPrueba,
                         _ => { });
-            });
-        });
+            },
+            new FakeTimeProvider(_fechaBase));
     }
 
     private static void ConfigurarMocksValidos(
@@ -680,7 +680,7 @@ public sealed class PostulantesControllerTests : IClassFixture<WebApplicationFac
             periodoActualId: Guid.NewGuid(),
             condicionAcademica: CondicionAcademicaIngreso.Matriculado,
             aceptaTratamientoDatos: true,
-            fechaRegistro: DateTimeOffset.UtcNow);
+            fechaRegistro: _fechaBase);
 
     private sealed class ManejadorAutenticacionPrueba : AuthenticationHandler<AuthenticationSchemeOptions>
     {

@@ -87,8 +87,35 @@ public sealed class HistorialEstadoBecaTests
         Assert.Equal(contexto.CorrelacionId, registro.CorrelacionId);
         Assert.Equal(contexto.Fecha, registro.FechaCambio);
         Assert.Equal(contexto.Fecha, registro.FechaCreacion);
-        Assert.Equal(Justificacion, registro.JustificacionDetallada); ;
+        Assert.Equal(Justificacion, registro.JustificacionDetallada);
         Assert.Equal(contexto.AutorizacionOtpId, registro.AutorizacionOtpId);
         Assert.True(registro.EstadoTerminalIrreversible);
+    }
+
+    [Fact]
+    public void Debe_RegistrarCadaTransicionDelCompromisoConSuActor()
+    {
+        var beca = PruebasOtorgamiento.CrearBecaActiva(
+            PruebasOtorgamiento.DatosBeca(requiereCompromiso: true));
+        var carga = PruebasOtorgamiento.Contexto(
+            PruebasOtorgamiento.FechaBase.AddDays(2), Justificacion);
+        var aprobacion = PruebasOtorgamiento.Contexto(
+            PruebasOtorgamiento.FechaBase.AddDays(3), Justificacion);
+
+        beca.CargarCompromiso("https://storage.example/becas/compromiso.pdf",
+            PruebasOtorgamiento.Hash('h'), PruebasOtorgamiento.TamanioPdf,
+            PruebasOtorgamiento.TipoMimePdf, "190.85.12.34", carga);
+        beca.AprobarCompromiso(null, aprobacion);
+
+        var registros = beca.Historial
+            .Where(registro => registro.TipoEntidad == TipoEntidadHistorial.CompromisoBecario)
+            .ToArray();
+        Assert.Equal(2, registros.Length);
+        Assert.Equal(EstadoCompromiso.EnRevision, registros[0].EstadoCompromisoNuevo);
+        Assert.Equal(carga.UsuarioAutorId, registros[0].UsuarioAutorId);
+        Assert.Equal(Justificacion, registros[0].JustificacionDetallada);
+        Assert.Equal(EstadoCompromiso.Aprobado, registros[1].EstadoCompromisoNuevo);
+        Assert.Equal(aprobacion.UsuarioAutorId, registros[1].UsuarioAutorId);
+        Assert.True(registros[1].EstadoTerminalIrreversible);
     }
 }

@@ -20,7 +20,10 @@ public sealed class DocumentoOpenApiTransformer : IOpenApiDocumentTransformer
 
         document.Info.Title = "MS-BEC — API de Becas";
         document.Info.Description =
-            "Otorgamiento, compromisos firmados y consulta interna de becas.";
+            "Otorgamiento, compromisos, desembolsos, ciclo de vida, "
+            + "seguimiento académico, renovación y pausas de becas. "
+            + "Las operaciones que requieren contratos externos aún no "
+            + "aceptados fallan cerrado hasta completar su integración.";
 
         document.Components ??= new OpenApiComponents();
         document.Components.SecuritySchemes ??=

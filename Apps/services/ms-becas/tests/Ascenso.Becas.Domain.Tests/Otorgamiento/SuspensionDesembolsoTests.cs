@@ -23,6 +23,7 @@ public sealed class SuspensionDesembolsoTests
         var evento = Assert.Single(beca.EventosDominio.OfType<DesembolsosBecaSuspendidosEvento>());
         Assert.Equal(suspension.Id, evento.SuspensionId);
         Assert.Equal(1500m, evento.SaldoPendiente);
+        Assert.Null(evento.FechaRevisionProgramada);
         Assert.Throws<TransicionEstadoInvalidaException>(() => beca.Suspender(TipoSuspensionBeca.Manual,
             "Suspensión documentada", "Entregar constancia", inicio, null, true, contexto));
     }
@@ -73,6 +74,30 @@ public sealed class SuspensionDesembolsoTests
         Assert.Equal(EstadoBeca.Suspendida, beca.Estado);
         Assert.Equal(EstadoSuspension.Vigente, suspension.Estado);
         Assert.Empty(beca.EventosDominio.OfType<DesembolsosBecaReanudadosEvento>());
+    }
+
+    [Fact]
+    public void PublicaFechaLocalSoloEnSuspensionDirectaConRevision()
+    {
+        var fechaRevision = new DateOnly(2026, 12, 15);
+        var inicio = fechaRevision.AddDays(-15);
+        var contexto = PruebasOtorgamiento.Contexto(
+            justificacion: "Suspensión documentada por coordinación");
+        var beca = PruebasOtorgamiento.CrearBecaActiva();
+        beca.Suspender(TipoSuspensionBeca.Manual,
+            "Suspensión documentada", "Presentar constancia",
+            inicio, fechaRevision, false, contexto);
+        Assert.Equal(fechaRevision,
+            Assert.Single(beca.EventosDominio.OfType<DesembolsosBecaSuspendidosEvento>())
+                .FechaRevisionProgramada);
+
+        var becaEnPausa = PruebasOtorgamiento.CrearBecaActiva();
+        becaEnPausa.Suspender(TipoSuspensionBeca.PausaAplazamiento,
+            "Pausa académica aprobada", "Reporte académico y evaluación",
+            inicio, fechaRevision, false, contexto);
+        Assert.Null(Assert.Single(becaEnPausa.EventosDominio
+            .OfType<DesembolsosBecaSuspendidosEvento>())
+            .FechaRevisionProgramada);
     }
 
     [Theory]

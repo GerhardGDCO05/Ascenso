@@ -26,13 +26,15 @@ public sealed class RubricaEvaluacion : AggregateRoot
         Guid convocatoriaId,
         string nombre,
         DateTimeOffset fechaCreacion,
-        Guid usuarioCreacionId)
+        Guid usuarioCreacionId,
+        Guid? rubricaOrigenClonadaId = null)
         : base(UuidV7.Nuevo(), fechaCreacion, usuarioCreacionId)
     {
         ProgramaBecaId = programaBecaId;
         ConvocatoriaId = convocatoriaId;
         Nombre = nombre;
         Estado = EstadoRubrica.Borrador;
+        RubricaOrigenClonadaId = rubricaOrigenClonadaId;
     }
 
     public Guid ProgramaBecaId { get; private set; }
@@ -48,6 +50,8 @@ public sealed class RubricaEvaluacion : AggregateRoot
     public MotivoBloqueoRubrica? MotivoBloqueo { get; private set; }
 
     public DateTimeOffset? FechaBloqueo { get; private set; }
+
+    public Guid? RubricaOrigenClonadaId { get; private set; }
 
     public IReadOnlyCollection<CriterioEvaluacion> Criterios => _criterios.AsReadOnly();
 
@@ -214,6 +218,62 @@ public sealed class RubricaEvaluacion : AggregateRoot
         FechaBloqueo = FechaUltimaModificacion;
 
         return true;
+    }
+
+    public RubricaEvaluacion Clonar(
+        Guid convocatoriaDestinoId,
+        Guid? programaBecaDestinoId,
+        string? nombrePersonalizado,
+        DateTimeOffset fechaCreacion,
+        Guid usuarioCreacionId)
+    {
+        if (Estado is not (EstadoRubrica.Publicada or EstadoRubrica.Bloqueada))
+        {
+            throw new RubricaOrigenNoClonableException();
+        }
+
+        if (convocatoriaDestinoId == Guid.Empty)
+        {
+            throw new RubricaEvaluacionInvalidaException(
+                "El identificador de la convocatoria destino es obligatorio.");
+        }
+
+        if (programaBecaDestinoId.HasValue && programaBecaDestinoId.Value == Guid.Empty)
+        {
+            throw new RubricaEvaluacionInvalidaException(
+                "El identificador del programa de beca destino no puede ser vacío.");
+        }
+
+        var programaDestino = programaBecaDestinoId ?? ProgramaBecaId;
+        var nombreClon = nombrePersonalizado is null
+            ? Nombre
+            : NormalizarNombre(nombrePersonalizado);
+
+        var clon = new RubricaEvaluacion(
+            programaDestino,
+            convocatoriaDestinoId,
+            nombreClon,
+            fechaCreacion,
+            usuarioCreacionId,
+            rubricaOrigenClonadaId: Id);
+
+        foreach (var criterio in _criterios.OrderBy(criterio => criterio.Orden))
+        {
+            var criterioCopiado = CriterioEvaluacion.Crear(
+                clon.Id,
+                criterio.Nombre,
+                criterio.Descripcion,
+                criterio.PesoPorcentual,
+                criterio.PuntajeMinimo,
+                criterio.PuntajeMaximo,
+                criterio.Orden,
+                fechaCreacion,
+                usuarioCreacionId);
+
+            clon._criterios.Add(criterioCopiado);
+        }
+
+        return clon;
     }
 
     private void AsegurarEstadoBorrador()

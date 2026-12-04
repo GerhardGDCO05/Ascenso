@@ -48,6 +48,8 @@ public sealed class Beca : AggregateRoot
 
     public Guid ProgramaBecaId { get; private set; }
 
+    public string? NombreProgramaSnapshot { get; private set; }
+
     public Guid ConvocatoriaOrigenId { get; private set; }
 
     public Guid PeriodoOtorgamientoId { get; private set; }
@@ -88,6 +90,8 @@ public sealed class Beca : AggregateRoot
 
     public OfertaBeca? Oferta { get; private set; }
 
+    public CondicionesPermanencia? CondicionesPermanenciaSnapshot { get; private set; }
+
     public CompromisoBecario? Compromiso { get; private set; }
 
     public IReadOnlyCollection<HistorialEstadoBeca> Historial => _historial.AsReadOnly();
@@ -118,6 +122,7 @@ public sealed class Beca : AggregateRoot
             NumeroDocumentoEstudiante = datos.NumeroDocumentoEstudiante.Trim(),
             PostulacionOrigenId = datos.PostulacionOrigenId,
             ProgramaBecaId = datos.ProgramaBecaId,
+            NombreProgramaSnapshot = datos.NombreProgramaSnapshot?.Trim(),
             ConvocatoriaOrigenId = datos.ConvocatoriaOrigenId,
             PeriodoOtorgamientoId = datos.PeriodoOtorgamientoId,
             PeriodoVigenteActualId = datos.PeriodoOtorgamientoId,
@@ -204,6 +209,7 @@ public sealed class Beca : AggregateRoot
             ofertaId);
 
         Oferta = oferta;
+        CondicionesPermanenciaSnapshot = datos.CondicionesSnapshot;
         ActualizarAuditoria(contexto.UsuarioAutorId, contexto.Fecha);
         RegistrarHistorialOferta(
             estadoAnterior: null,
@@ -425,7 +431,9 @@ public sealed class Beca : AggregateRoot
             estadoTerminalIrreversible: false);
         RegistrarEventoDominio(new DesembolsosBecaSuspendidosEvento(
             Id, suspension.Id, ProgramaBecaId, PeriodoVigenteActualId,
-            MontoComprometidoPeriodoActual, contexto.CorrelacionId, contexto.Fecha));
+            MontoComprometidoPeriodoActual, contexto.CorrelacionId, contexto.Fecha,
+            tipo == TipoSuspensionBeca.PausaAplazamiento
+                ? null : suspension.FechaRevisionProgramada));
         return suspension;
     }
 
@@ -464,6 +472,36 @@ public sealed class Beca : AggregateRoot
         return suspension;
     }
 
+    public SuspensionDesembolso ReactivarTrasPausa(Guid suspensionId,
+        Guid reporteAcademicoId, Guid evaluacionPermanenciaId,
+        bool cumpleCondiciones, ContextoOperacion contexto)
+    {
+        ArgumentNullException.ThrowIfNull(contexto);
+        TransicionesBeca.Tabla.Validar(Estado, EstadoBeca.Activa);
+        ExigirJustificacion(contexto, "reactivar la beca tras una pausa");
+        if (suspensionId == Guid.Empty || reporteAcademicoId == Guid.Empty
+            || evaluacionPermanenciaId == Guid.Empty || !cumpleCondiciones)
+            throw new InvalidOperationException(
+                "La pausa requiere un reporte nuevo y una evaluación académica favorable.");
+        var suspension = _suspensiones.SingleOrDefault(item => item.Estado == EstadoSuspension.Vigente)
+            ?? throw new InvalidOperationException("La beca no tiene una suspensión vigente.");
+        if (suspension.Id != suspensionId
+            || suspension.TipoSuspension != TipoSuspensionBeca.PausaAplazamiento)
+            throw new InvalidOperationException("La suspensión vigente no corresponde a esta pausa.");
+
+        suspension.Levantar(contexto);
+        var estadoAnterior = Estado;
+        Estado = EstadoBeca.Activa;
+        HabilitadaParaDesembolso = !RequiereCompromisoFirmado || CompromisoFirmadoAprobado;
+        ActualizarAuditoria(contexto.UsuarioAutorId, contexto.Fecha);
+        RegistrarHistorialBeca(estadoAnterior, Estado, "Reactivación tras pausa",
+            contexto, estadoTerminalIrreversible: false);
+        RegistrarEventoDominio(new DesembolsosBecaReanudadosEvento(
+            Id, suspension.Id, ProgramaBecaId, PeriodoVigenteActualId,
+            MontoComprometidoPeriodoActual, contexto.CorrelacionId, contexto.Fecha));
+        return suspension;
+    }
+
     public void Renovar(ContextoOperacion contexto)
     {
         ArgumentNullException.ThrowIfNull(contexto);
@@ -483,6 +521,104 @@ public sealed class Beca : AggregateRoot
             "Renovación de la beca",
             contexto,
             estadoTerminalIrreversible: true);
+    }
+
+    public Beca CrearSucesoraPorRenovacion(DatosBecaSucesora datos,
+        ContextoOperacion contexto)
+    {
+        ArgumentNullException.ThrowIfNull(datos);
+        ArgumentNullException.ThrowIfNull(contexto);
+        if (Estado != EstadoBeca.Activa || !TieneRenovacionEnCurso
+            || PeriodosCursados >= DuracionTotalPeriodos)
+            throw new InvalidOperationException(
+                "La beca debe estar activa, en renovación y dentro de su duración.");
+        if (datos.PeriodoSolicitadoId == Guid.Empty
+            || datos.PeriodoSolicitadoId == PeriodoVigenteActualId
+            || datos.CostoMatriculaReferenciaSnapshotId == Guid.Empty
+            || datos.ReservaPresupuestoConfirmadaId == Guid.Empty
+            || datos.MontoComprometidoPeriodo <= 0m
+            || CalculadoraMontoOferta.Redondear(datos.MontoComprometidoPeriodo)
+                != datos.MontoComprometidoPeriodo
+            || datos.CoberturaAplicada is null
+            || datos.CondicionesSnapshot is null
+            || string.IsNullOrWhiteSpace(datos.CodigoBeca)
+            || datos.CodigoBeca.Trim().Length > 20
+            || string.IsNullOrWhiteSpace(datos.NombreProgramaSnapshot)
+            || datos.NombreProgramaSnapshot.Trim().Length > 200
+            || (datos.RequiereNuevaFirma && !datos.RequiereCompromisoFirmado))
+            throw new ArgumentException("Los datos de la beca sucesora son inválidos.", nameof(datos));
+
+        var debeFirmar = datos.RequiereCompromisoFirmado
+            && (datos.RequiereNuevaFirma || !CompromisoFirmadoAprobado);
+        if (debeFirmar && string.IsNullOrWhiteSpace(datos.UrlPlantillaCompromiso))
+            throw new ArgumentException(
+                "La nueva firma requiere una plantilla de compromiso.", nameof(datos));
+
+        var sucesora = new Beca(UuidV7.Nuevo(), contexto)
+        {
+            CadenaBecaId = CadenaBecaId,
+            BecaAnteriorId = Id,
+            CodigoBeca = datos.CodigoBeca.Trim(),
+            PostulanteEstudianteId = PostulanteEstudianteId,
+            NumeroDocumentoEstudiante = NumeroDocumentoEstudiante,
+            PostulacionOrigenId = PostulacionOrigenId,
+            ProgramaBecaId = ProgramaBecaId,
+            NombreProgramaSnapshot = datos.NombreProgramaSnapshot.Trim(),
+            ConvocatoriaOrigenId = ConvocatoriaOrigenId,
+            PeriodoOtorgamientoId = datos.PeriodoSolicitadoId,
+            PeriodoVigenteActualId = datos.PeriodoSolicitadoId,
+            PeriodosCursados = PeriodosCursados + 1,
+            DuracionTotalPeriodos = DuracionTotalPeriodos,
+            CoberturaAplicada = new PoliticaCobertura(
+                datos.CoberturaAplicada.Modalidad,
+                datos.CoberturaAplicada.PorcentajeCobertura,
+                datos.CoberturaAplicada.MontoFijoPeriodo,
+                datos.CoberturaAplicada.Moneda),
+            CostoMatriculaReferenciaSnapshotId = datos.CostoMatriculaReferenciaSnapshotId,
+            MontoComprometidoPeriodoActual = datos.MontoComprometidoPeriodo,
+            MontoDesembolsadoPeriodoActual = 0m,
+            Estado = EstadoBeca.Activa,
+            TipoCierre = null,
+            PermiteAcumulacion = datos.PermiteAcumulacion,
+            RequiereCompromisoFirmado = datos.RequiereCompromisoFirmado,
+            CompromisoFirmadoAprobado = datos.RequiereCompromisoFirmado
+                && !debeFirmar && CompromisoFirmadoAprobado,
+            HabilitadaParaDesembolso = !debeFirmar,
+            TieneRenovacionEnCurso = false,
+            FechaOtorgamiento = DateOnly.FromDateTime(contexto.Fecha.UtcDateTime),
+            FechaActivacion = DateOnly.FromDateTime(contexto.Fecha.UtcDateTime),
+            FechaConclusionORevocacion = null,
+            CondicionesPermanenciaSnapshot = datos.CondicionesSnapshot
+        };
+        if (debeFirmar)
+            sucesora.Compromiso = CompromisoBecario.Crear(
+                sucesora.Id, datos.UrlPlantillaCompromiso!, contexto);
+        sucesora.RegistrarHistorialBeca(null, EstadoBeca.Activa,
+            "Activación por renovación del periodo anterior", contexto,
+            estadoTerminalIrreversible: false);
+        return sucesora;
+    }
+
+    public void IniciarRenovacion(ContextoOperacion contexto)
+    {
+        ArgumentNullException.ThrowIfNull(contexto);
+        if (Estado != EstadoBeca.Activa || TieneRenovacionEnCurso)
+            throw new InvalidOperationException(
+                "La beca debe estar activa y sin otra renovación en curso.");
+
+        TieneRenovacionEnCurso = true;
+        ActualizarAuditoria(contexto.UsuarioAutorId, contexto.Fecha);
+    }
+
+    public void RechazarRenovacionEnCurso(ContextoOperacion contexto)
+    {
+        ArgumentNullException.ThrowIfNull(contexto);
+        if (Estado != EstadoBeca.Activa || !TieneRenovacionEnCurso)
+            throw new InvalidOperationException(
+                "La beca no tiene una renovación activa que pueda rechazarse.");
+
+        TieneRenovacionEnCurso = false;
+        ActualizarAuditoria(contexto.UsuarioAutorId, contexto.Fecha);
     }
 
     public void Concluir(ContextoOperacion contexto)
@@ -505,6 +641,19 @@ public sealed class Beca : AggregateRoot
             "Conclusión de la beca",
             contexto,
             estadoTerminalIrreversible: true);
+    }
+
+    public void ConcluirPorVencimientoRenovacion(Guid periodoSolicitadoId,
+        ContextoOperacion contexto)
+    {
+        if (periodoSolicitadoId == Guid.Empty
+            || periodoSolicitadoId == PeriodoVigenteActualId)
+            throw new ArgumentException("El periodo siguiente es inválido.",
+                nameof(periodoSolicitadoId));
+        Concluir(contexto);
+        RegistrarEventoDominio(new BecaConcluidaPorVencimientoRenovacionEvento(
+            Id, CadenaBecaId, ProgramaBecaId, PeriodoVigenteActualId,
+            periodoSolicitadoId, contexto.CorrelacionId, contexto.Fecha));
     }
 
     public void Revocar(ContextoOperacion contexto)
@@ -685,6 +834,12 @@ public sealed class Beca : AggregateRoot
             throw new ArgumentException("El programa de beca es obligatorio.", nameof(datos));
         }
 
+        if (datos.NombreProgramaSnapshot is { } nombre
+            && (string.IsNullOrWhiteSpace(nombre) || nombre.Trim().Length > 200))
+        {
+            throw new ArgumentException("El nombre del programa debe tener entre 1 y 200 caracteres.", nameof(datos));
+        }
+
         if (datos.ConvocatoriaOrigenId == Guid.Empty)
         {
             throw new ArgumentException("La convocatoria de origen es obligatoria.", nameof(datos));
@@ -804,7 +959,7 @@ public sealed class Beca : AggregateRoot
         string motivo,
         ContextoOperacion contexto,
         bool estadoTerminalIrreversible)
-        => _historial.Add(HistorialEstadoBeca.ParaBeca(
+        => RegistrarHistorial(HistorialEstadoBeca.ParaBeca(
             Id,
             estadoAnterior,
             estadoNuevo,
@@ -818,7 +973,7 @@ public sealed class Beca : AggregateRoot
         string motivo,
         ContextoOperacion contexto,
         bool estadoTerminalIrreversible)
-        => _historial.Add(HistorialEstadoBeca.ParaOferta(
+        => RegistrarHistorial(HistorialEstadoBeca.ParaOferta(
             Id,
             Oferta!.Id,
             estadoAnterior,
@@ -832,11 +987,19 @@ public sealed class Beca : AggregateRoot
         EstadoCompromiso estadoNuevo,
         string motivo,
         ContextoOperacion contexto)
-        => _historial.Add(HistorialEstadoBeca.ParaCompromiso(
+        => RegistrarHistorial(HistorialEstadoBeca.ParaCompromiso(
             Id,
             Compromiso!.Id,
             estadoAnterior,
             estadoNuevo,
             motivo,
             contexto));
+
+    private void RegistrarHistorial(HistorialEstadoBeca historial)
+    {
+        _historial.Add(historial);
+        RegistrarEventoDominio(new HistorialEstadoBecaRegistradoEvento(historial,
+            PostulanteEstudianteId, CadenaBecaId, ProgramaBecaId,
+            PeriodoVigenteActualId));
+    }
 }

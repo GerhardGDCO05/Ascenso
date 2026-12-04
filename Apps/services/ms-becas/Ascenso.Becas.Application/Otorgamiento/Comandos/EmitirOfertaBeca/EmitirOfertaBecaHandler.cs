@@ -15,7 +15,7 @@ using Ascenso.Becas.Domain.Ports;
 namespace Ascenso.Becas.Application.Otorgamiento.Comandos.EmitirOfertaBeca;
 
 /// <summary>
-/// Orquesta la emisión: configuración local, adjudicabilidad, reserva,
+/// Orquesta la emisión: configuración oficial de MS-PRG, adjudicabilidad, reserva,
 /// generación y subida de la carta, creación del agregado, persistencia y
 /// Outbox. Persiste una intención antes de llamar a MS-POS para recuperar
 /// la oferta si la transacción local falla después de la confirmación remota.
@@ -30,7 +30,6 @@ public sealed class EmitirOfertaBecaHandler
     private readonly IClock _reloj;
     private readonly IPostulacionesClient _postulaciones;
     private readonly IPeriodosAcademicosClient _periodos;
-    private readonly IProyeccionesOtorgamiento _proyecciones;
     private readonly IMetricaConfiguracionFaltante _metricaConfiguracion;
     private readonly IMetricasOtorgamiento _metricas;
     private readonly IProgramasClient _programas;
@@ -46,7 +45,6 @@ public sealed class EmitirOfertaBecaHandler
         IClock reloj,
         IPostulacionesClient postulaciones,
         IPeriodosAcademicosClient periodos,
-        IProyeccionesOtorgamiento proyecciones,
         IMetricaConfiguracionFaltante metricaConfiguracion,
         IMetricasOtorgamiento metricas,
         IProgramasClient programas,
@@ -61,7 +59,6 @@ public sealed class EmitirOfertaBecaHandler
         _reloj = reloj ?? throw new ArgumentNullException(nameof(reloj));
         _postulaciones = postulaciones ?? throw new ArgumentNullException(nameof(postulaciones));
         _periodos = periodos ?? throw new ArgumentNullException(nameof(periodos));
-        _proyecciones = proyecciones ?? throw new ArgumentNullException(nameof(proyecciones));
         _metricaConfiguracion = metricaConfiguracion
             ?? throw new ArgumentNullException(nameof(metricaConfiguracion));
         _metricas = metricas ?? throw new ArgumentNullException(nameof(metricas));
@@ -100,22 +97,6 @@ public sealed class EmitirOfertaBecaHandler
         ValidarRespuestaAdjudicabilidad(adjudicacion, command.PostulacionId);
         await ValidarPeriodoActualAsync(adjudicacion, cancellationToken);
 
-        var proyeccionLocal = await _proyecciones.ObtenerAsync(
-            adjudicacion.ProgramaBecaId,
-            adjudicacion.CarreraId,
-            adjudicacion.PeriodoAcademicoId,
-            adjudicacion.UniversidadAliadaId,
-            fechaOperacion,
-            cancellationToken);
-
-        if (proyeccionLocal is null)
-        {
-            _metricaConfiguracion.Registrar(IMetricaConfiguracionFaltante.RecursoPrograma);
-            throw new ConfiguracionProgramaNoDisponibleException(
-                adjudicacion.ProgramaBecaId,
-                "No existe configuración local de programa, costo de matrícula y convenio para la postulación.");
-        }
-
         var condiciones = await ObtenerCondicionesAsync(adjudicacion, cancellationToken);
 
         if (condiciones is null)
@@ -126,10 +107,7 @@ public sealed class EmitirOfertaBecaHandler
                 "MS-PRG no devolvió condiciones vigentes para el programa, la carrera y el periodo.");
         }
 
-        var proyeccion = AplicarCondicionesActuales(
-            proyeccionLocal,
-            condiciones,
-            adjudicacion);
+        var proyeccion = CrearConfiguracionOficial(condiciones, adjudicacion);
         ValidarProyeccion(proyeccion, fechaOperacion);
 
         var montoPorPeriodo = CalculadoraMontoOferta.CalcularMontoPorPeriodo(
@@ -384,12 +362,11 @@ public sealed class EmitirOfertaBecaHandler
         }
     }
 
-    private static ProyeccionOtorgamiento AplicarCondicionesActuales(
-        ProyeccionOtorgamiento proyeccionLocal,
+    private static ProyeccionOtorgamiento CrearConfiguracionOficial(
         ResultadoCondicionesPrograma condiciones,
         ResultadoAdjudicabilidad adjudicacion)
     {
-        if (condiciones.ProgramaBecaId != proyeccionLocal.Programa.ProgramaBecaId
+        if (condiciones.ProgramaBecaId != adjudicacion.ProgramaBecaId
             || condiciones.CarreraId != adjudicacion.CarreraId
             || condiciones.PeriodoAcademicoId != adjudicacion.PeriodoAcademicoId
             || condiciones.UniversidadAliadaId != adjudicacion.UniversidadAliadaId
@@ -400,17 +377,31 @@ public sealed class EmitirOfertaBecaHandler
             throw new DependenciaNoDisponibleException(
                 "MS-PRG",
                 new InvalidOperationException(
-                    "Las condiciones devueltas no coinciden con la postulación adjudicable."));
+                    "Las condiciones oficiales no coinciden con la postulación adjudicable."));
         }
 
-        return proyeccionLocal with
+        if (string.IsNullOrWhiteSpace(condiciones.Codigo)
+            || string.IsNullOrWhiteSpace(condiciones.Nombre)
+            || string.IsNullOrWhiteSpace(condiciones.Estado)
+            || condiciones.DuracionPeriodos <= 0)
         {
-            Programa = proyeccionLocal.Programa with
-            {
-                PoliticaCobertura = condiciones.PoliticaCobertura,
-                CondicionesPermanencia = condiciones.CondicionesPermanencia
-            },
-            CostoMatricula = new CostoMatriculaProyeccion(
+            throw new ConfiguracionProgramaNoDisponibleException(
+                adjudicacion.ProgramaBecaId,
+                "MS-PRG devolvió una configuración de programa incompleta.");
+        }
+
+        return new ProyeccionOtorgamiento(
+            new ProgramaOtorgamientoProyeccion(
+                condiciones.ProgramaBecaId,
+                condiciones.Codigo,
+                condiciones.Nombre,
+                condiciones.PoliticaCobertura,
+                condiciones.CondicionesPermanencia,
+                condiciones.PermiteAcumulacion,
+                condiciones.RequiereCompromisoFirmado,
+                condiciones.DuracionPeriodos,
+                condiciones.Estado),
+            new CostoMatriculaProyeccion(
                 condiciones.CostoMatricula.CostoMatriculaReferenciaId,
                 condiciones.CostoMatricula.MontoReferenciaMatricula,
                 condiciones.CostoMatricula.Moneda,
@@ -418,11 +409,10 @@ public sealed class EmitirOfertaBecaHandler
                 condiciones.CostoMatricula.FechaVigenciaDesde,
                 condiciones.CostoMatricula.FechaVigenciaHasta,
                 condiciones.CostoMatricula.NumeroVersion),
-            Convenio = new ConvenioProyeccion(
+            new ConvenioProyeccion(
                 condiciones.Convenio.ConvenioId,
                 condiciones.Convenio.Estado,
-                condiciones.Convenio.FechaFin)
-        };
+                condiciones.Convenio.FechaFin));
     }
 
     private async Task<Stream> GenerarCartaAsync(
@@ -586,7 +576,8 @@ public sealed class EmitirOfertaBecaHandler
                     proyeccion.Programa.PermiteAcumulacion,
                     proyeccion.Programa.RequiereCompromisoFirmado,
                     codigoBeca,
-                    urlPlantillaCompromiso);
+                    urlPlantillaCompromiso,
+                    proyeccion.Programa.Nombre);
             var datosOferta = new DatosOfertaBeca(
                     adjudicacion.PostulacionId,
                     reserva.ReservaId,
@@ -719,13 +710,19 @@ public sealed class EmitirOfertaBecaHandler
                 "No existe un costo de matrícula vigente para la carrera y el periodo.");
         }
 
-        if (!string.Equals(proyeccion.Convenio.Estado, "VIGENTE", StringComparison.OrdinalIgnoreCase)
+        if (string.Equals(proyeccion.Convenio.Estado, "VENCIDO", StringComparison.OrdinalIgnoreCase)
             || proyeccion.Convenio.FechaFin < fechaOperacion)
+        {
+            _metricaConfiguracion.Registrar(IMetricaConfiguracionFaltante.RecursoConvenio);
+            throw ReservaPresupuestoRechazadaException.PorConvenioVencido();
+        }
+
+        if (!string.Equals(proyeccion.Convenio.Estado, "VIGENTE", StringComparison.OrdinalIgnoreCase))
         {
             _metricaConfiguracion.Registrar(IMetricaConfiguracionFaltante.RecursoConvenio);
             throw new ConfiguracionProgramaNoDisponibleException(
                 programa.ProgramaBecaId,
-                "El convenio con la universidad no está vigente.");
+                "El convenio con la universidad no está vigente para emitir ofertas.");
         }
     }
 

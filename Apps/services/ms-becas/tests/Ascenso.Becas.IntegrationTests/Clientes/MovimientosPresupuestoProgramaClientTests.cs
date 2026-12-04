@@ -1,0 +1,161 @@
+using System.Text.Json;
+using Ascenso.Becas.Application.Correlacion;
+using Ascenso.Becas.Application.Excepciones;
+using Ascenso.Becas.Application.Otorgamiento.Puertos;
+using Ascenso.Becas.Infrastructure.Clientes;
+using FluentAssertions;
+using WireMock.RequestBuilders;
+using WireMock.ResponseBuilders;
+using WireMock.Server;
+
+namespace Ascenso.Becas.IntegrationTests.Clientes;
+
+public sealed class MovimientosPresupuestoProgramaClientTests
+{
+    [Fact]
+    public async Task RechazaOperacionMientrasElContratoNoEsteConfirmado()
+    {
+        using var clienteHttp = new HttpClient { BaseAddress = new Uri("http://localhost/") };
+        var cliente = new MovimientosPresupuestoProgramaClient(clienteHttp,
+            new CorrelacionFija(), false);
+
+        var accion = () => cliente.RegistrarAsync(CrearMovimiento());
+
+        await accion.Should().ThrowAsync<DependenciaNoDisponibleException>();
+    }
+
+    [Fact]
+    public async Task PublicaMovimientoConClaveEstableYExigeAcuseCoincidente()
+    {
+        using var servidor = WireMockServer.Start();
+        var movimiento = CrearMovimiento();
+        servidor.Given(Request.Create()
+                .WithPath($"/internal/v1/programas/{movimiento.ProgramaBecaId}/movimientos-presupuesto")
+                .UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(JsonSerializer.Serialize(new
+                {
+                    movimientoId = Guid.CreateVersion7(),
+                    movimiento.ReferenciaId,
+                    movimiento.ClaveIdempotencia,
+                    estado = "REGISTRADO"
+                })));
+
+        using var clienteHttp = CrearHttp(servidor.Url);
+        var cliente = new MovimientosPresupuestoProgramaClient(clienteHttp,
+            new CorrelacionFija(), true);
+
+        await cliente.RegistrarAsync(movimiento);
+        await cliente.RegistrarAsync(movimiento);
+
+        servidor.LogEntries.Should().HaveCount(2);
+        foreach (var entrada in servidor.LogEntries)
+        {
+            var peticion = entrada.RequestMessage!;
+            peticion.Headers!["Idempotency-Key"]!.Single()
+                .Should().Be(movimiento.ClaveIdempotencia);
+            peticion.Headers[CorrelacionConstantes.Encabezado]!.Single()
+                .Should().Be("correlacion-movimiento");
+            using var cuerpo = JsonDocument.Parse(peticion.Body!);
+            cuerpo.RootElement.GetProperty("becaId").GetGuid().Should().Be(movimiento.BecaId);
+            cuerpo.RootElement.GetProperty("tipoMovimiento").GetString()
+                .Should().Be("DESEMBOLSO_CONFIRMADO");
+        }
+    }
+
+    [Theory]
+    [InlineData(204, "")]
+    [InlineData(200, "")]
+    [InlineData(200, "{}")]
+    [InlineData(200, "no es json")]
+    [InlineData(503, "{}")]
+    public async Task FallaCerradoSinAcusePositivo(int estado, string cuerpo)
+    {
+        using var servidor = WireMockServer.Start();
+        servidor.Given(Request.Create().UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(estado).WithBody(cuerpo));
+        using var clienteHttp = CrearHttp(servidor.Url);
+        var cliente = new MovimientosPresupuestoProgramaClient(clienteHttp,
+            new CorrelacionFija(), true);
+
+        var accion = () => cliente.RegistrarAsync(CrearMovimiento());
+
+        await accion.Should().ThrowAsync<DependenciaNoDisponibleException>();
+    }
+
+    [Fact]
+    public async Task RechazaAcuseDeOtraClaveDeIdempotencia()
+    {
+        using var servidor = WireMockServer.Start();
+        var movimiento = CrearMovimiento();
+        servidor.Given(Request.Create().UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(JsonSerializer.Serialize(new
+                {
+                    movimientoId = Guid.CreateVersion7(),
+                    movimiento.ReferenciaId,
+                    claveIdempotencia = "otra-operacion",
+                    estado = "REGISTRADO"
+                })));
+        using var clienteHttp = CrearHttp(servidor.Url);
+        var cliente = new MovimientosPresupuestoProgramaClient(clienteHttp,
+            new CorrelacionFija(), true);
+
+        var accion = () => cliente.RegistrarAsync(movimiento);
+
+        await accion.Should().ThrowAsync<DependenciaNoDisponibleException>();
+    }
+
+    [Fact]
+    public async Task PermiteMontoCeroParaTrasladarCupoSinSaldoPendiente()
+    {
+        using var servidor = WireMockServer.Start();
+        var movimiento = CrearMovimiento() with
+        {
+            Tipo = TipoMovimientoPresupuestoPrograma.Suspension,
+            Monto = 0m
+        };
+        servidor.Given(Request.Create().UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(JsonSerializer.Serialize(new
+                {
+                    movimientoId = Guid.CreateVersion7(),
+                    movimiento.ReferenciaId,
+                    movimiento.ClaveIdempotencia,
+                    estado = "REGISTRADO"
+                })));
+        using var clienteHttp = CrearHttp(servidor.Url);
+        var cliente = new MovimientosPresupuestoProgramaClient(clienteHttp,
+            new CorrelacionFija(), true);
+
+        await cliente.RegistrarAsync(movimiento);
+
+        var cuerpo = servidor.LogEntries.Should().ContainSingle().Subject.RequestMessage!.Body!;
+        using var json = JsonDocument.Parse(cuerpo);
+        json.RootElement.GetProperty("monto").GetDecimal().Should().Be(0m);
+        json.RootElement.GetProperty("tipoMovimiento").GetString().Should().Be("SUSPENSION");
+    }
+
+    private static HttpClient CrearHttp(string? url)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(url);
+        return new HttpClient
+        {
+            BaseAddress = new Uri(url.TrimEnd('/') + "/"),
+            Timeout = TimeSpan.FromSeconds(3)
+        };
+    }
+
+    private static MovimientoPresupuestoPrograma CrearMovimiento()
+        => new(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(),
+            Guid.CreateVersion7(), TipoMovimientoPresupuestoPrograma.DesembolsoConfirmado,
+            42m, "desembolso-confirmado-prueba");
+
+    private sealed class CorrelacionFija : ICorrelacionContexto
+    {
+        public string CorrelationId => "correlacion-movimiento";
+    }
+}

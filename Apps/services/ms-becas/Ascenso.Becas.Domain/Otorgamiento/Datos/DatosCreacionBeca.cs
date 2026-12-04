@@ -19,4 +19,5 @@ public sealed record class DatosCreacionBeca(
     bool PermiteAcumulacion,
     bool RequiereCompromisoFirmado,
     string CodigoBeca,
-    string? UrlPlantillaCompromiso);
+    string? UrlPlantillaCompromiso,
+    string? NombreProgramaSnapshot = null);

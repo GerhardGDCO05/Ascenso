@@ -152,6 +152,68 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.Borradores.Agregados.BorradorPostulacion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ConvocatoriaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("convocatoria_id");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar")
+                        .HasColumnName("estado");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<Guid>("PeriodoAcademicoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("periodo_academico_id");
+
+                    b.Property<Guid>("PostulanteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("postulante_id");
+
+                    b.Property<Guid>("ProgramaBecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("programa_beca_id");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_borradores_postulacion");
+
+                    b.HasIndex("PostulanteId", "ConvocatoriaId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_borradores_postulacion_postulante_convocatoria");
+
+                    b.ToTable("borradores_postulacion", "postulaciones", t =>
+                        {
+                            t.HasCheckConstraint("ck_borradores_postulacion_estado_valido", "estado IN ('EN_PROGRESO', 'ENVIADO', 'DESCARTADO')");
+                        });
+                });
+
             modelBuilder.Entity("Ascenso.Postulaciones.Domain.Comites.Agregados.ComiteEvaluador", b =>
                 {
                     b.Property<Guid>("Id")
@@ -300,6 +362,590 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_miembros_comite_rol_valido", "rol IN ('JEFATURA', 'EVALUADOR')");
 
                             t.HasCheckConstraint("ck_miembros_comite_tipo_valido", "tipo IN ('INTERNO', 'EXTERNO')");
+                        });
+                });
+
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.ConflictosInteres.Agregados.ConflictoInteres", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AsignacionReasignadaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asignacion_reasignada_id");
+
+                    b.Property<Guid?>("AsignacionReemplazoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asignacion_reemplazo_id");
+
+                    b.Property<Guid>("ConvocatoriaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("convocatoria_id");
+
+                    b.Property<Guid?>("DelegadoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delegado_por_usuario_id");
+
+                    b.Property<string>("EstadoSeguimiento")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar")
+                        .HasColumnName("estado_seguimiento");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateTimeOffset>("FechaDeclaracion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_declaracion");
+
+                    b.Property<DateTimeOffset?>("FechaDelegacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_delegacion");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<string>("IpOrigen")
+                        .HasMaxLength(45)
+                        .HasColumnType("character varying(45)")
+                        .HasColumnName("ip_origen");
+
+                    b.Property<bool>("Irreversible")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("irreversible");
+
+                    b.Property<string>("MotivoJustificado")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("motivo_justificado");
+
+                    b.Property<Guid>("PostulacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("postulacion_id");
+
+                    b.Property<string>("RolDeclarante")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar")
+                        .HasColumnName("rol_declarante");
+
+                    b.Property<string>("TipoDelegado")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar")
+                        .HasColumnName("tipo_delegado");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioDeclaranteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_declarante_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<Guid?>("UsuarioReemplazoDelegadoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_reemplazo_delegado_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_conflictos_interes");
+
+                    b.HasIndex("AsignacionReasignadaId");
+
+                    b.HasIndex("AsignacionReemplazoId");
+
+                    b.HasIndex("PostulacionId")
+                        .HasDatabaseName("ix_conflictos_interes_postulacion");
+
+                    b.HasIndex("UsuarioDeclaranteId", "PostulacionId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_conflictos_interes_declarante_postulacion");
+
+                    b.HasIndex("ConvocatoriaId", "EstadoSeguimiento", "FechaDeclaracion")
+                        .HasDatabaseName("ix_conflictos_interes_convocatoria_estado");
+
+                    b.ToTable("conflictos_interes", "postulaciones", t =>
+                        {
+                            t.HasCheckConstraint("ck_conflictos_interes_coherencia", "(rol_declarante = 'EVALUADOR' AND asignacion_reasignada_id IS NOT NULL AND estado_seguimiento IN ('REEMPLAZADO', 'REEMPLAZO_PENDIENTE') AND tipo_delegado IS NULL AND usuario_reemplazo_delegado_id IS NULL AND fecha_delegacion IS NULL AND delegado_por_usuario_id IS NULL AND ((estado_seguimiento = 'REEMPLAZADO' AND asignacion_reemplazo_id IS NOT NULL AND asignacion_reemplazo_id <> asignacion_reasignada_id) OR (estado_seguimiento = 'REEMPLAZO_PENDIENTE' AND asignacion_reemplazo_id IS NULL))) OR (rol_declarante = 'COORDINADOR' AND asignacion_reasignada_id IS NULL AND asignacion_reemplazo_id IS NULL AND ((estado_seguimiento = 'DELEGACION_PENDIENTE' AND tipo_delegado IS NULL AND usuario_reemplazo_delegado_id IS NULL AND fecha_delegacion IS NULL AND delegado_por_usuario_id IS NULL) OR (estado_seguimiento = 'DELEGADO' AND tipo_delegado IS NOT NULL AND usuario_reemplazo_delegado_id IS NOT NULL AND fecha_delegacion IS NOT NULL AND delegado_por_usuario_id IS NOT NULL))) OR rol_declarante NOT IN ('EVALUADOR', 'COORDINADOR') OR estado_seguimiento NOT IN ('REEMPLAZADO', 'REEMPLAZO_PENDIENTE', 'DELEGACION_PENDIENTE', 'DELEGADO') OR (tipo_delegado IS NOT NULL AND tipo_delegado NOT IN ('COORDINADOR', 'DIRECCION'))");
+
+                            t.HasCheckConstraint("ck_conflictos_interes_estado", "estado_seguimiento IN ('REEMPLAZADO', 'REEMPLAZO_PENDIENTE', 'DELEGACION_PENDIENTE', 'DELEGADO')");
+
+                            t.HasCheckConstraint("ck_conflictos_interes_irreversible", "irreversible = true");
+
+                            t.HasCheckConstraint("ck_conflictos_interes_motivo", "length(btrim(motivo_justificado)) >= 10");
+
+                            t.HasCheckConstraint("ck_conflictos_interes_rol", "rol_declarante IN ('EVALUADOR', 'COORDINADOR')");
+
+                            t.HasCheckConstraint("ck_conflictos_interes_tipo_delegado", "tipo_delegado IS NULL OR tipo_delegado IN ('COORDINADOR', 'DIRECCION')");
+                        });
+                });
+
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.Consolidacion.Agregados.ResultadoConsolidadoRanking", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("AlertaDiscrepancia")
+                        .HasColumnType("boolean")
+                        .HasColumnName("alerta_discrepancia");
+
+                    b.Property<Guid?>("AutorizadorExcepcionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("autorizador_excepcion_id");
+
+                    b.Property<int>("CantidadEvaluacionesValidas")
+                        .HasColumnType("integer")
+                        .HasColumnName("cantidad_evaluaciones_validas");
+
+                    b.Property<string>("Clasificacion")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar")
+                        .HasColumnName("clasificacion");
+
+                    b.Property<string>("ComentarioRevisionDiscrepancia")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("comentario_revision_discrepancia");
+
+                    b.Property<Guid?>("ConfirmadoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("confirmado_por_usuario_id");
+
+                    b.Property<Guid>("ConvocatoriaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("convocatoria_id");
+
+                    b.Property<Guid?>("DecididoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decidido_por_usuario_id");
+
+                    b.Property<decimal>("DiferenciaEntreEvaluadores")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("diferencia_entre_evaluadores");
+
+                    b.Property<bool>("DiscrepanciaRevisada")
+                        .HasColumnType("boolean")
+                        .HasColumnName("discrepancia_revisada");
+
+                    b.Property<string>("EstadoConfirmacionRanking")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar")
+                        .HasColumnName("estado_confirmacion_ranking");
+
+                    b.Property<bool>("ExcepcionEvaluadorUnico")
+                        .HasColumnType("boolean")
+                        .HasColumnName("excepcion_evaluador_unico");
+
+                    b.Property<DateTimeOffset?>("FechaConfirmacionRanking")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_confirmacion_ranking");
+
+                    b.Property<DateTimeOffset>("FechaConsolidacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_consolidacion");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateTimeOffset?>("FechaDecisionCasoLimite")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_decision_caso_limite");
+
+                    b.Property<DateTimeOffset?>("FechaRevisionDiscrepancia")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_revision_discrepancia");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<string>("JustificacionDesempateCasoLimite")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("justificacion_desempate_caso_limite");
+
+                    b.Property<string>("JustificacionEvaluadorUnico")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("justificacion_evaluador_unico");
+
+                    b.Property<decimal?>("MontoEstimadoBeca")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("monto_estimado_beca");
+
+                    b.Property<int?>("PosicionRanking")
+                        .HasColumnType("integer")
+                        .HasColumnName("posicion_ranking");
+
+                    b.Property<Guid>("PostulacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("postulacion_id");
+
+                    b.Property<decimal>("PuntajeConsolidado")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("puntaje_consolidado");
+
+                    b.Property<Guid?>("RevisadoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("revisado_por_usuario_id");
+
+                    b.Property<bool?>("SeleccionadoEnCasoLimite")
+                        .HasColumnType("boolean")
+                        .HasColumnName("seleccionado_en_caso_limite");
+
+                    b.Property<string>("TipoCasoLimite")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar")
+                        .HasColumnName("tipo_caso_limite");
+
+                    b.Property<decimal>("UmbralDiscrepanciaAplicado")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("umbral_discrepancia_aplicado");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_resultados_consolidados_ranking");
+
+                    b.HasIndex("PostulacionId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_resultados_consolidados_ranking_postulacion");
+
+                    b.HasIndex("ConvocatoriaId", "PosicionRanking")
+                        .IsUnique()
+                        .HasDatabaseName("ux_resultados_consolidados_ranking_convocatoria_posicion")
+                        .HasFilter("posicion_ranking IS NOT NULL");
+
+                    b.HasIndex("ConvocatoriaId", "AlertaDiscrepancia", "DiscrepanciaRevisada")
+                        .HasDatabaseName("ix_resultados_consolidados_ranking_convocatoria_discrepancia");
+
+                    b.HasIndex("ConvocatoriaId", "PuntajeConsolidado", "FechaConsolidacion", "Id")
+                        .HasDatabaseName("ix_resultados_consolidados_ranking_convocatoria_puntaje");
+
+                    b.ToTable("resultados_consolidados_ranking", "postulaciones", t =>
+                        {
+                            t.HasCheckConstraint("ck_resultados_consolidados_alerta_coherente", "(excepcion_evaluador_unico = true AND alerta_discrepancia = false) OR (excepcion_evaluador_unico = false AND alerta_discrepancia = (diferencia_entre_evaluadores > umbral_discrepancia_aplicado))");
+
+                            t.HasCheckConstraint("ck_resultados_consolidados_caso_limite_coherente", "(tipo_caso_limite IS NULL AND seleccionado_en_caso_limite IS NULL AND justificacion_desempate_caso_limite IS NULL AND decidido_por_usuario_id IS NULL AND fecha_decision_caso_limite IS NULL) OR (tipo_caso_limite IS NOT NULL AND seleccionado_en_caso_limite IS NOT NULL AND justificacion_desempate_caso_limite IS NOT NULL AND length(btrim(justificacion_desempate_caso_limite)) >= 10 AND decidido_por_usuario_id IS NOT NULL AND fecha_decision_caso_limite IS NOT NULL) OR (tipo_caso_limite IS NOT NULL AND tipo_caso_limite NOT IN ('EMPATE_POR_CUPO', 'EMPATE_POR_PRESUPUESTO', 'CASO_LIMITE_PRESUPUESTARIO'))");
+
+                            t.HasCheckConstraint("ck_resultados_consolidados_clasificacion_valida", "clasificacion IS NULL OR clasificacion IN ('DENTRO_DE_CUPO', 'LISTA_DE_ESPERA')");
+
+                            t.HasCheckConstraint("ck_resultados_consolidados_confirmacion_coherente", "(estado_confirmacion_ranking = 'PROVISIONAL' AND posicion_ranking IS NULL AND monto_estimado_beca IS NULL AND clasificacion IS NULL AND fecha_confirmacion_ranking IS NULL AND confirmado_por_usuario_id IS NULL) OR (estado_confirmacion_ranking = 'CONFIRMADO' AND posicion_ranking IS NOT NULL AND monto_estimado_beca IS NOT NULL AND clasificacion IS NOT NULL AND fecha_confirmacion_ranking IS NOT NULL AND confirmado_por_usuario_id IS NOT NULL) OR estado_confirmacion_ranking NOT IN ('PROVISIONAL', 'CONFIRMADO')");
+
+                            t.HasCheckConstraint("ck_resultados_consolidados_diferencia_rango", "diferencia_entre_evaluadores >= 0 AND diferencia_entre_evaluadores <= 100");
+
+                            t.HasCheckConstraint("ck_resultados_consolidados_estado_valido", "estado_confirmacion_ranking IN ('PROVISIONAL', 'CONFIRMADO')");
+
+                            t.HasCheckConstraint("ck_resultados_consolidados_excepcion_coherente", "(excepcion_evaluador_unico = true AND cantidad_evaluaciones_validas = 1 AND justificacion_evaluador_unico IS NOT NULL AND length(btrim(justificacion_evaluador_unico)) > 0 AND autorizador_excepcion_id IS NOT NULL AND diferencia_entre_evaluadores = 0 AND alerta_discrepancia = false) OR (excepcion_evaluador_unico = false AND cantidad_evaluaciones_validas >= 2 AND justificacion_evaluador_unico IS NULL AND autorizador_excepcion_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_resultados_consolidados_puntaje_rango", "puntaje_consolidado >= 0 AND puntaje_consolidado <= 100");
+
+                            t.HasCheckConstraint("ck_resultados_consolidados_ranking_campos_rango", "(posicion_ranking IS NULL OR posicion_ranking >= 1) AND (monto_estimado_beca IS NULL OR monto_estimado_beca > 0)");
+
+                            t.HasCheckConstraint("ck_resultados_consolidados_revision_coherente", "(discrepancia_revisada = false AND comentario_revision_discrepancia IS NULL AND revisado_por_usuario_id IS NULL AND fecha_revision_discrepancia IS NULL) OR (discrepancia_revisada = true AND alerta_discrepancia = true AND comentario_revision_discrepancia IS NOT NULL AND length(btrim(comentario_revision_discrepancia)) > 0 AND revisado_por_usuario_id IS NOT NULL AND fecha_revision_discrepancia IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_resultados_consolidados_tipo_caso_limite_valido", "tipo_caso_limite IS NULL OR tipo_caso_limite IN ('EMPATE_POR_CUPO', 'EMPATE_POR_PRESUPUESTO', 'CASO_LIMITE_PRESUPUESTARIO')");
+
+                            t.HasCheckConstraint("ck_resultados_consolidados_umbral_rango", "umbral_discrepancia_aplicado > 0 AND umbral_discrepancia_aplicado <= 100");
+                        });
+                });
+
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.Evaluaciones.Agregados.Evaluacion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AsignacionEvaluacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asignacion_evaluacion_id");
+
+                    b.Property<string>("ComentariosGenerales")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("comentarios_generales");
+
+                    b.Property<Guid>("ConvocatoriaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("convocatoria_id");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar")
+                        .HasColumnName("estado");
+
+                    b.Property<Guid>("EvaluadorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("evaluador_id");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateTimeOffset?>("FechaEnvio")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_envio");
+
+                    b.Property<DateTimeOffset>("FechaInicio")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_inicio");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<string>("MotivoInvalidacion")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("motivo_invalidacion");
+
+                    b.Property<Guid>("PostulacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("postulacion_id");
+
+                    b.Property<decimal?>("PuntajeTotalPonderado")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("puntaje_total_ponderado");
+
+                    b.Property<Guid>("RubricaEvaluacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rubrica_evaluacion_id");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_evaluaciones");
+
+                    b.HasIndex("AsignacionEvaluacionId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_evaluaciones_asignacion_evaluacion");
+
+                    b.HasIndex("RubricaEvaluacionId");
+
+                    b.HasIndex("PostulacionId", "Estado")
+                        .HasDatabaseName("ix_evaluaciones_postulacion_estado");
+
+                    b.HasIndex("EvaluadorId", "Estado", "FechaUltimaModificacion")
+                        .HasDatabaseName("ix_evaluaciones_evaluador_estado");
+
+                    b.ToTable("evaluaciones", "postulaciones", t =>
+                        {
+                            t.HasCheckConstraint("ck_evaluaciones_comentarios_generales_no_vacios", "comentarios_generales IS NULL OR length(btrim(comentarios_generales)) > 0");
+
+                            t.HasCheckConstraint("ck_evaluaciones_envio_coherente", "(estado = 'BORRADOR' AND fecha_envio IS NULL AND puntaje_total_ponderado IS NULL AND motivo_invalidacion IS NULL) OR (estado = 'ENVIADA_DEFINITIVA' AND fecha_envio IS NOT NULL AND puntaje_total_ponderado IS NOT NULL AND motivo_invalidacion IS NULL) OR (estado = 'INVALIDADA_POR_CONFLICTO' AND motivo_invalidacion IS NOT NULL AND length(btrim(motivo_invalidacion)) > 0)");
+
+                            t.HasCheckConstraint("ck_evaluaciones_estado_valido", "estado IN ('BORRADOR', 'ENVIADA_DEFINITIVA', 'INVALIDADA_POR_CONFLICTO')");
+
+                            t.HasCheckConstraint("ck_evaluaciones_puntaje_total_rango", "puntaje_total_ponderado IS NULL OR (puntaje_total_ponderado >= 0 AND puntaje_total_ponderado <= 100)");
+                        });
+                });
+
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.Evaluaciones.Entidades.CalificacionCriterio", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Comentario")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("comentario");
+
+                    b.Property<Guid>("CriterioEvaluacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("criterio_evaluacion_id");
+
+                    b.Property<Guid>("EvaluacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("evaluacion_id");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<decimal>("PuntajeAsignado")
+                        .HasPrecision(7, 2)
+                        .HasColumnType("numeric(7,2)")
+                        .HasColumnName("puntaje_asignado");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_calificaciones_criterio");
+
+                    b.HasIndex("CriterioEvaluacionId");
+
+                    b.HasIndex("EvaluacionId", "CriterioEvaluacionId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_calificaciones_criterio_evaluacion_criterio");
+
+                    b.ToTable("calificaciones_criterio", "postulaciones", t =>
+                        {
+                            t.HasCheckConstraint("ck_calificaciones_criterio_comentario_no_vacio", "comentario IS NULL OR length(btrim(comentario)) > 0");
+
+                            t.HasCheckConstraint("ck_calificaciones_criterio_puntaje_rango", "puntaje_asignado >= 0 AND puntaje_asignado <= 1000");
+                        });
+                });
+
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.ListaEspera.Agregados.EntradaListaEspera", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ConvocatoriaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("convocatoria_id");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar")
+                        .HasColumnName("estado");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateTimeOffset?>("FechaElegibilidad")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_elegibilidad");
+
+                    b.Property<DateTimeOffset>("FechaIngreso")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_ingreso");
+
+                    b.Property<DateTimeOffset?>("FechaPromocion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_promocion");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<decimal>("MontoEstimadoBecaSnapshot")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("monto_estimado_beca_snapshot");
+
+                    b.Property<string>("MotivoPromocion")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("motivo_promocion");
+
+                    b.Property<int>("PosicionOrden")
+                        .HasColumnType("integer")
+                        .HasColumnName("posicion_orden");
+
+                    b.Property<Guid>("PostulacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("postulacion_id");
+
+                    b.Property<Guid>("ProgramaBecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("programa_beca_id");
+
+                    b.Property<Guid?>("PromovidoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("promovido_por_usuario_id");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_entradas_lista_espera");
+
+                    b.HasIndex("PostulacionId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_entradas_lista_espera_postulacion");
+
+                    b.HasIndex("ConvocatoriaId", "PosicionOrden")
+                        .IsUnique()
+                        .HasDatabaseName("ux_entradas_lista_espera_convocatoria_posicion");
+
+                    b.HasIndex("ConvocatoriaId", "Estado", "PosicionOrden")
+                        .HasDatabaseName("ix_entradas_lista_espera_convocatoria_estado_posicion");
+
+                    b.ToTable("entradas_lista_espera", "postulaciones", t =>
+                        {
+                            t.HasCheckConstraint("ck_entradas_lista_espera_estado_coherente", "(estado = 'EN_ESPERA' AND fecha_elegibilidad IS NULL AND fecha_promocion IS NULL AND promovido_por_usuario_id IS NULL AND motivo_promocion IS NULL) OR (estado = 'ELEGIBLE_POR_VACANTE' AND fecha_elegibilidad IS NOT NULL AND fecha_promocion IS NULL AND promovido_por_usuario_id IS NULL AND motivo_promocion IS NULL) OR (estado = 'PROMOVIDA' AND fecha_promocion IS NOT NULL AND promovido_por_usuario_id IS NOT NULL AND (motivo_promocion IS NULL OR length(btrim(motivo_promocion)) > 0)) OR estado NOT IN ('EN_ESPERA', 'ELEGIBLE_POR_VACANTE', 'PROMOVIDA')");
+
+                            t.HasCheckConstraint("ck_entradas_lista_espera_estado_valido", "estado IN ('EN_ESPERA', 'ELEGIBLE_POR_VACANTE', 'PROMOVIDA')");
+
+                            t.HasCheckConstraint("ck_entradas_lista_espera_monto_positivo", "monto_estimado_beca_snapshot > 0");
+
+                            t.HasCheckConstraint("ck_entradas_lista_espera_posicion_positiva", "posicion_orden >= 1");
                         });
                 });
 
@@ -575,6 +1221,10 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("programa_beca_id");
 
+                    b.Property<Guid?>("RubricaOrigenClonadaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rubrica_origen_clonada_id");
+
                     b.Property<Guid>("UsuarioCreacionId")
                         .HasColumnType("uuid")
                         .HasColumnName("usuario_creacion_id");
@@ -591,6 +1241,9 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_rubricas");
 
+                    b.HasIndex("RubricaOrigenClonadaId")
+                        .HasDatabaseName("ix_rubricas_rubrica_origen_clonada_id");
+
                     b.HasIndex("ProgramaBecaId", "ConvocatoriaId")
                         .IsUnique()
                         .HasDatabaseName("ux_rubricas_programa_convocatoria");
@@ -602,6 +1255,8 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_rubricas_estado_valido", "estado IN ('BORRADOR', 'PUBLICADA', 'BLOQUEADA')");
 
                             t.HasCheckConstraint("ck_rubricas_motivo_bloqueo_valido", "motivo_bloqueo IS NULL OR motivo_bloqueo IN ('INICIO_EVALUACION', 'PRIMERA_CALIFICACION')");
+
+                            t.HasCheckConstraint("ck_rubricas_origen_clonada_distinta", "rubrica_origen_clonada_id IS NULL OR rubrica_origen_clonada_id <> id");
                         });
                 });
 
@@ -701,6 +1356,16 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_asignaciones_miembros_comite");
                 });
 
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.Borradores.Agregados.BorradorPostulacion", b =>
+                {
+                    b.HasOne("Ascenso.Postulaciones.Domain.Postulantes.Agregados.Postulante", null)
+                        .WithMany()
+                        .HasForeignKey("PostulanteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_borradores_postulacion_postulantes");
+                });
+
             modelBuilder.Entity("Ascenso.Postulaciones.Domain.Comites.Entidades.MiembroComite", b =>
                 {
                     b.HasOne("Ascenso.Postulaciones.Domain.Comites.Agregados.ComiteEvaluador", null)
@@ -709,6 +1374,55 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_miembros_comite_comites");
+                });
+
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.ConflictosInteres.Agregados.ConflictoInteres", b =>
+                {
+                    b.HasOne("Ascenso.Postulaciones.Domain.Asignaciones.Agregados.AsignacionEvaluacion", null)
+                        .WithMany()
+                        .HasForeignKey("AsignacionReasignadaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_conflictos_interes_asignacion_reasignada");
+
+                    b.HasOne("Ascenso.Postulaciones.Domain.Asignaciones.Agregados.AsignacionEvaluacion", null)
+                        .WithMany()
+                        .HasForeignKey("AsignacionReemplazoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_conflictos_interes_asignacion_reemplazo");
+                });
+
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.Evaluaciones.Agregados.Evaluacion", b =>
+                {
+                    b.HasOne("Ascenso.Postulaciones.Domain.Asignaciones.Agregados.AsignacionEvaluacion", null)
+                        .WithMany()
+                        .HasForeignKey("AsignacionEvaluacionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_evaluaciones_asignaciones_evaluacion");
+
+                    b.HasOne("Ascenso.Postulaciones.Domain.Rubricas.Agregados.RubricaEvaluacion", null)
+                        .WithMany()
+                        .HasForeignKey("RubricaEvaluacionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_evaluaciones_rubricas");
+                });
+
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.Evaluaciones.Entidades.CalificacionCriterio", b =>
+                {
+                    b.HasOne("Ascenso.Postulaciones.Domain.Rubricas.Entidades.CriterioEvaluacion", null)
+                        .WithMany()
+                        .HasForeignKey("CriterioEvaluacionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_calificaciones_criterio_criterios_evaluacion");
+
+                    b.HasOne("Ascenso.Postulaciones.Domain.Evaluaciones.Agregados.Evaluacion", null)
+                        .WithMany("Calificaciones")
+                        .HasForeignKey("EvaluacionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_calificaciones_criterio_evaluaciones");
                 });
 
             modelBuilder.Entity("Ascenso.Postulaciones.Domain.Postulantes.Agregados.Postulante", b =>
@@ -752,6 +1466,15 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_miembros_familiares_postulantes");
                 });
 
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.Rubricas.Agregados.RubricaEvaluacion", b =>
+                {
+                    b.HasOne("Ascenso.Postulaciones.Domain.Rubricas.Agregados.RubricaEvaluacion", null)
+                        .WithMany()
+                        .HasForeignKey("RubricaOrigenClonadaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rubricas_rubrica_origen_clonada");
+                });
+
             modelBuilder.Entity("Ascenso.Postulaciones.Domain.Rubricas.Entidades.CriterioEvaluacion", b =>
                 {
                     b.HasOne("Ascenso.Postulaciones.Domain.Rubricas.Agregados.RubricaEvaluacion", null)
@@ -765,6 +1488,11 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Ascenso.Postulaciones.Domain.Comites.Agregados.ComiteEvaluador", b =>
                 {
                     b.Navigation("Miembros");
+                });
+
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.Evaluaciones.Agregados.Evaluacion", b =>
+                {
+                    b.Navigation("Calificaciones");
                 });
 
             modelBuilder.Entity("Ascenso.Postulaciones.Domain.Postulantes.Agregados.Postulante", b =>

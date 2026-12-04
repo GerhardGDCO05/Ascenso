@@ -4,11 +4,13 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Ascenso.Postulaciones.Api.Seguridad;
+using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
 using Ascenso.Postulaciones.Application.Comites.DTOs;
 using Ascenso.Postulaciones.Domain.Comites.Agregados;
 using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Excepciones;
 using Ascenso.Postulaciones.Domain.Interfaces;
+using Ascenso.Postulaciones.IntegrationTests.Compartido;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -136,7 +138,7 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
     public async Task Debe_Retornar200OkConCodigosEnMayusculas_Cuando_ObtenerComitePorIdExiste()
     {
         var usuarioId = Guid.NewGuid();
-        var ahora = DateTimeOffset.UtcNow;
+        var ahora = FakeTimeProvider.InstantePorDefecto;
         var comite = ComiteEvaluador.Crear(
             Guid.NewGuid(),
             Guid.NewGuid(),
@@ -199,7 +201,7 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
             convocatoriaId,
             "Comité Programa",
             Guid.NewGuid(),
-            DateTimeOffset.UtcNow,
+            FakeTimeProvider.InstantePorDefecto,
             usuarioId);
 
         var repo = Substitute.For<IComiteEvaluadorRepository>();
@@ -249,7 +251,7 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
             Guid.NewGuid(),
             "Comité Miembros",
             Guid.NewGuid(),
-            DateTimeOffset.UtcNow,
+            FakeTimeProvider.InstantePorDefecto,
             usuarioId);
 
         var repo = Substitute.For<IComiteEvaluadorRepository>();
@@ -347,7 +349,7 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
             Guid.NewGuid(),
             "Comité Duplicado",
             jefaturaId,
-            DateTimeOffset.UtcNow,
+            FakeTimeProvider.InstantePorDefecto,
             usuarioId);
 
         var repo = Substitute.For<IComiteEvaluadorRepository>();
@@ -375,22 +377,24 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
     public async Task Debe_Retornar200OkYSerIdempotenteEnSegundaDesvinculacion_Cuando_DesvincularMiembroEsValido()
     {
         var usuarioId = Guid.NewGuid();
-        var ahora = DateTimeOffset.UtcNow;
+        var reloj = new FakeTimeProvider(new DateTimeOffset(2026, 11, 29, 23, 59, 14, TimeSpan.Zero));
         var comite = ComiteEvaluador.Crear(
             Guid.NewGuid(),
             Guid.NewGuid(),
             "Comité Desvinculación",
             Guid.NewGuid(),
-            ahora,
+            reloj.GetUtcNow(),
             usuarioId);
-        var miembro = comite.AgregarMiembro(Guid.NewGuid(), TipoEvaluador.Externo, ahora.AddMinutes(1), usuarioId);
+        reloj.Avanzar(TimeSpan.FromMinutes(1));
+        var miembro = comite.AgregarMiembro(Guid.NewGuid(), TipoEvaluador.Externo, reloj.GetUtcNow(), usuarioId);
+        reloj.Avanzar(TimeSpan.FromMinutes(1));
 
         var repo = Substitute.For<IComiteEvaluadorRepository>();
         var uow = Substitute.For<IUnitOfWork>();
         repo.ObtenerParaActualizarPorIdAsync(comite.Id, Arg.Any<CancellationToken>())
             .Returns(comite);
 
-        using var fabrica = CrearFabrica(repo, uow);
+        using var fabrica = CrearFabrica(repo, uow, reloj);
         using var cliente = CrearClienteAutenticado(fabrica, usuarioId, RolCoordinador);
 
         var primera = await cliente.DeleteAsync(
@@ -427,7 +431,7 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
             Guid.NewGuid(),
             "Comité Jefatura",
             Guid.NewGuid(),
-            DateTimeOffset.UtcNow,
+            FakeTimeProvider.InstantePorDefecto,
             usuarioId);
         var miembroJefatura = comite.Miembros.Single();
 
@@ -456,7 +460,7 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
             Guid.NewGuid(),
             "Comité Miembro Inexistente",
             Guid.NewGuid(),
-            DateTimeOffset.UtcNow,
+            FakeTimeProvider.InstantePorDefecto,
             usuarioId);
 
         var repo = Substitute.For<IComiteEvaluadorRepository>();
@@ -500,7 +504,8 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
 
     private WebApplicationFactory<Program> CrearFabrica(
         IComiteEvaluadorRepository? repo = null,
-        IUnitOfWork? uow = null)
+        IUnitOfWork? uow = null,
+        TimeProvider? reloj = null)
     {
         return _fabricaBase.WithWebHostBuilder(constructor =>
         {
@@ -511,19 +516,65 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
                 servicios.RemoveAll<IComiteEvaluadorRepository>();
                 servicios.RemoveAll<IAsignacionEvaluacionRepository>();
                 servicios.RemoveAll<IExcepcionEvaluadorUnicoRepository>();
+                servicios.RemoveAll<IEvaluacionRepository>();
+                servicios.RemoveAll<IConsultaAsignacionParaEvaluacionRepository>();
+                servicios.RemoveAll<IConsultaRubricaParaEvaluacionRepository>();
+                servicios.RemoveAll<IConsultaEvaluacionesCoevaluadoresRepository>();
+                servicios.RemoveAll<IResultadoConsolidadoRepository>();
+                servicios.RemoveAll<IConsultaDatosConsolidacionRepository>();
+                servicios.RemoveAll<IProveedorParametrosConsolidacion>();
+                servicios.RemoveAll<IRankingConvocatoriaRepository>();
+                servicios.RemoveAll<IConsultaEstadoEvaluacionesConvocatoriaRepository>();
+                servicios.RemoveAll<IConsultaJefaturaComiteRepository>();
+                servicios.RemoveAll<IVerificadorConflictoInteresDecisor>();
+                servicios.RemoveAll<IEntradaListaEsperaRepository>();
+                servicios.RemoveAll<IGestorConcurrenciaListaEspera>();
+                servicios.RemoveAll<IConflictoInteresRepository>();
+                servicios.RemoveAll<IConsultaContextoConflictoInteresRepository>();
+                servicios.RemoveAll<IPublicadorAuditoria>();
+                servicios.RemoveAll<IRegistradorFalloAuditoria>();
+                servicios.RemoveAll<IDisponibilidadRankingClient>();
+                servicios.RemoveAll<IProveedorMontoEstimadoBeca>();
                 servicios.RemoveAll<IPeriodoAcademicoClient>();
                 servicios.RemoveAll<ICatalogoAcademicoClient>();
+                servicios.RemoveAll<IConvocatoriasClient>();
+                servicios.RemoveAll<IConvocatoriaEvaluacionClient>();
                 servicios.RemoveAll<IUnitOfWork>();
+                servicios.RemoveAll<TimeProvider>();
 
                 servicios.AddSingleton(Substitute.For<IPostulanteRepository>());
                 servicios.AddSingleton(Substitute.For<IRubricaRepository>());
                 servicios.AddSingleton(repo ?? Substitute.For<IComiteEvaluadorRepository>());
                 servicios.AddSingleton(Substitute.For<IAsignacionEvaluacionRepository>());
                 servicios.AddSingleton(Substitute.For<IExcepcionEvaluadorUnicoRepository>());
+                servicios.AddSingleton(Substitute.For<IEvaluacionRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaAsignacionParaEvaluacionRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaRubricaParaEvaluacionRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaEvaluacionesCoevaluadoresRepository>());
+                servicios.AddSingleton(Substitute.For<IResultadoConsolidadoRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaDatosConsolidacionRepository>());
+                servicios.AddSingleton(Substitute.For<IProveedorParametrosConsolidacion>());
+                servicios.AddSingleton(Substitute.For<IRankingConvocatoriaRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaEstadoEvaluacionesConvocatoriaRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaJefaturaComiteRepository>());
+                servicios.AddSingleton(Substitute.For<IVerificadorConflictoInteresDecisor>());
+                servicios.AddSingleton(Substitute.For<IEntradaListaEsperaRepository>());
+                servicios.AddSingleton(Substitute.For<IGestorConcurrenciaListaEspera>());
+                servicios.AddSingleton(Substitute.For<IConflictoInteresRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaContextoConflictoInteresRepository>());
+                servicios.AddSingleton(Substitute.For<IPublicadorAuditoria>());
+                servicios.AddSingleton(Substitute.For<IRegistradorFalloAuditoria>());
+                servicios.AddSingleton(Substitute.For<IDisponibilidadRankingClient>());
+                servicios.AddSingleton(Substitute.For<IProveedorMontoEstimadoBeca>());
                 servicios.AddSingleton(Substitute.For<IPeriodoAcademicoClient>());
                 servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
+                servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
+                servicios.AddSingleton(Substitute.For<IBorradorPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IProgramasClient>());
+                servicios.AddSingleton(Substitute.For<IBecasActivasClient>());
+                servicios.AddSingleton(Substitute.For<IConvocatoriaEvaluacionClient>());
                 servicios.AddSingleton(uow ?? Substitute.For<IUnitOfWork>());
-                servicios.AddSingleton(TimeProvider.System);
+                servicios.AddSingleton<TimeProvider>(reloj ?? new FakeTimeProvider());
 
                 servicios.AddAuthentication(opciones =>
                     {

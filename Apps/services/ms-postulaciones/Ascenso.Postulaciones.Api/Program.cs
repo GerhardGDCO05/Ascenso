@@ -41,6 +41,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ManejadorExcepcionesDominio>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IUsuarioActual, UsuarioActualJwt>();
+builder.Services.AddScoped<IRolesUsuarioActual, RolesUsuarioActualJwt>();
 
 var keycloakAuthority = builder.Configuration["Keycloak:Authority"];
 var keycloakAudience = builder.Configuration["Keycloak:Audience"];
@@ -96,6 +97,94 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(
         PoliticasAutorizacionAsignaciones.ConsultaMisAsignaciones,
         policy => policy.RequireRole(PoliticasAutorizacionAsignaciones.RolMiembroComite));
+
+    options.AddPolicy(
+        PoliticasAutorizacionEvaluaciones.GestionMisEvaluaciones,
+        policy => policy.RequireRole(PoliticasAutorizacionEvaluaciones.RolMiembroComite));
+
+    options.AddPolicy(
+        PoliticasAutorizacionEvaluaciones.SupervisionEvaluaciones,
+        policy => policy.RequireRole(PoliticasAutorizacionEvaluaciones.RolCoordinadorPrograma));
+
+    options.AddPolicy(
+        PoliticasAutorizacionConsolidacion.ConsultaConsolidacion,
+        policy => policy.RequireRole(
+            PoliticasAutorizacionConsolidacion.RolCoordinadorPrograma,
+            PoliticasAutorizacionConsolidacion.RolDireccion));
+
+    options.AddPolicy(
+        PoliticasAutorizacionConsolidacion.GestionConsolidacion,
+        policy => policy.RequireRole(PoliticasAutorizacionConsolidacion.RolCoordinadorPrograma));
+
+    options.AddPolicy(
+        PoliticasAutorizacionConsolidacion.ResolucionCasosLimiteRanking,
+        policy => policy.RequireRole(
+            PoliticasAutorizacionConsolidacion.RolCoordinadorPrograma,
+            PoliticasAutorizacionConsolidacion.RolMiembroComite));
+
+    options.AddPolicy(
+        PoliticasAutorizacionConsolidacion.ConsultaAdjudicabilidadInterna,
+        policy => policy.RequireAssertion(context =>
+            context.User.IsInRole(PoliticasAutorizacionConsolidacion.RolCoordinadorPrograma)
+            || context.User.IsInRole(PoliticasAutorizacionConsolidacion.RolDireccion)
+            || context.User.Claims.Any(claim =>
+                (string.Equals(claim.Type, "scope", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(claim.Type, "scp", StringComparison.OrdinalIgnoreCase))
+                && claim.Value
+                    .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Contains(PoliticasAutorizacionConsolidacion.ScopeLecturaInterna, StringComparer.Ordinal))
+            || context.User.Claims.Any(claim =>
+                string.Equals(claim.Type, "permissions", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(claim.Value, PoliticasAutorizacionConsolidacion.PermisoLecturaInterna, StringComparison.Ordinal))));
+
+    options.AddPolicy(
+        PoliticasAutorizacionListaEspera.ConsultaListaEspera,
+        policy => policy.RequireRole(
+            PoliticasAutorizacionListaEspera.RolCoordinadorPrograma,
+            PoliticasAutorizacionListaEspera.RolDireccion));
+
+    options.AddPolicy(
+        PoliticasAutorizacionListaEspera.GestionListaEspera,
+        policy => policy.RequireRole(PoliticasAutorizacionListaEspera.RolCoordinadorPrograma));
+
+    options.AddPolicy(
+        PoliticasAutorizacionListaEspera.RegistroVacanteListaEsperaInterna,
+        policy => policy.RequireAssertion(context =>
+            context.User.IsInRole(PoliticasAutorizacionListaEspera.RolCoordinadorPrograma)
+            || context.User.Claims.Any(claim =>
+                (string.Equals(claim.Type, "scope", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(claim.Type, "scp", StringComparison.OrdinalIgnoreCase))
+                && claim.Value
+                    .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Contains(PoliticasAutorizacionListaEspera.ScopeEscrituraInterna, StringComparer.Ordinal))
+            || context.User.Claims.Any(claim =>
+                string.Equals(claim.Type, "permissions", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(claim.Value, PoliticasAutorizacionListaEspera.PermisoEscrituraInterna, StringComparison.Ordinal))));
+
+    options.AddPolicy(
+        PoliticasAutorizacionConflictosInteres.RegistroConflictoInteres,
+        policy => policy.RequireRole(
+            PoliticasAutorizacionConflictosInteres.RolMiembroComite,
+            PoliticasAutorizacionConflictosInteres.RolCoordinadorPrograma));
+
+    options.AddPolicy(
+        PoliticasAutorizacionConflictosInteres.ConsultaConflictosInteresPostulacion,
+        policy => policy.RequireRole(
+            PoliticasAutorizacionConflictosInteres.RolMiembroComite,
+            PoliticasAutorizacionConflictosInteres.RolCoordinadorPrograma,
+            PoliticasAutorizacionConflictosInteres.RolDireccion));
+
+    options.AddPolicy(
+        PoliticasAutorizacionConflictosInteres.ListadoAlertasConflictosInteres,
+        policy => policy.RequireRole(
+            PoliticasAutorizacionConflictosInteres.RolCoordinadorPrograma,
+            PoliticasAutorizacionConflictosInteres.RolDireccion));
+
+    options.AddPolicy(
+        PoliticasAutorizacionConflictosInteres.GestionDelegacionConflictoInteres,
+        policy => policy.RequireRole(
+            PoliticasAutorizacionConflictosInteres.RolCoordinadorPrograma,
+            PoliticasAutorizacionConflictosInteres.RolDireccion));
 });
 builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, ManejadorResultadoAutorizacionRubricas>();
 

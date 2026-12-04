@@ -12,8 +12,12 @@ namespace Ascenso.Becas.IntegrationTests.EndToEnd;
 internal sealed class OutboxExtremoAExtremo : IOutboxBeca
 {
     private readonly ConcurrentQueue<IDomainEvent> _eventos = new();
+    private int _fallarSiguiente;
 
     public IReadOnlyList<IDomainEvent> Eventos => _eventos.ToArray();
+
+    public void FallarSiguienteEncolado()
+        => Interlocked.Exchange(ref _fallarSiguiente, 1);
 
     public Task EncolarAsync(
         IDomainEvent evento,
@@ -22,6 +26,8 @@ internal sealed class OutboxExtremoAExtremo : IOutboxBeca
     {
         ArgumentNullException.ThrowIfNull(evento);
         cancellationToken.ThrowIfCancellationRequested();
+        if (Interlocked.Exchange(ref _fallarSiguiente, 0) == 1)
+            throw new InvalidOperationException("Fallo local simulado del Outbox.");
         _eventos.Enqueue(evento);
         return Task.CompletedTask;
     }

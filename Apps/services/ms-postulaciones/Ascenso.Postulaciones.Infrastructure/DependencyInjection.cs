@@ -1,5 +1,7 @@
+using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Infrastructure.Adapters;
+using Ascenso.Postulaciones.Infrastructure.Adapters.Seguridad;
 using Ascenso.Postulaciones.Infrastructure.Persistence;
 using Ascenso.Postulaciones.Infrastructure.Persistence.Repositorios;
 using Microsoft.EntityFrameworkCore;
@@ -36,10 +38,28 @@ public static class DependencyInjection
             proveedor.GetRequiredService<PostulacionesDbContext>());
 
         services.AddScoped<IPostulanteRepository, PostulanteRepository>();
+        services.AddScoped<IBorradorPostulacionRepository, BorradorPostulacionRepository>();
         services.AddScoped<IRubricaRepository, RubricaRepository>();
         services.AddScoped<IComiteEvaluadorRepository, ComiteEvaluadorRepository>();
         services.AddScoped<IAsignacionEvaluacionRepository, AsignacionEvaluacionRepository>();
         services.AddScoped<IExcepcionEvaluadorUnicoRepository, ExcepcionEvaluadorUnicoRepository>();
+        services.AddScoped<IEvaluacionRepository, EvaluacionRepository>();
+        services.AddScoped<IConsultaAsignacionParaEvaluacionRepository, ConsultaAsignacionParaEvaluacionRepository>();
+        services.AddScoped<IConsultaRubricaParaEvaluacionRepository, ConsultaRubricaParaEvaluacionRepository>();
+        services.AddScoped<IConsultaEvaluacionesCoevaluadoresRepository, ConsultaEvaluacionesCoevaluadoresRepository>();
+        services.AddScoped<IResultadoConsolidadoRepository, ResultadoConsolidadoRepository>();
+        services.AddScoped<IConsultaDatosConsolidacionRepository, ConsultaDatosConsolidacionRepository>();
+        services.AddScoped<IProveedorParametrosConsolidacion, ProveedorParametrosConsolidacionConfigurado>();
+        services.AddScoped<IRankingConvocatoriaRepository, RankingConvocatoriaRepository>();
+        services.AddScoped<IConsultaEstadoEvaluacionesConvocatoriaRepository, ConsultaEstadoEvaluacionesConvocatoriaRepository>();
+        services.AddScoped<IConsultaJefaturaComiteRepository, ConsultaJefaturaComiteRepository>();
+        services.AddScoped<IVerificadorConflictoInteresDecisor, VerificadorConflictoInteresDecisor>();
+        services.AddScoped<IEntradaListaEsperaRepository, EntradaListaEsperaRepository>();
+        services.AddScoped<IGestorConcurrenciaListaEspera, GestorConcurrenciaListaEsperaPostgreSql>();
+        services.AddScoped<IConflictoInteresRepository, ConflictoInteresRepository>();
+        services.AddScoped<IConsultaContextoConflictoInteresRepository, ConsultaContextoConflictoInteresRepository>();
+        services.AddScoped<IPublicadorAuditoria, PublicadorAuditoriaSinOperacion>();
+        services.AddScoped<IRegistradorFalloAuditoria, RegistradorFalloAuditoriaLogger>();
 
         if (configuration is not null)
         {
@@ -47,11 +67,17 @@ public static class DependencyInjection
                 configuration.GetSection(ServiciosExternosOptions.Seccion));
             services.Configure<PeriodoActualOptions>(
                 configuration.GetSection(PeriodoActualOptions.Seccion));
+            services.Configure<ConsolidacionOptions>(
+                configuration.GetSection(ConsolidacionOptions.Seccion));
+            services.Configure<RankingOptions>(
+                configuration.GetSection(RankingOptions.Seccion));
         }
         else
         {
             services.AddOptions<ServiciosExternosOptions>();
             services.AddOptions<PeriodoActualOptions>();
+            services.AddOptions<ConsolidacionOptions>();
+            services.AddOptions<RankingOptions>();
         }
 
         services.AddHttpClient<IPeriodoAcademicoClient, PeriodoAcademicoClient>((proveedor, cliente) =>
@@ -61,6 +87,74 @@ public static class DependencyInjection
         });
 
         services.AddHttpClient<ICatalogoAcademicoClient, CatalogoAcademicoClient>((proveedor, cliente) =>
+        {
+            var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
+            cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
+        });
+
+        var opcionesToken = configuration is not null
+            ? ServiceTokenOptions.Leer(configuration)
+            : new ServiceTokenOptions();
+        services.AddSingleton(opcionesToken);
+        services.AddSingleton(proveedor =>
+        {
+            var opciones = proveedor.GetRequiredService<ServiceTokenOptions>();
+            return new ServiceTokenProvider(
+                new HttpClient { Timeout = ResolverTimeout(opciones.TimeoutSegundos) },
+                opciones);
+        });
+        services.AddTransient<TokenServicioDelegatingHandler>();
+
+        var convocatoriasBuilder = services.AddHttpClient<IConvocatoriasClient, ConvocatoriasClient>((proveedor, cliente) =>
+        {
+            var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
+            cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
+        });
+
+        var usaServiceToken = configuration?.GetValue<bool>(
+            $"{ServiciosExternosOptions.Seccion}:Programas:UsaServiceToken") == true;
+        if (usaServiceToken)
+        {
+            convocatoriasBuilder.AddHttpMessageHandler<TokenServicioDelegatingHandler>();
+        }
+
+        var programasBuilder = services.AddHttpClient<IProgramasClient, ProgramasClient>((proveedor, cliente) =>
+        {
+            var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
+            cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
+        });
+
+        if (usaServiceToken)
+        {
+            programasBuilder.AddHttpMessageHandler<TokenServicioDelegatingHandler>();
+        }
+
+        var becasBuilder = services.AddHttpClient<IBecasActivasClient, BecasActivasClient>((proveedor, cliente) =>
+        {
+            var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
+            cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
+        });
+
+        var usaServiceTokenBecas = configuration?.GetValue<bool>(
+            $"{ServiciosExternosOptions.Seccion}:Becas:UsaServiceToken") == true;
+        if (usaServiceTokenBecas)
+        {
+            becasBuilder.AddHttpMessageHandler<TokenServicioDelegatingHandler>();
+        }
+
+        services.AddHttpClient<IConvocatoriaEvaluacionClient, ConvocatoriaEvaluacionClient>((proveedor, cliente) =>
+        {
+            var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
+            cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
+        });
+
+        services.AddHttpClient<IDisponibilidadRankingClient, DisponibilidadRankingClient>((proveedor, cliente) =>
+        {
+            var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
+            cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
+        });
+
+        services.AddHttpClient<IProveedorMontoEstimadoBeca, ProveedorMontoEstimadoBecaClient>((proveedor, cliente) =>
         {
             var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
             cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);

@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +8,29 @@ namespace Ascenso.Postulaciones.Api.Seguridad;
 public sealed class ManejadorResultadoAutorizacionRubricas : IAuthorizationMiddlewareResultHandler
 {
     public const string CodigoPermisoDenegado = "PERMISO_DENEGADO";
+
+    private static readonly FrozenDictionary<string, string> _recursosPorPolitica =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [PoliticasAutorizacionRubricas.CoordinadorPrograma] = "las rúbricas de evaluación",
+            [PoliticasAutorizacionRubricas.LecturaRubrica] = "las rúbricas de evaluación",
+            [PoliticasAutorizacionComites.GestionComitesEvaluadores] = "los comités evaluadores",
+            [PoliticasAutorizacionAsignaciones.GestionAsignacionesEvaluacion] = "las asignaciones de evaluación",
+            [PoliticasAutorizacionAsignaciones.ConsultaMisAsignaciones] = "las asignaciones de evaluación",
+            [PoliticasAutorizacionEvaluaciones.GestionMisEvaluaciones] = "las evaluaciones de postulaciones",
+            [PoliticasAutorizacionEvaluaciones.SupervisionEvaluaciones] = "las evaluaciones de postulaciones",
+            [PoliticasAutorizacionConsolidacion.ConsultaConsolidacion] = "los resultados consolidados y alertas de discrepancia",
+            [PoliticasAutorizacionConsolidacion.GestionConsolidacion] = "los resultados consolidados y alertas de discrepancia",
+            [PoliticasAutorizacionConsolidacion.ResolucionCasosLimiteRanking] = "los resultados consolidados y alertas de discrepancia",
+            [PoliticasAutorizacionConsolidacion.ConsultaAdjudicabilidadInterna] = "los resultados consolidados y alertas de discrepancia",
+            [PoliticasAutorizacionListaEspera.ConsultaListaEspera] = "la lista de espera de postulaciones",
+            [PoliticasAutorizacionListaEspera.GestionListaEspera] = "la lista de espera de postulaciones",
+            [PoliticasAutorizacionListaEspera.RegistroVacanteListaEsperaInterna] = "la lista de espera de postulaciones",
+            [PoliticasAutorizacionConflictosInteres.RegistroConflictoInteres] = "los conflictos de interés",
+            [PoliticasAutorizacionConflictosInteres.ConsultaConflictosInteresPostulacion] = "los conflictos de interés",
+            [PoliticasAutorizacionConflictosInteres.ListadoAlertasConflictosInteres] = "los conflictos de interés",
+            [PoliticasAutorizacionConflictosInteres.GestionDelegacionConflictoInteres] = "los conflictos de interés"
+        }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private readonly AuthorizationMiddlewareResultHandler _manejadorPredeterminado = new();
 
@@ -21,19 +45,13 @@ public sealed class ManejadorResultadoAutorizacionRubricas : IAuthorizationMiddl
         ArgumentNullException.ThrowIfNull(policy);
         ArgumentNullException.ThrowIfNull(authorizeResult);
 
-        if (authorizeResult.Forbidden && EndpointTienePoliticaDeRubricas(context))
+        if (authorizeResult.Forbidden && ObtenerRecursoDePolitica(context) is { } recurso)
         {
-            var esPoliticaComites = EndpointTienePoliticaDeComites(context);
-            var esPoliticaAsignaciones = EndpointTienePoliticaDeAsignaciones(context);
             var problema = new ProblemDetails
             {
                 Status = StatusCodes.Status403Forbidden,
                 Title = "Acceso denegado",
-                Detail = esPoliticaAsignaciones
-                    ? "El usuario autenticado no tiene permisos para ejecutar esta operación sobre las asignaciones de evaluación."
-                    : esPoliticaComites
-                        ? "El usuario autenticado no tiene permisos para ejecutar esta operación sobre los comités evaluadores."
-                        : "El usuario autenticado no tiene permisos para ejecutar esta operación sobre las rúbricas de evaluación.",
+                Detail = $"El usuario autenticado no tiene permisos para ejecutar esta operación sobre {recurso}.",
                 Instance = context.Request.Path
             };
             problema.Extensions["codigo"] = CodigoPermisoDenegado;
@@ -46,44 +64,22 @@ public sealed class ManejadorResultadoAutorizacionRubricas : IAuthorizationMiddl
         await _manejadorPredeterminado.HandleAsync(next, context, policy, authorizeResult);
     }
 
-    private static bool EndpointTienePoliticaDeRubricas(HttpContext context)
+    private static string? ObtenerRecursoDePolitica(HttpContext context)
     {
         var metadatosAutorizacion = context.GetEndpoint()?.Metadata.GetOrderedMetadata<IAuthorizeData>();
         if (metadatosAutorizacion is null || metadatosAutorizacion.Count == 0)
         {
-            return false;
+            return null;
         }
 
-        return metadatosAutorizacion.Any(dato =>
-            string.Equals(dato.Policy, PoliticasAutorizacionRubricas.CoordinadorPrograma, StringComparison.Ordinal)
-            || string.Equals(dato.Policy, PoliticasAutorizacionRubricas.LecturaRubrica, StringComparison.Ordinal)
-            || string.Equals(dato.Policy, PoliticasAutorizacionComites.GestionComitesEvaluadores, StringComparison.Ordinal)
-            || string.Equals(dato.Policy, PoliticasAutorizacionAsignaciones.GestionAsignacionesEvaluacion, StringComparison.Ordinal)
-            || string.Equals(dato.Policy, PoliticasAutorizacionAsignaciones.ConsultaMisAsignaciones, StringComparison.Ordinal));
-    }
-
-    private static bool EndpointTienePoliticaDeComites(HttpContext context)
-    {
-        var metadatosAutorizacion = context.GetEndpoint()?.Metadata.GetOrderedMetadata<IAuthorizeData>();
-        if (metadatosAutorizacion is null || metadatosAutorizacion.Count == 0)
+        foreach (var dato in metadatosAutorizacion)
         {
-            return false;
+            if (dato.Policy is not null && _recursosPorPolitica.TryGetValue(dato.Policy, out var recurso))
+            {
+                return recurso;
+            }
         }
 
-        return metadatosAutorizacion.Any(dato =>
-            string.Equals(dato.Policy, PoliticasAutorizacionComites.GestionComitesEvaluadores, StringComparison.Ordinal));
-    }
-
-    private static bool EndpointTienePoliticaDeAsignaciones(HttpContext context)
-    {
-        var metadatosAutorizacion = context.GetEndpoint()?.Metadata.GetOrderedMetadata<IAuthorizeData>();
-        if (metadatosAutorizacion is null || metadatosAutorizacion.Count == 0)
-        {
-            return false;
-        }
-
-        return metadatosAutorizacion.Any(dato =>
-            string.Equals(dato.Policy, PoliticasAutorizacionAsignaciones.GestionAsignacionesEvaluacion, StringComparison.Ordinal)
-            || string.Equals(dato.Policy, PoliticasAutorizacionAsignaciones.ConsultaMisAsignaciones, StringComparison.Ordinal));
+        return null;
     }
 }

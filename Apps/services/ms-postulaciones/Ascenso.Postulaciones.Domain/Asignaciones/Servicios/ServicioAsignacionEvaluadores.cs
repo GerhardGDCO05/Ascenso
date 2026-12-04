@@ -27,7 +27,8 @@ public static class ServicioAsignacionEvaluadores
         DateTimeOffset ahora,
         DateTimeOffset fechaLimite,
         Guid usuarioAsignaId,
-        int minimoEvaluadores = MinimoEvaluadoresVigentes)
+        int minimoEvaluadores = MinimoEvaluadoresVigentes,
+        IReadOnlyCollection<Guid>? usuariosExcluidos = null)
     {
         ArgumentNullException.ThrowIfNull(comite);
         ArgumentNullException.ThrowIfNull(vigentes);
@@ -107,9 +108,13 @@ public static class ServicioAsignacionEvaluadores
             .Select(asignacion => asignacion.UsuarioEvaluadorId)
             .ToHashSet();
 
+        var excluidosPorConflicto = usuariosExcluidos is { Count: > 0 }
+            ? new HashSet<Guid>(usuariosExcluidos)
+            : [];
+
         var miembrosSeleccionados = tieneUsuarios
-            ? SeleccionarManual(comite, usuariosSolicitados!, evaluadoresVigentes)
-            : SeleccionarAutomatico(comite, cantidad!.Value, evaluadoresVigentes, cargaPorMiembro);
+            ? SeleccionarManual(comite, usuariosSolicitados!, evaluadoresVigentes, excluidosPorConflicto)
+            : SeleccionarAutomatico(comite, cantidad!.Value, evaluadoresVigentes, excluidosPorConflicto, cargaPorMiembro);
 
         if (asignacionesVigentes.Count + miembrosSeleccionados.Count < minimoEvaluadores)
         {
@@ -131,10 +136,92 @@ public static class ServicioAsignacionEvaluadores
         return nuevasAsignaciones.AsReadOnly();
     }
 
+    public static AsignacionEvaluacion? ProponerReemplazo(
+        ComiteEvaluador comite,
+        Guid postulacionId,
+        IReadOnlyCollection<AsignacionEvaluacion> vigentes,
+        IReadOnlyDictionary<Guid, int> cargaPorMiembro,
+        IReadOnlyCollection<Guid>? usuariosExcluidos,
+        DateTimeOffset ahora,
+        DateTimeOffset fechaLimite,
+        Guid usuarioAsignaId)
+    {
+        ArgumentNullException.ThrowIfNull(comite);
+        ArgumentNullException.ThrowIfNull(vigentes);
+        ArgumentNullException.ThrowIfNull(cargaPorMiembro);
+
+        if (ahora == default)
+        {
+            throw new ArgumentException(
+                "La fecha de asignación es obligatoria.",
+                nameof(ahora));
+        }
+
+        if (usuarioAsignaId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "El usuario que realiza la asignación es obligatorio.",
+                nameof(usuarioAsignaId));
+        }
+
+        if (postulacionId == Guid.Empty)
+        {
+            throw new AsignacionEvaluacionInvalidaException(
+                "El identificador de la postulación es obligatorio.");
+        }
+
+        if (!comite.Activo || fechaLimite == default || fechaLimite <= ahora)
+        {
+            return null;
+        }
+
+        var asignacionesVigentes = vigentes
+            .Where(asignacion => asignacion.Estado != EstadoAsignacionEvaluacion.ReasignadaPorConflicto)
+            .ToList();
+
+        if (asignacionesVigentes.Any(asignacion => asignacion.PostulacionId != postulacionId))
+        {
+            throw new AsignacionEvaluacionInvalidaException(
+                "Las asignaciones vigentes proporcionadas no corresponden a la postulación indicada.");
+        }
+
+        if (asignacionesVigentes.Any(asignacion => asignacion.ComiteEvaluadorId != comite.Id))
+        {
+            return null;
+        }
+
+        var evaluadoresExcluidos = asignacionesVigentes
+            .Select(asignacion => asignacion.UsuarioEvaluadorId)
+            .ToHashSet();
+
+        if (usuariosExcluidos is not null)
+        {
+            foreach (var usuarioExcluido in usuariosExcluidos)
+            {
+                evaluadoresExcluidos.Add(usuarioExcluido);
+            }
+        }
+
+        var candidatos = OrdenarCandidatos(comite, evaluadoresExcluidos, cargaPorMiembro);
+        if (candidatos.Count == 0)
+        {
+            return null;
+        }
+
+        return AsignacionEvaluacion.Crear(
+            comite,
+            candidatos[0].Id,
+            postulacionId,
+            ahora,
+            fechaLimite,
+            usuarioAsignaId);
+    }
+
     private static List<MiembroComite> SeleccionarManual(
         ComiteEvaluador comite,
         IReadOnlyCollection<Guid> usuariosSolicitados,
-        HashSet<Guid> evaluadoresVigentes)
+        HashSet<Guid> evaluadoresVigentes,
+        HashSet<Guid> excluidosPorConflicto)
     {
         var miembrosActivosPorUsuario = comite.Miembros
             .Where(miembro => miembro.Activo)
@@ -161,6 +248,11 @@ public static class ServicioAsignacionEvaluadores
                 throw new EvaluadorNoMiembroActivoException();
             }
 
+            if (excluidosPorConflicto.Contains(usuarioId))
+            {
+                throw new EvaluadorConConflictoInteresException();
+            }
+
             if (evaluadoresVigentes.Contains(usuarioId))
             {
                 throw new AsignacionDuplicadaException();
@@ -176,14 +268,13 @@ public static class ServicioAsignacionEvaluadores
         ComiteEvaluador comite,
         int cantidad,
         HashSet<Guid> evaluadoresVigentes,
+        HashSet<Guid> excluidosPorConflicto,
         IReadOnlyDictionary<Guid, int> cargaPorMiembro)
     {
-        var candidatos = comite.Miembros
-            .Where(miembro => miembro.Activo && !evaluadoresVigentes.Contains(miembro.UsuarioEvaluadorId))
-            .OrderBy(miembro => cargaPorMiembro.TryGetValue(miembro.Id, out var carga) ? carga : 0)
-            .ThenBy(miembro => miembro.FechaAsignacion)
-            .ThenBy(miembro => miembro.Id)
-            .ToList();
+        var noElegibles = new HashSet<Guid>(evaluadoresVigentes);
+        noElegibles.UnionWith(excluidosPorConflicto);
+
+        var candidatos = OrdenarCandidatos(comite, noElegibles, cargaPorMiembro);
 
         if (candidatos.Count < cantidad)
         {
@@ -193,4 +284,15 @@ public static class ServicioAsignacionEvaluadores
 
         return candidatos.Take(cantidad).ToList();
     }
+
+    private static List<MiembroComite> OrdenarCandidatos(
+        ComiteEvaluador comite,
+        HashSet<Guid> evaluadoresExcluidos,
+        IReadOnlyDictionary<Guid, int> cargaPorMiembro)
+        => comite.Miembros
+            .Where(miembro => miembro.Activo && !evaluadoresExcluidos.Contains(miembro.UsuarioEvaluadorId))
+            .OrderBy(miembro => cargaPorMiembro.TryGetValue(miembro.Id, out var carga) ? carga : 0)
+            .ThenBy(miembro => miembro.FechaAsignacion)
+            .ThenBy(miembro => miembro.Id)
+            .ToList();
 }
