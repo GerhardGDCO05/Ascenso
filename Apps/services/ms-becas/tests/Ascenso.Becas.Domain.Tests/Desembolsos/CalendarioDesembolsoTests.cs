@@ -198,6 +198,34 @@ public sealed class CalendarioDesembolsoTests
     }
 
     [Fact]
+    public void PausaSoloReanudaSusCuotasConEvaluacionFavorable()
+    {
+        var calendario = Crear(100m, [new(1, _inicio, 100m)]);
+        var contexto = new ContextoOperacion(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow);
+        var suspensionId = Guid.NewGuid();
+        var pausaId = Guid.NewGuid();
+        calendario.SuspenderCuotasProgramadas(calendario.BecaId,
+            EstadoBeca.Suspendida, suspensionId, pausaId, contexto);
+
+        Assert.Throws<InvalidOperationException>(() => calendario.ReanudarCuotasSuspendidas(
+            calendario.BecaId, EstadoBeca.Activa, suspensionId, contexto));
+        Assert.Throws<InvalidOperationException>(() => calendario.ReanudarCuotasTrasPausa(
+            calendario.BecaId, EstadoBeca.Activa, suspensionId, pausaId,
+            false, contexto));
+        Assert.Throws<InvalidOperationException>(() => calendario.ReanudarCuotasTrasPausa(
+            calendario.BecaId, EstadoBeca.Activa, suspensionId, Guid.NewGuid(),
+            true, contexto));
+        Assert.Equal(EstadoDesembolso.Suspendido,
+            calendario.ObtenerCuotaVigente(1).Estado);
+
+        Assert.Equal(1, calendario.ReanudarCuotasTrasPausa(
+            calendario.BecaId, EstadoBeca.Activa, suspensionId, pausaId,
+            true, contexto));
+        Assert.Equal(EstadoDesembolso.Programado,
+            calendario.ObtenerCuotaVigente(1).Estado);
+    }
+
+    [Fact]
     public void SuspendeTodasLasCuotasProgramadasSinCancelarlas()
     {
         var calendario = Crear(300m,

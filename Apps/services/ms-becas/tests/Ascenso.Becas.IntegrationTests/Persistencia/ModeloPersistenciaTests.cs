@@ -24,9 +24,6 @@ public sealed class ModeloPersistenciaTests
     [InlineData(typeof(OfertaBeca), "oferta_beca")]
     [InlineData(typeof(CompromisoBecario), "compromiso_becario")]
     [InlineData(typeof(HistorialEstadoBeca), "historial_estado_beca")]
-    [InlineData(typeof(ProgramaBecaRef), "programa_beca_ref")]
-    [InlineData(typeof(CostoMatriculaRef), "costo_matricula_ref")]
-    [InlineData(typeof(ConvenioRef), "convenio_ref")]
     [InlineData(typeof(IdempotencyRequest), "idempotency_request")]
     [InlineData(typeof(InboxState), "inbox_state")]
     [InlineData(typeof(OutboxState), "outbox_state")]
@@ -43,8 +40,23 @@ public sealed class ModeloPersistenciaTests
         Assert.Equal(tablaEsperada, entidad.GetTableName());
     }
 
+    [Fact]
+    public async Task Debe_EliminarLosCatalogosEspejo_AlMigrarAlModeloRest()
+    {
+        await using var contexto = _fixture.CrearContexto();
+        var tablas = await contexto.Database.SqlQuery<int>($"""
+            SELECT COUNT(*)::int AS "Value"
+            FROM information_schema.tables
+            WHERE table_schema = 'becas'
+              AND table_name IN ('programa_beca_ref', 'costo_matricula_ref', 'convenio_ref')
+            """).SingleAsync();
+
+        Assert.Equal(0, tablas);
+    }
+
     [Theory]
     [InlineData(typeof(Beca), nameof(Beca.PostulanteEstudianteId), "postulante_estudiante_id")]
+    [InlineData(typeof(Beca), nameof(Beca.NombreProgramaSnapshot), "nombre_programa_snapshot")]
     [InlineData(typeof(Beca), nameof(Beca.CadenaBecaId), "cadena_beca_id")]
     [InlineData(typeof(Beca), nameof(Beca.MontoComprometidoPeriodoActual), "monto_comprometido_periodo_actual")]
     [InlineData(typeof(OfertaBeca), nameof(OfertaBeca.FechaVencimientoAceptacion), "fecha_vencimiento_aceptacion")]
@@ -54,13 +66,9 @@ public sealed class ModeloPersistenciaTests
     [InlineData(typeof(CompromisoBecario), nameof(CompromisoBecario.TipoMimeDocumento), "tipo_mime_documento")]
     [InlineData(typeof(CompromisoBecario), nameof(CompromisoBecario.TamanioDocumentoBytes), "tamanio_documento_bytes")]
     [InlineData(typeof(HistorialEstadoBeca), nameof(HistorialEstadoBeca.EstadoBecaNuevo), "estado_beca_nuevo")]
-    [InlineData(typeof(ProgramaBecaRef), nameof(ProgramaBecaRef.UltimoEventoId), "ultimo_evento_id")]
-    [InlineData(typeof(CostoMatriculaRef), nameof(CostoMatriculaRef.MontoReferenciaMatricula), "monto_referencia_matricula")]
-    [InlineData(typeof(ConvenioRef), nameof(ConvenioRef.FechaFin), "fecha_fin")]
     [InlineData(typeof(IdempotencyRequest), nameof(IdempotencyRequest.HashPayload), "hash_payload")]
     [InlineData(typeof(Beca), "CoberturaAplicada.PorcentajeCobertura", "cobertura_porcentaje")]
     [InlineData(typeof(OfertaBeca), "CondicionesSnapshot.PromedioMinimoRenovacion", "condiciones_promedio_minimo_renovacion")]
-    [InlineData(typeof(ProgramaBecaRef), "PoliticaCobertura.MontoFijoPeriodo", "politica_cobertura_monto_fijo_periodo")]
     public void Debe_MapearLasColumnasEnSnakeCase(
         Type tipo,
         string rutaPropiedad,
@@ -83,8 +91,6 @@ public sealed class ModeloPersistenciaTests
     [InlineData(typeof(OfertaBeca), "CondicionesSnapshot.PromedioMinimoRenovacion", "numeric(5,2)")]
     [InlineData(typeof(CompromisoBecario), nameof(CompromisoBecario.TamanioDocumentoBytes), "bigint")]
     [InlineData(typeof(HistorialEstadoBeca), nameof(HistorialEstadoBeca.FechaCambio), "timestamptz")]
-    [InlineData(typeof(ProgramaBecaRef), nameof(ProgramaBecaRef.FechaUltimaActualizacion), "timestamptz")]
-    [InlineData(typeof(CostoMatriculaRef), nameof(CostoMatriculaRef.FechaVigenciaDesde), "date")]
     public void Debe_ConfigurarLosTiposDeAlmacenamientoDelContrato(
         Type tipo,
         string rutaPropiedad,
@@ -105,8 +111,6 @@ public sealed class ModeloPersistenciaTests
     [InlineData(typeof(HistorialEstadoBeca), nameof(HistorialEstadoBeca.EstadoBecaAnterior))]
     [InlineData(typeof(HistorialEstadoBeca), nameof(HistorialEstadoBeca.EstadoOfertaNuevo))]
     [InlineData(typeof(OfertaBeca), "CondicionesSnapshot.ConsecuenciaIncumplimiento")]
-    [InlineData(typeof(ProgramaBecaRef), "PoliticaCobertura.Modalidad")]
-    [InlineData(typeof(ProgramaBecaRef), "CondicionesPermanencia.ConsecuenciaIncumplimiento")]
     public void Debe_PersistirLosEnumsComoVarchar(
         Type tipo,
         string rutaPropiedad)
@@ -127,16 +131,11 @@ public sealed class ModeloPersistenciaTests
 
         var cobertura = ObtenerNavegacion(contexto.Model, typeof(Beca), "CoberturaAplicada");
         var condicionesOferta = ObtenerNavegacion(contexto.Model, typeof(OfertaBeca), "CondicionesSnapshot");
-        var politicaPrograma = ObtenerNavegacion(contexto.Model, typeof(ProgramaBecaRef), "PoliticaCobertura");
-        var condicionesPrograma = ObtenerNavegacion(contexto.Model, typeof(ProgramaBecaRef), "CondicionesPermanencia");
 
         Assert.True(cobertura.TargetEntityType.IsOwned());
         Assert.True(condicionesOferta.TargetEntityType.IsOwned());
-        Assert.True(politicaPrograma.TargetEntityType.IsOwned());
-        Assert.True(condicionesPrograma.TargetEntityType.IsOwned());
         Assert.Equal("beca", cobertura.TargetEntityType.GetTableName());
         Assert.Equal("oferta_beca", condicionesOferta.TargetEntityType.GetTableName());
-        Assert.Equal("programa_beca_ref", politicaPrograma.TargetEntityType.GetTableName());
     }
 
     [Theory]

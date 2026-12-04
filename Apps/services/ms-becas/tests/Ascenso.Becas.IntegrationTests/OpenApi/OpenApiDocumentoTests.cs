@@ -17,7 +17,10 @@ public sealed class OpenApiDocumentoTests : IClassFixture<OfertasBecaApiFactory>
         "/api/v1/becas/ofertas/{ofertaId}/anular",
         "/api/v1/becas/{becaId}",
         "/api/v1/becas/{becaId}/compromisos",
+        "/api/v1/becas/{becaId}/pausas",
         "/api/v1/becas/compromisos/{compromisoId}/revision",
+        "/api/v1/pausas/{pausaId}/evaluacion",
+        "/api/v1/pausas/{pausaId}/reactivacion",
         "/internal/v1/becas/activas"
     ];
 

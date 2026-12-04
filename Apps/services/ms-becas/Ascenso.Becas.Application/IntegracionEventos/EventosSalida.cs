@@ -1,8 +1,44 @@
 namespace Ascenso.Becas.Application.IntegracionEventos;
 
+/// <summary>Fuente de MS-BEC para el read model EventoHistorialBecario de MS-AUD.</summary>
+public sealed record HechoHistorialBecario(Guid HistorialId,
+    Guid PostulanteEstudianteId, Guid CadenaBecaId,
+    Guid BecaId, Guid ProgramaBecaId, Guid PeriodoAcademicoId,
+    string TipoEntidad, Guid EntidadReferenciaId, string? EstadoAnterior,
+    string EstadoNuevo, Guid UsuarioAutorId, string MotivoJustificado,
+    bool TieneJustificacionDetallada, Guid? AutorizacionOtpId,
+    bool EstadoTerminalIrreversible);
+
+public sealed record PausaBecaSolicitada(Guid PausaId, Guid BecaId,
+    string TipoPausa, int DuracionPeriodosSolicitada,
+    DateOnly FechaInicio, DateOnly FechaFinEstimada);
+
+public sealed record PausaBecaAprobada(Guid PausaId, Guid BecaId,
+    Guid SuspensionId, DateOnly FechaRevisionObligatoria);
+
+public sealed record BecaReactivadaTrasPausa(Guid PausaId, Guid BecaId,
+    Guid SuspensionId, Guid ReporteAcademicoId,
+    Guid EvaluacionPermanenciaId);
+
+public sealed record RenovacionBecaSolicitada(
+    Guid SolicitudRenovacionId, Guid BecaId, Guid PeriodoOrigenId,
+    Guid PeriodoSolicitadoId);
+
+public sealed record RenovacionBecaAprobada(
+    Guid SolicitudRenovacionId, Guid BecaAnteriorId, Guid BecaSucesoraId,
+    Guid CadenaBecaId, Guid PeriodoOrigenId, Guid PeriodoNuevoId);
+
+public sealed record BecaActivadaNuevoPeriodo(
+    Guid BecaId, Guid BecaAnteriorId, Guid CadenaBecaId, Guid PeriodoNuevoId);
+
+public sealed record BecaConcluidaPorVencimientoRenovacion(
+    Guid BecaId, Guid CadenaBecaId, Guid ProgramaBecaId,
+    Guid PeriodoOrigenId, Guid PeriodoSolicitadoId);
+
 public sealed record DesembolsosBecaSuspendidos(
     Guid BecaId, Guid SuspensionId, Guid ProgramaBecaId,
-    Guid PeriodoAcademicoId, decimal SaldoPendiente);
+    Guid PeriodoAcademicoId, decimal SaldoPendiente,
+    DateOnly? FechaRevisionProgramada = null);
 
 public sealed record DesembolsosBecaReanudados(
     Guid BecaId, Guid SuspensionId, Guid ProgramaBecaId,
@@ -104,3 +140,23 @@ public sealed record CompromisoBecarioRechazado(
     Guid BecaId,
     Guid CompromisoId,
     string EstadoCompromiso);
+
+/// <summary>Hito de entrega sin datos académicos personales.</summary>
+public sealed record ReporteAcademicoEntregado(
+    Guid ReporteAcademicoId, Guid BecaId, Guid PeriodoAcademicoId,
+    DateOnly FechaLimitePeriodo, bool EntregaTardia);
+
+/// <summary>Solicitud de alerta a MS-PLT para el coordinador del programa.</summary>
+public sealed record AlertaReporteAcademicoTardio(
+    Guid ReporteAcademicoId, Guid BecaId, Guid ProgramaBecaId,
+    Guid PeriodoAcademicoId, DateOnly FechaLimitePeriodo);
+
+/// <summary>Resultado de permanencia sin calificaciones ni identidad personal.</summary>
+public sealed record EvaluacionPermanenciaRegistrada(
+    Guid EvaluacionPermanenciaId, Guid ReporteAcademicoId, Guid BecaId,
+    bool CumpleCondiciones, string? ConsecuenciaRecomendada);
+
+/// <summary>Consecuencia ejecutada sobre una evaluación confirmada.</summary>
+public sealed record ConsecuenciaPermanenciaAplicada(
+    Guid EvaluacionPermanenciaId, Guid ReporteAcademicoId, Guid BecaId,
+    string ConsecuenciaAplicada);

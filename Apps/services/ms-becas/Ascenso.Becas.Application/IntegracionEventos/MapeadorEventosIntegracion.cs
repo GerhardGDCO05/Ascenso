@@ -2,6 +2,9 @@ using Ascenso.Becas.Domain.Comun;
 using Ascenso.Becas.Domain.Desembolsos.Eventos;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.Eventos;
+using Ascenso.Becas.Domain.Pausas.Eventos;
+using Ascenso.Becas.Domain.Renovacion.Eventos;
+using Ascenso.Becas.Domain.SeguimientoAcademico.Eventos;
 
 namespace Ascenso.Becas.Application.IntegracionEventos;
 
@@ -21,9 +24,66 @@ public static class MapeadorEventosIntegracion
 
         return evento switch
         {
+            HistorialEstadoBecaRegistradoEvento item => Envolver(item, item.BecaId,
+                new HechoHistorialBecario(item.HistorialId,
+                    item.PostulanteEstudianteId, item.CadenaBecaId,
+                    item.BecaId, item.ProgramaBecaId, item.PeriodoAcademicoId,
+                    item.TipoEntidad, item.EntidadReferenciaId,
+                    item.EstadoAnterior, item.EstadoNuevo, item.UsuarioAutorId,
+                    item.MotivoJustificado, item.TieneJustificacionDetallada,
+                    item.AutorizacionOtpId,
+                    item.EstadoTerminalIrreversible), aggregateVersion),
+            PausaBecaSolicitadaEvento item => Envolver(item, item.PausaId,
+                new PausaBecaSolicitada(item.PausaId, item.BecaId,
+                    item.TipoPausa.ACodigo(), item.DuracionPeriodosSolicitada,
+                    item.FechaInicio, item.FechaFinEstimada), aggregateVersion),
+            PausaBecaAprobadaEvento item => Envolver(item, item.PausaId,
+                new PausaBecaAprobada(item.PausaId, item.BecaId,
+                    item.SuspensionId, item.FechaRevisionObligatoria), aggregateVersion),
+            BecaReactivadaTrasPausaEvento item => Envolver(item, item.PausaId,
+                new BecaReactivadaTrasPausa(item.PausaId, item.BecaId,
+                    item.SuspensionId, item.ReporteAcademicoId,
+                    item.EvaluacionPermanenciaId), aggregateVersion),
+            RenovacionBecaAprobadaEvento item => Envolver(item,
+                item.SolicitudRenovacionId,
+                new RenovacionBecaAprobada(item.SolicitudRenovacionId,
+                    item.BecaAnteriorId, item.BecaSucesoraId,
+                    item.CadenaBecaId, item.PeriodoOrigenId,
+                    item.PeriodoNuevoId), aggregateVersion),
+            BecaActivadaNuevoPeriodoEvento item => Envolver(item, item.BecaId,
+                new BecaActivadaNuevoPeriodo(item.BecaId, item.BecaAnteriorId,
+                    item.CadenaBecaId, item.PeriodoNuevoId), aggregateVersion),
+            RenovacionBecaSolicitadaEvento item => Envolver(item,
+                item.SolicitudRenovacionId,
+                new RenovacionBecaSolicitada(item.SolicitudRenovacionId,
+                    item.BecaId, item.PeriodoOrigenId,
+                    item.PeriodoSolicitadoId), aggregateVersion),
+            BecaConcluidaPorVencimientoRenovacionEvento item => Envolver(item,
+                item.BecaId,
+                new BecaConcluidaPorVencimientoRenovacion(item.BecaId,
+                    item.CadenaBecaId, item.ProgramaBecaId,
+                    item.PeriodoOrigenId, item.PeriodoSolicitadoId),
+                aggregateVersion),
+            ReporteAcademicoEntregadoEvento item => Envolver(item, item.ReporteAcademicoId,
+                new ReporteAcademicoEntregado(item.ReporteAcademicoId, item.BecaId,
+                    item.PeriodoAcademicoId, item.FechaLimitePeriodo, item.EntregaTardia),
+                aggregateVersion),
+            AlertaReporteAcademicoTardioEvento item => Envolver(item, item.ReporteAcademicoId,
+                new AlertaReporteAcademicoTardio(item.ReporteAcademicoId, item.BecaId,
+                    item.ProgramaBecaId, item.PeriodoAcademicoId, item.FechaLimitePeriodo),
+                aggregateVersion),
+            EvaluacionPermanenciaRegistradaEvento item => Envolver(item, item.ReporteAcademicoId,
+                new EvaluacionPermanenciaRegistrada(item.EvaluacionPermanenciaId,
+                    item.ReporteAcademicoId, item.BecaId, item.CumpleCondiciones,
+                    item.ConsecuenciaRecomendada?.ACodigo()), aggregateVersion),
+            ConsecuenciaPermanenciaAplicadaEvento item => Envolver(item, item.ReporteAcademicoId,
+                new ConsecuenciaPermanenciaAplicada(item.EvaluacionPermanenciaId,
+                    item.ReporteAcademicoId, item.BecaId,
+                    item.ConsecuenciaAplicada.ACodigo()), aggregateVersion),
             DesembolsosBecaSuspendidosEvento item => Envolver(item, item.BecaId,
                 new DesembolsosBecaSuspendidos(item.BecaId, item.SuspensionId,
-                    item.ProgramaBecaId, item.PeriodoAcademicoId, item.SaldoPendiente), aggregateVersion),
+                    item.ProgramaBecaId, item.PeriodoAcademicoId, item.SaldoPendiente,
+                    item.FechaRevisionProgramada), aggregateVersion),
             DesembolsosBecaReanudadosEvento item => Envolver(item, item.BecaId,
                 new DesembolsosBecaReanudados(item.BecaId, item.SuspensionId,
                     item.ProgramaBecaId, item.PeriodoAcademicoId, item.SaldoPendiente), aggregateVersion),
@@ -153,6 +213,28 @@ public static class MapeadorEventosIntegracion
             Producer = Productor,
             AggregateId = aggregateId,
             AggregateVersion = aggregateVersion,
+            AccionEsperada = AccionEsperadaPara(payload),
             Payload = payload
+        };
+
+    private static string? AccionEsperadaPara<TPayload>(TPayload payload)
+        => payload switch
+        {
+            OfertaBecaEmitida => "RESPONDER_OFERTA",
+            BecaActivada => "NINGUNA",
+            CompromisoBecarioCargado => "ESPERAR_REVISION",
+            CompromisoBecarioAprobado => "NINGUNA",
+            CompromisoBecarioRechazado => "CORREGIR_COMPROMISO",
+            DesembolsoConfirmadoConOTP => "NINGUNA",
+            DesembolsosBecaSuspendidos => "CONSULTAR_REQUISITOS_REANUDACION",
+            DesembolsosBecaReanudados => "NINGUNA",
+            ReporteAcademicoEntregado => "NINGUNA",
+            RenovacionBecaSolicitada => "ESPERAR_EVALUACION",
+            RenovacionBecaAprobada => "NINGUNA",
+            BecaActivadaNuevoPeriodo => "REVISAR_CONDICIONES_NUEVO_PERIODO",
+            PausaBecaSolicitada => "ESPERAR_EVALUACION",
+            PausaBecaAprobada => "CUMPLIR_REQUISITOS_REACTIVACION",
+            BecaReactivadaTrasPausa => "NINGUNA",
+            _ => null
         };
 }

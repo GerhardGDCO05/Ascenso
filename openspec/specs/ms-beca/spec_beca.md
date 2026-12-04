@@ -1,6 +1,6 @@
 # Specification: MS-BECA (Microservicio de Becas y Seguimiento)
 
-> Visión general del dominio. Los deltas de fundación y otorgamiento están en `openspec/changes/tech-bootstrap-int4-msbeca/specs/ms-beca/`; el plan completo de MS-BECA permanece en `tasks.md` de ese cambio. Al archivar, OpenSpec integrará los deltas en las especificaciones duraderas.
+> Visión general del dominio. Los deltas de fundación, otorgamiento y desembolsos/pagos están en `openspec/changes/tech-bootstrap-int4-msbeca/specs/ms-beca/`; el plan completo de MS-BECA permanece en `tasks.md` de ese cambio. Al archivar, OpenSpec integrará los deltas en las especificaciones duraderas.
 
 > En la especificación maestra este contexto se identifica como `MS-BEC`. La carpeta `ms-beca` agrupa las especificaciones del microservicio de becas.
 
@@ -22,7 +22,118 @@ Gestión del otorgamiento y del ciclo de vida de la beca: emisión y respuesta d
 
 ## Scenarios
 
-<!-- Los escenarios verificables de fundación y otorgamiento están en los deltas spec.md del cambio activo. -->
+Los escenarios describen el comportamiento que corresponde a `MS-BEC`. Los flujos que necesitan contratos de `MS-POS`, `MS-PRG`, `MS-PLT` o consumidores de `MS-AUD` no se consideran aceptados por esos servicios hasta completar las tareas de integración del cambio activo. Los detalles técnicos de fundación, otorgamiento y pagos permanecen en sus deltas `spec.md` mientras el cambio siga abierto.
+
+### Otorgamiento y compromiso
+
+#### Scenario: HU-15.1 — Emitir carta y oferta
+
+- **WHEN** la postulación es adjudicable y se obtienen condiciones oficiales completas y una reserva confirmada por `MS-PRG`
+- **THEN** `MS-BEC` genera la carta y persiste una beca `OTORGADA` con oferta `PENDIENTE_RESPUESTA` y vencimiento a 15 días
+- **AND** si una dependencia no confirma su parte, falla cerrado y conserva una intención recuperable donde corresponde; el cierre entre servicios sigue pendiente de 15.1–15.4.
+
+#### Scenario: HU-15.2 — Expirar la oferta
+
+- **WHEN** vence una oferta que continúa pendiente
+- **THEN** el job idempotente la marca `EXPIRADA`, cierra la beca y publica el hecho mediante Outbox
+- **AND** la liberación efectiva de reserva y la promoción de la lista de espera requieren los contratos de `MS-PRG` y `MS-POS`.
+
+#### Scenario: HU-15.3 — Anular la oferta
+
+- **WHEN** coordinación con 2FA anula una oferta pendiente con justificación válida
+- **THEN** la oferta y la beca quedan cerradas, el job de expiración se cancela y se publica el evento
+- **AND** `MS-BEC` no consume un OTP adicional, conforme a DEC-07.
+
+#### Scenario: HU-16.1 y HU-16.2 — Responder la oferta
+
+- **WHEN** el postulante propietario acepta una oferta vigente y supera la regla de no doble beneficio
+- **THEN** la oferta pasa a `ACEPTADA`, la beca a `ACTIVA` y se cancela su job de expiración
+- **WHEN** el postulante rechaza la oferta
+- **THEN** la oferta pasa a `RECHAZADA_POR_POSTULANTE`, la beca se cierra y se publica el hecho; la promoción externa pertenece a `MS-POS`.
+
+#### Scenario: HU-17.1 y HU-17.2 — Cargar y revisar compromiso
+
+- **WHEN** el becario carga el PDF de compromiso con hash y metadatos válidos
+- **THEN** el documento queda en almacenamiento privado y el compromiso pasa a `EN_REVISION`
+- **WHEN** coordinación aprueba el compromiso
+- **THEN** pasa a `APROBADO` y habilita desembolsos cuando el programa exige firma; un rechazo permite nueva carga sin perder el historial.
+
+### Pagos y ciclo de vida
+
+#### Scenario: RF-19 historias 1–2 — Programar cuotas
+
+- **WHEN** existe un plan oficial completo para una beca activa
+- **THEN** `MS-BEC` crea un calendario con frecuencia y destinatario separados, y suma de cuotas no superior al monto aprobado
+- **AND** si faltan frecuencia, destinatario o fechas oficiales, no inventa cuotas y deja la beca identificable para reconciliación; la aceptación de esos datos por los servicios propietarios sigue en 16.13.
+
+#### Scenario: RF-20 historias 1–2 — Ejecutar y resolver incidencias
+
+- **WHEN** finanzas registra una ejecución de cuota válida
+- **THEN** la cuota pasa a `EN_PROCESO` con actor, fecha, método y destinatario
+- **WHEN** el pago falla o se devuelve
+- **THEN** se conserva la observación bancaria y se exige resolver la incidencia antes de crear un reintento enlazado a la fila anterior.
+
+#### Scenario: RF-20 historia 3 — Confirmar con OTP
+
+- **WHEN** finanzas confirma una cuota con OTP ligado a usuario, operación, recurso y huella
+- **THEN** `MS-BEC` exige primero la disponibilidad del movimiento contable de `MS-PRG`, consume el OTP y solo confirma localmente después de registrar el movimiento idempotente
+- **AND** sin contrato financiero operativo responde con fallo cerrado y no consume el OTP; completar el movimiento y su recuperación corresponde a 16.10.
+
+#### Scenario: RF-21 historias 1–2 — Suspender y comunicar
+
+- **WHEN** coordinación suspende una beca con motivo, requisitos y fecha de revisión o marca indefinida
+- **THEN** se registra `SuspensionDesembolso`, las cuotas futuras quedan `SUSPENDIDO` y se publica un hito sin motivo libre para `MS-PLT`
+- **AND** el saldo pendiente no se elimina; su traslado efectivo en `MS-PRG` y la notificación al becario siguen pendientes de integración.
+
+#### Scenario: RF-22 historias 1–2 — Revocar definitivamente
+
+- **WHEN** coordinación revoca con justificación y OTP válido
+- **THEN** `MS-BEC` conserva pagos ya confirmados, cancela cuotas futuras y publica el cierre definitivo
+- **AND** exige confirmación del movimiento de liberación del saldo y cupo en `MS-PRG` antes del commit local; sin ella falla cerrado.
+
+### Seguimiento, renovación y pausa
+
+#### Scenario: RF-24 historias 1–2 — Entregar reporte académico
+
+- **WHEN** becario o fuente universitaria autorizada entrega un reporte con comprobante válido y fecha límite oficial
+- **THEN** `MS-BEC` persiste el reporte y marca `entregaTardia` si supera esa fecha
+- **AND** publica `ReporteAcademicoEntregado` y, si es tardío, `AlertaReporteAcademicoTardio`; sin fecha oficial o vínculo universitario verificable falla cerrado.
+
+#### Scenario: RF-25 historias 1–2 — Evaluar permanencia
+
+- **WHEN** coordinación evalúa un reporte contra las condiciones fotografiadas al otorgar o renovar
+- **THEN** registra el resultado de cada condición, el motivo y la consecuencia recomendada
+- **AND** un llamado de atención no cambia el estado de la beca; suspensión o revocación usan los casos de uso protegidos de la sección 17 y fallan cerrado mientras falte la coordinación financiera.
+
+#### Scenario: RF-26 historias 1–2 — Solicitar y resolver renovación
+
+- **WHEN** el becario solicita dentro de la ventana oficial, cumple permanencia y hay presupuesto
+- **THEN** `MS-BEC` registra una solicitud sin crear todavía la sucesora
+- **WHEN** se aprueba con plan y reserva oficiales confirmados
+- **THEN** la beca anterior queda `RENOVADA` y una sucesora `ACTIVA` conserva la cadena con snapshots del periodo nuevo y calendario propio
+- **AND** sin solicitud al vencer la ventana se concluye la beca, salvo excepción oficial de renovación tardía; los adaptadores y contratos reales siguen pendientes de 19.2–19.6.
+
+#### Scenario: HU-27A y HU-27B — Solicitar, evaluar y reactivar pausa
+
+- **WHEN** el becario solicita una pausa con soporte y duración dentro del máximo del programa, y MS-PLT confirma que el periodo vigente de la beca es el actual y está activo
+- **THEN** `MS-BEC` registra la solicitud y permite que coordinación la apruebe o rechace
+- **WHEN** la pausa se aprueba
+- **THEN** se suspende la beca y se detienen sus cuotas sin concluirla
+- **AND** la reactivación exige un reporte académico nuevo con evaluación favorable; la política oficial de duración y el movimiento financiero requieren integración con `MS-PRG`.
+
+### Aportes a otros contextos
+
+#### Scenario: HU-18.1 y HU-28A/B — Alimentar historial transversal
+
+- **WHEN** cambia una beca, oferta o compromiso, o se registra un hito de pago, seguimiento, renovación o pausa
+- **THEN** `MS-BEC` conserva sus transiciones locales append-only y publica hechos con `becaId`, `cadenaBecaId` y `eventId` para la proyección de `MS-AUD`, sin identidad civil ni texto libre detallado
+- **AND** la consulta unificada por persona, programa y periodo pertenece a `MS-AUD`.
+
+#### Scenario: HU-29A/B y HU-30A/B — Informar hitos y plazos
+
+- **WHEN** ocurre un hito comunicable de oferta, compromiso, pago o ciclo de vida
+- **THEN** `MS-BEC` publica `accionEsperada` controlada, `eventId` y `correlationId` para `MS-PLT`
+- **AND** las plantillas, destinatarios, envíos y recordatorios idempotentes pertenecen a `MS-PLT`; sus contratos aún requieren aceptación.
 
 ## Behaviors / Business Rules
 

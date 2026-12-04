@@ -76,35 +76,35 @@ public sealed class ProgramasClientFalso : IProgramasClient
     }
 
     public Task ConfirmarReservaAsync(
-        Guid programaBecaId, Guid reservaId, Guid ofertaId,
+        Guid programaBecaId, Guid reservaId, Guid referenciaId,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (ErrorConfirmar is not null)
             throw ErrorConfirmar;
-        Confirmaciones.Add((programaBecaId, reservaId, ofertaId));
+        Confirmaciones.Add((programaBecaId, reservaId, referenciaId));
         return Task.CompletedTask;
     }
 
     public Task ActivarReservaAsync(
-        Guid programaBecaId, Guid reservaId, Guid ofertaId,
+        Guid programaBecaId, Guid reservaId, Guid referenciaId,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (ErrorActivar is not null)
             throw ErrorActivar;
-        Activaciones.Add((programaBecaId, reservaId, ofertaId));
+        Activaciones.Add((programaBecaId, reservaId, referenciaId));
         return Task.CompletedTask;
     }
 
     public Task LiberarReservaAsync(
-        Guid programaBecaId, Guid reservaId, Guid ofertaId,
+        Guid programaBecaId, Guid reservaId, Guid referenciaId,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (ErrorLiberar is not null)
             throw ErrorLiberar;
-        Liberaciones.Add((programaBecaId, reservaId, ofertaId));
+        Liberaciones.Add((programaBecaId, reservaId, referenciaId));
         return Task.CompletedTask;
     }
 }

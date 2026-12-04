@@ -31,9 +31,9 @@ internal static partial class CanceladorExpiracionOferta
                 RegistrarCancelacionNoConfirmada(logger, referenciaJob, ofertaId);
             }
         }
-        catch (Exception excepcion)
+        catch (Exception)
         {
-            RegistrarFalloCancelacion(logger, excepcion, referenciaJob, ofertaId);
+            RegistrarFalloCancelacion(logger, referenciaJob, ofertaId);
         }
     }
 
@@ -60,7 +60,6 @@ internal static partial class CanceladorExpiracionOferta
         Message = "Falló la cancelación del job {ReferenciaJob} de la oferta {OfertaId}; el job verificará el estado antes de expirar.")]
     private static partial void RegistrarFalloCancelacion(
         ILogger logger,
-        Exception exception,
         string referenciaJob,
         Guid ofertaId);
 }

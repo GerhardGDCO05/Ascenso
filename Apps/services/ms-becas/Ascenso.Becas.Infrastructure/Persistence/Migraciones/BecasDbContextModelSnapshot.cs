@@ -511,6 +511,11 @@ namespace Ascenso.Becas.Infrastructure.Persistence.Migraciones
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("monto_desembolsado_periodo_actual");
 
+                    b.Property<string>("NombreProgramaSnapshot")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("nombre_programa_snapshot");
+
                     b.Property<string>("NumeroDocumentoEstudiante")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -1059,112 +1064,535 @@ namespace Ascenso.Becas.Infrastructure.Persistence.Migraciones
                         });
                 });
 
-            modelBuilder.Entity("Ascenso.Becas.Infrastructure.Persistence.Modelos.ConvenioRef", b =>
+            modelBuilder.Entity("Ascenso.Becas.Domain.Pausas.Agregados.PausaAplazamiento", b =>
                 {
-                    b.Property<Guid>("UniversidadAliadaId")
+                    b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
-                        .HasColumnName("universidad_aliada_id");
+                        .HasColumnName("id");
 
-                    b.Property<Guid>("ConvenioId")
+                    b.Property<Guid?>("AprobadoPorCoordinadorId")
                         .HasColumnType("uuid")
-                        .HasColumnName("convenio_id");
+                        .HasColumnName("aprobado_por_coordinador_id");
+
+                    b.Property<Guid>("BecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("beca_id");
+
+                    b.Property<int>("DuracionPeriodosSolicitada")
+                        .HasColumnType("integer")
+                        .HasColumnName("duracion_periodos_solicitada");
 
                     b.Property<string>("Estado")
                         .IsRequired()
                         .HasMaxLength(30)
-                        .HasColumnType("character varying(30)")
+                        .HasColumnType("varchar")
                         .HasColumnName("estado");
 
-                    b.Property<DateOnly>("FechaFin")
-                        .HasColumnType("date")
-                        .HasColumnName("fecha_fin");
-
-                    b.Property<DateTimeOffset>("FechaUltimaActualizacion")
-                        .HasColumnType("timestamptz")
-                        .HasColumnName("fecha_ultima_actualizacion");
-
-                    b.Property<DateTimeOffset>("OccurredAt")
-                        .HasColumnType("timestamptz")
-                        .HasColumnName("occurred_at");
-
-                    b.Property<Guid>("UltimoEventoId")
+                    b.Property<Guid?>("EvaluacionPermanenciaReactivacionId")
                         .HasColumnType("uuid")
-                        .HasColumnName("ultimo_evento_id");
+                        .HasColumnName("evaluacion_permanencia_reactivacion_id");
 
-                    b.HasKey("UniversidadAliadaId")
-                        .HasName("pk_convenio_ref");
+                    b.Property<DateTimeOffset?>("FechaAprobacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_aprobacion");
 
-                    b.ToTable("convenio_ref", "becas");
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateOnly>("FechaFinEstimada")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_fin_estimada");
+
+                    b.Property<DateOnly?>("FechaFinReal")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_fin_real");
+
+                    b.Property<DateOnly>("FechaInicio")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_inicio");
+
+                    b.Property<DateOnly?>("FechaRevisionObligatoria")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_revision_obligatoria");
+
+                    b.Property<DateTimeOffset>("FechaSolicitud")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_solicitud");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<string>("HashDocumentoSoporteSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("hash_documento_soporte_sha256");
+
+                    b.Property<string>("JustificacionDictamen")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("justificacion_dictamen");
+
+                    b.Property<string>("Motivo")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("motivo");
+
+                    b.Property<string>("NumeroSolicitud")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("numero_solicitud");
+
+                    b.Property<Guid?>("ReporteAcademicoReactivacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reporte_academico_reactivacion_id");
+
+                    b.Property<string>("RequisitosReactivacion")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("requisitos_reactivacion");
+
+                    b.Property<Guid>("SolicitadoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("solicitado_por_usuario_id");
+
+                    b.Property<Guid?>("SuspensionDesembolsoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("suspension_desembolso_id");
+
+                    b.Property<long>("TamanioDocumentoSoporteBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("tamanio_documento_soporte_bytes");
+
+                    b.Property<string>("TipoMimeDocumentoSoporte")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("tipo_mime_documento_soporte");
+
+                    b.Property<string>("TipoPausa")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar")
+                        .HasColumnName("tipo_pausa");
+
+                    b.Property<string>("UrlDocumentoSoporteFirebase")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("url_documento_soporte_firebase");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pausa_aplazamiento");
+
+                    b.HasIndex("BecaId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pausa_abierta_por_beca")
+                        .HasFilter("estado IN ('SOLICITADA', 'EN_REVISION', 'APROBADA_ACTIVA')");
+
+                    b.HasIndex("NumeroSolicitud")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pausa_numero_solicitud");
+
+                    b.ToTable("pausa_aplazamiento", "becas", t =>
+                        {
+                            t.HasCheckConstraint("ck_pausa_aprobacion", "(estado <> 'APROBADA_ACTIVA' AND estado <> 'REACTIVADA') OR (fecha_aprobacion IS NOT NULL AND aprobado_por_coordinador_id IS NOT NULL AND suspension_desembolso_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_pausa_duracion", "duracion_periodos_solicitada > 0");
+
+                            t.HasCheckConstraint("ck_pausa_estado", "estado IN ('SOLICITADA', 'EN_REVISION', 'APROBADA_ACTIVA', 'RECHAZADA', 'REACTIVADA')");
+
+                            t.HasCheckConstraint("ck_pausa_fechas", "fecha_fin_estimada >= fecha_inicio AND (fecha_fin_real IS NULL OR fecha_fin_real >= fecha_inicio) AND (fecha_revision_obligatoria IS NULL OR (fecha_revision_obligatoria >= fecha_inicio AND fecha_revision_obligatoria <= fecha_fin_estimada))");
+
+                            t.HasCheckConstraint("ck_pausa_soporte", "char_length(hash_documento_soporte_sha256) = 64 AND tamanio_documento_soporte_bytes > 0 AND tipo_mime_documento_soporte = 'application/pdf'");
+
+                            t.HasCheckConstraint("ck_pausa_tipo", "tipo_pausa IN ('PAUSA', 'APLAZAMIENTO')");
+                        });
                 });
 
-            modelBuilder.Entity("Ascenso.Becas.Infrastructure.Persistence.Modelos.CostoMatriculaRef", b =>
+            modelBuilder.Entity("Ascenso.Becas.Domain.Renovacion.Agregados.SolicitudRenovacion", b =>
                 {
-                    b.Property<Guid>("CostoMatriculaReferenciaId")
+                    b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
-                        .HasColumnName("costo_matricula_referencia_id");
+                        .HasColumnName("id");
 
-                    b.Property<Guid>("CarreraId")
+                    b.Property<Guid>("BecaId")
                         .HasColumnType("uuid")
-                        .HasColumnName("carrera_id");
+                        .HasColumnName("beca_id");
+
+                    b.Property<bool>("CumpleRendimientoAcademico")
+                        .HasColumnType("boolean")
+                        .HasColumnName("cumple_rendimiento_academico");
 
                     b.Property<string>("Estado")
                         .IsRequired()
                         .HasMaxLength(30)
-                        .HasColumnType("character varying(30)")
+                        .HasColumnType("varchar")
                         .HasColumnName("estado");
 
-                    b.Property<DateTimeOffset>("FechaUltimaActualizacion")
+                    b.Property<Guid?>("EvaluadoPorCoordinadorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("evaluado_por_coordinador_id");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
                         .HasColumnType("timestamptz")
-                        .HasColumnName("fecha_ultima_actualizacion");
+                        .HasColumnName("fecha_creacion");
 
-                    b.Property<DateOnly>("FechaVigenciaDesde")
+                    b.Property<DateTimeOffset?>("FechaDecision")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_decision");
+
+                    b.Property<DateOnly>("FechaLimiteVentanaRenovacion")
                         .HasColumnType("date")
-                        .HasColumnName("fecha_vigencia_desde");
+                        .HasColumnName("fecha_limite_ventana_renovacion");
 
-                    b.Property<DateOnly?>("FechaVigenciaHasta")
-                        .HasColumnType("date")
-                        .HasColumnName("fecha_vigencia_hasta");
+                    b.Property<DateTimeOffset>("FechaSolicitud")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_solicitud");
 
-                    b.Property<string>("Moneda")
-                        .IsRequired()
-                        .HasMaxLength(3)
-                        .HasColumnType("character(3)")
-                        .HasColumnName("moneda")
-                        .IsFixedLength();
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_ultima_modificacion");
 
-                    b.Property<decimal>("MontoReferenciaMatricula")
+                    b.Property<decimal>("MontoReservadoRenovacion")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
-                        .HasColumnName("monto_referencia_matricula");
+                        .HasColumnName("monto_reservado_renovacion");
 
-                    b.Property<int>("NumeroVersion")
+                    b.Property<decimal>("MontoSolicitado")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("monto_solicitado");
+
+                    b.Property<string>("MotivoDecision")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("motivo_decision");
+
+                    b.Property<Guid>("PeriodoOrigenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("periodo_origen_id");
+
+                    b.Property<Guid>("PeriodoSolicitadoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("periodo_solicitado_id");
+
+                    b.Property<string>("ReferenciaJobVencimientoId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("referencia_job_vencimiento_id");
+
+                    b.Property<Guid?>("ReservaPresupuestoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reserva_presupuesto_id");
+
+                    b.Property<bool>("TienePresupuestoDisponible")
+                        .HasColumnType("boolean")
+                        .HasColumnName("tiene_presupuesto_disponible");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
                         .HasColumnType("integer")
-                        .HasColumnName("numero_version");
+                        .HasColumnName("version");
 
-                    b.Property<DateTimeOffset>("OccurredAt")
+                    b.HasKey("Id")
+                        .HasName("pk_solicitud_renovacion");
+
+                    b.HasIndex("BecaId", "PeriodoSolicitadoId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_solicitud_renovacion_beca_periodo");
+
+                    b.HasIndex("Estado", "FechaLimiteVentanaRenovacion")
+                        .HasDatabaseName("ix_solicitud_renovacion_estado_fecha_limite");
+
+                    b.ToTable("solicitud_renovacion", "becas", t =>
+                        {
+                            t.HasCheckConstraint("ck_solicitud_renovacion_elegibilidad", "cumple_rendimiento_academico AND tiene_presupuesto_disponible");
+
+                            t.HasCheckConstraint("ck_solicitud_renovacion_estado", "estado IN ('SOLICITADA_EN_CURSO', 'APROBADA', 'RECHAZADA', 'EXPIRADA_CONCLUIDA')");
+
+                            t.HasCheckConstraint("ck_solicitud_renovacion_fechas", "fecha_limite_ventana_renovacion >= (fecha_solicitud AT TIME ZONE 'UTC')::date");
+
+                            t.HasCheckConstraint("ck_solicitud_renovacion_monto_reserva", "(reserva_presupuesto_id IS NULL AND monto_reservado_renovacion = 0) OR (reserva_presupuesto_id IS NOT NULL AND monto_reservado_renovacion > 0)");
+
+                            t.HasCheckConstraint("ck_solicitud_renovacion_monto_solicitado", "monto_solicitado >= 0");
+
+                            t.HasCheckConstraint("ck_solicitud_renovacion_periodos", "periodo_origen_id <> periodo_solicitado_id");
+                        });
+                });
+
+            modelBuilder.Entity("Ascenso.Becas.Domain.SeguimientoAcademico.Agregados.ReporteAcademico", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("beca_id");
+
+                    b.Property<int>("CreditosAprobados")
+                        .HasColumnType("integer")
+                        .HasColumnName("creditos_aprobados");
+
+                    b.Property<bool>("EntregaTardia")
+                        .HasColumnType("boolean")
+                        .HasColumnName("entrega_tardia");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar")
+                        .HasColumnName("estado");
+
+                    b.Property<string>("EstadoMatricula")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar")
+                        .HasColumnName("estado_matricula");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
                         .HasColumnType("timestamptz")
-                        .HasColumnName("occurred_at");
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateTimeOffset>("FechaEntrega")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_entrega");
+
+                    b.Property<DateOnly>("FechaLimitePeriodo")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_limite_periodo");
+
+                    b.Property<DateTimeOffset?>("FechaRevision")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_revision");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<string>("FuenteEntrega")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar")
+                        .HasColumnName("fuente_entrega");
+
+                    b.Property<string>("HashComprobanteServicioSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("hash_comprobante_servicio_sha256");
+
+                    b.Property<string>("HashComprobanteSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("hash_comprobante_sha256");
+
+                    b.Property<int?>("HorasServicioCumplidas")
+                        .HasColumnType("integer")
+                        .HasColumnName("horas_servicio_cumplidas");
+
+                    b.Property<int>("MateriasAprobadas")
+                        .HasColumnType("integer")
+                        .HasColumnName("materias_aprobadas");
+
+                    b.Property<int>("MateriasCursando")
+                        .HasColumnType("integer")
+                        .HasColumnName("materias_cursando");
+
+                    b.Property<int>("MateriasReprobadas")
+                        .HasColumnType("integer")
+                        .HasColumnName("materias_reprobadas");
 
                     b.Property<Guid>("PeriodoAcademicoId")
                         .HasColumnType("uuid")
                         .HasColumnName("periodo_academico_id");
 
-                    b.Property<Guid>("UltimoEventoId")
+                    b.Property<decimal>("PromedioPeriodo")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("numeric(4,2)")
+                        .HasColumnName("promedio_periodo");
+
+                    b.Property<Guid?>("RevisadoPorUsuarioId")
                         .HasColumnType("uuid")
-                        .HasColumnName("ultimo_evento_id");
+                        .HasColumnName("revisado_por_usuario_id");
 
-                    b.HasKey("CostoMatriculaReferenciaId")
-                        .HasName("pk_costo_matricula_ref");
+                    b.Property<long>("TamanioComprobanteBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("tamanio_comprobante_bytes");
 
-                    b.ToTable("costo_matricula_ref", "becas", t =>
+                    b.Property<string>("TipoMimeComprobante")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("tipo_mime_comprobante");
+
+                    b.Property<Guid>("UniversidadAliadaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("universidad_aliada_id");
+
+                    b.Property<string>("UrlComprobanteNotasFirebase")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("url_comprobante_notas_firebase");
+
+                    b.Property<string>("UrlComprobanteServicio")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("url_comprobante_servicio");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reporte_academico");
+
+                    b.HasIndex("BecaId", "PeriodoAcademicoId")
+                        .HasDatabaseName("ix_reporte_academico_beca_periodo");
+
+                    b.ToTable("reporte_academico", "becas", t =>
                         {
-                            t.HasCheckConstraint("ck_costo_matricula_ref_fechas_coherentes", "fecha_vigencia_hasta IS NULL OR fecha_vigencia_hasta >= fecha_vigencia_desde");
+                            t.HasCheckConstraint("ck_reporte_academico_estado", "estado IN ('ENTREGADO', 'EN_REVISION', 'APROBADO', 'RECHAZADO')");
 
-                            t.HasCheckConstraint("ck_costo_matricula_ref_monto_no_negativo", "monto_referencia_matricula >= 0");
+                            t.HasCheckConstraint("ck_reporte_academico_estado_matricula", "estado_matricula IN ('MATRICULADO', 'NO_MATRICULADO', 'RETIRADO')");
 
-                            t.HasCheckConstraint("ck_costo_matricula_ref_version_valida", "numero_version > 0");
+                            t.HasCheckConstraint("ck_reporte_academico_fuente", "fuente_entrega IN ('BECARIO', 'UNIVERSIDAD')");
+
+                            t.HasCheckConstraint("ck_reporte_academico_horas", "horas_servicio_cumplidas IS NULL OR horas_servicio_cumplidas >= 0");
+
+                            t.HasCheckConstraint("ck_reporte_academico_materias", "materias_aprobadas >= 0 AND materias_reprobadas >= 0 AND materias_cursando >= 0 AND creditos_aprobados >= 0");
+
+                            t.HasCheckConstraint("ck_reporte_academico_promedio", "promedio_periodo >= 0 AND promedio_periodo <= 20");
+                        });
+                });
+
+            modelBuilder.Entity("Ascenso.Becas.Domain.SeguimientoAcademico.Entidades.EvaluacionPermanencia", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("beca_id");
+
+                    b.Property<string>("ConsecuenciaAplicada")
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar")
+                        .HasColumnName("consecuencia_aplicada");
+
+                    b.Property<string>("ConsecuenciaRecomendada")
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar")
+                        .HasColumnName("consecuencia_recomendada");
+
+                    b.Property<bool>("CumpleCondiciones")
+                        .HasColumnType("boolean")
+                        .HasColumnName("cumple_condiciones");
+
+                    b.Property<string>("EstadoConfirmacion")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar")
+                        .HasColumnName("estado_confirmacion");
+
+                    b.Property<Guid?>("EvaluadoPorCoordinadorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("evaluado_por_coordinador_id");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateTimeOffset>("FechaEvaluacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_evaluacion");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<string>("MotivoDecision")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("motivo_decision");
+
+                    b.Property<Guid>("ReporteAcademicoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reporte_academico_id");
+
+                    b.Property<string>("SiguientePasoBecario")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("siguiente_paso_becario");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_evaluacion_permanencia");
+
+                    b.HasIndex("ReporteAcademicoId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_evaluacion_permanencia_reporte");
+
+                    b.ToTable("evaluacion_permanencia", "becas", t =>
+                        {
+                            t.HasCheckConstraint("ck_evaluacion_permanencia_aplicada", "consecuencia_aplicada IS NULL OR consecuencia_aplicada IN ('LLAMADO_ATENCION', 'SUSPENSION', 'REVOCACION')");
+
+                            t.HasCheckConstraint("ck_evaluacion_permanencia_estado", "estado_confirmacion IN ('PENDIENTE_CONFIRMACION', 'CONFIRMADA', 'RECHAZADA')");
+
+                            t.HasCheckConstraint("ck_evaluacion_permanencia_recomendada", "consecuencia_recomendada IS NULL OR consecuencia_recomendada IN ('LLAMADO_ATENCION', 'SUSPENSION', 'REVOCACION')");
                         });
                 });
 
@@ -1293,72 +1721,6 @@ namespace Ascenso.Becas.Infrastructure.Persistence.Migraciones
                         .HasDatabaseName("ux_intencion_emision_oferta_postulacion");
 
                     b.ToTable("intencion_emision_oferta", "becas");
-                });
-
-            modelBuilder.Entity("Ascenso.Becas.Infrastructure.Persistence.Modelos.ProgramaBecaRef", b =>
-                {
-                    b.Property<Guid>("ProgramaBecaId")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("programa_beca_id");
-
-                    b.Property<string>("Codigo")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)")
-                        .HasColumnName("codigo");
-
-                    b.Property<int>("DuracionPeriodos")
-                        .HasColumnType("integer")
-                        .HasColumnName("duracion_periodos");
-
-                    b.Property<string>("Estado")
-                        .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)")
-                        .HasColumnName("estado");
-
-                    b.Property<DateTimeOffset>("FechaUltimaActualizacion")
-                        .HasColumnType("timestamptz")
-                        .HasColumnName("fecha_ultima_actualizacion");
-
-                    b.Property<string>("Nombre")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)")
-                        .HasColumnName("nombre");
-
-                    b.Property<DateTimeOffset>("OccurredAt")
-                        .HasColumnType("timestamptz")
-                        .HasColumnName("occurred_at");
-
-                    b.Property<bool>("PermiteAcumulacion")
-                        .HasColumnType("boolean")
-                        .HasColumnName("permite_acumulacion");
-
-                    b.Property<bool>("RequiereCompromisoFirmado")
-                        .HasColumnType("boolean")
-                        .HasColumnName("requiere_compromiso_firmado");
-
-                    b.Property<Guid>("UltimoEventoId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("ultimo_evento_id");
-
-                    b.HasKey("ProgramaBecaId")
-                        .HasName("pk_programa_beca_ref");
-
-                    b.ToTable("programa_beca_ref", "becas", t =>
-                        {
-                            t.HasCheckConstraint("ck_programa_beca_ref_cobertura_modalidad_valida", "politica_cobertura_modalidad IN ('TOTAL', 'PARCIAL', 'MONTO_FIJO')");
-
-                            t.HasCheckConstraint("ck_programa_beca_ref_cobertura_porcentaje_valido", "politica_cobertura_porcentaje >= 0 AND politica_cobertura_porcentaje <= 100");
-
-                            t.HasCheckConstraint("ck_programa_beca_ref_condiciones_validas", "condiciones_permanencia_promedio_minimo_renovacion >= 0\nAND condiciones_permanencia_promedio_minimo_renovacion <= 20\nAND condiciones_permanencia_materias_minimas_aprobadas >= 0\nAND condiciones_permanencia_maximo_materias_reprobadas >= 0\nAND condiciones_permanencia_horas_servicio_por_periodo >= 0\nAND condiciones_permanencia_consecuencia_incumplimiento IN ('LLAMADO_ATENCION', 'SUSPENSION', 'REVOCACION')");
-
-                            t.HasCheckConstraint("ck_programa_beca_ref_duracion_valida", "duracion_periodos > 0");
-
-                            t.HasCheckConstraint("ck_programa_beca_ref_montos_no_negativos", "politica_cobertura_monto_fijo_periodo >= 0");
-                        });
                 });
 
             modelBuilder.Entity("MassTransit.EntityFrameworkCoreIntegration.InboxState", b =>
@@ -1549,6 +1911,42 @@ namespace Ascenso.Becas.Infrastructure.Persistence.Migraciones
 
             modelBuilder.Entity("Ascenso.Becas.Domain.Otorgamiento.Agregados.Beca", b =>
                 {
+                    b.OwnsOne("Ascenso.Becas.Domain.ValueObjects.CondicionesPermanencia", "CondicionesPermanenciaSnapshot", b1 =>
+                        {
+                            b1.Property<Guid>("BecaId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("ConsecuenciaIncumplimiento")
+                                .IsRequired()
+                                .HasMaxLength(30)
+                                .HasColumnType("varchar")
+                                .HasColumnName("condiciones_snapshot_consecuencia_incumplimiento");
+
+                            b1.Property<int>("HorasServicioPorPeriodo")
+                                .HasColumnType("integer")
+                                .HasColumnName("condiciones_snapshot_horas_servicio_por_periodo");
+
+                            b1.Property<int>("MateriasMinimasAprobadas")
+                                .HasColumnType("integer")
+                                .HasColumnName("condiciones_snapshot_materias_minimas_aprobadas");
+
+                            b1.Property<int>("MaximoMateriasReprobadas")
+                                .HasColumnType("integer")
+                                .HasColumnName("condiciones_snapshot_maximo_materias_reprobadas");
+
+                            b1.Property<decimal>("PromedioMinimoRenovacion")
+                                .HasPrecision(4, 2)
+                                .HasColumnType("numeric(4,2)")
+                                .HasColumnName("condiciones_snapshot_promedio_minimo_renovacion");
+
+                            b1.HasKey("BecaId");
+
+                            b1.ToTable("beca", "becas");
+
+                            b1.WithOwner()
+                                .HasForeignKey("BecaId");
+                        });
+
                     b.OwnsOne("Ascenso.Becas.Domain.ValueObjects.PoliticaCobertura", "CoberturaAplicada", b1 =>
                         {
                             b1.Property<Guid>("BecaId")
@@ -1587,6 +1985,8 @@ namespace Ascenso.Becas.Infrastructure.Persistence.Migraciones
 
                     b.Navigation("CoberturaAplicada")
                         .IsRequired();
+
+                    b.Navigation("CondicionesPermanenciaSnapshot");
                 });
 
             modelBuilder.Entity("Ascenso.Becas.Domain.Otorgamiento.Entidades.CompromisoBecario", b =>
@@ -1668,85 +2068,94 @@ namespace Ascenso.Becas.Infrastructure.Persistence.Migraciones
                         .HasConstraintName("fk_suspension_desembolso_beca");
                 });
 
-            modelBuilder.Entity("Ascenso.Becas.Infrastructure.Persistence.Modelos.ProgramaBecaRef", b =>
+            modelBuilder.Entity("Ascenso.Becas.Domain.Pausas.Agregados.PausaAplazamiento", b =>
                 {
-                    b.OwnsOne("Ascenso.Becas.Domain.ValueObjects.CondicionesPermanencia", "CondicionesPermanencia", b1 =>
+                    b.HasOne("Ascenso.Becas.Domain.Otorgamiento.Agregados.Beca", null)
+                        .WithMany()
+                        .HasForeignKey("BecaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pausa_aplazamiento_beca");
+                });
+
+            modelBuilder.Entity("Ascenso.Becas.Domain.Renovacion.Agregados.SolicitudRenovacion", b =>
+                {
+                    b.HasOne("Ascenso.Becas.Domain.Otorgamiento.Agregados.Beca", null)
+                        .WithMany()
+                        .HasForeignKey("BecaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_solicitud_renovacion_beca");
+                });
+
+            modelBuilder.Entity("Ascenso.Becas.Domain.SeguimientoAcademico.Agregados.ReporteAcademico", b =>
+                {
+                    b.HasOne("Ascenso.Becas.Domain.Otorgamiento.Agregados.Beca", null)
+                        .WithMany()
+                        .HasForeignKey("BecaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_reporte_academico_beca");
+                });
+
+            modelBuilder.Entity("Ascenso.Becas.Domain.SeguimientoAcademico.Entidades.EvaluacionPermanencia", b =>
+                {
+                    b.HasOne("Ascenso.Becas.Domain.SeguimientoAcademico.Agregados.ReporteAcademico", null)
+                        .WithOne("Evaluacion")
+                        .HasForeignKey("Ascenso.Becas.Domain.SeguimientoAcademico.Entidades.EvaluacionPermanencia", "ReporteAcademicoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_evaluacion_permanencia_reporte");
+
+                    b.OwnsMany("Ascenso.Becas.Domain.SeguimientoAcademico.ValueObjects.CondicionPermanenciaEvaluada", "DetalleCondiciones", b1 =>
                         {
-                            b1.Property<Guid>("ProgramaBecaRefProgramaBecaId")
+                            b1.Property<Guid>("id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<string>("Condicion")
+                                .IsRequired()
+                                .HasMaxLength(40)
+                                .HasColumnType("varchar")
+                                .HasColumnName("condicion");
+
+                            b1.Property<bool>("Cumple")
+                                .HasColumnType("boolean")
+                                .HasColumnName("cumple");
+
+                            b1.Property<string>("ValorObtenido")
+                                .IsRequired()
+                                .HasMaxLength(40)
+                                .HasColumnType("character varying(40)")
+                                .HasColumnName("valor_obtenido");
+
+                            b1.Property<string>("ValorRequerido")
+                                .IsRequired()
+                                .HasMaxLength(40)
+                                .HasColumnType("character varying(40)")
+                                .HasColumnName("valor_requerido");
+
+                            b1.Property<Guid>("evaluacion_permanencia_id")
                                 .HasColumnType("uuid");
 
-                            b1.Property<string>("ConsecuenciaIncumplimiento")
-                                .IsRequired()
-                                .HasMaxLength(30)
-                                .HasColumnType("varchar")
-                                .HasColumnName("condiciones_permanencia_consecuencia_incumplimiento");
+                            b1.HasKey("id")
+                                .HasName("pk_condicion_permanencia_evaluada");
 
-                            b1.Property<int>("HorasServicioPorPeriodo")
-                                .HasColumnType("integer")
-                                .HasColumnName("condiciones_permanencia_horas_servicio_por_periodo");
+                            b1.HasIndex("evaluacion_permanencia_id", "Condicion")
+                                .IsUnique()
+                                .HasDatabaseName("ux_condicion_permanencia_evaluada_tipo");
 
-                            b1.Property<int>("MateriasMinimasAprobadas")
-                                .HasColumnType("integer")
-                                .HasColumnName("condiciones_permanencia_materias_minimas_aprobadas");
-
-                            b1.Property<int>("MaximoMateriasReprobadas")
-                                .HasColumnType("integer")
-                                .HasColumnName("condiciones_permanencia_maximo_materias_reprobadas");
-
-                            b1.Property<decimal>("PromedioMinimoRenovacion")
-                                .HasPrecision(5, 2)
-                                .HasColumnType("numeric(5,2)")
-                                .HasColumnName("condiciones_permanencia_promedio_minimo_renovacion");
-
-                            b1.HasKey("ProgramaBecaRefProgramaBecaId");
-
-                            b1.ToTable("programa_beca_ref", "becas");
+                            b1.ToTable("condicion_permanencia_evaluada", "becas", t =>
+                                {
+                                    t.HasCheckConstraint("ck_condicion_permanencia_evaluada_tipo", "condicion IN ('PROMEDIO_MINIMO', 'MATERIAS_MINIMAS_APROBADAS', 'MAXIMO_MATERIAS_REPROBADAS', 'HORAS_SERVICIO_POR_PERIODO')");
+                                });
 
                             b1.WithOwner()
-                                .HasForeignKey("ProgramaBecaRefProgramaBecaId");
+                                .HasForeignKey("evaluacion_permanencia_id");
                         });
 
-                    b.OwnsOne("Ascenso.Becas.Domain.ValueObjects.PoliticaCobertura", "PoliticaCobertura", b1 =>
-                        {
-                            b1.Property<Guid>("ProgramaBecaRefProgramaBecaId")
-                                .HasColumnType("uuid");
-
-                            b1.Property<string>("Modalidad")
-                                .IsRequired()
-                                .HasMaxLength(20)
-                                .HasColumnType("varchar")
-                                .HasColumnName("politica_cobertura_modalidad");
-
-                            b1.Property<string>("Moneda")
-                                .IsRequired()
-                                .HasMaxLength(3)
-                                .HasColumnType("character(3)")
-                                .HasColumnName("politica_cobertura_moneda")
-                                .IsFixedLength();
-
-                            b1.Property<decimal>("MontoFijoPeriodo")
-                                .HasPrecision(18, 2)
-                                .HasColumnType("numeric(18,2)")
-                                .HasColumnName("politica_cobertura_monto_fijo_periodo");
-
-                            b1.Property<decimal>("PorcentajeCobertura")
-                                .HasPrecision(5, 2)
-                                .HasColumnType("numeric(5,2)")
-                                .HasColumnName("politica_cobertura_porcentaje");
-
-                            b1.HasKey("ProgramaBecaRefProgramaBecaId");
-
-                            b1.ToTable("programa_beca_ref", "becas");
-
-                            b1.WithOwner()
-                                .HasForeignKey("ProgramaBecaRefProgramaBecaId");
-                        });
-
-                    b.Navigation("CondicionesPermanencia")
-                        .IsRequired();
-
-                    b.Navigation("PoliticaCobertura")
-                        .IsRequired();
+                    b.Navigation("DetalleCondiciones");
                 });
 
             modelBuilder.Entity("MassTransit.EntityFrameworkCoreIntegration.OutboxMessage", b =>
@@ -1780,6 +2189,11 @@ namespace Ascenso.Becas.Infrastructure.Persistence.Migraciones
                     b.Navigation("Oferta");
 
                     b.Navigation("Suspensiones");
+                });
+
+            modelBuilder.Entity("Ascenso.Becas.Domain.SeguimientoAcademico.Agregados.ReporteAcademico", b =>
+                {
+                    b.Navigation("Evaluacion");
                 });
 #pragma warning restore 612, 618
         }

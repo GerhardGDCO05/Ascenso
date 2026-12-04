@@ -4,6 +4,7 @@ using Ascenso.Becas.Domain.Excepciones;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Ascenso.Becas.IntegrationTests.Errores;
@@ -117,6 +118,21 @@ public sealed class ManejoErroresTests
     }
 
     [Fact]
+    public async Task Debe_OmitirDatosBancariosDelLogDeErrorNoControlado()
+    {
+        const string cuenta = "01234567890123456789";
+        var logger = new LoggerErrores();
+
+        var respuesta = await EjecutarAsync(
+            new InvalidOperationException($"Cuenta bancaria {cuenta}"), logger);
+
+        respuesta.Estado.Should().Be(500);
+        logger.Mensaje.Should().NotContain(cuenta);
+        logger.Mensaje.Should().Contain(nameof(InvalidOperationException));
+        logger.Excepcion.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Debe_IncluirElIdentificadorDeCorrelacion()
     {
         var respuesta = await EjecutarAsync(
@@ -125,7 +141,9 @@ public sealed class ManejoErroresTests
         respuesta.Correlacion.Should().Be("correlacion-de-prueba");
     }
 
-    private static async Task<RespuestaError> EjecutarAsync(Exception excepcion)
+    private static async Task<RespuestaError> EjecutarAsync(
+        Exception excepcion,
+        ILogger<ManejadorExcepcionesApi>? logger = null)
     {
         var contexto = new DefaultHttpContext();
         contexto.Request.Path = "/api/v1/becas/ofertas";
@@ -133,7 +151,7 @@ public sealed class ManejoErroresTests
         contexto.Response.Body = new MemoryStream();
 
         var manejador = new ManejadorExcepcionesApi(
-            NullLogger<ManejadorExcepcionesApi>.Instance);
+            logger ?? NullLogger<ManejadorExcepcionesApi>.Instance);
 
         var manejado = await manejador.TryHandleAsync(
             contexto,
@@ -159,4 +177,26 @@ public sealed class ManejoErroresTests
         string Codigo,
         string Detalle,
         string Correlacion);
+
+    private sealed class LoggerErrores : ILogger<ManejadorExcepcionesApi>
+    {
+        public string Mensaje { get; private set; } = string.Empty;
+
+        public Exception? Excepcion { get; private set; }
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            Mensaje = formatter(state, exception);
+            Excepcion = exception;
+        }
+    }
 }
