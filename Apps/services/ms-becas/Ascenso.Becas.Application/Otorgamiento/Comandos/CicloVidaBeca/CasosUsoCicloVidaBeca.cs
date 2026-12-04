@@ -33,6 +33,7 @@ public sealed class CasosUsoCicloVidaBeca :
     private readonly ILogger<CasosUsoCicloVidaBeca> _logger;
     private readonly IMovimientoPresupuestoPrograma _movimientos;
     private readonly IIntencionAceptacionOfertaStore _aceptaciones;
+    private readonly IIntencionMovimientoFinancieroStore _intencionesFinancieras;
 
     public CasosUsoCicloVidaBeca(
         IBecaRepository becas,
@@ -45,7 +46,8 @@ public sealed class CasosUsoCicloVidaBeca :
         IProgramadorExpiracionOfertas programador,
         ILogger<CasosUsoCicloVidaBeca> logger,
         IMovimientoPresupuestoPrograma movimientos,
-        IIntencionAceptacionOfertaStore aceptaciones)
+        IIntencionAceptacionOfertaStore aceptaciones,
+        IIntencionMovimientoFinancieroStore intencionesFinancieras)
     {
         _becas = becas ?? throw new ArgumentNullException(nameof(becas));
         _calendarios = calendarios ?? throw new ArgumentNullException(nameof(calendarios));
@@ -58,6 +60,8 @@ public sealed class CasosUsoCicloVidaBeca :
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _movimientos = movimientos ?? throw new ArgumentNullException(nameof(movimientos));
         _aceptaciones = aceptaciones ?? throw new ArgumentNullException(nameof(aceptaciones));
+        _intencionesFinancieras = intencionesFinancieras
+            ?? throw new ArgumentNullException(nameof(intencionesFinancieras));
     }
 
     public async Task<Guid> HandleAsync(
@@ -78,17 +82,23 @@ public sealed class CasosUsoCicloVidaBeca :
             var version = beca.Version;
             var monto = beca.MontoComprometidoPeriodoActual;
             var calendario = await ObtenerCalendarioActualAsync(beca, token);
-            var contexto = ContextoAplicacion.Crear(_contextoActual, _reloj, command.Justificacion);
+            var movimiento = CrearMovimiento(beca,
+                TipoMovimientoPresupuestoPrograma.Suspension, monto, version);
+            var intencion = await PrepararIntencionAsync(movimiento,
+                command, null, token);
+            var contexto = intencion.Contexto;
             var suspension = beca.Suspender(command.Tipo, command.Motivo,
                 command.RequisitosParaReanudar, command.FechaInicio,
                 command.FechaRevision, command.EsIndefinida, contexto);
             calendario?.SuspenderCuotasProgramadas(beca.Id, beca.Estado,
                 suspension.Id, null, contexto);
 
-            await _movimientos.RegistrarAsync(CrearMovimiento(beca,
-                TipoMovimientoPresupuestoPrograma.Suspension, monto, version), token);
+            await _intencionesFinancieras.GuardarAsync(intencion, token);
+            await _movimientos.RegistrarAsync(movimiento, token);
 
             await EncolarEventosAsync(beca, calendario, token);
+            await _intencionesFinancieras.EliminarEnTransaccionAsync(
+                movimiento.ClaveIdempotencia, token);
             await _unidadDeTrabajo.GuardarCambiosAsync(token);
             suspensionId = suspension.Id;
         }, cancellationToken);
@@ -109,15 +119,21 @@ public sealed class CasosUsoCicloVidaBeca :
             var version = beca.Version;
             var monto = beca.MontoComprometidoPeriodoActual;
             var calendario = await ObtenerCalendarioActualAsync(beca, token);
-            var contexto = ContextoAplicacion.Crear(_contextoActual, _reloj, command.Justificacion);
+            var movimiento = CrearMovimiento(beca,
+                TipoMovimientoPresupuestoPrograma.Reanudacion, monto, version);
+            var intencion = await PrepararIntencionAsync(movimiento,
+                null, command, token);
+            var contexto = intencion.Contexto;
             var suspension = beca.Reactivar(contexto);
             calendario?.ReanudarCuotasSuspendidas(beca.Id, beca.Estado,
                 suspension.Id, contexto);
 
-            await _movimientos.RegistrarAsync(CrearMovimiento(beca,
-                TipoMovimientoPresupuestoPrograma.Reanudacion, monto, version), token);
+            await _intencionesFinancieras.GuardarAsync(intencion, token);
+            await _movimientos.RegistrarAsync(movimiento, token);
 
             await EncolarEventosAsync(beca, calendario, token);
+            await _intencionesFinancieras.EliminarEnTransaccionAsync(
+                movimiento.ClaveIdempotencia, token);
             await _unidadDeTrabajo.GuardarCambiosAsync(token);
             suspensionId = suspension.Id;
         }, cancellationToken);
@@ -195,6 +211,29 @@ public sealed class CasosUsoCicloVidaBeca :
         => new(beca.ProgramaBecaId, beca.Id, beca.PeriodoVigenteActualId,
             beca.Id, tipo, monto,
             $"{tipo.ToString().ToLowerInvariant()}-{beca.Id:N}-{version}");
+
+    private async Task<IntencionMovimientoFinanciero> PrepararIntencionAsync(
+        MovimientoPresupuestoPrograma movimiento,
+        SuspenderBecaCommand? suspension, ReanudarBecaCommand? reanudacion,
+        CancellationToken token)
+    {
+        var existente = await _intencionesFinancieras.ObtenerAsync(
+            movimiento.ClaveIdempotencia, token);
+        if (existente is not null)
+        {
+            if (existente.Movimiento != movimiento
+                || existente.Suspension != suspension
+                || existente.Reanudacion != reanudacion)
+                throw new ConflictoOperacionException(
+                    "Existe una operación financiera pendiente distinta para esta versión de la beca.");
+            return existente;
+        }
+
+        var justificacion = suspension?.Justificacion ?? reanudacion!.Justificacion;
+        return new IntencionMovimientoFinanciero(movimiento,
+            suspension, reanudacion,
+            ContextoAplicacion.Crear(_contextoActual, _reloj, justificacion));
+    }
 
     private Task<CalendarioDesembolso?> ObtenerCalendarioActualAsync(Beca beca, CancellationToken token)
         => _calendarios.ObtenerPorBecaYPeriodoAsync(beca.Id, beca.PeriodoVigenteActualId, token);

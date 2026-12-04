@@ -22,12 +22,14 @@ public sealed class ExpirarSolicitudRenovacionHandler
     private readonly IContextoOperacionActual _contextoActual;
     private readonly IClock _reloj;
     private readonly IOutboxBeca _outbox;
+    private readonly IIntencionAprobacionRenovacionStore _intenciones;
 
     public ExpirarSolicitudRenovacionHandler(
         ISolicitudRenovacionRepository solicitudes, IBecaRepository becas,
         IVentanaRenovacionPrograma ventanas, ILiberacionCupoPrograma cupos,
         IProgramasClient programas, IUnitOfWork unidad,
-        IContextoOperacionActual contextoActual, IClock reloj, IOutboxBeca outbox)
+        IContextoOperacionActual contextoActual, IClock reloj, IOutboxBeca outbox,
+        IIntencionAprobacionRenovacionStore intenciones)
     {
         _solicitudes = solicitudes ?? throw new ArgumentNullException(nameof(solicitudes));
         _becas = becas ?? throw new ArgumentNullException(nameof(becas));
@@ -38,6 +40,7 @@ public sealed class ExpirarSolicitudRenovacionHandler
         _contextoActual = contextoActual ?? throw new ArgumentNullException(nameof(contextoActual));
         _reloj = reloj ?? throw new ArgumentNullException(nameof(reloj));
         _outbox = outbox ?? throw new ArgumentNullException(nameof(outbox));
+        _intenciones = intenciones ?? throw new ArgumentNullException(nameof(intenciones));
     }
 
     public async Task<bool> HandleAsync(ExpirarSolicitudRenovacionCommand command,
@@ -80,6 +83,8 @@ public sealed class ExpirarSolicitudRenovacionHandler
                 || solicitud.Estado != EstadoRenovacion.SolicitadaEnCurso
                 || DateOnly.FromDateTime(_reloj.UtcNow.UtcDateTime)
                     <= solicitud.FechaLimiteVentanaRenovacion)
+                return;
+            if (await _intenciones.ObtenerAsync(solicitud.Id, token) is not null)
                 return;
             var beca = await _becas.ObtenerBecaParaActualizarAsync(
                 solicitud.BecaId, token)

@@ -9,8 +9,11 @@ using Ascenso.Becas.Application.SeguimientoAcademico.Consultas.ObtenerEvaluacion
 using Ascenso.Becas.Application.SeguimientoAcademico.Consultas.ObtenerReporteAcademico;
 using Ascenso.Becas.Application.SeguimientoAcademico.Puertos;
 using Ascenso.Becas.Domain.Comun;
+using Ascenso.Becas.Domain.Desembolsos.Agregados;
+using Ascenso.Becas.Domain.Desembolsos.Datos;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.Agregados;
+using Ascenso.Becas.Domain.Otorgamiento.Eventos;
 using Ascenso.Becas.Domain.Ports;
 using Ascenso.Becas.Domain.SeguimientoAcademico.Agregados;
 using Ascenso.Becas.Domain.SeguimientoAcademico.Datos;
@@ -18,7 +21,11 @@ using Ascenso.Becas.Domain.SeguimientoAcademico.Eventos;
 using Ascenso.Becas.Domain.ValueObjects;
 using Ascenso.Becas.Infrastructure.Persistence.Repositorios;
 using Ascenso.Becas.Infrastructure.Persistence.UnidadDeTrabajo;
+using Ascenso.Becas.Infrastructure.Trabajos;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using NSubstitute;
 
@@ -190,7 +197,12 @@ public sealed class SeguimientoAcademicoPersistenciaTests
         Assert.Equal(4, evaluacionPersistida.Evaluacion?.DetalleCondiciones.Count);
 
         var aplicar = new AplicarConsecuenciaPermanenciaHandler(
-            reportes, unidad, contextoActual, reloj, outbox);
+            reportes, unidad, contextoActual, reloj, outbox,
+            new BecaRepository(contexto), new CalendarioDesembolsoRepository(contexto),
+            Substitute.For<IMovimientoPresupuestoPrograma>(),
+            Substitute.For<IIntencionMovimientoFinancieroStore>(),
+            Substitute.For<IOtpClient>(),
+            Substitute.For<IIntentoRevocacionAcademicaStore>());
         await Assert.ThrowsAsync<ConflictoOperacionException>(() =>
             aplicar.HandleAsync(new AplicarConsecuenciaPermanenciaCommand(reporte.Id)));
 
@@ -292,10 +304,21 @@ public sealed class SeguimientoAcademicoPersistenciaTests
             reporte.Id, true, "Promedio menor al mínimo",
             "Presentar plan de recuperación académica"));
 
+        var movimientos = Substitute.For<IMovimientoPresupuestoPrograma>();
+        movimientos.AsegurarDisponibleAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new DependenciaNoDisponibleException("MS-PRG")));
         var aplicar = new AplicarConsecuenciaPermanenciaHandler(
-            reportes, unidad, contextoActual, reloj, outbox);
-        await Assert.ThrowsAsync<ConflictoOperacionException>(() =>
-            aplicar.HandleAsync(new AplicarConsecuenciaPermanenciaCommand(reporte.Id)));
+            reportes, unidad, contextoActual, reloj, outbox,
+            new BecaRepository(contexto), new CalendarioDesembolsoRepository(contexto),
+            movimientos, Substitute.For<IIntencionMovimientoFinancieroStore>(),
+            Substitute.For<IOtpClient>(),
+            Substitute.For<IIntentoRevocacionAcademicaStore>());
+        if (consecuencia == ConsecuenciaPermanencia.Suspension)
+            await Assert.ThrowsAsync<DependenciaNoDisponibleException>(() =>
+                aplicar.HandleAsync(new AplicarConsecuenciaPermanenciaCommand(reporte.Id)));
+        else
+            await Assert.ThrowsAsync<SolicitudInvalidaException>(() =>
+                aplicar.HandleAsync(new AplicarConsecuenciaPermanenciaCommand(reporte.Id)));
 
         Assert.Single(eventos.OfType<ReporteAcademicoEntregadoEvento>());
         Assert.Single(eventos.OfType<AlertaReporteAcademicoTardioEvento>());
@@ -312,6 +335,386 @@ public sealed class SeguimientoAcademicoPersistenciaTests
         Assert.Equal(EstadoConsecuencia.Confirmada,
             reportePersistido.Evaluacion?.EstadoConfirmacion);
         Assert.Null(reportePersistido.Evaluacion?.ConsecuenciaAplicada);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SuspensionAcademicaConMovimientoConfirmadoORechazadoMantieneConsistencia(
+        bool fallarMovimiento)
+    {
+        var datos = DatosPrueba.CrearDatosBeca();
+        var operacion = DatosPrueba.CrearContextoOperacion();
+        var beca = Beca.CrearOtorgada(datos, operacion);
+        var oferta = beca.EmitirOferta(DatosPrueba.CrearDatosOferta(datos) with
+        {
+            CondicionesSnapshot = new CondicionesPermanencia(
+                13m, 4, 1, 40, ConsecuenciaPermanencia.Suspension)
+        }, operacion);
+        beca.AceptarOferta(oferta.Id, operacion);
+        await using (var inicio = _fixture.CrearContexto())
+        {
+            inicio.Becas.Add(beca);
+            await inicio.SaveChangesAsync();
+        }
+
+        await using var contexto = _fixture.CrearContexto();
+        var reportes = new ReporteAcademicoRepository(contexto);
+        var unidad = new UnidadDeTrabajo(contexto);
+        var calendario = Substitute.For<ICalendarioAcademicoPrograma>();
+        calendario.ObtenerFechaLimiteReporteAsync(beca.ProgramaBecaId,
+            beca.PeriodoVigenteActualId, Arg.Any<CancellationToken>())
+            .Returns(new DateOnly(2026, 2, 28));
+        var outbox = Substitute.For<IOutboxBeca>();
+        var actual = Substitute.For<IContextoOperacionActual>();
+        actual.UsuarioId.Returns(Guid.CreateVersion7());
+        actual.CorrelationId.Returns(Guid.CreateVersion7().ToString());
+        var reloj = Substitute.For<IClock>();
+        reloj.UtcNow.Returns(DatosPrueba.FechaBase);
+        var registrar = new RegistrarReporteAcademicoHandler(
+            new BecaRepository(contexto), reportes, calendario, unidad,
+            outbox, actual, reloj);
+        var datosReporte = CrearComandoRegistro(beca.Id,
+            beca.PeriodoVigenteActualId, FuenteReporte.Becario);
+        datosReporte = datosReporte with { PromedioPeriodo = 12m };
+        var reporte = await registrar.HandleAsync(datosReporte);
+        var evaluar = new EvaluarPermanenciaHandler(reportes,
+            new BecaRepository(contexto), unidad, actual, reloj, outbox);
+        var evaluacion = await evaluar.HandleAsync(
+            new EvaluarPermanenciaCommand(reporte.Id));
+        Assert.Equal(ConsecuenciaPermanencia.Suspension,
+            evaluacion.ConsecuenciaRecomendada);
+        var confirmar = new ConfirmarEvaluacionPermanenciaHandler(
+            reportes, unidad, actual, reloj);
+        await confirmar.HandleAsync(new ConfirmarEvaluacionPermanenciaCommand(
+            reporte.Id, true, "Promedio menor al mínimo del programa",
+            "Presentar un plan de recuperación académica"));
+
+        var movimientos = Substitute.For<IMovimientoPresupuestoPrograma>();
+        if (fallarMovimiento)
+            movimientos.RegistrarAsync(Arg.Any<MovimientoPresupuestoPrograma>(),
+                    Arg.Any<CancellationToken>())
+                .Returns(Task.FromException(
+                    new DependenciaNoDisponibleException("MS-PRG")));
+        var intenciones = Substitute.For<IIntencionMovimientoFinancieroStore>();
+        var aplicar = new AplicarConsecuenciaPermanenciaHandler(
+            reportes, unidad, actual, reloj, outbox,
+            new BecaRepository(contexto), new CalendarioDesembolsoRepository(contexto),
+            movimientos, intenciones, Substitute.For<IOtpClient>(),
+            Substitute.For<IIntentoRevocacionAcademicaStore>());
+        if (fallarMovimiento)
+            await Assert.ThrowsAsync<DependenciaNoDisponibleException>(() =>
+                aplicar.HandleAsync(new AplicarConsecuenciaPermanenciaCommand(reporte.Id)));
+        else
+        {
+            var aplicada = await aplicar.HandleAsync(
+                new AplicarConsecuenciaPermanenciaCommand(reporte.Id));
+            Assert.Equal(ConsecuenciaPermanencia.Suspension,
+                aplicada.ConsecuenciaAplicada);
+        }
+        await movimientos.Received(1).RegistrarAsync(
+            Arg.Is<MovimientoPresupuestoPrograma>(item =>
+                item.BecaId == beca.Id
+                && item.Tipo == TipoMovimientoPresupuestoPrograma.Suspension
+                && item.Monto == beca.MontoComprometidoPeriodoActual),
+            Arg.Any<CancellationToken>());
+        await intenciones.Received(1).GuardarAsync(
+            Arg.Is<IntencionMovimientoFinanciero>(item =>
+                item.ConsecuenciaAcademica != null
+                && item.ConsecuenciaAcademica.ReporteAcademicoId == reporte.Id),
+            Arg.Any<CancellationToken>());
+        await using var lectura = _fixture.CrearContexto();
+        var becaGuardada = await new BecaRepository(lectura).ObtenerPorIdAsync(beca.Id);
+        var reporteGuardado = await lectura.ReportesAcademicos
+            .Include(item => item.Evaluacion)
+            .SingleAsync(item => item.Id == reporte.Id);
+        if (fallarMovimiento)
+        {
+            Assert.Equal(EstadoBeca.Activa, becaGuardada!.Estado);
+            Assert.Null(reporteGuardado.Evaluacion?.ConsecuenciaAplicada);
+            await intenciones.DidNotReceive().EliminarEnTransaccionAsync(
+                Arg.Any<string>(), Arg.Any<CancellationToken>());
+        }
+        else
+        {
+            Assert.Equal(EstadoBeca.Suspendida, becaGuardada!.Estado);
+            Assert.Contains(becaGuardada.Suspensiones, item =>
+                item.TipoSuspension == TipoSuspensionBeca.IncumplimientoAcademico);
+            Assert.Equal(ConsecuenciaPermanencia.Suspension,
+                reporteGuardado.Evaluacion?.ConsecuenciaAplicada);
+            await outbox.Received(1).EncolarAsync(
+                Arg.Is<IDomainEvent>(item => item is DesembolsosBecaSuspendidosEvento),
+                Arg.Any<int>(), Arg.Any<CancellationToken>());
+            await outbox.Received(1).EncolarAsync(
+                Arg.Is<IDomainEvent>(item => item is ConsecuenciaPermanenciaAplicadaEvento),
+                Arg.Any<int>(), Arg.Any<CancellationToken>());
+            await Assert.ThrowsAsync<ConflictoOperacionException>(() =>
+                aplicar.HandleAsync(new AplicarConsecuenciaPermanenciaCommand(reporte.Id)));
+            await movimientos.Received(1).RegistrarAsync(
+                Arg.Any<MovimientoPresupuestoPrograma>(), Arg.Any<CancellationToken>());
+        }
+    }
+
+    [Theory]
+    [InlineData("confirmada")]
+    [InlineData("otp-rechazado")]
+    [InlineData("otp-ambiguo")]
+    [InlineData("movimiento-fallido")]
+    public async Task RevocacionAcademicaExigeOtpYConfirmaMovimientoAntesDeAplicarse(
+        string escenario)
+    {
+        var operacion = DatosPrueba.CrearContextoOperacion();
+        var datos = DatosPrueba.CrearDatosBeca();
+        var beca = Beca.CrearOtorgada(datos, operacion);
+        var oferta = beca.EmitirOferta(DatosPrueba.CrearDatosOferta(datos) with
+        {
+            CondicionesSnapshot = new CondicionesPermanencia(
+                13m, 4, 1, 40, ConsecuenciaPermanencia.Revocacion)
+        }, operacion);
+        beca.AceptarOferta(oferta.Id, operacion);
+        var montoPendiente = beca.MontoComprometidoPeriodoActual;
+        var fechaInicio = new DateOnly(2026, 9, 1);
+        var calendario = CalendarioDesembolso.Programar(beca.Id,
+            beca.PeriodoVigenteActualId, FrecuenciaDesembolso.Mensual,
+            DestinatarioPago.Institucion, 200m, fechaInicio,
+            fechaInicio.AddMonths(1),
+            [new CuotaProgramada(1, fechaInicio, 100m),
+                new CuotaProgramada(2, fechaInicio.AddMonths(1), 100m)], operacion);
+        var reporte = ReporteAcademico.Registrar(new DatosReporteAcademico(
+            beca.Id, beca.PeriodoVigenteActualId, 12m, 5, 0, 0, 20,
+            EstadoMatricula.Matriculado, "gs://becas/reportes/notas.pdf",
+            new string('a', 64), 1024, "application/pdf", FuenteReporte.Becario,
+            Guid.CreateVersion7(), new DateOnly(2026, 3, 1), 40,
+            "gs://becas/servicio/constancia.pdf", new string('b', 64)), operacion);
+        reporte.IniciarRevision(operacion);
+        reporte.Evaluar(oferta.CondicionesSnapshot, operacion);
+        const string motivo = "Promedio menor al mínimo del programa";
+        reporte.DecidirConsecuencia(true, motivo,
+            "Notificar la decisión al becario", operacion);
+        reporte.ResolverRevision(true, operacion);
+        await using (var inicio = _fixture.CrearContexto())
+        {
+            inicio.Becas.Add(beca);
+            inicio.CalendariosDesembolso.Add(calendario);
+            inicio.ReportesAcademicos.Add(reporte);
+            await inicio.SaveChangesAsync();
+        }
+
+        await using var contexto = _fixture.CrearContexto();
+        var autorizacionOtpId = Guid.CreateVersion7();
+        var usuario = Guid.CreateVersion7();
+        var actual = Substitute.For<IContextoOperacionActual>();
+        actual.UsuarioId.Returns(usuario);
+        actual.CorrelationId.Returns(Guid.CreateVersion7().ToString());
+        actual.AutorizacionOtpId.Returns(autorizacionOtpId);
+        var reloj = Substitute.For<IClock>();
+        reloj.UtcNow.Returns(DatosPrueba.FechaBase);
+        var otp = Substitute.For<IOtpClient>();
+        otp.ConsumirAsync(Arg.Any<Guid>(), Arg.Any<Guid>(),
+                Arg.Any<TipoOperacionOTP>(), Arg.Any<string>(), Arg.Any<Guid>(),
+                Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new ResultadoConsumoOtp(escenario != "otp-rechazado",
+                escenario == "otp-rechazado" ? "OTP_INVALIDO" : null));
+        if (escenario == "otp-ambiguo")
+            otp.ConsumirAsync(Arg.Any<Guid>(), Arg.Any<Guid>(),
+                    Arg.Any<TipoOperacionOTP>(), Arg.Any<string>(), Arg.Any<Guid>(),
+                    Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+                .Returns(Task.FromException<ResultadoConsumoOtp>(
+                    new DependenciaNoDisponibleException("MS-PLT")));
+        var movimientos = Substitute.For<IMovimientoPresupuestoPrograma>();
+        if (escenario == "movimiento-fallido")
+            movimientos.RegistrarAsync(Arg.Any<MovimientoPresupuestoPrograma>(),
+                    Arg.Any<CancellationToken>())
+                .Returns(Task.FromException(new DependenciaNoDisponibleException("MS-PRG")));
+        var outbox = Substitute.For<IOutboxBeca>();
+        var aplicar = new AplicarConsecuenciaPermanenciaHandler(
+            new ReporteAcademicoRepository(contexto), new UnidadDeTrabajo(contexto),
+            actual, reloj, outbox, new BecaRepository(contexto),
+            new CalendarioDesembolsoRepository(contexto), movimientos,
+            Substitute.For<IIntencionMovimientoFinancieroStore>(), otp,
+            new IntentoRevocacionAcademicaStore(contexto));
+        var comando = new AplicarConsecuenciaPermanenciaCommand(reporte.Id, "123456");
+
+        if (escenario == "otp-rechazado")
+            await Assert.ThrowsAsync<OperacionNoPermitidaException>(
+                () => aplicar.HandleAsync(comando));
+        else if (escenario is "otp-ambiguo" or "movimiento-fallido")
+            await Assert.ThrowsAsync<DependenciaNoDisponibleException>(
+                () => aplicar.HandleAsync(comando));
+        else
+            Assert.Equal(ConsecuenciaPermanencia.Revocacion,
+                (await aplicar.HandleAsync(comando)).ConsecuenciaAplicada);
+
+        var huella = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes($"{beca.Id:N}|{motivo}")));
+        await otp.Received(1).ConsumirAsync(autorizacionOtpId, usuario,
+            TipoOperacionOTP.RevocarBeca, "BECA", beca.Id, huella, "123456",
+            Arg.Any<CancellationToken>());
+        await movimientos.Received(escenario is "otp-rechazado" or "otp-ambiguo" ? 0 : 1)
+            .RegistrarAsync(Arg.Is<MovimientoPresupuestoPrograma>(item =>
+                item.BecaId == beca.Id
+                && item.Tipo == TipoMovimientoPresupuestoPrograma.Revocacion
+                && item.Monto == montoPendiente), Arg.Any<CancellationToken>());
+
+        await using var lectura = _fixture.CrearContexto();
+        var becaGuardada = await new BecaRepository(lectura).ObtenerPorIdAsync(beca.Id);
+        var calendarioGuardado = await new CalendarioDesembolsoRepository(lectura)
+            .ObtenerPorBecaYPeriodoAsync(beca.Id, beca.PeriodoVigenteActualId);
+        var reporteGuardado = await lectura.ReportesAcademicos
+            .Include(item => item.Evaluacion)
+            .SingleAsync(item => item.Id == reporte.Id);
+        if (escenario == "confirmada")
+        {
+            Assert.Equal(EstadoBeca.Revocada, becaGuardada!.Estado);
+            Assert.All(calendarioGuardado!.Desembolsos,
+                item => Assert.Equal(EstadoDesembolso.Cancelado, item.Estado));
+            Assert.Equal(ConsecuenciaPermanencia.Revocacion,
+                reporteGuardado.Evaluacion?.ConsecuenciaAplicada);
+            await outbox.Received(1).EncolarAsync(
+                Arg.Is<IDomainEvent>(item => item is ConsecuenciaPermanenciaAplicadaEvento),
+                Arg.Any<int>(), Arg.Any<CancellationToken>());
+        }
+        else
+        {
+            Assert.Equal(EstadoBeca.Activa, becaGuardada!.Estado);
+            Assert.All(calendarioGuardado!.Desembolsos,
+                item => Assert.Equal(EstadoDesembolso.Programado, item.Estado));
+            Assert.Null(reporteGuardado.Evaluacion?.ConsecuenciaAplicada);
+            await outbox.DidNotReceive().EncolarAsync(
+                Arg.Is<IDomainEvent>(item => item is ConsecuenciaPermanenciaAplicadaEvento),
+                Arg.Any<int>(), Arg.Any<CancellationToken>());
+        }
+        await using var conexion = new NpgsqlConnection(
+            lectura.Database.GetConnectionString());
+        await conexion.OpenAsync();
+        await using var consultaIntento = new NpgsqlCommand("""
+            SELECT count(*) FROM becas.intento_revocacion_academica
+            WHERE reporte_id = @reporte
+            """, conexion);
+        consultaIntento.Parameters.AddWithValue("reporte", reporte.Id);
+        var pendientes = (long)(await consultaIntento.ExecuteScalarAsync())!;
+        Assert.Equal(escenario is "otp-ambiguo" or "movimiento-fallido" ? 1 : 0,
+            pendientes);
+        if (pendientes == 1)
+        {
+            await using var reintento = _fixture.CrearContexto();
+            var aplicarOtraVez = new AplicarConsecuenciaPermanenciaHandler(
+                new ReporteAcademicoRepository(reintento),
+                new UnidadDeTrabajo(reintento), actual, reloj, outbox,
+                new BecaRepository(reintento),
+                new CalendarioDesembolsoRepository(reintento), movimientos,
+                Substitute.For<IIntencionMovimientoFinancieroStore>(), otp,
+                new IntentoRevocacionAcademicaStore(reintento));
+            await Assert.ThrowsAsync<ConflictoOperacionException>(() =>
+                aplicarOtraVez.HandleAsync(
+                    new AplicarConsecuenciaPermanenciaCommand(reporte.Id, "654321")));
+            await otp.Received(1).ConsumirAsync(Arg.Any<Guid>(), Arg.Any<Guid>(),
+                Arg.Any<TipoOperacionOTP>(), Arg.Any<string>(), Arg.Any<Guid>(),
+                Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        }
+    }
+
+    [Fact]
+    public async Task ReconciliacionAcademicaRepiteClaveYAutorTrasAckRemotoYRollbackLocal()
+    {
+        var datos = DatosPrueba.CrearDatosBeca();
+        var operacion = DatosPrueba.CrearContextoOperacion();
+        var beca = Beca.CrearOtorgada(datos, operacion);
+        var oferta = beca.EmitirOferta(DatosPrueba.CrearDatosOferta(datos) with
+        {
+            CondicionesSnapshot = new CondicionesPermanencia(
+                13m, 4, 1, 40, ConsecuenciaPermanencia.Suspension)
+        }, operacion);
+        beca.AceptarOferta(oferta.Id, operacion);
+        var reporte = ReporteAcademico.Registrar(new DatosReporteAcademico(
+            beca.Id, beca.PeriodoVigenteActualId, 12m, 5, 0, 0, 20,
+            EstadoMatricula.Matriculado, "gs://becas/reportes/notas.pdf",
+            new string('a', 64), 1024, "application/pdf", FuenteReporte.Becario,
+            Guid.CreateVersion7(), new DateOnly(2026, 3, 1), 40,
+            "gs://becas/servicio/constancia.pdf", new string('b', 64)), operacion);
+        reporte.IniciarRevision(operacion);
+        reporte.Evaluar(oferta.CondicionesSnapshot, operacion);
+        reporte.DecidirConsecuencia(true,
+            "Promedio menor al mínimo del programa",
+            "Presentar un plan de recuperación académica", operacion);
+        reporte.ResolverRevision(true, operacion);
+        await using (var inicio = _fixture.CrearContexto())
+        {
+            inicio.Becas.Add(beca);
+            inicio.ReportesAcademicos.Add(reporte);
+            await inicio.SaveChangesAsync();
+        }
+
+        var claves = new List<string>();
+        var movimientos = Substitute.For<IMovimientoPresupuestoPrograma>();
+        movimientos.RegistrarAsync(Arg.Any<MovimientoPresupuestoPrograma>(),
+                Arg.Any<CancellationToken>())
+            .Returns(llamada =>
+            {
+                claves.Add(llamada.Arg<MovimientoPresupuestoPrograma>().ClaveIdempotencia);
+                return Task.CompletedTask;
+            });
+        var autorOriginal = Guid.CreateVersion7();
+        var actual = Substitute.For<IContextoOperacionActual>();
+        actual.UsuarioId.Returns(autorOriginal);
+        actual.CorrelationId.Returns(Guid.CreateVersion7().ToString());
+        var reloj = Substitute.For<IClock>();
+        reloj.UtcNow.Returns(DatosPrueba.FechaBase);
+        var comando = new AplicarConsecuenciaPermanenciaCommand(reporte.Id);
+
+        await using (var fallida = _fixture.CrearContexto())
+        {
+            var outbox = Substitute.For<IOutboxBeca>();
+            outbox.EncolarAsync(Arg.Any<IDomainEvent>(), Arg.Any<int>(),
+                    Arg.Any<CancellationToken>())
+                .Returns(Task.FromException(new InvalidOperationException("Fallo local.")));
+            var aplicar = new AplicarConsecuenciaPermanenciaHandler(
+                new ReporteAcademicoRepository(fallida), new UnidadDeTrabajo(fallida),
+                actual, reloj, outbox, new BecaRepository(fallida),
+                new CalendarioDesembolsoRepository(fallida), movimientos,
+                new IntencionMovimientoFinancieroStore(fallida),
+                Substitute.For<IOtpClient>(),
+                Substitute.For<IIntentoRevocacionAcademicaStore>());
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                aplicar.HandleAsync(comando));
+        }
+
+        Assert.Single(claves);
+        await using var recuperacion = _fixture.CrearContexto();
+        var store = new IntencionMovimientoFinancieroStore(recuperacion);
+        var pendiente = await store.ObtenerAsync(claves[0]);
+        Assert.NotNull(pendiente);
+        Assert.Equal(autorOriginal, pendiente.Contexto.UsuarioAutorId);
+        Assert.Equal(EstadoBeca.Activa,
+            (await recuperacion.Becas.SingleAsync(item => item.Id == beca.Id)).Estado);
+        actual.UsuarioId.Returns(Guid.CreateVersion7());
+        reloj.UtcNow.Returns(DatosPrueba.FechaBase.AddDays(2));
+        var aplicarRecuperacion = new AplicarConsecuenciaPermanenciaHandler(
+            new ReporteAcademicoRepository(recuperacion),
+            new UnidadDeTrabajo(recuperacion), actual, reloj,
+            Substitute.For<IOutboxBeca>(), new BecaRepository(recuperacion),
+            new CalendarioDesembolsoRepository(recuperacion), movimientos, store,
+            Substitute.For<IOtpClient>(),
+            Substitute.For<IIntentoRevocacionAcademicaStore>());
+        using var proveedor = new ServiceCollection()
+            .AddSingleton(aplicarRecuperacion).BuildServiceProvider();
+        var job = new ReconciliarMovimientosFinancierosJob(store, proveedor,
+            Options.Create(new OpcionesTrabajosHangfire()),
+            NullLogger<ReconciliarMovimientosFinancierosJob>.Instance);
+        await job.Ejecutar();
+
+        Assert.Equal([claves[0], claves[0]], claves);
+        Assert.Null(await store.ObtenerAsync(claves[0]));
+        await using var lectura = _fixture.CrearContexto();
+        var restaurada = await new BecaRepository(lectura).ObtenerPorIdAsync(beca.Id);
+        var evaluacion = await lectura.ReportesAcademicos
+            .Include(item => item.Evaluacion)
+            .SingleAsync(item => item.Id == reporte.Id);
+        Assert.Equal(EstadoBeca.Suspendida, restaurada!.Estado);
+        var suspension = Assert.Single(restaurada.Suspensiones);
+        Assert.Equal(autorOriginal, suspension.RegistradaPorCoordinadorId);
+        Assert.Equal(ConsecuenciaPermanencia.Suspension,
+            evaluacion.Evaluacion?.ConsecuenciaAplicada);
     }
 
     [Fact]

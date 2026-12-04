@@ -459,6 +459,12 @@ public sealed class ClientesInternosTests
                 .WithBody(JsonSerializer.Serialize(new
                 {
                     programaBecaId = programaId,
+                    codigo = "PROG-BECAS",
+                    nombre = "Programa de becas de prueba",
+                    duracionPeriodos = 4,
+                    permiteAcumulacion = false,
+                    requiereCompromisoFirmado = true,
+                    estado = "ACTIVO",
                     carreraId,
                     periodoAcademicoId = periodoId,
                     universidadAliadaId = universidadId,
@@ -510,6 +516,9 @@ public sealed class ClientesInternosTests
         resultado.CostoMatricula.CostoMatriculaReferenciaId.Should().Be(costoId);
         resultado.CostoMatricula.MontoReferenciaMatricula.Should().Be(1500m);
         resultado.Convenio.ConvenioId.Should().Be(convenioId);
+        resultado.Nombre.Should().Be("Programa de becas de prueba");
+        resultado.DuracionPeriodos.Should().Be(4);
+        resultado.RequiereCompromisoFirmado.Should().BeTrue();
 
         var peticion = servidor.LogEntries.Should().ContainSingle().Subject.RequestMessage!;
         peticion.Headers![CorrelacionConstantes.Encabezado]!.Single().Should().Be(Correlacion);
@@ -588,6 +597,12 @@ public sealed class ClientesInternosTests
                 .WithBody(JsonSerializer.Serialize(new
                 {
                     programaBecaId = programaId,
+                    codigo = "PROG-BECAS",
+                    nombre = "Programa de becas de prueba",
+                    duracionPeriodos = 4,
+                    permiteAcumulacion = false,
+                    requiereCompromisoFirmado = false,
+                    estado = "ACTIVO",
                     carreraId,
                     periodoAcademicoId = periodoId,
                     universidadAliadaId = universidadId,
@@ -805,6 +820,55 @@ public sealed class ClientesInternosTests
         cuerpo.RootElement.GetProperty("huellaPayload").GetString()
             .Should().Be("huella-payload");
         cuerpo.RootElement.GetProperty("codigo").GetString().Should().Be("123456");
+    }
+
+    [Theory]
+    [InlineData(200, "")]
+    [InlineData(200, "{")]
+    [InlineData(200, "null")]
+    [InlineData(200, "{}")]
+    [InlineData(201, "{\"consumido\":true}")]
+    public async Task Debe_FallarCerrado_Cuando_MS_PLTNoConfirmaElConsumoOtp(
+        int estado, string cuerpo)
+    {
+        using var servidor = WireMockServer.Start();
+        servidor.Given(Request.Create()
+                .WithPath("/internal/v1/otp/consumir").UsingPost())
+            .RespondWith(Response.Create()
+                .WithStatusCode(estado)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(cuerpo));
+
+        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        var accion = () => new OtpClient(cliente, new CorrelacionFija())
+            .ConsumirAsync(Guid.CreateVersion7(), Guid.CreateVersion7(),
+                TipoOperacionOTP.ConfirmarDesembolso, "DESEMBOLSO", Guid.CreateVersion7(),
+                "huella-payload", "123456");
+
+        var excepcion = await accion.Should().ThrowAsync<DependenciaNoDisponibleException>();
+        excepcion.Which.Codigo.Should().Be("DEPENDENCIA_NO_DISPONIBLE");
+        excepcion.Which.Dependencia.Should().Be("MS-PLT");
+    }
+
+    [Fact]
+    public async Task Debe_RechazarElOtp_Cuando_MS_PLTRespondeConsumidoFalso()
+    {
+        using var servidor = WireMockServer.Start();
+        servidor.Given(Request.Create()
+                .WithPath("/internal/v1/otp/consumir").UsingPost())
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody("""{"consumido":false,"codigoError":"OTP_INVALIDO"}"""));
+
+        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        var resultado = await new OtpClient(cliente, new CorrelacionFija())
+            .ConsumirAsync(Guid.CreateVersion7(), Guid.CreateVersion7(),
+                TipoOperacionOTP.ConfirmarDesembolso, "DESEMBOLSO", Guid.CreateVersion7(),
+                "huella-payload", "123456");
+
+        resultado.Consumido.Should().BeFalse();
+        resultado.CodigoError.Should().Be("OTP_INVALIDO");
     }
 
     [Theory]

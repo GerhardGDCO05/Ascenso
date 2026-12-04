@@ -4,6 +4,8 @@ using Ascenso.Becas.Application.Despacho;
 using Ascenso.Becas.Application.Excepciones;
 using Ascenso.Becas.Application.Otorgamiento.Dtos;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
+using Ascenso.Becas.Application.SeguimientoAcademico.Comandos.AplicarConsecuenciaPermanencia;
+using Ascenso.Becas.Application.SeguimientoAcademico.Comandos.ConfirmarEvaluacionPermanencia;
 using Ascenso.Becas.Application.SeguimientoAcademico.Comandos.EvaluarPermanencia;
 using Ascenso.Becas.Application.SeguimientoAcademico.Comandos.RegistrarReporteAcademico;
 using Ascenso.Becas.Application.SeguimientoAcademico.Consultas.ObtenerEvaluacionPermanencia;
@@ -141,6 +143,42 @@ public sealed class ReportesAcademicosController : ControllerBase
         return Ok(resultado);
     }
 
+    [HttpPost("{reporteId:guid}/consecuencia")]
+    [Authorize(Roles = PoliticasSeguridad.RolCoordinadorPrograma)]
+    [Authorize(Policy = PoliticasSeguridad.Requiere2FA)]
+    [ProducesResponseType(typeof(EvaluacionPermanenciaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<EvaluacionPermanenciaDto>> AplicarConsecuencia(
+        Guid becaId, Guid reporteId, [FromBody] AplicarConsecuenciaRequest solicitud,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(solicitud);
+        await AutorizarCoordinadorAsync(becaId, reporteId, cancellationToken);
+        var resultado = await _comandos.EnviarAsync<
+            AplicarConsecuenciaPermanenciaCommand, EvaluacionPermanenciaDto>(
+            new AplicarConsecuenciaPermanenciaCommand(reporteId, solicitud.CodigoOtp),
+            cancellationToken);
+        return Ok(resultado);
+    }
+
+    [HttpPost("{reporteId:guid}/evaluaciones/confirmacion")]
+    [Authorize(Roles = PoliticasSeguridad.RolCoordinadorPrograma)]
+    [Authorize(Policy = PoliticasSeguridad.Requiere2FA)]
+    [ProducesResponseType(typeof(EvaluacionPermanenciaDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<EvaluacionPermanenciaDto>> ConfirmarEvaluacion(
+        Guid becaId, Guid reporteId, [FromBody] ConfirmarEvaluacionRequest solicitud,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(solicitud);
+        await AutorizarCoordinadorAsync(becaId, reporteId, cancellationToken);
+        var resultado = await _comandos.EnviarAsync<
+            ConfirmarEvaluacionPermanenciaCommand, EvaluacionPermanenciaDto>(
+            new ConfirmarEvaluacionPermanenciaCommand(reporteId,
+                solicitud.Confirmar, solicitud.MotivoDecision,
+                solicitud.SiguientePasoBecario), cancellationToken);
+        return Ok(resultado);
+    }
+
     [HttpGet("{reporteId:guid}")]
     [ProducesResponseType(typeof(ReporteAcademicoDto), StatusCodes.Status200OK)]
     public async Task<ActionResult<ReporteAcademicoDto>> Obtener(
@@ -250,4 +288,9 @@ public sealed class ReportesAcademicosController : ControllerBase
         Guid UniversidadAliadaId, IFormFile? Archivo, string? HashSha256,
         int? HorasServicioCumplidas, string? UrlComprobanteServicio,
         string? HashComprobanteServicioSha256);
+
+    public sealed record AplicarConsecuenciaRequest(string? CodigoOtp);
+
+    public sealed record ConfirmarEvaluacionRequest(bool Confirmar,
+        string MotivoDecision, string SiguientePasoBecario);
 }

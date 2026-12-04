@@ -151,7 +151,8 @@ public sealed class SolicitudRenovacionPersistenciaTests
                 periodoNuevoId, costoNuevoId, 1600m, reservaId,
                 new PoliticaCobertura(TipoCobertura.Parcial, 60m, 0m, "USD"),
                 condicionesNuevas, false, false,
-                $"BECA-{Guid.NewGuid():N}"[..20], null), contexto);
+                $"BECA-{Guid.NewGuid():N}"[..20], null,
+                "Programa del nuevo periodo", true), contexto);
             sucesoraId = sucesora.Id;
             var decision = DatosPrueba.CrearContextoOperacion();
             solicitud.Aprobar("Rendimiento y reserva confirmados", decision);

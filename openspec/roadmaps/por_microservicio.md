@@ -61,7 +61,7 @@
 
 - [ ] **RF-15**: Emisión de carta de otorgamiento / Oferta (flujo base implementado; integraciones pendientes)
 - [ ] **RF-16**: Aceptación o rechazo formal de la beca (flujo base implementado; cierre de reserva pendiente)
-- [x] **RF-17**: Firma de compromiso del becario
+- [x] **RF-17**: Firma de compromiso del becario (HU-17.1 y HU-17.2 cubiertas con pruebas de dominio, aplicación y API)
 - [ ] **RF-19**: Programación de calendarios de desembolsos
 - [ ] **RF-20**: Registro y confirmación de pagos con OTP
 - [ ] **RF-21**: Suspensión temporal de desembolsos
@@ -70,6 +70,8 @@
 - [ ] **RF-25**: Evaluación de cumplimiento de condiciones de permanencia
 - [ ] **RF-26**: Solicitud y evaluación de renovación / Cadena de becas
 - [ ] **RF-27**: Solicitud de pausa o aplazamiento
+
+**Revisión de cierre MS-BEC:** RF-17 conserva su marca por las dos HUs locales verificadas. RF-15 y RF-16 esperan 15.1, 15.3, 15.4 y 15.6; RF-19 a RF-27 conservan tareas abiertas en las secciones 16–20. Las contribuciones de MS-BEC a RF-18 y RF-28 no cierran las consultas de MS-AUD. Se volverán a evaluar las marcas de RF-15/16/17 cuando terminen las integraciones de la sección 15.
 
 ## 📊 MS-AUD (Auditoría y Reportería CQRS)
 

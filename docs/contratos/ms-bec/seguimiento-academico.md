@@ -30,7 +30,10 @@ compartido.
 
 La API expone `POST /api/v1/becas/{becaId}/reportes-academicos` con formulario
 multipart y `POST /api/v1/becas/{becaId}/reportes-academicos/{reporteId}/evaluaciones`
-para coordinación con 2FA. La carga exige PDF de hasta 5 MB, firma `%PDF-` y
+para coordinación con 2FA. La decisión explícita del coordinador usa
+`POST /api/v1/becas/{becaId}/reportes-academicos/{reporteId}/evaluaciones/confirmacion`
+con `confirmar`, `motivoDecision` y `siguientePasoBecario`; exige el mismo rol,
+2FA y alcance sobre la beca. La carga exige PDF de hasta 5 MB, firma `%PDF-` y
 SHA-256 coincidente; el becario debe ser dueño de la beca. La evaluación exige
 alcance sobre el programa. Las consultas de reporte y evaluación verifican la
 misma propiedad o alcance antes de devolver datos.
@@ -53,7 +56,7 @@ recomendada sin publicar calificaciones ni datos socioeconómicos.
 confirmada. El llamado de atención conserva su trazabilidad en
 `EvaluacionPermanencia`, la auditoría de `ReporteAcademico` y el evento. Según
 el DDD, `HistorialEstadoBeca` registra únicamente transiciones de estado de
-beca, oferta o compromiso; una suspensión o revocación académica se registrará
-allí cuando se ejecute su transición real. La entrega repetida con igual
+beca, oferta o compromiso; una suspensión o revocación académica se registra
+allí al ejecutar su transición real. La entrega repetida con igual
 `Idempotency-Key` y contenido devuelve la respuesta anterior sin ejecutar de
 nuevo el comando ni encolar otro evento.

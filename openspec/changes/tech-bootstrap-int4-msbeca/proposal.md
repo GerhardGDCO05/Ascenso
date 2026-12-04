@@ -1,6 +1,6 @@
 ## Why
 
-`MS-BEC` es el microservicio Core de `BC-05`, `BC-06` (parcial) y `BC-07`, y hoy el repositorio solo contiene la especificación de dominio: no existe solución, base de datos ni código ejecutable. Sin una fundación técnica y una primera rebanada vertical de otorgamiento, `MS-POS` no puede completar el ciclo de adjudicación, `MS-PRG` no puede confirmar reservas de cupo/presupuesto y el equipo no tiene una base sobre la cual construir desembolsos y seguimiento académico.
+`MS-BEC` es el microservicio Core de `BC-05`, `BC-06` (parcial) y `BC-07`. Este cambio comenzó para crear su fundación técnica y la primera rebanada vertical de otorgamiento. El plan activo conserva la continuidad de desembolsos, seguimiento académico y renovación y debe mantenerse alineado con DEC-08 del DDD: los catálogos y las mutaciones entre servicios se consultan por REST interno, mientras los eventos informan a auditoría y comunicaciones.
 
 ## What Changes
 
@@ -9,8 +9,8 @@
 - Modelar el primer corte del agregado `Beca`: `Beca`, `OfertaBeca`, `CompromisoBecario` e `HistorialEstadoBeca`, con la máquina de estados de la Tabla 3.2 y las invariantes `RN-BEC-01` y `RN-BEC-02`.
 - Implementar los casos de uso de otorgamiento: emitir oferta, aceptar, rechazar, anular, expirar a los 15 días y consultar becas activas.
 - Exponer la API pública protegida por Keycloak y los endpoints internos `/internal/v1/...` con *Service Tokens* e `Idempotency-Key`.
-- Integrar llamadas síncronas *fail-closed* hacia `MS-POS` (postulación adjudicable) y `MS-PRG` (reserva de cupo/presupuesto), y publicar los eventos de otorgamiento vía MassTransit + RabbitMQ con *Transactional Outbox* e *Idempotent Inbox*.
-- Mantener proyecciones locales de configuración de programa, costo de matrícula y convenio a partir de los eventos publicados por `MS-PRG`, para tomar las fotografías inmutables de la oferta sin consultas síncronas adicionales.
+- Integrar llamadas síncronas *fail-closed* hacia `MS-POS` (postulación adjudicable y otorgamiento) y `MS-PRG` (condiciones oficiales, reserva y transiciones de cupo/presupuesto), y publicar eventos informativos hacia `MS-AUD` y `MS-PLT` mediante MassTransit + RabbitMQ con Outbox local.
+- Consultar por REST la configuración vigente de programa, costo de matrícula y convenio al emitir; tomar fotografías inmutables en la oferta y la beca sin tablas espejo ni consumidores de catálogos de `MS-PRG`.
 - Persistir en PostgreSQL `ascenso_becas` con migraciones EF Core, concurrencia optimista, bloqueo pesimista por fila e índices únicos parciales de no doble beneficio.
 - Configurar Hangfire (`critical`) para `ExpirarOfertaBecaJob`, observabilidad, health checks y un entorno local con Docker Compose.
 - Incorporar pruebas unitarias de dominio, pruebas de integración con Testcontainers y pipeline de CI.
@@ -24,8 +24,9 @@
 
 ### New Capabilities
 
-- `ms-beca/fundacion-servicio`: arranque del microservicio con arquitectura hexagonal, persistencia PostgreSQL, seguridad Keycloak, mensajería Outbox/Inbox, trabajos Hangfire, observabilidad, entorno local y CI.
+- `ms-beca/fundacion-servicio`: arranque del microservicio con arquitectura hexagonal, persistencia PostgreSQL, seguridad Keycloak, publicación Outbox hacia auditoría/comunicaciones, trabajos Hangfire, observabilidad, entorno local y CI.
 - `ms-beca/otorgamiento-beca`: ciclo de otorgamiento de la beca (emisión, aceptación, rechazo, anulación y expiración de `OfertaBeca`), compuerta de `CompromisoBecario`, consulta de becas activas y eventos de integración asociados.
+- `ms-beca/desembolsos-pagos`: programación, ejecución y confirmación de pagos, incidencias, reintentos, datos de pago protegidos y suspensión de desembolsos según las etapas del plan.
 
 ### Modified Capabilities
 
@@ -33,11 +34,11 @@
 
 ## Impact
 
-- **Código nuevo:** solución `Ascenso.Becas.sln` en `Apps/services/ms-becas/` y proyectos de pruebas en `Apps/services/ms-becas/tests/`; no se modifica código existente porque el repositorio no contiene implementación.
-- **Base de datos:** nueva base `ascenso_becas` con esquema `becas`, tablas de MassTransit Outbox/Inbox y Hangfire.
-- **Infraestructura:** RabbitMQ (exchange/colas de `MS-BEC`), PostgreSQL, Keycloak (cliente `ms-bec`, roles y *service accounts*) y almacenamiento local para desarrollo/CI. Queda preparado el adaptador de Google Cloud Storage para cartas y compromisos, sin conectar ni aprovisionar un bucket real. Cloud Storage for Firebase exige Blaze, que puede tener uso sin cargo dentro de sus cuotas, y una identidad externa autorizada.
-- **Integraciones salientes:** `GET /internal/v1/postulaciones/{id}/adjudicable` (`MS-POS`), `POST /internal/v1/programas/{id}/reservas` (`MS-PRG`), `POST /internal/v1/otp/consumir` (`MS-PLT`, solo se deja el puerto y el adaptador listos; se activa en el cambio de revocación).
-- **Integraciones entrantes:** `MS-POS` consume `GET /internal/v1/becas/activas`; `MS-POS`, `MS-PLT` y `MS-AUD` consumen los eventos `OfertaBecaEmitida`, `OfertaBecaRechazada`, `OfertaBecaExpirada`, `OfertaBecaAnulada`, `BecaActivada`, `CompromisoBecarioCargado/Aprobado/Rechazado`.
-- **Eventos consumidos:** `ProgramaBecaConfigurado`, `CostoMatriculaActualizado`, `ConvenioUniversidadRegistrado` y `ConvenioUniversidadVencido` de `MS-PRG`, para alimentar las proyecciones locales de configuración.
-- **Contrato de identidad:** el JWT de Keycloak debe incluir los claims `roles`, `postulante_id`, `programa_ids` y los claims de segundo factor (`acr`/`amr`); `MS-PLT` es responsable de emitirlos.
+- **Código de MS-BEC:** solución `Ascenso.Becas.sln` en `Apps/services/ms-becas/` y proyectos de pruebas en `Apps/services/ms-becas/tests/`; el cambio activo incorpora las etapas posteriores sobre esa implementación.
+- **Base de datos:** base `ascenso_becas` con esquema `becas`, tablas de MassTransit Outbox y Hangfire; las tablas espejo de catálogos se retiran por DEC-08 mediante una migración nueva.
+- **Infraestructura:** RabbitMQ (exchanges de publicación saliente de `MS-BEC` hacia `MS-AUD` y `MS-PLT`), PostgreSQL, Keycloak (cliente `ms-bec`, roles y *service accounts*) y almacenamiento local para desarrollo/CI. Queda preparado el adaptador de Google Cloud Storage para cartas y compromisos, sin conectar ni aprovisionar un bucket real. Cloud Storage for Firebase exige Blaze, que puede tener uso sin cargo dentro de sus cuotas, y una identidad externa autorizada.
+- **Integraciones salientes:** `GET /internal/v1/postulaciones/{id}/adjudicable` y `POST /internal/v1/postulaciones/{id}/otorgar` (`MS-POS`); `GET /internal/v1/programas/{id}/condiciones` y rutas de reserva, activación, liberación y movimientos (`MS-PRG`); `POST /internal/v1/otp/consumir` (`MS-PLT`). Los contratos reales de otros equipos siguen pendientes de validación.
+- **Integraciones entrantes:** `MS-POS` consulta `GET /internal/v1/becas/activas`. Los eventos `OfertaBecaEmitida`, `OfertaBecaRechazada`, `OfertaBecaExpirada`, `OfertaBecaAnulada`, `BecaActivada` y los de compromiso se destinan a `MS-AUD`/`MS-PLT` para auditoría y comunicaciones; las mutaciones de `MS-POS` y `MS-PRG` se hacen por REST.
+- **Eventos consumidos de catálogos:** ninguno. `MS-BEC` no replica por mensajería programa, arancel ni convenio.
+- **Contrato de identidad:** Keycloak emite los JWT con los claims `roles`, `postulante_id`, `programa_ids` y los de segundo factor (`acr`/`amr`); `MS-PLT` es dueño del RBAC de dominio y coordina sus asignaciones con el responsable del realm.
 - **Operación:** workers de Hangfire para expiración de ofertas y jobs de reconciliación de Outbox; trazas, métricas y logs correlacionados por `correlationId`.

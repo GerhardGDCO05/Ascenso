@@ -14,9 +14,11 @@ public sealed class ProgramadorTrabajosHangfireRecurrentes : IHostedService
 {
     public const string ReconciliacionId = "reconciliar-ofertas-pendientes";
     public const string ReconciliacionRenovacionesId = "reconciliar-renovaciones";
+    public const string ReconciliarAprobacionesRenovacionId = "reconciliar-aprobaciones-renovacion";
     public const string DescubrirConclusionesRenovacionId = "descubrir-conclusiones-renovacion";
     public const string ReconciliarEmisionesOfertaId = "reconciliar-emisiones-oferta";
     public const string ReconciliarAceptacionesOfertaId = "reconciliar-aceptaciones-oferta";
+    public const string ReconciliarMovimientosFinancierosId = "reconciliar-movimientos-financieros";
     public const string ReconciliarCalendariosInicialesId = "reconciliar-calendarios-iniciales";
     public const string LimpiezaIdempotenciaId = "limpiar-idempotencia";
     public const string LimpiezaOutboxId = "limpiar-outbox";
@@ -58,6 +60,16 @@ public sealed class ProgramadorTrabajosHangfireRecurrentes : IHostedService
                 TimeZone = TimeZoneInfo.Utc
             });
 
+        _gestor.AddOrUpdate<ReconciliarAprobacionesRenovacionJob>(
+            ReconciliarAprobacionesRenovacionId,
+            RegistroHangfire.ColaCritica,
+            job => job.Ejecutar(CancellationToken.None),
+            $"*/{minutos} * * * *",
+            new RecurringJobOptions
+            {
+                TimeZone = TimeZoneInfo.Utc
+            });
+
         _gestor.AddOrUpdate<DescubrirConclusionesRenovacionJob>(
             DescubrirConclusionesRenovacionId,
             RegistroHangfire.ColaCritica,
@@ -80,6 +92,16 @@ public sealed class ProgramadorTrabajosHangfireRecurrentes : IHostedService
 
         _gestor.AddOrUpdate<ReconciliarAceptacionesOfertaJob>(
             ReconciliarAceptacionesOfertaId,
+            RegistroHangfire.ColaCritica,
+            job => job.Ejecutar(CancellationToken.None),
+            $"*/{minutos} * * * *",
+            new RecurringJobOptions
+            {
+                TimeZone = TimeZoneInfo.Utc
+            });
+
+        _gestor.AddOrUpdate<ReconciliarMovimientosFinancierosJob>(
+            ReconciliarMovimientosFinancierosId,
             RegistroHangfire.ColaCritica,
             job => job.Ejecutar(CancellationToken.None),
             $"*/{minutos} * * * *",

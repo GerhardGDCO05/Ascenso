@@ -104,7 +104,15 @@ public sealed class ProgramasClient : IProgramasClient
             || resultado.PoliticaCobertura is null
             || resultado.CondicionesPermanencia is null
             || resultado.CostoMatricula is null
-            || resultado.Convenio is null)
+            || resultado.Convenio is null
+            || string.IsNullOrWhiteSpace(resultado.Codigo)
+            || resultado.Codigo.Trim().Length > 50
+            || string.IsNullOrWhiteSpace(resultado.Nombre)
+            || resultado.Nombre.Trim().Length > 200
+            || resultado.DuracionPeriodos <= 0
+            || resultado.PermiteAcumulacion is null
+            || resultado.RequiereCompromisoFirmado is null
+            || string.IsNullOrWhiteSpace(resultado.Estado))
         {
             throw new ConfiguracionProgramaNoDisponibleException(
                 programaBecaId,
@@ -187,7 +195,13 @@ public sealed class ProgramasClient : IProgramasClient
                     resultado.Convenio.UniversidadAliadaId,
                     resultado.Convenio.ConvenioId,
                     resultado.Convenio.Estado,
-                    resultado.Convenio.FechaFin));
+                    resultado.Convenio.FechaFin),
+                resultado.Codigo,
+                resultado.Nombre,
+                resultado.DuracionPeriodos,
+                resultado.PermiteAcumulacion.Value,
+                resultado.RequiereCompromisoFirmado.Value,
+                resultado.Estado);
         }
         catch (ArgumentException excepcion)
         {
@@ -467,6 +481,24 @@ public sealed class ProgramasClient : IProgramasClient
     {
         [JsonPropertyName("programaBecaId")]
         public Guid ProgramaBecaId { get; init; }
+
+        [JsonPropertyName("codigo")]
+        public string Codigo { get; init; } = string.Empty;
+
+        [JsonPropertyName("nombre")]
+        public string Nombre { get; init; } = string.Empty;
+
+        [JsonPropertyName("duracionPeriodos")]
+        public int DuracionPeriodos { get; init; }
+
+        [JsonPropertyName("permiteAcumulacion")]
+        public bool? PermiteAcumulacion { get; init; }
+
+        [JsonPropertyName("requiereCompromisoFirmado")]
+        public bool? RequiereCompromisoFirmado { get; init; }
+
+        [JsonPropertyName("estado")]
+        public string Estado { get; init; } = string.Empty;
 
         [JsonPropertyName("carreraId")]
         public Guid CarreraId { get; init; }

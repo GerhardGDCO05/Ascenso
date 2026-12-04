@@ -1,5 +1,7 @@
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Application.Otorgamiento.Servicios;
+using Ascenso.Becas.Domain.Comun;
+using Ascenso.Becas.Domain.Otorgamiento.Eventos;
 using Ascenso.Becas.Domain.Ports;
 using Ascenso.Becas.Infrastructure.Persistence.Repositorios;
 using Ascenso.Becas.Infrastructure.Persistence.UnidadDeTrabajo;
@@ -67,7 +69,11 @@ public sealed class IntencionEmisionOfertaTests
             intencion.DatosBeca.ProgramaBecaId,
             intencion.DatosOferta.ReservaPresupuestoId,
             intencion.OfertaId, Arg.Any<CancellationToken>());
-        await outbox.Received(1).EncolarAsync(Arg.Any<Ascenso.Becas.Domain.Comun.IDomainEvent>(),
+        await outbox.Received(1).EncolarAsync(
+            Arg.Is<IDomainEvent>(evento => evento is OfertaBecaEmitidaEvento),
+            Arg.Any<int>(), Arg.Any<CancellationToken>());
+        await outbox.Received(2).EncolarAsync(
+            Arg.Is<IDomainEvent>(evento => evento is HistorialEstadoBecaRegistradoEvento),
             Arg.Any<int>(), Arg.Any<CancellationToken>());
     }
 }

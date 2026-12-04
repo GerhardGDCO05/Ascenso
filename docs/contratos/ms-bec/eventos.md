@@ -1,5 +1,9 @@
 # Contratos de eventos de MS-BEC
 
+El contrato legible por herramientas, con un canal y una operación de envío por
+payload publicado, está en [AsyncAPI](./asyncapi.json). Este documento explica
+la semántica y las responsabilidades entre servicios.
+
 ## Sobre común
 
 Todos los mensajes de integración usan `EventoIntegracion<T>`:
@@ -12,6 +16,7 @@ Todos los mensajes de integración usan `EventoIntegracion<T>`:
   "producer": "ms-bec",
   "aggregateId": "uuid",
   "aggregateVersion": 1,
+  "accionEsperada": "RESPONDER_OFERTA",
   "payload": {}
 }
 ```
@@ -20,8 +25,40 @@ Los nombres de propiedades JSON son camelCase. `eventId` permite deduplicar,
 `correlationId` propaga trazabilidad, y `aggregateId`/`aggregateVersion`
 identifican el origen y la versión. El sobre no lleva una propiedad
 `eventType`: el tipo del mensaje y el exchange identifican el payload.
+`accionEsperada` aparece solo en los hitos destinados a comunicación; es un
+código controlado, no el texto del mensaje. `NINGUNA` indica que se informa el
+hecho sin pedir una acción. MS-PLT decide la plantilla, destinatario, canal e
+idempotencia del envío a partir del tipo de evento y su `eventId`.
 Ningún evento de MS-BEC incluye nombre, documento, correo, información
 bancaria o datos socioeconómicos.
+
+### Hitos para MS-PLT
+
+| Hito publicado por MS-BEC | `accionEsperada` | Acción que debe comunicar MS-PLT |
+| :--- | :--- | :--- |
+| `OfertaBecaEmitida` | `RESPONDER_OFERTA` | Aceptar o rechazar antes de `fechaVencimientoAceptacion`. |
+| `BecaActivada` | `NINGUNA` | Informar la activación; las obligaciones de firma dependen del programa. |
+| `CompromisoBecarioCargado` | `ESPERAR_REVISION` | Informar que el compromiso está en revisión. |
+| `CompromisoBecarioAprobado` | `NINGUNA` | Informar la aprobación. |
+| `CompromisoBecarioRechazado` | `CORREGIR_COMPROMISO` | Corregir y cargar de nuevo el compromiso. |
+| `DesembolsoConfirmadoConOTP` | `NINGUNA` | Informar el pago confirmado. |
+| `DesembolsosBecaSuspendidos` | `CONSULTAR_REQUISITOS_REANUDACION` | Consultar el motivo y los requisitos de reanudación en la beca. |
+| `DesembolsosBecaReanudados` | `NINGUNA` | Informar la reanudación. |
+| `ReporteAcademicoEntregado` | `NINGUNA` | Informar la recepción del reporte. |
+| `RenovacionBecaSolicitada` | `ESPERAR_EVALUACION` | Informar que la solicitud está en evaluación. |
+| `RenovacionBecaAprobada` | `NINGUNA` | Informar la aprobación; `BecaActivadaNuevoPeriodo` informa la sucesora. |
+| `BecaActivadaNuevoPeriodo` | `REVISAR_CONDICIONES_NUEVO_PERIODO` | Revisar las condiciones del periodo nuevo. |
+| `PausaBecaSolicitada` | `ESPERAR_EVALUACION` | Informar que la pausa está en evaluación. |
+| `PausaBecaAprobada` | `CUMPLIR_REQUISITOS_REACTIVACION` | Consultar y cumplir los requisitos de reactivación. |
+| `BecaReactivadaTrasPausa` | `NINGUNA` | Informar la reactivación. |
+
+Los mensajes de suspensión y pausa no transportan el motivo libre ni los
+requisitos detallados para evitar datos sensibles en RabbitMQ. MS-PLT debe
+dirigir a la consulta autorizada de MS-BEC; no debe inventar esos detalles.
+La aprobación de una pausa puede producir también un hito de suspensión: el
+consumidor debe definir una única notificación para ese cambio, usando la
+correlación de ambos hechos. La aceptación de estos códigos y de la resolución
+del destinatario sigue pendiente del equipo de MS-PLT.
 
 ## Publicados por MS-BEC
 
@@ -47,13 +84,17 @@ Los exchanges se nombran `Ascenso.Becas:<nombre-del-payload>`.
 | `DesembolsoDevuelto` | `becaId`, `calendarioId`, `desembolsoId` |
 | `DesembolsoReintentado` | `becaId`, `calendarioId`, `desembolsoId` |
 | `DesembolsoCancelado` | `becaId`, `calendarioId`, `desembolsoId`; se encola al cancelar una cuota por revocación |
-| `DesembolsosBecaSuspendidos` | `becaId`, `suspensionId`, `programaBecaId`, `periodoAcademicoId`, `saldoPendiente`; se encola al suspender la beca |
+| `DesembolsosBecaSuspendidos` | `becaId`, `suspensionId`, `programaBecaId`, `periodoAcademicoId`, `saldoPendiente`, `fechaRevisionProgramada` opcional; la fecha se informa solo para suspensión directa con revisión y se encola al suspender la beca |
 | `DesembolsosBecaReanudados` | `becaId`, `suspensionId`, `programaBecaId`, `periodoAcademicoId`, `saldoPendiente`; se encola al reanudar la beca |
 | `BecaRevocadaDefinitivamente` | `becaId`, `programaBecaId`, `periodoAcademicoId`, `estadoBeca`, `tipoCierre`; se encola al revocar definitivamente |
 | `RenovacionBecaSolicitada` | `solicitudRenovacionId`, `becaId`, `periodoOrigenId`, `periodoSolicitadoId`; se encola al solicitar y persistir |
 | `RenovacionBecaAprobada` | `solicitudRenovacionId`, `becaAnteriorId`, `becaSucesoraId`, `cadenaBecaId`, `periodoOrigenId`, `periodoNuevoId`; se encola con la aprobación local |
 | `BecaActivadaNuevoPeriodo` | `becaId`, `becaAnteriorId`, `cadenaBecaId`, `periodoNuevoId`; se encola al crear la sucesora |
 | `BecaConcluidaPorVencimientoRenovacion` | `becaId`, `cadenaBecaId`, `programaBecaId`, `periodoOrigenId`, `periodoSolicitadoId`; se encola después de confirmar la liberación del cupo ocupado |
+| `HechoHistorialBecario` | `historialId`, `postulanteEstudianteId`, `cadenaBecaId`, `becaId`, `programaBecaId`, `periodoAcademicoId`, `tipoEntidad`, `entidadReferenciaId`, `estadoAnterior`, `estadoNuevo`, `usuarioAutorId`, `motivoJustificado`, `tieneJustificacionDetallada`, `autorizacionOtpId`, `estadoTerminalIrreversible`; `occurredAt` está en el sobre. `motivoJustificado` es una etiqueta controlada; el texto libre detallado queda en MS-BEC para no exponer PII. Alimenta el read model `EventoHistorialBecario` de MS-AUD |
+| `PausaBecaSolicitada` | `pausaId`, `becaId`, `tipoPausa`, `duracionPeriodosSolicitada`, `fechaInicio`, `fechaFinEstimada`; sin motivo ni documento de soporte |
+| `PausaBecaAprobada` | `pausaId`, `becaId`, `suspensionId`, `fechaRevisionObligatoria`; se encola con la suspensión de la beca |
+| `BecaReactivadaTrasPausa` | `pausaId`, `becaId`, `suspensionId`, `reporteAcademicoId`, `evaluacionPermanenciaId`; se encola tras validar el reporte nuevo favorable |
 
 El payload representa el estado resultante; las transiciones de oferta y beca
 se publican mediante Outbox.
@@ -66,23 +107,54 @@ encolan únicamente cuando la aprobación confirma la reserva por su puerto y
 crea la beca sucesora. No se emiten desde solicitudes pendientes. La
 integración real con MS-PRG continúa pendiente.
 
-## Consumidos desde MS-PRG
+## Aporte de MS-BEC a RF-18 y RF-28
 
-Los exchanges de entrada se nombran `Ascenso.Programas:<nombre-del-payload>`.
+`HechoHistorialBecario` identifica cada beca por
+`postulanteEstudianteId`, `programaBecaId`, `periodoAcademicoId` y
+`cadenaBecaId`. MS-AUD puede indexar esas claves por `becaId` y asociar los
+otros hitos de desembolso, seguimiento, renovación y pausa que publican ese
+identificador. La beca sucesora conserva `cadenaBecaId` y el mismo
+`postulanteEstudianteId`, de modo que se agrupan los periodos sin fusionar sus
+estados individuales. La entrega de eventos puede ocurrir fuera de orden;
+MS-AUD debe correlacionarlos por identificador y deduplicarlos por `eventId`.
 
-| Payload | Campos del payload |
-| :--- | :--- |
-| `ProgramaBecaConfigurado` | `programaBecaId`, `codigo`, `nombre`, `politicaCobertura`, `condicionesPermanencia`, `permiteAcumulacion`, `requiereCompromisoFirmado`, `duracionPeriodos`, `estado` |
-| `CostoMatriculaActualizado` | `costoMatriculaReferenciaId`, `carreraId`, `periodoAcademicoId`, `montoReferenciaMatricula`, `moneda`, `numeroVersion`, `fechaVigenciaDesde`, `fechaVigenciaHasta`, `estado` |
-| `ConvenioUniversidadRegistrado` | `universidadAliadaId`, `convenioId`, `estado`, `fechaFin` |
-| `ConvenioUniversidadVencido` | `universidadAliadaId`, `convenioId`, `estado`, `fechaFin` |
+MS-BEC no publica la identificación civil ni el código textual del periodo en
+este evento. Si una consulta usa documento o código de periodo, MS-AUD debe
+resolverlos mediante contratos autorizados con los servicios propietarios; no
+debe leer la base de datos de MS-BEC. RF-18 y RF-28 permanecen pendientes en
+los roadmaps hasta que MS-AUD consuma los eventos y exponga las consultas por
+persona, programa, periodo y cadena.
 
-`politicaCobertura` contiene `modalidad`, `porcentajeCobertura`,
-`montoFijoPeriodo` y `moneda`. `condicionesPermanencia` contiene
-`promedioMinimoRenovacion`, `materiasMinimasAprobadas`,
-`maximoMateriasReprobadas`, `horasServicioPorPeriodo` y
-`consecuenciaIncumplimiento`.
+## Reentrega e idempotencia de consumidores
 
-Los nombres y campos reflejan los tipos de contrato actualmente implementados
-por MS-BEC. El equipo de MS-PRG debe validar el esquema y el enrutamiento antes
-de acordar compatibilidad de producción.
+MS-BEC mantiene el `eventId` del hecho de dominio al traducirlo al contrato y
+lo entrega por Outbox con semántica *at-least-once*. Reentregar el mismo hecho
+con el mismo `eventId` no significa una segunda decisión de negocio. MS-AUD y
+MS-PLT deben confirmar la entrega repetida sin generar otra fila de historial,
+otro correo ni otro plazo; la clave de Inbox es `eventId`. En MS-PLT, además,
+`RegistroRecordatorio` debe respetar la unicidad
+`(tipoPlazo, referenciaId, usuarioDestinatarioId, diasAnticipacion)` y no
+enviar cuando el plazo esté cumplido, según RN-PLT-06.
+
+Dos hechos distintos pueden describir un solo cambio visible al usuario:
+`PausaBecaAprobada` y `DesembolsosBecaSuspendidos` tienen `eventId` diferentes
+pero comparten correlación. MS-PLT debe definir una sola notificación para esa
+acción. La fecha de revisión de una pausa viaja en `PausaBecaAprobada`; el
+evento de suspensión asociado lleva `fechaRevisionProgramada: null` para no
+abrir un plazo duplicado. Una suspensión indefinida tampoco inventa fecha.
+`DesembolsosBecaReanudados` permite cerrar el plazo de suspensión por
+`suspensionId` y `BecaReactivadaTrasPausa` el de pausa por `pausaId` cuando
+MS-PLT acuerde esa semántica. La prueba de efectos sobre Inbox, correos,
+plazos y auditoría requiere
+los consumidores reales; MS-BEC solo prueba la estabilidad del sobre y la
+entrega Outbox/RabbitMQ.
+
+## Consultas y mutaciones entre servicios
+
+MS-BEC no consume eventos de catálogo de MS-PRG ni mantiene réplicas locales de
+programa, arancel y convenio. DEC-08 exige consultar esos datos y ejecutar las
+mutaciones presupuestarias mediante rutas REST internas. Los eventos publicados
+por MS-BEC informan hechos de negocio a MS-AUD y MS-PLT; no sustituyen las
+llamadas REST de reserva, activación, liberación ni movimiento presupuestario.
+Los contratos HTTP esperados están en `identidad-integraciones.md` y requieren
+validación con los equipos propietarios.

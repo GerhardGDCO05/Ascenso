@@ -1,5 +1,6 @@
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.Datos;
+using Ascenso.Becas.Domain.Otorgamiento.Eventos;
 using Ascenso.Becas.Domain.Tests.Otorgamiento;
 
 namespace Ascenso.Becas.Domain.Tests.Renovacion;
@@ -22,6 +23,8 @@ public sealed class BecaSucesoraTests
         Assert.Equal(EstadoBeca.Renovada, anterior.Estado);
         Assert.Equal(EstadoBeca.Activa, sucesora.Estado);
         Assert.Equal(anterior.CadenaBecaId, sucesora.CadenaBecaId);
+        Assert.Equal(anterior.PostulanteEstudianteId,
+            sucesora.PostulanteEstudianteId);
         Assert.Equal(anterior.Id, sucesora.BecaAnteriorId);
         Assert.Equal(anterior.PeriodosCursados + 1, sucesora.PeriodosCursados);
         Assert.Equal(datos.PeriodoSolicitadoId, sucesora.PeriodoVigenteActualId);
@@ -30,6 +33,8 @@ public sealed class BecaSucesoraTests
         Assert.Equal(datos.CondicionesSnapshot,
             sucesora.CondicionesPermanenciaSnapshot);
         Assert.Equal(datos.CoberturaAplicada, sucesora.CoberturaAplicada);
+        Assert.Equal(datos.NombreProgramaSnapshot, sucesora.NombreProgramaSnapshot);
+        Assert.Equal(datos.PermiteAcumulacion, sucesora.PermiteAcumulacion);
         Assert.Equal(datos.MontoComprometidoPeriodo,
             sucesora.MontoComprometidoPeriodoActual);
         Assert.True(sucesora.HabilitadaParaDesembolso);
@@ -38,6 +43,12 @@ public sealed class BecaSucesoraTests
         Assert.Contains(sucesora.Historial, valor =>
             valor.EstadoBecaAnterior is null
             && valor.EstadoBecaNuevo == EstadoBeca.Activa);
+        Assert.Contains(sucesora.EventosDominio,
+            evento => evento is HistorialEstadoBecaRegistradoEvento hecho
+                && hecho.CadenaBecaId == anterior.CadenaBecaId
+                && hecho.PostulanteEstudianteId == anterior.PostulanteEstudianteId
+                && hecho.BecaId == sucesora.Id
+                && hecho.PeriodoAcademicoId == datos.PeriodoSolicitadoId);
     }
 
     [Fact]
@@ -94,6 +105,8 @@ public sealed class BecaSucesoraTests
             datos with { CostoMatriculaReferenciaSnapshotId = Guid.Empty }, contexto));
         Assert.Throws<ArgumentException>(() => anterior.CrearSucesoraPorRenovacion(
             datos with { RequiereCompromisoFirmado = true, RequiereNuevaFirma = true }, contexto));
+        Assert.Throws<ArgumentException>(() => anterior.CrearSucesoraPorRenovacion(
+            datos with { NombreProgramaSnapshot = " " }, contexto));
         Assert.Equal(EstadoBeca.Activa, anterior.Estado);
     }
 
@@ -101,5 +114,6 @@ public sealed class BecaSucesoraTests
         => new(Guid.CreateVersion7(), Guid.CreateVersion7(), 1500m,
             Guid.CreateVersion7(), PruebasOtorgamiento.Cobertura(
                 porcentaje: 60m), PruebasOtorgamiento.Condiciones(),
-            false, false, $"BECA-{Guid.NewGuid():N}"[..20], null);
+            false, false, $"BECA-{Guid.NewGuid():N}"[..20], null,
+            "Programa del nuevo periodo", true);
 }

@@ -76,13 +76,13 @@ public sealed class DescubrirConclusionesRenovacionJob
                             clave.ProgramaId, clave.PeriodoOrigenId,
                             cancellationToken);
                     }
-                    catch (ConfiguracionProgramaNoDisponibleException excepcion)
+                    catch (ConfiguracionProgramaNoDisponibleException)
                     {
-                        _calendarioPendiente(_logger, clave.ProgramaId, excepcion);
+                        _calendarioPendiente(_logger, clave.ProgramaId, null);
                     }
-                    catch (HttpRequestException excepcion)
+                    catch (HttpRequestException)
                     {
-                        _calendarioPendiente(_logger, clave.ProgramaId, excepcion);
+                        _calendarioPendiente(_logger, clave.ProgramaId, null);
                     }
                     periodos.Add(clave, siguiente);
                 }
@@ -96,17 +96,17 @@ public sealed class DescubrirConclusionesRenovacionJob
                             beca.BecaId, siguiente!.PeriodoSiguienteId),
                         cancellationToken);
                 }
-                catch (ConfiguracionProgramaNoDisponibleException excepcion)
+                catch (ConfiguracionProgramaNoDisponibleException)
                 {
-                    _conclusionPendiente(_logger, beca.BecaId, excepcion);
+                    _conclusionPendiente(_logger, beca.BecaId, null);
                 }
-                catch (DependenciaNoDisponibleException excepcion)
+                catch (DependenciaNoDisponibleException)
                 {
-                    _conclusionPendiente(_logger, beca.BecaId, excepcion);
+                    _conclusionPendiente(_logger, beca.BecaId, null);
                 }
-                catch (HttpRequestException excepcion)
+                catch (HttpRequestException)
                 {
-                    _conclusionPendiente(_logger, beca.BecaId, excepcion);
+                    _conclusionPendiente(_logger, beca.BecaId, null);
                 }
             }
             ultimoId = candidatas[^1].BecaId;

@@ -68,17 +68,17 @@ public sealed class ReconciliarRenovacionesJob
                         new ExpirarSolicitudRenovacionCommand(solicitud.Id),
                         cancellationToken);
                 }
-                catch (ConfiguracionProgramaNoDisponibleException excepcion)
+                catch (ConfiguracionProgramaNoDisponibleException)
                 {
-                    _configuracionPendiente(_logger, solicitud.Id, excepcion);
+                    _configuracionPendiente(_logger, solicitud.Id, null);
                 }
-                catch (DependenciaNoDisponibleException excepcion)
+                catch (DependenciaNoDisponibleException)
                 {
-                    _integracionPendiente(_logger, solicitud.Id, excepcion);
+                    _integracionPendiente(_logger, solicitud.Id, null);
                 }
-                catch (HttpRequestException excepcion)
+                catch (HttpRequestException)
                 {
-                    _integracionPendiente(_logger, solicitud.Id, excepcion);
+                    _integracionPendiente(_logger, solicitud.Id, null);
                 }
             }
             ultimaFecha = vencidas[^1].FechaLimite;

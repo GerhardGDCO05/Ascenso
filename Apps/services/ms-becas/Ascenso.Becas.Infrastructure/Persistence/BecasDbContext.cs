@@ -2,6 +2,7 @@ using Ascenso.Becas.Domain.Desembolsos.Agregados;
 using Ascenso.Becas.Domain.Desembolsos.Entidades;
 using Ascenso.Becas.Domain.Otorgamiento.Agregados;
 using Ascenso.Becas.Domain.Otorgamiento.Entidades;
+using Ascenso.Becas.Domain.Pausas.Agregados;
 using Ascenso.Becas.Domain.Renovacion.Agregados;
 using Ascenso.Becas.Domain.SeguimientoAcademico.Agregados;
 using Ascenso.Becas.Domain.SeguimientoAcademico.Entidades;
@@ -13,7 +14,7 @@ namespace Ascenso.Becas.Infrastructure.Persistence;
 
 /// <summary>
 /// Contexto de persistencia del microservicio de becas. Agrupa el agregado de
-/// otorgamiento, las proyecciones locales y la idempotencia de comandos.
+/// otorgamiento y la idempotencia de comandos.
 /// </summary>
 public sealed class BecasDbContext : DbContext
 {
@@ -44,13 +45,9 @@ public sealed class BecasDbContext : DbContext
 
     public DbSet<SolicitudRenovacion> SolicitudesRenovacion => Set<SolicitudRenovacion>();
 
+    public DbSet<PausaAplazamiento> PausasAplazamientos => Set<PausaAplazamiento>();
+
     public DbSet<EvaluacionPermanencia> EvaluacionesPermanencia => Set<EvaluacionPermanencia>();
-
-    public DbSet<ProgramaBecaRef> ProgramasBecaRef => Set<ProgramaBecaRef>();
-
-    public DbSet<CostoMatriculaRef> CostosMatriculaRef => Set<CostoMatriculaRef>();
-
-    public DbSet<ConvenioRef> ConveniosRef => Set<ConvenioRef>();
 
     public DbSet<IdempotencyRequest> SolicitudesIdempotencia => Set<IdempotencyRequest>();
 

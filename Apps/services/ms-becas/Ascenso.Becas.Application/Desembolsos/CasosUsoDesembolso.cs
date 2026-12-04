@@ -9,6 +9,7 @@ using Ascenso.Becas.Domain.Desembolsos.Agregados;
 using Ascenso.Becas.Domain.Desembolsos.Entidades;
 using Ascenso.Becas.Domain.Desembolsos.Eventos;
 using Ascenso.Becas.Domain.Enums;
+using Ascenso.Becas.Domain.Excepciones;
 using Ascenso.Becas.Domain.Ports;
 
 namespace Ascenso.Becas.Application.Desembolsos;
@@ -72,7 +73,7 @@ public sealed class CasosUsoDesembolso :
                 ? beca.MontoComprometidoPeriodoActual : 0m);
         if (techoAprobado <= 0m
             || command.MontoMaximoAprobadoPeriodo > techoAprobado)
-            throw new ArgumentException("EXCEDE_OFERTA: el techo supera el monto de la oferta.");
+            throw new ExcedeOfertaException(beca.Id);
         if (await _calendarios.ObtenerPorBecaYPeriodoAsync(command.BecaId,
             command.PeriodoAcademicoId, cancellationToken) is not null)
             throw new ConflictoOperacionException("Ya existe un calendario para esta beca y periodo.");
@@ -125,7 +126,7 @@ public sealed class CasosUsoDesembolso :
             var calendario = await ObtenerCalendarioAsync(command.CalendarioId, token);
             var beca = await _becas.ObtenerBecaParaActualizarAsync(calendario.BecaId, token)
                 ?? throw new RecursoNoEncontradoException("beca", calendario.BecaId);
-            beca.ExigirHabilitacionDesembolso();
+            ExigirHabilitacionDesembolso(beca);
             var cuentaCifrada = command.CuentaDestinoCifrada;
             if (command.Destinatario == DestinatarioPago.Becario)
             {
@@ -162,7 +163,7 @@ public sealed class CasosUsoDesembolso :
             var calendario = await ObtenerCalendarioAsync(command.CalendarioId, token);
             var beca = await _becas.ObtenerBecaParaActualizarAsync(calendario.BecaId, token)
                 ?? throw new RecursoNoEncontradoException("beca", calendario.BecaId);
-            beca.ExigirHabilitacionDesembolso();
+            ExigirHabilitacionDesembolso(beca);
             var cuota = calendario.ObtenerCuotaVigente(command.NumeroCuota);
             await _movimientos.AsegurarDisponibleAsync(token);
             await ConsumirOtpAsync(autorizacionId, TipoOperacionOTP.ConfirmarDesembolso, "DESEMBOLSO", cuota.Id,
@@ -253,6 +254,19 @@ public sealed class CasosUsoDesembolso :
         Guid id, CancellationToken cancellationToken)
         => await _becas.ObtenerPorIdAsync(id, cancellationToken)
             ?? throw new RecursoNoEncontradoException("beca", id);
+
+    private static void ExigirHabilitacionDesembolso(
+        Domain.Otorgamiento.Agregados.Beca beca)
+    {
+        try
+        {
+            beca.ExigirHabilitacionDesembolso();
+        }
+        catch (InvalidOperationException error)
+        {
+            throw new ConflictoOperacionException(error.Message);
+        }
+    }
 
     private Domain.Otorgamiento.ValueObjects.ContextoOperacion Contexto(Guid? otpId = null)
         => ContextoAplicacion.Crear(_contextoActual, _reloj, autorizacionOtpId: otpId);

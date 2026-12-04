@@ -1,5 +1,25 @@
 namespace Ascenso.Becas.Application.IntegracionEventos;
 
+/// <summary>Fuente de MS-BEC para el read model EventoHistorialBecario de MS-AUD.</summary>
+public sealed record HechoHistorialBecario(Guid HistorialId,
+    Guid PostulanteEstudianteId, Guid CadenaBecaId,
+    Guid BecaId, Guid ProgramaBecaId, Guid PeriodoAcademicoId,
+    string TipoEntidad, Guid EntidadReferenciaId, string? EstadoAnterior,
+    string EstadoNuevo, Guid UsuarioAutorId, string MotivoJustificado,
+    bool TieneJustificacionDetallada, Guid? AutorizacionOtpId,
+    bool EstadoTerminalIrreversible);
+
+public sealed record PausaBecaSolicitada(Guid PausaId, Guid BecaId,
+    string TipoPausa, int DuracionPeriodosSolicitada,
+    DateOnly FechaInicio, DateOnly FechaFinEstimada);
+
+public sealed record PausaBecaAprobada(Guid PausaId, Guid BecaId,
+    Guid SuspensionId, DateOnly FechaRevisionObligatoria);
+
+public sealed record BecaReactivadaTrasPausa(Guid PausaId, Guid BecaId,
+    Guid SuspensionId, Guid ReporteAcademicoId,
+    Guid EvaluacionPermanenciaId);
+
 public sealed record RenovacionBecaSolicitada(
     Guid SolicitudRenovacionId, Guid BecaId, Guid PeriodoOrigenId,
     Guid PeriodoSolicitadoId);
@@ -17,7 +37,8 @@ public sealed record BecaConcluidaPorVencimientoRenovacion(
 
 public sealed record DesembolsosBecaSuspendidos(
     Guid BecaId, Guid SuspensionId, Guid ProgramaBecaId,
-    Guid PeriodoAcademicoId, decimal SaldoPendiente);
+    Guid PeriodoAcademicoId, decimal SaldoPendiente,
+    DateOnly? FechaRevisionProgramada = null);
 
 public sealed record DesembolsosBecaReanudados(
     Guid BecaId, Guid SuspensionId, Guid ProgramaBecaId,

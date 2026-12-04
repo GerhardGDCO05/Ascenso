@@ -11,7 +11,7 @@ Ascenso/
 │       ├── ms-becas/             # MS-BECA — Ascenso.Becas (equipo de otorgamiento)
 │       ├── ms-postulaciones/     # MS-POS — Ascenso.Postulaciones (equipo de admisión)
 │       ├── ms-plt/               # MS-PLT — Ascenso.Plataforma (pendiente)
-│       ├── ms-prg/               # MS-PRG — Ascenso.Programas (pendiente)
+│       ├── ms-prg/               # MS-PRG — Ascenso.Programas
 │       └── ms-aud/               # MS-AUD — Ascenso.Auditoria (pendiente)
 ├── docs/                         # Contexto general y documentación compartida
 ├── frontend/                     # Aplicación web
@@ -36,8 +36,8 @@ Ascenso/
 
 Estado actual:
 
-- `ms-becas` y `ms-postulaciones` cuentan con estructura de código y equipos activos.
-- `ms-plt`, `ms-prg` y `ms-aud` se incorporarán cuando sus equipos creen sus carpetas, soluciones y especificaciones.
+- `ms-becas`, `ms-postulaciones` y `ms-prg` cuentan con carpeta de código y solución .NET.
+- `ms-plt` y `ms-aud` aún no cuentan con carpeta de código en este repositorio.
 - Cada equipo es responsable de su carpeta; los cambios que afecten a otro microservicio se coordinan con su equipo y se documentan en el cambio correspondiente.
 
 ## 3. Dónde Va Cada Cosa
@@ -100,4 +100,4 @@ Apps/services/ms-becas/
     └── Ascenso.Becas.IntegrationTests/    # Persistencia, mensajería y API
 ```
 
-El cambio activo es `tech-bootstrap-int4-msbeca`. `openspec/specs/ms-beca/spec_beca.md` contiene la visión general, igual que `spec_pos.md` y `spec_prg.md`. Los deltas de `fundacion-servicio` y `otorgamiento-beca` permanecen en `openspec/changes/tech-bootstrap-int4-msbeca/specs/ms-beca/` hasta que el cambio se sincronice o archive; por eso todavía no aparecen como capacidades duraderas en `openspec list --specs`.
+El cambio activo es `tech-bootstrap-int4-msbeca`. `openspec/specs/ms-beca/spec_beca.md` contiene la visión general, igual que `spec_pos.md` y `spec_prg.md`. Los deltas de `fundacion-servicio`, `otorgamiento-beca` y `desembolsos-pagos` permanecen en `openspec/changes/tech-bootstrap-int4-msbeca/specs/ms-beca/` hasta que el cambio se sincronice o archive; por eso todavía no aparecen como capacidades duraderas en `openspec list --specs`.

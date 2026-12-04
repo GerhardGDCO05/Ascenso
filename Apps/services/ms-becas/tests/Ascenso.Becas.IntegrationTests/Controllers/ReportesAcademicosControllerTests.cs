@@ -1,11 +1,13 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using Ascenso.Becas.Application.Despacho;
 using Ascenso.Becas.Application.Excepciones;
 using Ascenso.Becas.Application.Otorgamiento.Dtos;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
+using Ascenso.Becas.Application.SeguimientoAcademico.Comandos.AplicarConsecuenciaPermanencia;
 using Ascenso.Becas.Application.SeguimientoAcademico.Comandos.EvaluarPermanencia;
 using Ascenso.Becas.Application.SeguimientoAcademico.Comandos.RegistrarReporteAcademico;
 using Ascenso.Becas.Application.SeguimientoAcademico.Dtos;
@@ -163,6 +165,38 @@ public sealed class ReportesAcademicosControllerTests : IClassFixture<OfertasBec
             EvaluarPermanenciaCommand, EvaluacionPermanenciaDto>(
             Arg.Is<EvaluarPermanenciaCommand>(comando =>
                 comando.ReporteAcademicoId == reporte.Id), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CoordinadorConAlcanceY2FaPuedeEnviarOtpParaConsecuencia()
+    {
+        var becaId = Guid.CreateVersion7();
+        var reporte = CrearReporte(becaId);
+        var evaluacion = new EvaluacionPermanenciaDto(Guid.CreateVersion7(),
+            reporte.Id, becaId, DateTimeOffset.UtcNow, false, [],
+            ConsecuenciaPermanencia.Revocacion, ConsecuenciaPermanencia.Revocacion,
+            EstadoConsecuencia.Confirmada, null, null, null);
+        var comandos = Substitute.For<ICommandDispatcher>();
+        comandos.EnviarAsync<AplicarConsecuenciaPermanenciaCommand, EvaluacionPermanenciaDto>(
+            Arg.Any<AplicarConsecuenciaPermanenciaCommand>(), Arg.Any<CancellationToken>())
+            .Returns(evaluacion);
+        using var fabrica = CrearFabrica(becaId, Guid.CreateVersion7(),
+            comandos, CrearAlmacen(), reporte);
+        using var cliente = fabrica.CreateClient();
+        Autenticar(cliente, "COORDINADOR_PROGRAMA", programaId: _programaId,
+            con2Fa: true);
+        cliente.DefaultRequestHeaders.Add("X-Autorizacion-OTP-Id",
+            Guid.CreateVersion7().ToString());
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"{Ruta(becaId)}/{reporte.Id}/consecuencia", new { CodigoOtp = "123456" });
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        await comandos.Received(1).EnviarAsync<
+            AplicarConsecuenciaPermanenciaCommand, EvaluacionPermanenciaDto>(
+            Arg.Is<AplicarConsecuenciaPermanenciaCommand>(comando =>
+                comando.ReporteAcademicoId == reporte.Id
+                && comando.CodigoOtp == "123456"), Arg.Any<CancellationToken>());
     }
 
     [Fact]

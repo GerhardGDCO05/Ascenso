@@ -3,7 +3,7 @@ using Ascenso.Becas.Domain.ValueObjects;
 namespace Ascenso.Becas.Application.Otorgamiento.Puertos;
 
 /// <summary>
-/// Proyección local de la configuración vigente de un programa de becas.
+/// Configuración vigente de un programa recibida de MS-PRG.
 /// </summary>
 public sealed record ProgramaOtorgamientoProyeccion(
     Guid ProgramaBecaId,

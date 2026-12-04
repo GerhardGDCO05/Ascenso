@@ -7,6 +7,7 @@ using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Domain.Comun;
 using Ascenso.Becas.Domain.Desembolsos.Datos;
 using Ascenso.Becas.Domain.Enums;
+using Ascenso.Becas.Domain.Excepciones;
 using Ascenso.Becas.Domain.Otorgamiento.Datos;
 using Ascenso.Becas.Domain.Otorgamiento.ValueObjects;
 using Ascenso.Becas.Domain.Ports;
@@ -77,11 +78,11 @@ public sealed class CasosUsoDesembolsoTests
         var casos = CrearCasos(db);
         var fecha = new DateOnly(2026, 9, 1);
 
-        var error = await Assert.ThrowsAsync<ArgumentException>(() => casos.HandleAsync(
+        var error = await Assert.ThrowsAsync<ExcedeOfertaException>(() => casos.HandleAsync(
             new ProgramarCalendarioDesembolsoCommand(beca.Id, beca.PeriodoVigenteActualId,
                 FrecuenciaDesembolso.Mensual, DestinatarioPago.Becario, 1501m,
                 fecha, fecha, [new CuotaProgramada(1, fecha, 1501m)])));
-        Assert.Contains("EXCEDE_OFERTA", error.Message);
+        Assert.Equal(ExcedeOfertaException.CodigoError, error.Codigo);
     }
 
     [Fact]
@@ -97,7 +98,8 @@ public sealed class CasosUsoDesembolsoTests
             periodoNuevo, Guid.CreateVersion7(), 1600m, Guid.CreateVersion7(),
             new PoliticaCobertura(TipoCobertura.Parcial, 60m, 0m, "USD"),
             anterior.Oferta!.CondicionesSnapshot, false, false,
-            DatosPrueba.NuevoCodigoBeca(), null), contexto);
+            DatosPrueba.NuevoCodigoBeca(), null,
+            "Programa del nuevo periodo", true), contexto);
         anterior.Renovar(new ContextoOperacion(contexto.UsuarioAutorId,
             contexto.CorrelacionId, contexto.Fecha,
             "Renovación aprobada con reserva confirmada."));
@@ -111,14 +113,14 @@ public sealed class CasosUsoDesembolsoTests
                 periodoNuevo, FrecuenciaDesembolso.Mensual,
                 DestinatarioPago.Becario, 1600m, fecha, fecha,
                 [new CuotaProgramada(1, fecha, 1600m)]));
-        var error = await Assert.ThrowsAsync<ArgumentException>(() =>
+        var error = await Assert.ThrowsAsync<ExcedeOfertaException>(() =>
             casos.HandleAsync(new ProgramarCalendarioDesembolsoCommand(
                 sucesora.Id, periodoNuevo, FrecuenciaDesembolso.Mensual,
                 DestinatarioPago.Becario, 1601m, fecha, fecha,
                 [new CuotaProgramada(1, fecha, 1601m)])));
 
         Assert.NotEqual(Guid.Empty, calendarioId);
-        Assert.Contains("EXCEDE_OFERTA", error.Message);
+        Assert.Equal(ExcedeOfertaException.CodigoError, error.Codigo);
     }
 
     [Fact]
@@ -329,12 +331,13 @@ public sealed class CasosUsoDesembolsoTests
             new OutboxPrueba(), new ProgramadorPrueba(),
             NullLogger<CasosUsoCicloVidaBeca>.Instance,
             new MovimientosPrueba(),
-            new IntencionAceptacionOfertaStore(contextoRevocacion));
+            new IntencionAceptacionOfertaStore(contextoRevocacion),
+            new IntencionMovimientoFinancieroStore(contextoRevocacion));
         await cicloVida.HandleAsync(new RevocarBecaDefinitivamenteCommand(
             beca.Id, "Revocación justificada", "123456"));
         await transaccion.CommitAsync();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsAsync<ConflictoOperacionException>(() =>
             confirmacion.WaitAsync(TimeSpan.FromSeconds(15)));
         Assert.Equal(0, otp.Consumos);
         Assert.Equal(1, otpRevocacion.Consumos);

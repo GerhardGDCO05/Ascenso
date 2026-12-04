@@ -12,4 +12,6 @@ public sealed record class DatosBecaSucesora(
     bool RequiereCompromisoFirmado,
     bool RequiereNuevaFirma,
     string CodigoBeca,
-    string? UrlPlantillaCompromiso);
+    string? UrlPlantillaCompromiso,
+    string NombreProgramaSnapshot,
+    bool PermiteAcumulacion);

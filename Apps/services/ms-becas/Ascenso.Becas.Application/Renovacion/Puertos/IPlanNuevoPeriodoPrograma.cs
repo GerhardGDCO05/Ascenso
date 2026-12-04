@@ -19,4 +19,5 @@ public sealed record PlanNuevoPeriodo(
     bool RequiereNuevaFirma, string? UrlPlantillaCompromiso,
     FrecuenciaDesembolso Frecuencia, DestinatarioPago Destinatario,
     DateOnly FechaInicio, DateOnly FechaFin,
-    IReadOnlyList<CuotaProgramada> Cuotas);
+    IReadOnlyList<CuotaProgramada> Cuotas,
+    string NombrePrograma, bool PermiteAcumulacion);

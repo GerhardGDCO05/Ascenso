@@ -129,6 +129,12 @@ Respuesta `200` esperada:
   "carreraId": "uuid",
   "periodoAcademicoId": "uuid",
   "universidadAliadaId": "uuid",
+  "codigo": "BECA-DEMO",
+  "nombre": "Programa de becas de demostración",
+  "duracionPeriodos": 8,
+  "permiteAcumulacion": false,
+  "requiereCompromisoFirmado": true,
+  "estado": "ACTIVO",
   "politicaCobertura": {
     "modalidad": "PARCIAL",
     "porcentajeCobertura": 50.00,
@@ -162,9 +168,14 @@ Respuesta `200` esperada:
 }
 ```
 
-MS-BEC conserva las proyecciones locales como caché de metadatos del programa,
-pero utiliza la política, condiciones, arancel y vigencia del convenio
-devueltos por esta consulta para crear el snapshot de la oferta. Un `404` se
+MS-BEC obtiene de esta respuesta toda la configuración necesaria para emitir:
+identidad y reglas del programa, política, condiciones, arancel y vigencia del
+convenio. No utiliza tablas espejo ni eventos de catálogo para decidir la
+emisión. Los seis campos de programa añadidos al contrato son obligatorios;
+`permiteAcumulacion` y `requiereCompromisoFirmado` deben estar presentes incluso
+cuando su valor sea `false`. El contrato requiere confirmación de MS-PRG:
+su API actual todavía no expone esta ruta interna ni el esquema completo.
+Un `404` se
 traduce a `422 CONFIGURACION_PROGRAMA_NO_DISPONIBLE`; una configuración presente
 pero incompleta o inválida también produce `422`. `422 CONVENIO_VENCIDO`
 se conserva como rechazo; timeout, error de red, JSON malformado o identificadores
@@ -172,7 +183,8 @@ incompatibles se traducen a `503 DEPENDENCIA_NO_DISPONIBLE`.
 
 ## MS-PLT: consultar el periodo académico actual
 
-Antes de emitir, MS-BEC consume:
+Antes de emitir, solicitar una renovación o registrar una solicitud de pausa,
+MS-BEC consume:
 
 ```http
 GET /internal/v1/periodos-academicos/actual
@@ -198,7 +210,9 @@ Respuesta `200` esperada:
 La respuesta debe identificar un periodo activo y actual. MS-BEC responde
 `503 DEPENDENCIA_NO_DISPONIBLE` si la respuesta falta, es inválida, el
 proveedor no está disponible o el identificador/código no coincide con los
-de la postulación adjudicable.
+de la postulación adjudicable o del periodo vigente de la beca, según la
+operación. Los reportes académicos conservan el periodo informado y su fecha
+límite oficial, aunque el periodo actual ya haya cambiado.
 
 La URL base se configura en `Clientes.Plataforma.BaseUrl` y debe apuntar a
 MS-PLT; no debe asumirse que coincide con la autoridad de Keycloak. La URL
@@ -226,11 +240,25 @@ que distingue operaciones sucesivas sobre la misma beca. MS-BEC no persiste
 ni registra el código OTP ni el número de cuenta en claro. El consumo remoto
 precede al commit local dentro de la transacción de MS-BEC; ambos servicios
 no comparten una transacción distribuida.
+MS-BEC solo considera confirmado el consumo si MS-PLT responde `204` o `200`
+con JSON válido y `consumido: true`. Un `200` vacío, malformado o sin confirmación
+explícita falla cerrado como dependencia no disponible. El formato final
+de éxito debe validarse con el equipo de MS-PLT.
 
 La revocación definitiva también exige OTP (`REVOCAR_BECA`, `recursoTipo = BECA`,
 `recursoId = becaId`). Su caso de uso verifica primero la disponibilidad del
 movimiento contable y después consume y valida el código en MS-PLT bajo
 bloqueo de la beca, antes de confirmar la transición y cancelar las cuotas.
+La consecuencia académica `REVOCACION` usa la misma operación, pero exige que
+la evaluación ya esté confirmada por el coordinador. La API recibe el código
+en `POST /api/v1/becas/{becaId}/reportes-academicos/{reporteId}/consecuencia`
+y la autorización en `X-Autorizacion-OTP-Id`. Antes de consumirlo, MS-BEC
+comprueba estado, periodo, justificación y cuotas; guarda una marca durable
+sin el código. Si el consumo es ambiguo o el movimiento de MS-PRG falla,
+la marca bloquea otro intento y requiere conciliación del recibo con MS-PLT.
+Un rechazo inequívoco permite corregir el código. El éxito elimina la marca
+en el mismo commit que la revocación. El contrato de esa conciliación aún no
+ha sido aceptado por MS-PLT.
 
 ## MS-PRG: reservar cupo y presupuesto
 
@@ -292,6 +320,26 @@ oferta otorgada no pueden cerrarla. Falta verificar el ciclo y la idempotencia
 con MS-PRG real, incluida una reserva que haya vencido antes del reintento.
 Los eventos de oferta documentados en [eventos](./eventos.md) comunican
 hechos de negocio y no reemplazan estas operaciones REST.
+
+## MS-PRG: movimientos presupuestarios (propuesta de MS-BEC)
+
+El DDD fija `POST /internal/v1/programas/{programaBecaId}/movimientos-presupuesto`
+con `Idempotency-Key`, pero todavía no fija el cuerpo ni el acuse. El cliente de
+MS-BEC propone enviar `becaId`, `periodoAcademicoId`, `referenciaId`,
+`tipoMovimiento` y `monto`; exige `200` con `movimientoId`, `referenciaId`,
+`claveIdempotencia` y `estado = REGISTRADO` coincidentes. Rechaza respuestas
+vacías, malformadas o que no confirmen explícitamente la operación. Los tipos
+locales son `DESEMBOLSO_CONFIRMADO`, `SUSPENSION`, `REANUDACION` y `REVOCACION`.
+El movimiento de desembolso requiere monto positivo; los traslados y la
+liberación de cupo admiten saldo pendiente cero.
+
+Este formato **no está aceptado por MS-PRG**. La configuración
+`Clientes:Programas:MovimientosPresupuestoContratoConfirmado` permanece en
+`false` hasta acordar el payload, el acuse, la deduplicación por clave y la
+recuperación de respuestas perdidas. MS-BEC guarda una intención durable para
+suspensión y reanudación y reintenta con la misma clave; el código OTP nunca se
+guarda en esa intención. Confirmación y revocación requieren además acordar con
+MS-PLT cómo verificar un consumo OTP tras una caída sin reutilizar el código.
 
 ## Validación pendiente de equipos
 

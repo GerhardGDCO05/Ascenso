@@ -2,7 +2,6 @@ using System.Globalization;
 using Ascenso.Becas.Application.IntegracionEventos;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Infrastructure.Mensajeria;
-using Ascenso.Becas.Infrastructure.Mensajeria.Consumidores;
 using Ascenso.Becas.Infrastructure.Persistence;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
@@ -11,8 +10,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Ascenso.Becas.Infrastructure.Dependencias;
 
 /// <summary>
-/// Registro de MassTransit sobre RabbitMQ con Outbox transaccional, Inbox
-/// idempotente, reintentos y cola de error.
+/// Registro de MassTransit sobre RabbitMQ para publicar eventos de MS-BEC
+/// mediante Outbox transaccional.
 /// </summary>
 public static class RegistroMensajeria
 {
@@ -41,12 +40,7 @@ public static class RegistroMensajeria
                 outbox.UseBusOutbox();
             });
 
-            configuracionBus.AddConsumer<ProgramaBecaConfiguradoConsumidor>();
-            configuracionBus.AddConsumer<CostoMatriculaActualizadoConsumidor>();
-            configuracionBus.AddConsumer<ConvenioUniversidadRegistradoConsumidor>();
-            configuracionBus.AddConsumer<ConvenioUniversidadVencidoConsumidor>();
-
-            configuracionBus.UsingRabbitMq((contexto, transporte) =>
+            configuracionBus.UsingRabbitMq((_, transporte) =>
             {
                 transporte.Host(
                     opciones.Host,
@@ -59,31 +53,6 @@ public static class RegistroMensajeria
                     });
 
                 ConfigurarIntercambiosSalida(transporte);
-                ConfigurarIntercambiosEntrada(transporte);
-
-                ConfigurarCola<ProgramaBecaConfiguradoConsumidor>(
-                    transporte,
-                    contexto,
-                    NombresMensajeria.ColaProgramaBecaConfigurado,
-                    opciones.PrefetchCount);
-
-                ConfigurarCola<CostoMatriculaActualizadoConsumidor>(
-                    transporte,
-                    contexto,
-                    NombresMensajeria.ColaCostoMatriculaActualizado,
-                    opciones.PrefetchCount);
-
-                ConfigurarCola<ConvenioUniversidadRegistradoConsumidor>(
-                    transporte,
-                    contexto,
-                    NombresMensajeria.ColaConvenioUniversidadRegistrado,
-                    opciones.PrefetchCount);
-
-                ConfigurarCola<ConvenioUniversidadVencidoConsumidor>(
-                    transporte,
-                    contexto,
-                    NombresMensajeria.ColaConvenioUniversidadVencido,
-                    opciones.PrefetchCount);
             });
         });
 
@@ -92,6 +61,9 @@ public static class RegistroMensajeria
 
     private static void ConfigurarIntercambiosSalida(IRabbitMqBusFactoryConfigurator transporte)
     {
+        transporte.Message<EventoIntegracion<HechoHistorialBecario>>(
+            mensaje => mensaje.SetEntityName(
+                NombresMensajeria.IntercambioSalida(nameof(HechoHistorialBecario))));
         transporte.Message<EventoIntegracion<RenovacionBecaAprobada>>(
             mensaje => mensaje.SetEntityName(NombresMensajeria.IntercambioSalida(nameof(RenovacionBecaAprobada))));
         transporte.Message<EventoIntegracion<BecaActivadaNuevoPeriodo>>(
@@ -154,49 +126,16 @@ public static class RegistroMensajeria
             mensaje => mensaje.SetEntityName(NombresMensajeria.IntercambioSalida(nameof(DesembolsoCancelado))));
         transporte.Message<EventoIntegracion<DesembolsosBecaSuspendidos>>(
             mensaje => mensaje.SetEntityName(NombresMensajeria.IntercambioSalida(nameof(DesembolsosBecaSuspendidos))));
+        transporte.Message<EventoIntegracion<PausaBecaSolicitada>>(
+            mensaje => mensaje.SetEntityName(NombresMensajeria.IntercambioSalida(nameof(PausaBecaSolicitada))));
+        transporte.Message<EventoIntegracion<PausaBecaAprobada>>(
+            mensaje => mensaje.SetEntityName(NombresMensajeria.IntercambioSalida(nameof(PausaBecaAprobada))));
+        transporte.Message<EventoIntegracion<BecaReactivadaTrasPausa>>(
+            mensaje => mensaje.SetEntityName(NombresMensajeria.IntercambioSalida(nameof(BecaReactivadaTrasPausa))));
         transporte.Message<EventoIntegracion<DesembolsosBecaReanudados>>(
             mensaje => mensaje.SetEntityName(NombresMensajeria.IntercambioSalida(nameof(DesembolsosBecaReanudados))));
         transporte.Message<EventoIntegracion<BecaRevocadaDefinitivamente>>(
             mensaje => mensaje.SetEntityName(NombresMensajeria.IntercambioSalida(nameof(BecaRevocadaDefinitivamente))));
-    }
-
-    private static void ConfigurarIntercambiosEntrada(IRabbitMqBusFactoryConfigurator transporte)
-    {
-        transporte.Message<EventoIntegracion<ProgramaBecaConfigurado>>(
-            mensaje => mensaje.SetEntityName(
-                NombresMensajeria.IntercambioEntrada(nameof(ProgramaBecaConfigurado))));
-
-        transporte.Message<EventoIntegracion<CostoMatriculaActualizado>>(
-            mensaje => mensaje.SetEntityName(
-                NombresMensajeria.IntercambioEntrada(nameof(CostoMatriculaActualizado))));
-
-        transporte.Message<EventoIntegracion<ConvenioUniversidadRegistrado>>(
-            mensaje => mensaje.SetEntityName(
-                NombresMensajeria.IntercambioEntrada(nameof(ConvenioUniversidadRegistrado))));
-
-        transporte.Message<EventoIntegracion<ConvenioUniversidadVencido>>(
-            mensaje => mensaje.SetEntityName(
-                NombresMensajeria.IntercambioEntrada(nameof(ConvenioUniversidadVencido))));
-    }
-
-    private static void ConfigurarCola<TConsumidor>(
-        IRabbitMqBusFactoryConfigurator transporte,
-        IBusRegistrationContext contexto,
-        string cola,
-        ushort prefetchCount)
-        where TConsumidor : class, IConsumer
-    {
-        transporte.ReceiveEndpoint(cola, endpoint =>
-        {
-            endpoint.PrefetchCount = prefetchCount;
-            endpoint.UseMessageRetry(reintentos => reintentos.Exponential(
-                5,
-                TimeSpan.FromSeconds(1),
-                TimeSpan.FromSeconds(30),
-                TimeSpan.FromSeconds(5)));
-            endpoint.UseEntityFrameworkOutbox<BecasDbContext>(contexto);
-            endpoint.ConfigureConsumer<TConsumidor>(contexto);
-        });
     }
 
     private static RabbitMqOptions LeerOpciones(IConfiguration configuracion)
@@ -210,8 +149,7 @@ public static class RegistroMensajeria
             Port = LeerPuerto(configuracion["RabbitMq:Port"], 5672),
             VirtualHost = configuracion["RabbitMq:VirtualHost"] ?? "/",
             Username = configuracion["RabbitMq:Username"] ?? "guest",
-            Password = configuracion["RabbitMq:Password"] ?? "guest",
-            PrefetchCount = LeerPuerto(configuracion["RabbitMq:PrefetchCount"], 16)
+            Password = configuracion["RabbitMq:Password"] ?? "guest"
         };
 
     private static ushort LeerPuerto(string? valor, ushort predeterminado)

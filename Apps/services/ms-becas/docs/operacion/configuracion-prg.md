@@ -1,34 +1,22 @@
-# Configuración faltante de `MS-PRG` en `MS-BEC`
+# Configuración de MS-PRG requerida por MS-BEC
 
-Este documento describe la métrica, la alerta y el procedimiento operativo para
-resolver una emisión de oferta bloqueada por configuración de MS-PRG. La emisión
-lee primero las proyecciones locales y después consulta las condiciones
-oficiales por `GET /internal/v1/programas/{id}/condiciones?carreraId=&periodoId=`.
-Una falla de cualquiera de las dos fuentes impide reservar presupuesto.
+Este procedimiento atiende una emisión bloqueada porque MS-PRG no devuelve la
+configuración oficial. Conforme a DEC-08, MS-BEC consulta por REST
+`GET /internal/v1/programas/{id}/condiciones?carreraId=&periodoId=` y no
+mantiene tablas espejo de programa, arancel o convenio.
 
-## 1. Señal observable
+## Señal observable
 
-`MS-BEC` expone el medidor `Ascenso.Becas` con el contador:
+El medidor `Ascenso.Becas` expone el contador
+`becas.configuracion_faltante{recurso="programa|costo_matricula|convenio"}`.
+El exportador Prometheus lo normaliza como `becas_configuracion_faltante_total`.
+`programa` indica una respuesta ausente o una configuración de programa
+incompleta; `costo_matricula` y `convenio` indican datos inválidos de esos
+componentes. Un fallo de red o un timeout se informa como dependencia no
+disponible y no se resuelve repitiendo eventos.
 
-```text
-becas.configuracion_faltante{recurso="programa|costo_matricula|convenio"}
-```
-
-El contador se incrementa cuando la emisión detecta una proyección local
-inexistente o no vigente, o cuando MS-PRG responde `404` al consultar las
-condiciones oficiales. Otros rechazos de la consulta oficial pueden producir
-`422` o `503` sin incrementar este contador. La etiqueta `recurso` indica:
-
-| `recurso` | Causa |
-| :--- | :--- |
-| `programa` | No existe `ProgramaBecaRef`, el programa no está `ACTIVO`/`CONFIGURADO`, su duración es inválida, no fue posible calcular un monto positivo o MS-PRG no devolvió condiciones para el programa/carrera/periodo. |
-| `costo_matricula` | No existe un `CostoMatriculaRef` vigente para la carrera y el periodo, o su estado no es `VIGENTE`. |
-| `convenio` | No existe `ConvenioRef` para la universidad aliada, su estado no es `VIGENTE` o su `FechaFin` ya pasó. |
-
-Con el exportador de OpenTelemetry para Prometheus, el nombre se normaliza a
-`becas_configuracion_faltante_total`.
-
-## 2. Regla de alerta
+La alerta puede usar la siguiente regla. Es una advertencia porque la emisión
+se bloquea antes de reservar presupuesto o crear la beca:
 
 ```yaml
 groups:
@@ -46,108 +34,39 @@ groups:
           severity: warning
           servicio: ms-bec
         annotations:
-          summary: >-
-            MS-BEC bloqueó emisiones por configuración faltante de MS-PRG
-            (recurso={{ $labels.recurso }}).
-          description: >-
-            Revisar la proyección local y solicitar a MS-PRG la reemisión del
-            evento correspondiente. Ver docs/operacion/configuracion-prg.md.
+          summary: MS-BEC bloqueó emisiones por configuración faltante de MS-PRG
+          description: Revisar la respuesta REST oficial y el correlationId.
 ```
 
-La alerta es de advertencia porque la emisión se bloquea de forma segura
-(*fail-closed*) antes de reservar presupuesto, crear una beca o publicar un
-evento.
+## Diagnóstico
 
-## 3. Diagnóstico
+1. Obtener el `correlationId`, `programaBecaId`, `carreraId`,
+   `periodoAcademicoId` y `universidadAliadaId` de la operación rechazada.
+2. Consultar la ruta interna de MS-PRG con un token de servicio y la misma
+   correlación. Revisar que la respuesta incluya `codigo`, `nombre`,
+   `duracionPeriodos`, `permiteAcumulacion`, `requiereCompromisoFirmado`,
+   `estado`, `politicaCobertura`, `condicionesPermanencia`, `costoMatricula`
+   y `convenio`, además de identificadores coherentes con la postulación.
+3. Verificar programa activo/configurado, costo positivo y vigente para el
+   periodo, convenio vigente para la universidad, duración mayor que cero y
+   política de cobertura válida. El contrato esperado está en
+   `docs/contratos/ms-bec/identidad-integraciones.md`.
+4. Distinguir la causa: configuración inexistente o incompleta produce
+   `422 CONFIGURACION_PROGRAMA_NO_DISPONIBLE`; convenio vencido produce
+   `422 CONVENIO_VENCIDO`; timeout, respuesta malformada o identificadores
+   incompatibles producen `503 DEPENDENCIA_NO_DISPONIBLE`.
+5. Si MS-PRG responde correctamente pero MS-BEC falla, comparar la respuesta
+   con el contrato y revisar los logs de ambas solicitudes con el mismo
+   `correlationId`. No insertar datos en la base de MS-BEC.
 
-1. Confirmar el `recurso` de la alerta y la ventana temporal.
-2. Buscar en los logs la solicitud rechazada y su `correlationId`. Una
-   configuración faltante puede producir `422 CONFIGURACION_PROGRAMA_NO_DISPONIBLE`;
-   una consulta remota fallida o inválida puede producir `503 DEPENDENCIA_NO_DISPONIBLE`.
-3. Consultar la proyección local con el identificador del programa, la carrera,
-   el periodo y la universidad que reporta la respuesta de `MS-POS`:
+## Recuperación
 
-```sql
-SELECT programa_beca_id, estado, duracion_periodos,
-       ultimo_evento_id, occurred_at, fecha_ultima_actualizacion
-FROM becas.programa_beca_ref
-WHERE programa_beca_id = :programaBecaId;
+Solicitar al equipo de MS-PRG que corrija el dato de origen o restablezca el
+endpoint. Reintentar la emisión con su misma `Idempotency-Key` después de
+comprobar si ya existe una intención de emisión, una reserva o una oferta para
+esa postulación; el job de reconciliación debe poder terminar la intención
+existente. Registrar el código remoto, el `correlationId` y el resultado del
+reintento. La reemisión de eventos de catálogo no repara este flujo.
 
-SELECT costo_matricula_referencia_id, estado, numero_version,
-       fecha_vigencia_desde, fecha_vigencia_hasta,
-       ultimo_evento_id, occurred_at, fecha_ultima_actualizacion
-FROM becas.costo_matricula_ref
-WHERE carrera_id = :carreraId
-  AND periodo_academico_id = :periodoAcademicoId;
-
-SELECT convenio_id, estado, fecha_fin,
-       ultimo_evento_id, occurred_at, fecha_ultima_actualizacion
-FROM becas.convenio_ref
-WHERE universidad_aliada_id = :universidadAliadaId;
-```
-
-Si la fila no existe, `MS-BEC` no recibió una proyección válida. Si existe pero
-está desactualizada, revisar el último evento aplicado y la configuración de
-origen. Antes de solicitar una reemisión, consultar también las condiciones
-oficiales de MS-PRG con el mismo programa, carrera y periodo; confirmar que
-incluyen el convenio de la universidad, cobertura, arancel vigente y reglas de
-permanencia. Un `404`, `422` o `503` en esa consulta requiere corregir o
-restablecer la fuente oficial; reemitir el evento por sí solo no lo resuelve.
-
-## 4. Reemisión de la proyección local desde `MS-PRG`
-
-Aplicar este procedimiento solo cuando las condiciones oficiales son válidas y
-el problema está en una proyección local faltante o desactualizada.
-
-1. Abrir un caso con el equipo de `MS-PRG` indicando:
-   - `programaBecaId`, `carreraId`, `periodoAcademicoId` y
-     `universidadAliadaId` afectados;
-   - el `ultimo_evento_id` y `occurred_at` de la proyección local;
-   - el `correlationId` de la emisión bloqueada;
-   - el `recurso` que reporta la métrica.
-2. Solicitar que `MS-PRG` corrija la configuración de origen y publique un
-   **evento nuevo** en el intercambio correspondiente:
-   - `Ascenso.Programas:ProgramaBecaConfigurado`
-   - `Ascenso.Programas:CostoMatriculaActualizado`
-   - `Ascenso.Programas:ConvenioUniversidadRegistrado`
-   - `Ascenso.Programas:ConvenioUniversidadVencido`
-3. El evento debe cumplir:
-   - `eventId` nuevo y distinto de cualquier intento anterior;
-   - el mismo `aggregateId` de la configuración corregida;
-   - `occurredAt` posterior al `occurred_at` guardado en la proyección local;
-   - el payload completo de `docs/contratos/ms-bec/eventos.md`, sin datos personales.
-4. Verificar en RabbitMQ que el mensaje llegó a la cola de `MS-BEC`:
-   - `ms-bec.programa-beca-configurado`
-   - `ms-bec.costo-matricula-actualizado`
-   - `ms-bec.convenio-universidad-registrado`
-   - `ms-bec.convenio-universidad-vencido`
-5. Confirmar que la proyección local cambió: el `ultimo_evento_id` y
-   `occurred_at` deben corresponder al evento nuevo y
-   `fecha_ultima_actualizacion` debe haberse movido.
-
-Un evento con `occurredAt` anterior o igual al último aplicado se ignora de
-forma deliberada para evitar retrocesos. En ese caso se debe solicitar otra
-reemisión con una marca temporal posterior.
-
-## 5. Reintento de la emisión
-
-Una vez corregidas ambas fuentes, repetir la emisión desde la interfaz. Si la
-operación original llegó a reservar presupuesto o a persistir una intención de
-emisión, verificar antes su estado y la reconciliación; no iniciar otra oferta
-para la misma postulación. La clave `Idempotency-Key` de la petición debe
-conservarse para reintentar la misma operación.
-
-No se debe:
-
-- insertar filas manualmente en `programa_beca_ref`, `costo_matricula_ref` o
-  `convenio_ref`;
-- desactivar la validación de configuración;
-- reutilizar un `eventId` ya procesado.
-
-## 6. Cierre del incidente
-
-1. Confirmar que el contador deja de incrementarse para el `recurso`.
-2. Verificar que la emisión responde `201` y que se publicó
-   `OfertaBecaEmitida`.
-3. Registrar en el caso el `eventId` reemitido y el `correlationId` del
-   reintento exitoso.
+La ruta y su esquema aún requieren aceptación por MS-PRG. Su API actual no
+expone el contrato interno del DDD; los stubs locales solo verifican MS-BEC.

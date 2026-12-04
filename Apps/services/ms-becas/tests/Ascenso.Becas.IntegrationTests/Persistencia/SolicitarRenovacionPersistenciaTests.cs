@@ -88,7 +88,7 @@ public sealed class SolicitarRenovacionPersistenciaTests
             new CalendarioDesembolsoRepository(contexto),
             Substitute.For<IPlanNuevoPeriodoPrograma>(), ventanas,
             Substitute.For<IProgramasClient>(), unidad, contextoActual,
-            reloj, outbox);
+            reloj, outbox, new IntencionAprobacionRenovacionStore(contexto));
         await Assert.ThrowsAsync<ConflictoOperacionException>(() =>
             evaluar.HandleAsync(new EvaluarRenovacionCommand(resultado.Id,
                 true, "Aprobación pendiente de reserva y sucesora")));
@@ -118,6 +118,23 @@ public sealed class SolicitarRenovacionPersistenciaTests
         Assert.False(await lectura.SolicitudesRenovacion.AnyAsync(valor =>
             valor.BecaId == beca.Id
             && valor.PeriodoSolicitadoId == periodoFueraDeVentanaId));
+
+        var periodoSinPresupuestoId = Guid.CreateVersion7();
+        ventanas.ObtenerAsync(beca.ProgramaBecaId, periodoSinPresupuestoId,
+            Arg.Any<CancellationToken>())
+            .Returns(new VentanaRenovacionPrograma(
+                new DateOnly(2026, 2, 28), new DateOnly(2026, 3, 15), true));
+        presupuestos.TieneDisponibilidadAsync(beca.ProgramaBecaId,
+            periodoSinPresupuestoId, 1500m, Arg.Any<CancellationToken>())
+            .Returns(false);
+        await Assert.ThrowsAsync<ConflictoOperacionException>(() =>
+            solicitar.HandleAsync(new SolicitarRenovacionCommand(
+                beca.Id, periodoSinPresupuestoId, 1500m)));
+        Assert.False(await lectura.SolicitudesRenovacion.AnyAsync(valor =>
+            valor.BecaId == beca.Id
+            && valor.PeriodoSolicitadoId == periodoSinPresupuestoId));
+        Assert.False(await lectura.Becas.AnyAsync(valor =>
+            valor.BecaAnteriorId == beca.Id));
     }
 
     private static ReporteAcademico CrearReporteAprobado(Beca beca)

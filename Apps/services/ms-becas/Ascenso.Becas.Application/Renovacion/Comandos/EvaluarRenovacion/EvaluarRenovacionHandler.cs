@@ -31,6 +31,7 @@ public sealed class EvaluarRenovacionHandler
     private readonly IContextoOperacionActual _contextoActual;
     private readonly IClock _reloj;
     private readonly IOutboxBeca _outbox;
+    private readonly IIntencionAprobacionRenovacionStore _intenciones;
 
     public EvaluarRenovacionHandler(ISolicitudRenovacionRepository solicitudes,
         IBecaRepository becas, IReporteAcademicoRepository reportes,
@@ -38,7 +39,8 @@ public sealed class EvaluarRenovacionHandler
         IPlanNuevoPeriodoPrograma planes, IVentanaRenovacionPrograma ventanas,
         IProgramasClient programas,
         IUnitOfWork unidad, IContextoOperacionActual contextoActual,
-        IClock reloj, IOutboxBeca outbox)
+        IClock reloj, IOutboxBeca outbox,
+        IIntencionAprobacionRenovacionStore intenciones)
     {
         _solicitudes = solicitudes ?? throw new ArgumentNullException(nameof(solicitudes));
         _becas = becas ?? throw new ArgumentNullException(nameof(becas));
@@ -51,6 +53,7 @@ public sealed class EvaluarRenovacionHandler
         _contextoActual = contextoActual ?? throw new ArgumentNullException(nameof(contextoActual));
         _reloj = reloj ?? throw new ArgumentNullException(nameof(reloj));
         _outbox = outbox ?? throw new ArgumentNullException(nameof(outbox));
+        _intenciones = intenciones ?? throw new ArgumentNullException(nameof(intenciones));
     }
 
     public async Task<SolicitudRenovacionDto> HandleAsync(
@@ -62,17 +65,40 @@ public sealed class EvaluarRenovacionHandler
             throw new SolicitudInvalidaException(
                 "La solicitud y el motivo de evaluación son obligatorios.");
 
-        SolicitudRenovacionDto? resultado = null;
-        Guid? reservaParaCompensar = null;
-        Guid programaReserva = Guid.Empty;
-        try
+        // La preparación debe terminar antes de abrir la transacción que borra
+        // la intención: Serializable no ve filas insertadas después de su snapshot.
+        if (command.Aprobar
+            && await _intenciones.ObtenerAsync(command.SolicitudRenovacionId,
+                cancellationToken) is null)
+            await PrepararIntencionAsync(command, cancellationToken);
+        if (command.Aprobar)
         {
-            await _unidad.EjecutarEnTransaccionAsync(async token =>
+            var pendiente = await _intenciones.ObtenerAsync(
+                command.SolicitudRenovacionId, cancellationToken);
+            if (pendiente is not null)
+            {
+                if (pendiente.MotivoDecision != command.MotivoDecision.Trim())
+                    throw new ConflictoOperacionException(
+                        "La renovación tiene otra decisión pendiente de reconciliación.");
+                await CoordinarReservaAsync(pendiente, cancellationToken);
+            }
+        }
+
+        SolicitudRenovacionDto? resultado = null;
+        await _unidad.EjecutarEnTransaccionAsync(async token =>
             {
                 var solicitud = await _solicitudes.ObtenerParaActualizarAsync(
                     command.SolicitudRenovacionId, token)
                     ?? throw new RecursoNoEncontradoException(
                         "solicitud de renovación", command.SolicitudRenovacionId);
+                var intencion = await _intenciones.ObtenerAsync(solicitud.Id, token);
+                if (solicitud.Estado == EstadoRenovacion.Aprobada
+                    && command.Aprobar && intencion is null
+                    && solicitud.MotivoDecision == command.MotivoDecision.Trim())
+                {
+                    resultado = SolicitudRenovacionDto.Desde(solicitud);
+                    return;
+                }
                 if (solicitud.Estado != EstadoRenovacion.SolicitadaEnCurso)
                     throw new ConflictoOperacionException(
                         "La solicitud de renovación ya tiene una decisión.");
@@ -84,83 +110,66 @@ public sealed class EvaluarRenovacionHandler
                     throw new ConflictoOperacionException(
                         "La beca ya no admite esta decisión de renovación.");
 
-                var contexto = ContextoAplicacion.Crear(_contextoActual, _reloj,
-                    command.MotivoDecision);
                 if (!command.Aprobar)
                 {
+                    if (intencion is not null)
+                        throw new ConflictoOperacionException(
+                            "La aprobación está pendiente de reconciliación y no admite rechazo.");
+                    var contextoRechazo = ContextoAplicacion.Crear(_contextoActual,
+                        _reloj, command.MotivoDecision);
                     if (solicitud.ReservaPresupuestoId is Guid reservaExistente)
                         await _programas.LiberarReservaAsync(beca.ProgramaBecaId,
                             reservaExistente, solicitud.Id, token);
-                    solicitud.Rechazar(command.MotivoDecision, contexto);
-                    beca.RechazarRenovacionEnCurso(contexto);
+                    solicitud.Rechazar(command.MotivoDecision, contextoRechazo);
+                    beca.RechazarRenovacionEnCurso(contextoRechazo);
                     await _unidad.GuardarCambiosAsync(token);
                     resultado = SolicitudRenovacionDto.Desde(solicitud);
                     return;
                 }
-
-                var ventana = await _ventanas.ObtenerAsync(beca.ProgramaBecaId,
-                    solicitud.PeriodoSolicitadoId, token);
-                if (ventana is null || !ventana.Activo || ventana.Inicio == default
-                    || ventana.Fin == default || ventana.Fin < ventana.Inicio)
-                    throw new ConfiguracionProgramaNoDisponibleException(
-                        beca.ProgramaBecaId,
-                        "Falta la ventana oficial activa para aprobar la renovación.");
-                var hoy = DateOnly.FromDateTime(_reloj.UtcNow.UtcDateTime);
-                if (hoy < ventana.Inicio || hoy > ventana.Fin
-                    || hoy > solicitud.FechaLimiteVentanaRenovacion)
+                if (intencion is null)
+                    throw new InvalidOperationException(
+                        "No existe la intención preparada de aprobación.");
+                if (intencion.BecaId != beca.Id
+                    || intencion.ProgramaBecaId != beca.ProgramaBecaId
+                    || intencion.MotivoDecision != command.MotivoDecision.Trim())
                     throw new ConflictoOperacionException(
-                        "La ventana oficial de renovación ya no admite la aprobación.");
+                        "La renovación tiene otra decisión pendiente de reconciliación.");
 
-                var plan = await _planes.ObtenerAsync(beca.ProgramaBecaId,
-                    solicitud.PeriodoSolicitadoId, token);
+                var contexto = intencion.Contexto;
+                var plan = intencion.Plan;
                 ValidarPlan(solicitud, beca.ProgramaBecaId, plan);
-                var reporte = await _reportes.ObtenerPorBecaYPeriodoParaConsultaAsync(
-                    beca.Id, solicitud.PeriodoOrigenId, token);
-                if (reporte?.Estado != EstadoReporteAcademico.Aprobado
-                    || reporte.Evaluacion?.EstadoConfirmacion != EstadoConsecuencia.Confirmada
-                    || !reporte.Evaluacion.CumpleCondiciones)
+                if (intencion.MontoSolicitado != solicitud.MontoSolicitado
+                    || !intencion.ReservaActivada
+                    || intencion.ReservaId is not Guid reservaId)
                     throw new ConflictoOperacionException(
-                        "La evaluación académica vigente no habilita la renovación.");
-
-                var reserva = await _programas.ReservarAsync(beca.ProgramaBecaId,
-                    new SolicitudReservaPresupuesto("RENOVACION", solicitud.Id,
-                        solicitud.PeriodoSolicitadoId, solicitud.MontoSolicitado, 1), token);
-                if (reserva.ReservaId != Guid.Empty)
-                {
-                    reservaParaCompensar = reserva.ReservaId;
-                    programaReserva = beca.ProgramaBecaId;
-                }
-                if (reserva.ReservaId == Guid.Empty
-                    || reserva.Monto != solicitud.MontoSolicitado || reserva.Cupos != 1
-                    || reserva.Estado is not ("PENDIENTE" or "CONFIRMADA")
-                    || reserva.ExpiraEn <= _reloj.UtcNow)
-                    throw new ConflictoOperacionException(
-                        "MS-PRG no confirmó una reserva válida para la renovación.");
+                        "La reserva de renovación no está activada y confirmada.");
                 var sucesora = beca.CrearSucesoraPorRenovacion(new DatosBecaSucesora(
                     solicitud.PeriodoSolicitadoId, plan!.CostoMatriculaReferenciaId,
-                    reserva.Monto, reserva.ReservaId, plan.Cobertura, plan.Condiciones,
+                    solicitud.MontoSolicitado, reservaId, plan.Cobertura, plan.Condiciones,
                     plan.RequiereCompromisoFirmado, plan.RequiereNuevaFirma,
                     string.Concat("B", solicitud.Id.ToString("N"))[..20],
-                    plan.UrlPlantillaCompromiso), contexto);
+                    plan.UrlPlantillaCompromiso,
+                    plan.NombrePrograma, plan.PermiteAcumulacion), contexto);
                 var calendario = CalendarioDesembolso.Programar(sucesora.Id,
                     solicitud.PeriodoSolicitadoId, plan.Frecuencia, plan.Destinatario,
-                    reserva.Monto, plan.FechaInicio, plan.FechaFin, plan.Cuotas, contexto);
+                    solicitud.MontoSolicitado, plan.FechaInicio, plan.FechaFin,
+                    plan.Cuotas, contexto);
                 await _becas.AdquirirBloqueoEstudianteAsync(
                     beca.PostulanteEstudianteId, token);
                 var activas = await _becas.ObtenerActivasPorEstudianteAsync(
                     beca.PostulanteEstudianteId, token);
                 PoliticaNoDobleBeneficio.Validar(sucesora,
                     activas.Where(item => item.Id != beca.Id));
-                await _programas.ConfirmarReservaAsync(beca.ProgramaBecaId,
-                    reserva.ReservaId, solicitud.Id, token);
-                await _programas.ActivarReservaAsync(beca.ProgramaBecaId,
-                    reserva.ReservaId, solicitud.Id, token);
-                solicitud.ConfirmarReservaPresupuestaria(reserva.ReservaId,
-                    reserva.Monto, contexto);
+                solicitud.ConfirmarReservaPresupuestaria(reservaId,
+                    solicitud.MontoSolicitado, contexto);
                 solicitud.Aprobar(command.MotivoDecision, contexto);
                 beca.Renovar(contexto);
                 await _becas.AgregarAsync(sucesora, token);
                 await _calendarios.AgregarAsync(calendario, token);
+                foreach (var evento in beca.EventosDominio)
+                    await _outbox.EncolarAsync(evento, beca.Version, token);
+                foreach (var evento in sucesora.EventosDominio)
+                    await _outbox.EncolarAsync(evento, sucesora.Version, token);
                 await _outbox.EncolarAsync(new RenovacionBecaAprobadaEvento(
                     solicitud.Id, beca.Id, sucesora.Id, beca.CadenaBecaId,
                     solicitud.PeriodoOrigenId, solicitud.PeriodoSolicitadoId,
@@ -174,31 +183,105 @@ public sealed class EvaluarRenovacionHandler
                         sucesora.Id, calendario.Id, cuota.Id,
                         contexto.CorrelacionId, contexto.Fecha),
                         calendario.Version, token);
+                await _intenciones.EliminarEnTransaccionAsync(solicitud.Id, token);
                 await _unidad.GuardarCambiosAsync(token);
                 resultado = SolicitudRenovacionDto.Desde(solicitud);
             }, NivelAislamientoTransaccion.Serializable, cancellationToken);
-            reservaParaCompensar = null;
-        }
-        catch
-        {
-            if (reservaParaCompensar is Guid reservaId)
-            {
-                try
-                {
-                    await _programas.LiberarReservaAsync(programaReserva,
-                        reservaId, command.SolicitudRenovacionId,
-                        CancellationToken.None);
-                }
-                catch
-                {
-                    // La reconciliación externa debe resolver una liberación fallida.
-                }
-            }
-            throw;
-        }
 
         return resultado ?? throw new InvalidOperationException(
             "La evaluación de renovación no produjo un resultado.");
+    }
+
+    private async Task CoordinarReservaAsync(
+        IntencionAprobacionRenovacion intencion,
+        CancellationToken cancellationToken)
+    {
+        var reservaId = intencion.ReservaId;
+        if (reservaId is null)
+        {
+            var reserva = await _programas.ReservarAsync(intencion.ProgramaBecaId,
+                new SolicitudReservaPresupuesto("RENOVACION", intencion.SolicitudId,
+                    intencion.Plan.PeriodoAcademicoId, intencion.MontoSolicitado, 1),
+                cancellationToken);
+            if (reserva.ReservaId == Guid.Empty
+                || reserva.Monto != intencion.MontoSolicitado || reserva.Cupos != 1
+                || reserva.Estado is not ("PENDIENTE" or "CONFIRMADA")
+                || reserva.ExpiraEn <= _reloj.UtcNow)
+                throw new ConflictoOperacionException(
+                    "MS-PRG no confirmó una reserva válida para la renovación.");
+            await _intenciones.RegistrarReservaAsync(intencion.SolicitudId,
+                reserva.ReservaId, cancellationToken);
+            reservaId = reserva.ReservaId;
+        }
+        if (!intencion.ReservaConfirmada)
+        {
+            await _programas.ConfirmarReservaAsync(intencion.ProgramaBecaId,
+                reservaId.Value, intencion.SolicitudId, cancellationToken);
+            await _intenciones.RegistrarConfirmacionAsync(intencion.SolicitudId,
+                cancellationToken);
+        }
+        if (!intencion.ReservaActivada)
+        {
+            await _programas.ActivarReservaAsync(intencion.ProgramaBecaId,
+                reservaId.Value, intencion.SolicitudId, cancellationToken);
+            await _intenciones.RegistrarActivacionAsync(intencion.SolicitudId,
+                cancellationToken);
+        }
+    }
+
+    private async Task PrepararIntencionAsync(EvaluarRenovacionCommand command,
+        CancellationToken cancellationToken)
+    {
+        await _unidad.EjecutarEnTransaccionAsync(async token =>
+        {
+            var solicitud = await _solicitudes.ObtenerParaActualizarAsync(
+                command.SolicitudRenovacionId, token)
+                ?? throw new RecursoNoEncontradoException(
+                    "solicitud de renovación", command.SolicitudRenovacionId);
+            if (solicitud.Estado == EstadoRenovacion.Aprobada
+                && solicitud.MotivoDecision == command.MotivoDecision.Trim())
+                return;
+            if (solicitud.Estado != EstadoRenovacion.SolicitadaEnCurso)
+                throw new ConflictoOperacionException(
+                    "La solicitud de renovación ya tiene una decisión.");
+            var beca = await _becas.ObtenerBecaParaActualizarAsync(
+                solicitud.BecaId, token)
+                ?? throw new RecursoNoEncontradoException("beca", solicitud.BecaId);
+            if (beca.Estado != EstadoBeca.Activa || !beca.TieneRenovacionEnCurso
+                || beca.PeriodoVigenteActualId != solicitud.PeriodoOrigenId)
+                throw new ConflictoOperacionException(
+                    "La beca ya no admite esta decisión de renovación.");
+            var ventana = await _ventanas.ObtenerAsync(beca.ProgramaBecaId,
+                solicitud.PeriodoSolicitadoId, token);
+            if (ventana is null || !ventana.Activo || ventana.Inicio == default
+                || ventana.Fin == default || ventana.Fin < ventana.Inicio)
+                throw new ConfiguracionProgramaNoDisponibleException(
+                    beca.ProgramaBecaId,
+                    "Falta la ventana oficial activa para aprobar la renovación.");
+            var hoy = DateOnly.FromDateTime(_reloj.UtcNow.UtcDateTime);
+            if (hoy < ventana.Inicio || hoy > ventana.Fin
+                || hoy > solicitud.FechaLimiteVentanaRenovacion)
+                throw new ConflictoOperacionException(
+                    "La ventana oficial de renovación ya no admite la aprobación.");
+
+            var plan = await _planes.ObtenerAsync(beca.ProgramaBecaId,
+                solicitud.PeriodoSolicitadoId, token);
+            ValidarPlan(solicitud, beca.ProgramaBecaId, plan);
+            var reporte = await _reportes.ObtenerPorBecaYPeriodoParaConsultaAsync(
+                beca.Id, solicitud.PeriodoOrigenId, token);
+            if (reporte?.Estado != EstadoReporteAcademico.Aprobado
+                || reporte.Evaluacion?.EstadoConfirmacion != EstadoConsecuencia.Confirmada
+                || !reporte.Evaluacion.CumpleCondiciones)
+                throw new ConflictoOperacionException(
+                    "La evaluación académica vigente no habilita la renovación.");
+
+            var contexto = ContextoAplicacion.Crear(_contextoActual, _reloj,
+                command.MotivoDecision);
+            await _intenciones.GuardarAsync(new IntencionAprobacionRenovacion(
+                solicitud.Id, beca.Id, beca.ProgramaBecaId,
+                solicitud.MontoSolicitado, command.MotivoDecision.Trim(),
+                plan!, contexto), token);
+        }, NivelAislamientoTransaccion.Serializable, cancellationToken);
     }
 
     private static void ValidarPlan(SolicitudRenovacion solicitud,
@@ -208,6 +291,8 @@ public sealed class EvaluarRenovacionHandler
             || plan.PeriodoAcademicoId != solicitud.PeriodoSolicitadoId
             || plan.CostoMatriculaReferenciaId == Guid.Empty
             || plan.MontoReferenciaMatricula <= 0m
+            || string.IsNullOrWhiteSpace(plan.NombrePrograma)
+            || plan.NombrePrograma.Trim().Length > 200
             || decimal.Round(plan.MontoReferenciaMatricula, 2)
                 != plan.MontoReferenciaMatricula
             || plan.Cobertura is null || plan.Condiciones is null
