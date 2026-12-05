@@ -13,7 +13,9 @@ internal sealed class DocumentoRequeridoConfiguracion : IEntityTypeConfiguration
     {
         builder.ToTable("documentos_requeridos", tabla =>
         {
-            tabla.HasCheckConstraint("ck_documento_requerido_tamanio_positivo", "tamanio_maximo_mb > 0");
+            tabla.HasCheckConstraint(
+                "ck_documento_requerido_tamanio_positivo",
+                "tamanio_maximo_mb BETWEEN 1 AND 5");
         });
 
         builder.HasKey(documento => documento.Id).HasName("pk_documentos_requeridos");
@@ -66,5 +68,9 @@ internal sealed class DocumentoRequeridoConfiguracion : IEntityTypeConfiguration
 
         builder.HasIndex(documento => documento.ConvocatoriaId)
             .HasDatabaseName("ix_documento_requerido_convocatoria");
+
+        builder.HasIndex(documento => new { documento.ConvocatoriaId, documento.Nombre })
+            .IsUnique()
+            .HasDatabaseName("ux_documentos_requeridos_convocatoria_nombre");
     }
 }

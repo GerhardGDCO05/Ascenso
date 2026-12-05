@@ -52,7 +52,9 @@ public sealed class ConvocatoriasApiIntegrationTests : IClassFixture<Convocatori
             (HttpMethod.Get, $"/api/v1/convocatorias/{Guid.NewGuid():D}", null),
             (HttpMethod.Put, $"/api/v1/convocatorias/{Guid.NewGuid():D}", "{}"),
             (HttpMethod.Post, $"/api/v1/convocatorias/{Guid.NewGuid():D}/publicar", "{}"),
+            (HttpMethod.Get, $"/api/v1/convocatorias/{Guid.NewGuid():D}/documentos-requeridos", null),
             (HttpMethod.Post, $"/api/v1/convocatorias/{Guid.NewGuid():D}/documentos-requeridos", "{}"),
+            (HttpMethod.Put, $"/api/v1/convocatorias/{Guid.NewGuid():D}/documentos-requeridos/{Guid.NewGuid():D}", "{}"),
             (HttpMethod.Delete, $"/api/v1/convocatorias/{Guid.NewGuid():D}/documentos-requeridos/{Guid.NewGuid():D}", null),
             (HttpMethod.Get, $"/internal/v1/convocatorias/{Guid.NewGuid():D}", null),
             (HttpMethod.Get, "/internal/v1/convocatorias/abiertas", null)
@@ -262,6 +264,125 @@ public sealed class ConvocatoriasApiIntegrationTests : IClassFixture<Convocatori
         rutaCrear.GetProperty("post").GetProperty("responses").TryGetProperty("401", out _).Should().BeTrue();
         rutaCrear.GetProperty("post").GetProperty("responses").TryGetProperty("403", out _).Should().BeTrue();
         rutas.TryGetProperty("/internal/v1/convocatorias/abiertas", out _).Should().BeTrue();
+        rutas.TryGetProperty("/api/v1/convocatorias/{convocatoriaId}/documentos-requeridos", out var rutaDocs).Should().BeTrue();
+        rutaDocs.TryGetProperty("get", out _).Should().BeTrue();
+        rutaDocs.TryGetProperty("post", out _).Should().BeTrue();
+        rutas.TryGetProperty("/api/v1/convocatorias/{convocatoriaId}/documentos-requeridos/{documentoId}", out var rutaDocItem).Should().BeTrue();
+        rutaDocItem.TryGetProperty("put", out _).Should().BeTrue();
+        rutaDocItem.TryGetProperty("delete", out _).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Debe_GestionarDocumentosRequeridosEnBorradorYCongelarAlPublicar_Hu31()
+    {
+        var (programaId, universidadId, carreraId) = await CrearProgramaHabilitadoAsync();
+        var periodoId = Guid.NewGuid();
+        _fixture.ConfigurarPeriodoVigente(periodoId);
+
+        using var cliente = _fixture.CrearCliente();
+        var solicitudCrear = new CrearConvocatoriaRequest(
+            programaId,
+            periodoId.ToString("D"),
+            $"HU31-{Guid.NewGuid():N}"[..16],
+            "Convocatoria HU 3.1 API",
+            new DateOnly(2026, 12, 10),
+            new DateOnly(2026, 12, 20),
+            new DateOnly(2026, 12, 22),
+            new DateOnly(2026, 12, 23),
+            new DateOnly(2026, 12, 30),
+            true,
+            3,
+            new CriteriosElegibilidadCicloDto(15.00m, 17, 35, 1200.00m, [universidadId], [carreraId]),
+            _usuarioId);
+
+        using var reqCrear = CrearSolicitud(HttpMethod.Post, "/api/v1/convocatorias", "convocatorias:crear", solicitudCrear);
+        var respCrear = await cliente.SendAsync(reqCrear);
+        respCrear.StatusCode.Should().Be(HttpStatusCode.Created);
+        var convocatoria = (await respCrear.Content.ReadFromJsonAsync<ConvocatoriaDetalleDto>())!;
+
+        using var reqCrearDoc = CrearSolicitud(
+            HttpMethod.Post,
+            $"/api/v1/convocatorias/{convocatoria.Id:D}/documentos-requeridos",
+            "convocatorias:editar",
+            new AgregarDocumentoRequeridoRequest("IDENTIDAD", "Cédula", "Original", true, ["application/pdf"], 5, _usuarioId));
+        var respCrearDoc = await cliente.SendAsync(reqCrearDoc);
+        respCrearDoc.StatusCode.Should().Be(HttpStatusCode.Created);
+        var doc = (await respCrearDoc.Content.ReadFromJsonAsync<DocumentoRequeridoDto>())!;
+
+        using var reqEditarDoc = CrearSolicitud(
+            HttpMethod.Put,
+            $"/api/v1/convocatorias/{convocatoria.Id:D}/documentos-requeridos/{doc.Id:D}",
+            "convocatorias:editar",
+            new EditarDocumentoRequeridoRequest("IDENTIDAD_VIGENTE", "Cédula Vigente", "Ambas caras", false, ["application/pdf", "image/png"], 3, _usuarioId));
+        var respEditarDoc = await cliente.SendAsync(reqEditarDoc);
+        respEditarDoc.StatusCode.Should().Be(HttpStatusCode.OK);
+        var docEditado = (await respEditarDoc.Content.ReadFromJsonAsync<DocumentoRequeridoDto>())!;
+        docEditado.Nombre.Should().Be("Cédula Vigente");
+        docEditado.Obligatorio.Should().BeFalse();
+        docEditado.TamanioMaximoMb.Should().Be(3);
+
+        using var reqListarDocs = CrearSolicitud(
+            HttpMethod.Get,
+            $"/api/v1/convocatorias/{convocatoria.Id:D}/documentos-requeridos",
+            permiso: "convocatorias:leer");
+        var respListar = await cliente.SendAsync(reqListarDocs);
+        respListar.StatusCode.Should().Be(HttpStatusCode.OK);
+        var lista = await respListar.Content.ReadFromJsonAsync<IReadOnlyList<DocumentoRequeridoDto>>();
+        lista.Should().ContainSingle(d => d.Id == doc.Id && d.Nombre == "Cédula Vigente");
+
+        using var reqDuplicado = CrearSolicitud(
+            HttpMethod.Post,
+            $"/api/v1/convocatorias/{convocatoria.Id:D}/documentos-requeridos",
+            "convocatorias:editar",
+            new AgregarDocumentoRequeridoRequest("OTRO", "cédula vigente", null, true, ["application/pdf"], 2, _usuarioId));
+        var respDuplicado = await cliente.SendAsync(reqDuplicado);
+        respDuplicado.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        using (var jsonDup = await JsonDocument.ParseAsync(await respDuplicado.Content.ReadAsStreamAsync()))
+        {
+            jsonDup.RootElement.GetProperty("codigo").GetString().Should().Be("DOCUMENTO_REQUERIDO_DUPLICADO");
+        }
+
+        using var reqExcede5Mb = CrearSolicitud(
+            HttpMethod.Post,
+            $"/api/v1/convocatorias/{convocatoria.Id:D}/documentos-requeridos",
+            "convocatorias:editar",
+            new AgregarDocumentoRequeridoRequest("NOTAS", "Notas", null, true, ["application/pdf"], 6, _usuarioId));
+        (await cliente.SendAsync(reqExcede5Mb)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        using var reqSinPermiso = CrearSolicitud(
+            HttpMethod.Post,
+            $"/api/v1/convocatorias/{convocatoria.Id:D}/documentos-requeridos",
+            "convocatorias:leer",
+            new AgregarDocumentoRequeridoRequest("NOTAS", "Notas", null, true, ["application/pdf"], 2, _usuarioId));
+        (await cliente.SendAsync(reqSinPermiso)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var reqPublicar = CrearSolicitud(
+            HttpMethod.Post,
+            $"/api/v1/convocatorias/{convocatoria.Id:D}/publicar",
+            "convocatorias:publicar",
+            new PublicarConvocatoriaRequest(_usuarioId));
+        (await cliente.SendAsync(reqPublicar)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var reqPostPublicada = CrearSolicitud(
+            HttpMethod.Post,
+            $"/api/v1/convocatorias/{convocatoria.Id:D}/documentos-requeridos",
+            "convocatorias:editar",
+            new AgregarDocumentoRequeridoRequest("NOTAS", "Notas", null, true, ["application/pdf"], 2, _usuarioId));
+        var respPostPublicada = await cliente.SendAsync(reqPostPublicada);
+        respPostPublicada.StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        using var reqPutPublicada = CrearSolicitud(
+            HttpMethod.Put,
+            $"/api/v1/convocatorias/{convocatoria.Id:D}/documentos-requeridos/{doc.Id:D}",
+            "convocatorias:editar",
+            new EditarDocumentoRequeridoRequest("IDENTIDAD", "Cédula", null, true, ["application/pdf"], 2, _usuarioId));
+        (await cliente.SendAsync(reqPutPublicada)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        using var reqDeletePublicada = CrearSolicitud(
+            HttpMethod.Delete,
+            $"/api/v1/convocatorias/{convocatoria.Id:D}/documentos-requeridos/{doc.Id:D}",
+            permiso: "convocatorias:editar");
+        (await cliente.SendAsync(reqDeletePublicada)).StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
 
     [Fact]

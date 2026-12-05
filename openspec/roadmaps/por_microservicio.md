@@ -50,6 +50,7 @@
 *Programas, fondos, donantes, convenios, control presupuestario y convocatorias.*
 
 - [x] **RF-02**: Creación, configuración y publicación de convocatorias (HU 2.1; contrato de lectura consumido por MS-POS)
+- [ ] **RF-03**: Configuración de documentos requeridos por convocatoria (HU 3.1 implementada, `rf3-1-int1-msprg`, 2026-12-05)
 - [x] **RF-11**: Registro y configuración de programas de becas
 - [x] **RF-12**: Gestión de presupuesto y disponibilidad de cupos
 - [x] **RF-13**: Alta y gestión de donantes / aportes

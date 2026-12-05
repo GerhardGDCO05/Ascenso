@@ -194,7 +194,7 @@ public sealed class CicloBecaCompletoLocalTests
         programas.ReservarAsync(inicio.ProgramaId,
                 Arg.Any<SolicitudReservaPresupuesto>(), Arg.Any<CancellationToken>())
             .Returns(new ResultadoReservaPresupuesto(Guid.CreateVersion7(),
-                "PENDIENTE", 1600m, 1, DateTimeOffset.UtcNow.AddDays(1)));
+                "PENDIENTE", 1600m, 1, new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero)));
         var planes = Substitute.For<IPlanNuevoPeriodoPrograma>();
         planes.ObtenerAsync(inicio.ProgramaId, periodoNuevo, Arg.Any<CancellationToken>())
             .Returns(new PlanNuevoPeriodo(inicio.ProgramaId, periodoNuevo,
@@ -224,7 +224,7 @@ public sealed class CicloBecaCompletoLocalTests
         var politicaPausa = Substitute.For<IConfiguracionPausaPrograma>();
         politicaPausa.ObtenerAsync(inicio.ProgramaId, periodoNuevo,
                 Arg.Any<CancellationToken>()).Returns(new ConfiguracionPausaPrograma(2));
-        var fechaOperacion = new DateTimeOffset(2026, 12, 4, 12, 0, 0,
+        var fechaOperacion = new DateTimeOffset(2026, 12, 30, 12, 0, 0,
             TimeSpan.Zero);
         var relojSegundo = Substitute.For<IClock>();
         relojSegundo.UtcNow.Returns(_ => fechaOperacion);

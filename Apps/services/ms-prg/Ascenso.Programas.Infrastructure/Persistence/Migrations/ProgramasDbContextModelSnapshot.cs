@@ -218,9 +218,13 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                     b.HasIndex("ConvocatoriaId")
                         .HasDatabaseName("ix_documento_requerido_convocatoria");
 
+                    b.HasIndex("ConvocatoriaId", "Nombre")
+                        .IsUnique()
+                        .HasDatabaseName("ux_documentos_requeridos_convocatoria_nombre");
+
                     b.ToTable("documentos_requeridos", "programas", t =>
                         {
-                            t.HasCheckConstraint("ck_documento_requerido_tamanio_positivo", "tamanio_maximo_mb > 0");
+                            t.HasCheckConstraint("ck_documento_requerido_tamanio_positivo", "tamanio_maximo_mb BETWEEN 1 AND 5");
                         });
                 });
 
