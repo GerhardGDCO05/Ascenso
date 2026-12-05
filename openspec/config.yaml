@@ -10,6 +10,8 @@ context: |
   - `docs/Explicacion_del_DDD_V7.md` (Contexto General de Negocio y Glosario DDD)
   - `docs/convenciones_c_y_ddd.md` (convenciones de implementación)
   - `docs/organizacion_repositorio.md` (Organización general del repositorio por microservicio)
+  - `docs/est_ndar_de_testing_net_ddd_hexagonal.md` (estandar de pruebas)
+  - `docs/est_ndar_de_permisos_y_realm.md`    (estandar de permisos keycloack)
 
   ## Requisitos Arquitectónicos No Funcionales (Atributos de Calidad)
   - **Escalabilidad:** Diseñar cada microservicio pensando en un modelo sin estado (*stateless*). Las consultas pesadas o listados del lado de API/Infraestructura deben soportar paginación estricta desde el inicio. Evitar acoplamientos en memoria para permitir el escalado horizontal.

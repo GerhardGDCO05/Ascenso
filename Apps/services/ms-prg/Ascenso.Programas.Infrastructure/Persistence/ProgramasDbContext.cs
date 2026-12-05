@@ -98,6 +98,11 @@ public sealed class ProgramasDbContext : DbContext, IUnitOfWork
                 throw new CodigoConvocatoriaDuplicadoException(pg.Detail ?? "duplicado");
             }
 
+            if (string.Equals(pg.ConstraintName, "ux_documentos_requeridos_convocatoria_nombre", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new DocumentoRequeridoDuplicadoException(Guid.Empty, pg.Detail ?? "duplicado");
+            }
+
             throw;
         }
     }

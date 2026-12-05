@@ -4,11 +4,12 @@ using Ascenso.Programas.Domain.Excepciones;
 namespace Ascenso.Programas.Domain.Convocatorias.Entidades;
 
 /// <summary>
-/// Documento de soporte exigido por una convocatoria. La carga real del archivo
-/// pertenece a la HU 3.1; aquí solo se configura el requisito.
+/// Documento de soporte exigido por una convocatoria.
 /// </summary>
 public sealed class DocumentoRequerido : EntidadAuditable
 {
+    public const int TamanioMaximoPermitidoMb = 5;
+
     private DocumentoRequerido()
     {
     }
@@ -65,6 +66,58 @@ public sealed class DocumentoRequerido : EntidadAuditable
             throw new DocumentoRequeridoInvalidoException("la convocatoria asociada es obligatoria.");
         }
 
+        var (tipoNormalizado, nombreNormalizado, descripcionNormalizada, mimesNormalizados) =
+            NormalizarYValidar(tipoDocumento, nombre, descripcion, tiposMimePermitidos, tamanioMaximoMb);
+
+        var fechaUtc = fechaCreacion.ToUniversalTime();
+
+        return new DocumentoRequerido(
+            UuidV7.Nuevo(fechaUtc),
+            convocatoriaId,
+            tipoNormalizado,
+            nombreNormalizado,
+            descripcionNormalizada,
+            obligatorio,
+            mimesNormalizados,
+            tamanioMaximoMb,
+            fechaUtc,
+            usuarioCreacionId);
+    }
+
+    internal void Actualizar(
+        string tipoDocumento,
+        string nombre,
+        string? descripcion,
+        bool obligatorio,
+        IReadOnlyCollection<string> tiposMimePermitidos,
+        int tamanioMaximoMb,
+        Guid usuarioModificacionId,
+        DateTimeOffset fechaModificacion)
+    {
+        var (tipoNormalizado, nombreNormalizado, descripcionNormalizada, mimesNormalizados) =
+            NormalizarYValidar(tipoDocumento, nombre, descripcion, tiposMimePermitidos, tamanioMaximoMb);
+
+        TipoDocumento = tipoNormalizado;
+        Nombre = nombreNormalizado;
+        Descripcion = descripcionNormalizada;
+        Obligatorio = obligatorio;
+        TiposMimePermitidos = mimesNormalizados;
+        TamanioMaximoMb = tamanioMaximoMb;
+
+        ActualizarAuditoria(usuarioModificacionId, fechaModificacion);
+    }
+
+    private static (
+        string TipoNormalizado,
+        string NombreNormalizado,
+        string? DescripcionNormalizada,
+        IReadOnlyList<string> MimesNormalizados) NormalizarYValidar(
+        string tipoDocumento,
+        string nombre,
+        string? descripcion,
+        IReadOnlyCollection<string> tiposMimePermitidos,
+        int tamanioMaximoMb)
+    {
         if (string.IsNullOrWhiteSpace(tipoDocumento))
         {
             throw new DocumentoRequeridoInvalidoException("el tipo de documento es obligatorio.");
@@ -75,9 +128,10 @@ public sealed class DocumentoRequerido : EntidadAuditable
             throw new DocumentoRequeridoInvalidoException("el nombre del documento es obligatorio.");
         }
 
-        if (tamanioMaximoMb <= 0)
+        if (tamanioMaximoMb <= 0 || tamanioMaximoMb > TamanioMaximoPermitidoMb)
         {
-            throw new DocumentoRequeridoInvalidoException("el tamaño máximo debe ser mayor que cero.");
+            throw new DocumentoRequeridoInvalidoException(
+                $"el tamaño máximo permitido debe estar entre 1 y {TamanioMaximoPermitidoMb} MB.");
         }
 
         ArgumentNullException.ThrowIfNull(tiposMimePermitidos);
@@ -93,18 +147,10 @@ public sealed class DocumentoRequerido : EntidadAuditable
             throw new DocumentoRequeridoInvalidoException("debe indicar al menos un tipo MIME permitido.");
         }
 
-        var fechaUtc = fechaCreacion.ToUniversalTime();
-
-        return new DocumentoRequerido(
-            UuidV7.Nuevo(fechaUtc),
-            convocatoriaId,
+        return (
             tipoDocumento.Trim().ToUpperInvariant(),
             nombre.Trim(),
             string.IsNullOrWhiteSpace(descripcion) ? null : descripcion.Trim(),
-            obligatorio,
-            Array.AsReadOnly(mimesNormalizados),
-            tamanioMaximoMb,
-            fechaUtc,
-            usuarioCreacionId);
+            Array.AsReadOnly(mimesNormalizados));
     }
 }

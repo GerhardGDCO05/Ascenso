@@ -4,10 +4,12 @@ using Ascenso.Programas.Application.Convocatorias.Comandos.AgregarDocumentoReque
 using Ascenso.Programas.Application.Convocatorias.Comandos.CerrarConvocatoriasVencidas;
 using Ascenso.Programas.Application.Convocatorias.Comandos.CrearConvocatoriaBorrador;
 using Ascenso.Programas.Application.Convocatorias.Comandos.EditarConvocatoriaBorrador;
+using Ascenso.Programas.Application.Convocatorias.Comandos.EditarDocumentoRequerido;
 using Ascenso.Programas.Application.Convocatorias.Comandos.EliminarDocumentoRequerido;
 using Ascenso.Programas.Application.Convocatorias.Comandos.PublicarConvocatoria;
 using Ascenso.Programas.Application.Convocatorias.Consultas.ConsultarConvocatorias;
 using Ascenso.Programas.Application.Convocatorias.Consultas.ConsultarConvocatoriasAbiertas;
+using Ascenso.Programas.Application.Convocatorias.Consultas.ConsultarDocumentosRequeridos;
 using Ascenso.Programas.Application.Convocatorias.Consultas.ObtenerConvocatoriaPorId;
 using Ascenso.Programas.Application.Convocatorias.Servicios;
 using Ascenso.Programas.Application.Donantes.Comandos.ActualizarContactoDonante;
@@ -92,12 +94,14 @@ public static class DependencyInjection
         services.AddScoped<EditarConvocatoriaBorradorCommandHandler>();
         services.AddScoped<PublicarConvocatoriaCommandHandler>();
         services.AddScoped<AgregarDocumentoRequeridoCommandHandler>();
+        services.AddScoped<EditarDocumentoRequeridoCommandHandler>();
         services.AddScoped<EliminarDocumentoRequeridoCommandHandler>();
         services.AddScoped<CerrarConvocatoriasVencidasCommandHandler>();
 
         services.AddScoped<ConsultarConvocatoriasQueryHandler>();
         services.AddScoped<ObtenerConvocatoriaPorIdQueryHandler>();
         services.AddScoped<ConsultarConvocatoriasAbiertasQueryHandler>();
+        services.AddScoped<ConsultarDocumentosRequeridosQueryHandler>();
 
         return services;
     }

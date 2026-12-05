@@ -3,9 +3,11 @@ using Ascenso.Programas.Api.Seguridad;
 using Ascenso.Programas.Application.Convocatorias.Comandos.AgregarDocumentoRequerido;
 using Ascenso.Programas.Application.Convocatorias.Comandos.CrearConvocatoriaBorrador;
 using Ascenso.Programas.Application.Convocatorias.Comandos.EditarConvocatoriaBorrador;
+using Ascenso.Programas.Application.Convocatorias.Comandos.EditarDocumentoRequerido;
 using Ascenso.Programas.Application.Convocatorias.Comandos.EliminarDocumentoRequerido;
 using Ascenso.Programas.Application.Convocatorias.Comandos.PublicarConvocatoria;
 using Ascenso.Programas.Application.Convocatorias.Consultas.ConsultarConvocatorias;
+using Ascenso.Programas.Application.Convocatorias.Consultas.ConsultarDocumentosRequeridos;
 using Ascenso.Programas.Application.Convocatorias.Consultas.ObtenerConvocatoriaPorId;
 using Ascenso.Programas.Application.Convocatorias.DTOs;
 using Ascenso.Programas.Application.Donantes.DTOs;
@@ -27,26 +29,32 @@ public sealed class ConvocatoriasController : ControllerBase
     private readonly EditarConvocatoriaBorradorCommandHandler _editarHandler;
     private readonly PublicarConvocatoriaCommandHandler _publicarHandler;
     private readonly AgregarDocumentoRequeridoCommandHandler _agregarDocumentoHandler;
+    private readonly EditarDocumentoRequeridoCommandHandler _editarDocumentoHandler;
     private readonly EliminarDocumentoRequeridoCommandHandler _eliminarDocumentoHandler;
     private readonly ConsultarConvocatoriasQueryHandler _consultarHandler;
     private readonly ObtenerConvocatoriaPorIdQueryHandler _obtenerPorIdHandler;
+    private readonly ConsultarDocumentosRequeridosQueryHandler _consultarDocumentosHandler;
 
     public ConvocatoriasController(
         CrearConvocatoriaBorradorCommandHandler crearHandler,
         EditarConvocatoriaBorradorCommandHandler editarHandler,
         PublicarConvocatoriaCommandHandler publicarHandler,
         AgregarDocumentoRequeridoCommandHandler agregarDocumentoHandler,
+        EditarDocumentoRequeridoCommandHandler editarDocumentoHandler,
         EliminarDocumentoRequeridoCommandHandler eliminarDocumentoHandler,
         ConsultarConvocatoriasQueryHandler consultarHandler,
-        ObtenerConvocatoriaPorIdQueryHandler obtenerPorIdHandler)
+        ObtenerConvocatoriaPorIdQueryHandler obtenerPorIdHandler,
+        ConsultarDocumentosRequeridosQueryHandler consultarDocumentosHandler)
     {
         _crearHandler = crearHandler ?? throw new ArgumentNullException(nameof(crearHandler));
         _editarHandler = editarHandler ?? throw new ArgumentNullException(nameof(editarHandler));
         _publicarHandler = publicarHandler ?? throw new ArgumentNullException(nameof(publicarHandler));
         _agregarDocumentoHandler = agregarDocumentoHandler ?? throw new ArgumentNullException(nameof(agregarDocumentoHandler));
+        _editarDocumentoHandler = editarDocumentoHandler ?? throw new ArgumentNullException(nameof(editarDocumentoHandler));
         _eliminarDocumentoHandler = eliminarDocumentoHandler ?? throw new ArgumentNullException(nameof(eliminarDocumentoHandler));
         _consultarHandler = consultarHandler ?? throw new ArgumentNullException(nameof(consultarHandler));
         _obtenerPorIdHandler = obtenerPorIdHandler ?? throw new ArgumentNullException(nameof(obtenerPorIdHandler));
+        _consultarDocumentosHandler = consultarDocumentosHandler ?? throw new ArgumentNullException(nameof(consultarDocumentosHandler));
     }
 
     [HttpPost]
@@ -183,6 +191,23 @@ public sealed class ConvocatoriasController : ControllerBase
         return Ok(resultado);
     }
 
+    [HttpGet("{convocatoriaId:guid}/documentos-requeridos")]
+    [Authorize(Policy = PermisosConvocatoria.Leer)]
+    [ProducesResponseType(typeof(IReadOnlyList<DocumentoRequeridoDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IReadOnlyList<DocumentoRequeridoDto>>> ConsultarDocumentosRequeridos(
+        Guid convocatoriaId,
+        CancellationToken cancellationToken = default)
+    {
+        var resultado = await _consultarDocumentosHandler.HandleAsync(
+            new ConsultarDocumentosRequeridosQuery(convocatoriaId),
+            cancellationToken);
+
+        return Ok(resultado);
+    }
+
     [HttpPost("{convocatoriaId:guid}/documentos-requeridos")]
     [Authorize(Policy = PermisosConvocatoria.Editar)]
     [ProducesResponseType(typeof(DocumentoRequeridoDto), StatusCodes.Status201Created)]
@@ -214,6 +239,37 @@ public sealed class ConvocatoriasController : ControllerBase
             nameof(ObtenerPorId),
             new { convocatoriaId },
             resultado);
+    }
+
+    [HttpPut("{convocatoriaId:guid}/documentos-requeridos/{documentoId:guid}")]
+    [Authorize(Policy = PermisosConvocatoria.Editar)]
+    [ProducesResponseType(typeof(DocumentoRequeridoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<DocumentoRequeridoDto>> EditarDocumentoRequerido(
+        Guid convocatoriaId,
+        Guid documentoId,
+        [FromBody] EditarDocumentoRequeridoRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var comando = new EditarDocumentoRequeridoCommand(
+            convocatoriaId,
+            documentoId,
+            request.TipoDocumento,
+            request.Nombre,
+            request.Descripcion,
+            request.Obligatorio,
+            request.TiposMimePermitidos,
+            request.TamanioMaximoMb,
+            ResolverActorId(request.UsuarioModificacionId));
+
+        var resultado = await _editarDocumentoHandler.HandleAsync(comando, cancellationToken);
+        return Ok(resultado);
     }
 
     [HttpDelete("{convocatoriaId:guid}/documentos-requeridos/{documentoId:guid}")]
@@ -282,6 +338,15 @@ public sealed record EditarConvocatoriaRequest(
 public sealed record PublicarConvocatoriaRequest(Guid? UsuarioModificacionId = null);
 
 public sealed record AgregarDocumentoRequeridoRequest(
+    string TipoDocumento,
+    string Nombre,
+    string? Descripcion,
+    bool Obligatorio,
+    IReadOnlyList<string> TiposMimePermitidos,
+    int TamanioMaximoMb,
+    Guid? UsuarioModificacionId = null);
+
+public sealed record EditarDocumentoRequeridoRequest(
     string TipoDocumento,
     string Nombre,
     string? Descripcion,
