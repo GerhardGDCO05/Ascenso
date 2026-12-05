@@ -1,5 +1,6 @@
 using Ascenso.Postulaciones.Domain.Borradores.Agregados;
 using Ascenso.Postulaciones.Domain.Enums;
+using Ascenso.Postulaciones.Domain.Excepciones;
 using FluentAssertions;
 
 namespace Ascenso.Postulaciones.Domain.Tests.Borradores;
@@ -83,6 +84,6 @@ public sealed class BorradorPostulacionTests
         borrador.FechaUltimaModificacion.Should().Be(fechaEnvio);
 
         var segundoEnvio = () => borrador.MarcarComoEnviado(usuarioId, fechaEnvio.AddMinutes(5));
-        segundoEnvio.Should().Throw<InvalidOperationException>();
+        segundoEnvio.Should().Throw<BorradorNoEditableException>();
     }
 }

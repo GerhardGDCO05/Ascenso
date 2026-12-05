@@ -61,6 +61,16 @@ internal sealed class BorradorPostulacionConfiguracion : IEntityTypeConfiguratio
             .HasConstraintName("fk_borradores_postulacion_postulantes")
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasMany(borrador => borrador.Documentos)
+            .WithOne()
+            .HasForeignKey(documento => documento.BorradorPostulacionId)
+            .HasConstraintName("fk_documentos_soporte_borrador_borradores_postulacion")
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(borrador => borrador.Documentos)
+            .HasField("_documentos")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
         builder.HasIndex(borrador => new { borrador.PostulanteId, borrador.ConvocatoriaId })
             .IsUnique()
             .HasDatabaseName(TraductorExcepcionesPersistencia.IndiceBorradorPostulanteConvocatoriaUnico);

@@ -982,10 +982,31 @@ public sealed class SwaggerApiTests : IClassFixture<WebApplicationFactory<Progra
             ["200", "400", "401", "404", "503"],
             "BorradorPostulacionDto");
 
+        var rutaDocumentos = rutas.GetProperty("/api/v1/borradores-postulacion/{borradorId}/documentos/{documentoRequeridoId}");
+        VerificarRespuestasConEsquema(
+            rutaDocumentos.GetProperty("put"),
+            "200",
+            ["200", "400", "401", "404", "409", "422", "503"],
+            "DocumentoSoporteBorradorDto");
+
+        var respuestasEliminarDocumento = rutaDocumentos.GetProperty("delete").GetProperty("responses");
+        foreach (var codigo in new[] { "204", "400", "401", "404", "409", "422", "503" })
+        {
+            respuestasEliminarDocumento.TryGetProperty(codigo, out _).Should().BeTrue();
+        }
+
+        VerificarRespuestasConEsquema(
+            rutas.GetProperty("/api/v1/borradores-postulacion/{borradorId}/documentos/{documentoRequeridoId}/previsualizacion").GetProperty("get"),
+            "200",
+            ["200", "400", "401", "404", "503"],
+            "UrlPrevisualizacionDocumentoDto");
+
         var esquemas = raiz.GetProperty("components").GetProperty("schemas");
         esquemas.TryGetProperty("IniciarORetomarBorradorRequest", out _).Should().BeTrue();
         esquemas.TryGetProperty("BorradorPostulacionDto", out _).Should().BeTrue();
         esquemas.TryGetProperty("BorradorPostulacionResumenDto", out _).Should().BeTrue();
+        esquemas.TryGetProperty("DocumentoSoporteBorradorDto", out _).Should().BeTrue();
+        esquemas.TryGetProperty("UrlPrevisualizacionDocumentoDto", out _).Should().BeTrue();
     }
 
     private static void VerificarRespuestas(

@@ -12,6 +12,19 @@ public sealed record BorradorPostulacionResumenDto(
     DateTimeOffset FechaCreacion,
     DateTimeOffset FechaUltimaModificacion);
 
+public sealed record DocumentoSoporteBorradorDto(
+    Guid Id,
+    Guid DocumentoRequeridoId,
+    string NombreArchivoOriginal,
+    string TipoMime,
+    long TamanioBytes,
+    string HashSha256,
+    DateTimeOffset FechaCarga);
+
+public sealed record UrlPrevisualizacionDocumentoDto(
+    string Url,
+    DateTimeOffset ExpiraEn);
+
 public sealed record BorradorPostulacionDto(
     Guid Id,
     Guid PostulanteId,
@@ -21,7 +34,10 @@ public sealed record BorradorPostulacionDto(
     string Estado,
     DateTimeOffset FechaCreacion,
     DateTimeOffset FechaUltimaModificacion,
-    IReadOnlyList<DocumentoRequeridoConvocatoriaDto> DocumentosRequeridos);
+    IReadOnlyList<DocumentoRequeridoConvocatoriaDto> DocumentosRequeridos,
+    IReadOnlyList<DocumentoSoporteBorradorDto> DocumentosCargados,
+    int ObligatoriosCargados,
+    int TotalObligatorios);
 
 public sealed record ResultadoInicioBorradorDto(
     BorradorPostulacionDto Borrador,

@@ -1,7 +1,10 @@
 using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Infrastructure.Adapters;
+using Ascenso.Postulaciones.Infrastructure.Adapters.Almacenamiento;
 using Ascenso.Postulaciones.Infrastructure.Adapters.Seguridad;
+using Google.Apis.Auth.OAuth2;
+using Google.Cloud.Storage.V1;
 using Ascenso.Postulaciones.Infrastructure.Persistence;
 using Ascenso.Postulaciones.Infrastructure.Persistence.Repositorios;
 using Microsoft.EntityFrameworkCore;
@@ -160,7 +163,47 @@ public static class DependencyInjection
             cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
         });
 
+        RegistrarAlmacenamientoBorrador(services, configuration);
+
         return services;
+    }
+
+    private static void RegistrarAlmacenamientoBorrador(
+        IServiceCollection services,
+        IConfiguration? configuration)
+    {
+        var opciones = configuration is not null
+            ? OpcionesAlmacenamientoBorrador.Leer(configuration)
+            : new OpcionesAlmacenamientoBorrador();
+
+        services.AddSingleton(opciones);
+
+        if (string.Equals(
+            opciones.Proveedor,
+            OpcionesAlmacenamientoBorrador.ProveedorFirebase,
+            StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddSingleton(_ =>
+            {
+                if (!string.IsNullOrWhiteSpace(opciones.Firebase.RutaCredenciales))
+                {
+                    var credencial = CredentialFactory
+                        .FromFile<ServiceAccountCredential>(opciones.Firebase.RutaCredenciales)
+                        .ToGoogleCredential();
+
+                    return StorageClient.Create(credencial);
+                }
+
+                return StorageClient.Create();
+            });
+
+            services.AddSingleton<IAlmacenObjetosFirebaseBorrador, AlmacenObjetosGoogleCloudStorageBorrador>();
+            services.AddSingleton<IAlmacenamientoArchivosBorrador, AlmacenamientoFirebaseArchivosBorrador>();
+        }
+        else
+        {
+            services.AddSingleton<IAlmacenamientoArchivosBorrador, AlmacenamientoLocalArchivosBorrador>();
+        }
     }
 
     private static TimeSpan ResolverTimeout(int timeoutSegundos)

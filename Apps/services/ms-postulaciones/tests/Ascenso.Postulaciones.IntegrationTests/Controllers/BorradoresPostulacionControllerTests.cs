@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Ascenso.Postulaciones.Api.Controllers.v1;
@@ -418,7 +419,8 @@ public sealed class BorradoresPostulacionControllerTests : IClassFixture<Postula
         IConvocatoriasClient? convocatoriasClient = null,
         IProgramasClient? programasClient = null,
         IBecasActivasClient? becasClient = null,
-        FakeTimeProvider? reloj = null)
+        FakeTimeProvider? reloj = null,
+        IAlmacenamientoArchivosBorrador? almacenamiento = null)
         => _fabricaBase.ConConfiguracion(
             servicios =>
             {
@@ -446,8 +448,392 @@ public sealed class BorradoresPostulacionControllerTests : IClassFixture<Postula
                 {
                     PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, becasClient);
                 }
+
+                if (almacenamiento is not null)
+                {
+                    PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, almacenamiento);
+                }
             },
             reloj ?? new FakeTimeProvider(_ahora));
+
+    [Fact]
+    public async Task PutDocumento_Debe_Retornar200OkYRegistrarDocumento_Cuando_ArchivoEsValido()
+    {
+        var usuarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(usuarioId);
+        var convocatoria = CrearConvocatoria();
+        var requisitoId = convocatoria.DocumentosRequeridos[0].Id;
+        var borrador = BorradorPostulacion.Crear(
+            postulante.Id,
+            convocatoria.Id,
+            convocatoria.ProgramaBecaId,
+            convocatoria.PeriodoAcademicoId,
+            usuarioId,
+            _ahora.AddHours(-1));
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var borradorRepo = Substitute.For<IBorradorPostulacionRepository>();
+        var convocatoriasClient = Substitute.For<IConvocatoriasClient>();
+        var almacenamiento = Substitute.For<IAlmacenamientoArchivosBorrador>();
+
+        postulanteRepo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>()).Returns(postulante);
+        borradorRepo.ObtenerParaActualizarPorIdAsync(borrador.Id, Arg.Any<CancellationToken>()).Returns(borrador);
+        convocatoriasClient.ObtenerPorIdAsync(convocatoria.Id, Arg.Any<CancellationToken>()).Returns(convocatoria);
+        almacenamiento.SubirAsync(
+                Arg.Any<Stream>(),
+                "application/pdf",
+                Arg.Any<string>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new ResultadoArchivoAlmacenado("borradores/cedula.pdf", new string('a', 64), 9));
+
+        using var fabrica = CrearFabrica(postulanteRepo, borradorRepo, convocatoriasClient, almacenamiento: almacenamiento);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
+        using var contenido = CrearMultipartPdf("cedula.pdf", "%PDF-1.7\n"u8.ToArray());
+
+        var respuesta = await cliente.PutAsync(
+            $"/api/v1/borradores-postulacion/{borrador.Id}/documentos/{requisitoId}",
+            contenido);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        var dto = await respuesta.Content.ReadFromJsonAsync<DocumentoSoporteBorradorDto>();
+        dto.Should().NotBeNull();
+        dto!.DocumentoRequeridoId.Should().Be(requisitoId);
+        dto.NombreArchivoOriginal.Should().Be("cedula.pdf");
+        dto.TipoMime.Should().Be("application/pdf");
+    }
+
+    [Fact]
+    public async Task PutDocumento_Debe_Retornar200OkYEliminarArchivoAnterior_Cuando_ReemplazaDocumentoExistente()
+    {
+        var usuarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(usuarioId);
+        var convocatoria = CrearConvocatoria();
+        var requisitoId = convocatoria.DocumentosRequeridos[0].Id;
+        var borrador = BorradorPostulacion.Crear(
+            postulante.Id,
+            convocatoria.Id,
+            convocatoria.ProgramaBecaId,
+            convocatoria.PeriodoAcademicoId,
+            usuarioId,
+            _ahora.AddHours(-2));
+        borrador.RegistrarOReemplazarDocumento(
+            requisitoId,
+            "anterior.pdf",
+            "application/pdf",
+            100,
+            "borradores/anterior.pdf",
+            new string('0', 64),
+            usuarioId,
+            _ahora.AddHours(-1));
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var borradorRepo = Substitute.For<IBorradorPostulacionRepository>();
+        var convocatoriasClient = Substitute.For<IConvocatoriasClient>();
+        var almacenamiento = Substitute.For<IAlmacenamientoArchivosBorrador>();
+
+        postulanteRepo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>()).Returns(postulante);
+        borradorRepo.ObtenerParaActualizarPorIdAsync(borrador.Id, Arg.Any<CancellationToken>()).Returns(borrador);
+        convocatoriasClient.ObtenerPorIdAsync(convocatoria.Id, Arg.Any<CancellationToken>()).Returns(convocatoria);
+        almacenamiento.SubirAsync(
+                Arg.Any<Stream>(),
+                "application/pdf",
+                Arg.Any<string>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new ResultadoArchivoAlmacenado("borradores/nuevo.pdf", new string('b', 64), 9));
+
+        using var fabrica = CrearFabrica(postulanteRepo, borradorRepo, convocatoriasClient, almacenamiento: almacenamiento);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
+        using var contenido = CrearMultipartPdf("nuevo.pdf", "%PDF-1.7\n"u8.ToArray());
+
+        var respuesta = await cliente.PutAsync(
+            $"/api/v1/borradores-postulacion/{borrador.Id}/documentos/{requisitoId}",
+            contenido);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        await almacenamiento.Received(1).EliminarAsync("borradores/anterior.pdf", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PutDocumento_Debe_Retornar401Unauthorized_Cuando_NoEstaAutenticado()
+    {
+        using var cliente = _fabricaBase.CreateClient();
+        using var contenido = CrearMultipartPdf("cedula.pdf", "%PDF-1.7\n"u8.ToArray());
+
+        var respuesta = await cliente.PutAsync(
+            $"/api/v1/borradores-postulacion/{Guid.NewGuid()}/documentos/{Guid.NewGuid()}",
+            contenido);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task PutDocumento_Debe_Retornar404NotFound_Cuando_BorradorPerteneceAOtroPostulante()
+    {
+        var usuarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(usuarioId);
+        var convocatoria = CrearConvocatoria();
+        var borradorAjeno = BorradorPostulacion.Crear(
+            Guid.NewGuid(),
+            convocatoria.Id,
+            convocatoria.ProgramaBecaId,
+            convocatoria.PeriodoAcademicoId,
+            Guid.NewGuid(),
+            _ahora.AddHours(-1));
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var borradorRepo = Substitute.For<IBorradorPostulacionRepository>();
+        postulanteRepo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>()).Returns(postulante);
+        borradorRepo.ObtenerParaActualizarPorIdAsync(borradorAjeno.Id, Arg.Any<CancellationToken>()).Returns(borradorAjeno);
+
+        using var fabrica = CrearFabrica(postulanteRepo, borradorRepo);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
+        using var contenido = CrearMultipartPdf("cedula.pdf", "%PDF-1.7\n"u8.ToArray());
+
+        var respuesta = await cliente.PutAsync(
+            $"/api/v1/borradores-postulacion/{borradorAjeno.Id}/documentos/{convocatoria.DocumentosRequeridos[0].Id}",
+            contenido);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await VerificarCodigoErrorAsync(respuesta, "BORRADOR_NO_ENCONTRADO");
+    }
+
+    [Fact]
+    public async Task PutDocumento_Debe_Retornar409Conflict_Cuando_BorradorFueEnviado()
+    {
+        var usuarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(usuarioId);
+        var convocatoria = CrearConvocatoria();
+        var borradorEnviado = BorradorPostulacion.Crear(
+            postulante.Id,
+            convocatoria.Id,
+            convocatoria.ProgramaBecaId,
+            convocatoria.PeriodoAcademicoId,
+            usuarioId,
+            _ahora.AddHours(-2));
+        borradorEnviado.MarcarComoEnviado(usuarioId, _ahora.AddHours(-1));
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var borradorRepo = Substitute.For<IBorradorPostulacionRepository>();
+        postulanteRepo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>()).Returns(postulante);
+        borradorRepo.ObtenerParaActualizarPorIdAsync(borradorEnviado.Id, Arg.Any<CancellationToken>()).Returns(borradorEnviado);
+
+        using var fabrica = CrearFabrica(postulanteRepo, borradorRepo);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
+        using var contenido = CrearMultipartPdf("cedula.pdf", "%PDF-1.7\n"u8.ToArray());
+
+        var respuesta = await cliente.PutAsync(
+            $"/api/v1/borradores-postulacion/{borradorEnviado.Id}/documentos/{convocatoria.DocumentosRequeridos[0].Id}",
+            contenido);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        await VerificarCodigoErrorAsync(respuesta, "BORRADOR_NO_EDITABLE");
+    }
+
+    [Fact]
+    public async Task PutDocumento_Debe_Retornar422UnprocessableEntity_Cuando_ArchivoExcede5Mb()
+    {
+        var usuarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(usuarioId);
+        var convocatoria = CrearConvocatoria();
+        var borrador = BorradorPostulacion.Crear(
+            postulante.Id,
+            convocatoria.Id,
+            convocatoria.ProgramaBecaId,
+            convocatoria.PeriodoAcademicoId,
+            usuarioId,
+            _ahora.AddHours(-1));
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var borradorRepo = Substitute.For<IBorradorPostulacionRepository>();
+        var convocatoriasClient = Substitute.For<IConvocatoriasClient>();
+        postulanteRepo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>()).Returns(postulante);
+        borradorRepo.ObtenerParaActualizarPorIdAsync(borrador.Id, Arg.Any<CancellationToken>()).Returns(borrador);
+        convocatoriasClient.ObtenerPorIdAsync(convocatoria.Id, Arg.Any<CancellationToken>()).Returns(convocatoria);
+
+        var bytesExcedidos = new byte[(5 * 1024 * 1024) + 1];
+        "%PDF-1.7\n"u8.ToArray().CopyTo(bytesExcedidos, 0);
+
+        using var fabrica = CrearFabrica(postulanteRepo, borradorRepo, convocatoriasClient);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
+        using var contenido = CrearMultipartPdf("grande.pdf", bytesExcedidos);
+
+        var respuesta = await cliente.PutAsync(
+            $"/api/v1/borradores-postulacion/{borrador.Id}/documentos/{convocatoria.DocumentosRequeridos[0].Id}",
+            contenido);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        await VerificarCodigoErrorAsync(respuesta, "DOCUMENTO_SOPORTE_INVALIDO");
+    }
+
+    [Fact]
+    public async Task PutDocumento_Debe_Retornar422UnprocessableEntity_Cuando_ArchivoEsCorrupto()
+    {
+        var usuarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(usuarioId);
+        var convocatoria = CrearConvocatoria();
+        var borrador = BorradorPostulacion.Crear(
+            postulante.Id,
+            convocatoria.Id,
+            convocatoria.ProgramaBecaId,
+            convocatoria.PeriodoAcademicoId,
+            usuarioId,
+            _ahora.AddHours(-1));
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var borradorRepo = Substitute.For<IBorradorPostulacionRepository>();
+        var convocatoriasClient = Substitute.For<IConvocatoriasClient>();
+        postulanteRepo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>()).Returns(postulante);
+        borradorRepo.ObtenerParaActualizarPorIdAsync(borrador.Id, Arg.Any<CancellationToken>()).Returns(borrador);
+        convocatoriasClient.ObtenerPorIdAsync(convocatoria.Id, Arg.Any<CancellationToken>()).Returns(convocatoria);
+
+        using var fabrica = CrearFabrica(postulanteRepo, borradorRepo, convocatoriasClient);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
+        using var contenido = CrearMultipartPdf("falso.pdf", "NO_ES_PDF"u8.ToArray());
+
+        var respuesta = await cliente.PutAsync(
+            $"/api/v1/borradores-postulacion/{borrador.Id}/documentos/{convocatoria.DocumentosRequeridos[0].Id}",
+            contenido);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        await VerificarCodigoErrorAsync(respuesta, "DOCUMENTO_SOPORTE_INVALIDO");
+    }
+
+    [Fact]
+    public async Task PutDocumento_Debe_Retornar422UnprocessableEntity_Cuando_ConvocatoriaCerro()
+    {
+        var usuarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(usuarioId);
+        var convocatoriaCerrada = CrearConvocatoria(
+            apertura: _ahora.AddDays(-10),
+            cierre: _ahora.AddDays(-1));
+        var borrador = BorradorPostulacion.Crear(
+            postulante.Id,
+            convocatoriaCerrada.Id,
+            convocatoriaCerrada.ProgramaBecaId,
+            convocatoriaCerrada.PeriodoAcademicoId,
+            usuarioId,
+            _ahora.AddDays(-5));
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var borradorRepo = Substitute.For<IBorradorPostulacionRepository>();
+        var convocatoriasClient = Substitute.For<IConvocatoriasClient>();
+        postulanteRepo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>()).Returns(postulante);
+        borradorRepo.ObtenerParaActualizarPorIdAsync(borrador.Id, Arg.Any<CancellationToken>()).Returns(borrador);
+        convocatoriasClient.ObtenerPorIdAsync(convocatoriaCerrada.Id, Arg.Any<CancellationToken>()).Returns(convocatoriaCerrada);
+
+        using var fabrica = CrearFabrica(postulanteRepo, borradorRepo, convocatoriasClient);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
+        using var contenido = CrearMultipartPdf("cedula.pdf", "%PDF-1.7\n"u8.ToArray());
+
+        var respuesta = await cliente.PutAsync(
+            $"/api/v1/borradores-postulacion/{borrador.Id}/documentos/{convocatoriaCerrada.DocumentosRequeridos[0].Id}",
+            contenido);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        await VerificarCodigoErrorAsync(respuesta, "CONVOCATORIA_CERRADA");
+    }
+
+    [Fact]
+    public async Task DeleteDocumento_Debe_Retornar204NoContent_Cuando_DocumentoExiste()
+    {
+        var usuarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(usuarioId);
+        var convocatoria = CrearConvocatoria();
+        var requisitoId = convocatoria.DocumentosRequeridos[0].Id;
+        var borrador = BorradorPostulacion.Crear(
+            postulante.Id,
+            convocatoria.Id,
+            convocatoria.ProgramaBecaId,
+            convocatoria.PeriodoAcademicoId,
+            usuarioId,
+            _ahora.AddHours(-2));
+        borrador.RegistrarOReemplazarDocumento(
+            requisitoId,
+            "cedula.pdf",
+            "application/pdf",
+            100,
+            "borradores/cedula.pdf",
+            new string('a', 64),
+            usuarioId,
+            _ahora.AddHours(-1));
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var borradorRepo = Substitute.For<IBorradorPostulacionRepository>();
+        var convocatoriasClient = Substitute.For<IConvocatoriasClient>();
+        var almacenamiento = Substitute.For<IAlmacenamientoArchivosBorrador>();
+
+        postulanteRepo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>()).Returns(postulante);
+        borradorRepo.ObtenerParaActualizarPorIdAsync(borrador.Id, Arg.Any<CancellationToken>()).Returns(borrador);
+        convocatoriasClient.ObtenerPorIdAsync(convocatoria.Id, Arg.Any<CancellationToken>()).Returns(convocatoria);
+
+        using var fabrica = CrearFabrica(postulanteRepo, borradorRepo, convocatoriasClient, almacenamiento: almacenamiento);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
+
+        var respuesta = await cliente.DeleteAsync(
+            $"/api/v1/borradores-postulacion/{borrador.Id}/documentos/{requisitoId}");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await almacenamiento.Received(1).EliminarAsync("borradores/cedula.pdf", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetPrevisualizacionDocumento_Debe_Retornar200OkConUrlFirmada_Cuando_DocumentoExiste()
+    {
+        var usuarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(usuarioId);
+        var convocatoria = CrearConvocatoria();
+        var requisitoId = convocatoria.DocumentosRequeridos[0].Id;
+        var borrador = BorradorPostulacion.Crear(
+            postulante.Id,
+            convocatoria.Id,
+            convocatoria.ProgramaBecaId,
+            convocatoria.PeriodoAcademicoId,
+            usuarioId,
+            _ahora.AddHours(-2));
+        borrador.RegistrarOReemplazarDocumento(
+            requisitoId,
+            "cedula.pdf",
+            "application/pdf",
+            100,
+            "borradores/cedula.pdf",
+            new string('a', 64),
+            usuarioId,
+            _ahora.AddHours(-1));
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var borradorRepo = Substitute.For<IBorradorPostulacionRepository>();
+        var almacenamiento = Substitute.For<IAlmacenamientoArchivosBorrador>();
+        var expira = _ahora.AddMinutes(15);
+
+        postulanteRepo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>()).Returns(postulante);
+        borradorRepo.ObtenerPorIdAsync(borrador.Id, Arg.Any<CancellationToken>()).Returns(borrador);
+        almacenamiento.GenerarUrlFirmadaLecturaAsync(
+                "borradores/cedula.pdf",
+                Arg.Any<TimeSpan>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new UrlPrevisualizacionDocumento("https://storage.example.test/signed", expira));
+
+        using var fabrica = CrearFabrica(postulanteRepo, borradorRepo, almacenamiento: almacenamiento);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
+
+        var respuesta = await cliente.GetAsync(
+            $"/api/v1/borradores-postulacion/{borrador.Id}/documentos/{requisitoId}/previsualizacion");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        var dto = await respuesta.Content.ReadFromJsonAsync<UrlPrevisualizacionDocumentoDto>();
+        dto.Should().NotBeNull();
+        dto!.Url.Should().Be("https://storage.example.test/signed");
+        dto.ExpiraEn.Should().Be(expira);
+    }
+
+    private static MultipartFormDataContent CrearMultipartPdf(string nombreArchivo, byte[] contenido)
+    {
+        var form = new MultipartFormDataContent();
+        var archivo = new ByteArrayContent(contenido);
+        archivo.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        form.Add(archivo, "archivo", nombreArchivo);
+        return form;
+    }
 
     private static void ConfigurarExito(
         Postulante postulante,

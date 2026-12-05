@@ -214,6 +214,86 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.Borradores.Entidades.DocumentoSoporteBorrador", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BorradorPostulacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("borrador_postulacion_id");
+
+                    b.Property<Guid>("DocumentoRequeridoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("documento_requerido_id");
+
+                    b.Property<DateTimeOffset>("FechaCarga")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_carga");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<string>("HashSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("hash_sha256");
+
+                    b.Property<string>("NombreArchivoOriginal")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("nombre_archivo_original");
+
+                    b.Property<string>("RutaAlmacenamiento")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("ruta_almacenamiento");
+
+                    b.Property<long>("TamanioBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("tamanio_bytes");
+
+                    b.Property<string>("TipoMime")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("tipo_mime");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_documentos_soporte_borrador");
+
+                    b.HasIndex("BorradorPostulacionId", "DocumentoRequeridoId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_documentos_soporte_borrador_documento_requerido");
+
+                    b.ToTable("documentos_soporte_borrador", "postulaciones", t =>
+                        {
+                            t.HasCheckConstraint("ck_documentos_soporte_borrador_tamanio_valido", "tamanio_bytes > 0 AND tamanio_bytes <= 5242880");
+                        });
+                });
+
             modelBuilder.Entity("Ascenso.Postulaciones.Domain.Comites.Agregados.ComiteEvaluador", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1366,6 +1446,16 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_borradores_postulacion_postulantes");
                 });
 
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.Borradores.Entidades.DocumentoSoporteBorrador", b =>
+                {
+                    b.HasOne("Ascenso.Postulaciones.Domain.Borradores.Agregados.BorradorPostulacion", null)
+                        .WithMany("Documentos")
+                        .HasForeignKey("BorradorPostulacionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_documentos_soporte_borrador_borradores_postulacion");
+                });
+
             modelBuilder.Entity("Ascenso.Postulaciones.Domain.Comites.Entidades.MiembroComite", b =>
                 {
                     b.HasOne("Ascenso.Postulaciones.Domain.Comites.Agregados.ComiteEvaluador", null)
@@ -1483,6 +1573,11 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_criterios_evaluacion_rubricas");
+                });
+
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.Borradores.Agregados.BorradorPostulacion", b =>
+                {
+                    b.Navigation("Documentos");
                 });
 
             modelBuilder.Entity("Ascenso.Postulaciones.Domain.Comites.Agregados.ComiteEvaluador", b =>
