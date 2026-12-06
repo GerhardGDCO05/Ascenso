@@ -23,6 +23,7 @@ internal static class TraductorExcepcionesPersistencia
     public const string IndiceEntradaListaEsperaConvocatoriaPosicionUnico = "ux_entradas_lista_espera_convocatoria_posicion";
     public const string IndiceConflictoInteresDeclarantePostulacionUnico = "ux_conflictos_interes_declarante_postulacion";
     public const string IndiceBorradorPostulanteConvocatoriaUnico = "ux_borradores_postulacion_postulante_convocatoria";
+    public const string IndiceDocumentoSoporteBorradorUnico = "ux_documentos_soporte_borrador_documento_requerido";
 
     public static Exception? TraducirSiAplica(DbUpdateException excepcion)
     {
@@ -107,6 +108,13 @@ internal static class TraductorExcepcionesPersistencia
         {
             return new ExcepcionConflictoConcurrencia(
                 "Ya existe un borrador de postulación para el mismo postulante y convocatoria.",
+                ExcepcionConflictoConcurrencia.CodigoRestriccionUnicidad);
+        }
+
+        if (string.Equals(pg.ConstraintName, IndiceDocumentoSoporteBorradorUnico, StringComparison.OrdinalIgnoreCase))
+        {
+            return new ExcepcionConflictoConcurrencia(
+                "Ya existe un documento de soporte registrado para ese requisito en el borrador.",
                 ExcepcionConflictoConcurrencia.CodigoRestriccionUnicidad);
         }
 

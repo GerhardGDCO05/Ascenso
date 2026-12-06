@@ -4,9 +4,12 @@ using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerAsignacion
 using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerCargaEvaluadoresComite;
 using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerExcepcionEvaluadorUnico;
 using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerMisAsignaciones;
+using Ascenso.Postulaciones.Application.Borradores.Comandos.CargarDocumentoBorrador;
+using Ascenso.Postulaciones.Application.Borradores.Comandos.EliminarDocumentoBorrador;
 using Ascenso.Postulaciones.Application.Borradores.Comandos.IniciarORetomarBorrador;
 using Ascenso.Postulaciones.Application.Borradores.Consultas.ListarMisBorradores;
 using Ascenso.Postulaciones.Application.Borradores.Consultas.ObtenerMiBorrador;
+using Ascenso.Postulaciones.Application.Borradores.Consultas.ObtenerPrevisualizacionDocumento;
 using Ascenso.Postulaciones.Application.Comites.Comandos.AgregarMiembroComite;
 using Ascenso.Postulaciones.Application.Comites.Comandos.CrearComiteEvaluador;
 using Ascenso.Postulaciones.Application.Comites.Comandos.DesvincularMiembroComite;
@@ -91,8 +94,11 @@ public static class DependencyInjection
         services.AddScoped<ConsultarConvocatoriasAbiertasQueryHandler>();
         services.AddScoped<ObtenerConvocatoriaPublicaQueryHandler>();
         services.AddScoped<IniciarORetomarBorradorCommandHandler>();
+        services.AddScoped<CargarDocumentoBorradorCommandHandler>();
+        services.AddScoped<EliminarDocumentoBorradorCommandHandler>();
         services.AddScoped<ListarMisBorradoresQueryHandler>();
         services.AddScoped<ObtenerMiBorradorQueryHandler>();
+        services.AddScoped<ObtenerPrevisualizacionDocumentoQueryHandler>();
         services.AddScoped<IBloqueadorRubricaEvaluacion, BloqueadorRubricaEvaluacionAdapter>();
         services.AddScoped<GuardarBorradorEvaluacionCommandHandler>();
         services.AddScoped<EnviarEvaluacionDefinitivaCommandHandler>();

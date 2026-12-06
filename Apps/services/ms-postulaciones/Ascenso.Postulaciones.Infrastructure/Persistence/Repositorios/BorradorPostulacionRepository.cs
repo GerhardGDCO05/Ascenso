@@ -27,6 +27,21 @@ public sealed class BorradorPostulacionRepository : IBorradorPostulacionReposito
 
         return _contexto.BorradoresPostulacion
             .AsNoTracking()
+            .Include(b => b.Documentos)
+            .SingleOrDefaultAsync(b => b.Id == borradorId, cancellationToken);
+    }
+
+    public Task<BorradorPostulacion?> ObtenerParaActualizarPorIdAsync(
+        Guid borradorId,
+        CancellationToken cancellationToken = default)
+    {
+        if (borradorId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del borrador es obligatorio.", nameof(borradorId));
+        }
+
+        return _contexto.BorradoresPostulacion
+            .Include(b => b.Documentos)
             .SingleOrDefaultAsync(b => b.Id == borradorId, cancellationToken);
     }
 
@@ -47,6 +62,7 @@ public sealed class BorradorPostulacionRepository : IBorradorPostulacionReposito
 
         return _contexto.BorradoresPostulacion
             .AsNoTracking()
+            .Include(b => b.Documentos)
             .SingleOrDefaultAsync(
                 b => b.PostulanteId == postulanteId && b.ConvocatoriaId == convocatoriaId,
                 cancellationToken);
