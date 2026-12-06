@@ -1,5 +1,7 @@
+using Ascenso.Postulaciones.Domain.Borradores.Entidades;
 using Ascenso.Postulaciones.Domain.Comun;
 using Ascenso.Postulaciones.Domain.Enums;
+using Ascenso.Postulaciones.Domain.Excepciones;
 
 namespace Ascenso.Postulaciones.Domain.Borradores.Agregados;
 
@@ -9,6 +11,8 @@ namespace Ascenso.Postulaciones.Domain.Borradores.Agregados;
 /// </summary>
 public sealed class BorradorPostulacion : AggregateRoot
 {
+    private readonly List<DocumentoSoporteBorrador> _documentos = [];
+
     private BorradorPostulacion()
     {
     }
@@ -38,6 +42,8 @@ public sealed class BorradorPostulacion : AggregateRoot
     public Guid PeriodoAcademicoId { get; private set; }
 
     public EstadoBorrador Estado { get; private set; }
+
+    public IReadOnlyCollection<DocumentoSoporteBorrador> Documentos => _documentos.AsReadOnly();
 
     public static BorradorPostulacion Crear(
         Guid postulanteId,
@@ -85,15 +91,96 @@ public sealed class BorradorPostulacion : AggregateRoot
 
     public bool FueEnviado() => Estado == EstadoBorrador.Enviado;
 
+    public DocumentoSoporteBorrador? ObtenerDocumento(Guid documentoRequeridoId)
+        => _documentos.SingleOrDefault(d => d.DocumentoRequeridoId == documentoRequeridoId);
+
+    /// <summary>
+    /// Registra o reemplaza atómicamente el archivo asociado a un requisito documental.
+    /// Retorna la ruta previa en almacenamiento si hubo reemplazo para limpieza posterior.
+    /// </summary>
+    public (DocumentoSoporteBorrador Documento, string? RutaAnterior) RegistrarOReemplazarDocumento(
+        Guid documentoRequeridoId,
+        string nombreArchivoOriginal,
+        string tipoMime,
+        long tamanioBytes,
+        string rutaAlmacenamiento,
+        string hashSha256,
+        Guid usuarioModificacionId,
+        DateTimeOffset fechaCarga)
+    {
+        AsegurarEnProgreso();
+
+        var existente = _documentos.SingleOrDefault(d => d.DocumentoRequeridoId == documentoRequeridoId);
+        if (existente is not null)
+        {
+            var rutaAnterior = existente.RutaAlmacenamiento;
+            existente.ReemplazarArchivo(
+                nombreArchivoOriginal,
+                tipoMime,
+                tamanioBytes,
+                rutaAlmacenamiento,
+                hashSha256,
+                usuarioModificacionId,
+                fechaCarga);
+
+            ActualizarAuditoria(usuarioModificacionId, fechaCarga);
+            return (existente, rutaAnterior);
+        }
+
+        var nuevo = DocumentoSoporteBorrador.Crear(
+            Id,
+            documentoRequeridoId,
+            nombreArchivoOriginal,
+            tipoMime,
+            tamanioBytes,
+            rutaAlmacenamiento,
+            hashSha256,
+            usuarioModificacionId,
+            fechaCarga);
+
+        _documentos.Add(nuevo);
+        ActualizarAuditoria(usuarioModificacionId, fechaCarga);
+
+        return (nuevo, null);
+    }
+
+    /// <summary>
+    /// Elimina el documento cargado para un requisito específico y retorna su ruta para limpieza.
+    /// </summary>
+    public string EliminarDocumento(
+        Guid documentoRequeridoId,
+        Guid usuarioModificacionId,
+        DateTimeOffset fechaModificacion)
+    {
+        AsegurarEnProgreso();
+
+        var existente = _documentos.SingleOrDefault(d => d.DocumentoRequeridoId == documentoRequeridoId)
+            ?? throw new DocumentoSoporteNoEncontradoException();
+
+        var rutaEliminada = existente.RutaAlmacenamiento;
+        _documentos.Remove(existente);
+        ActualizarAuditoria(usuarioModificacionId, fechaModificacion);
+
+        return rutaEliminada;
+    }
+
     public void MarcarComoEnviado(Guid usuarioModificacionId, DateTimeOffset fechaModificacion)
     {
         if (Estado != EstadoBorrador.EnProgreso)
         {
-            throw new InvalidOperationException(
+            throw new BorradorNoEditableException(
                 "Solo un borrador en progreso puede marcarse como enviado.");
         }
 
         Estado = EstadoBorrador.Enviado;
         ActualizarAuditoria(usuarioModificacionId, fechaModificacion);
+    }
+
+    public void AsegurarEnProgreso()
+    {
+        if (!EstaEnProgreso())
+        {
+            throw new BorradorNoEditableException();
+        }
     }
 }

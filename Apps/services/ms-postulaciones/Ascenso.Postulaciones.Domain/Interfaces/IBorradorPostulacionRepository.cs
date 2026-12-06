@@ -11,6 +11,10 @@ public interface IBorradorPostulacionRepository
         Guid borradorId,
         CancellationToken cancellationToken = default);
 
+    Task<BorradorPostulacion?> ObtenerParaActualizarPorIdAsync(
+        Guid borradorId,
+        CancellationToken cancellationToken = default);
+
     Task<BorradorPostulacion?> ObtenerPorPostulanteYConvocatoriaAsync(
         Guid postulanteId,
         Guid convocatoriaId,

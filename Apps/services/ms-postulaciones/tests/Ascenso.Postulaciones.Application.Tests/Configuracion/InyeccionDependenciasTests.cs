@@ -5,9 +5,12 @@ using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerCargaEvalu
 using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerExcepcionEvaluadorUnico;
 using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerMisAsignaciones;
 using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
+using Ascenso.Postulaciones.Application.Borradores.Comandos.CargarDocumentoBorrador;
+using Ascenso.Postulaciones.Application.Borradores.Comandos.EliminarDocumentoBorrador;
 using Ascenso.Postulaciones.Application.Borradores.Comandos.IniciarORetomarBorrador;
 using Ascenso.Postulaciones.Application.Borradores.Consultas.ListarMisBorradores;
 using Ascenso.Postulaciones.Application.Borradores.Consultas.ObtenerMiBorrador;
+using Ascenso.Postulaciones.Application.Borradores.Consultas.ObtenerPrevisualizacionDocumento;
 using Ascenso.Postulaciones.Application.Comites.Comandos.AgregarMiembroComite;
 using Ascenso.Postulaciones.Application.Comites.Comandos.CrearComiteEvaluador;
 using Ascenso.Postulaciones.Application.Comites.Comandos.DesvincularMiembroComite;
@@ -94,6 +97,7 @@ public sealed class InyeccionDependenciasTests
         servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
         servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
         servicios.AddSingleton(Substitute.For<IBorradorPostulacionRepository>());
+        servicios.AddSingleton(Substitute.For<IAlmacenamientoArchivosBorrador>());
         servicios.AddSingleton(Substitute.For<IProgramasClient>());
         servicios.AddSingleton(Substitute.For<IBecasActivasClient>());
         servicios.AddSingleton(Substitute.For<IConvocatoriaEvaluacionClient>());
@@ -161,9 +165,15 @@ public sealed class InyeccionDependenciasTests
             .Should().NotBeNull();
         alcance.ServiceProvider.GetRequiredService<IniciarORetomarBorradorCommandHandler>()
             .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<CargarDocumentoBorradorCommandHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<EliminarDocumentoBorradorCommandHandler>()
+            .Should().NotBeNull();
         alcance.ServiceProvider.GetRequiredService<ListarMisBorradoresQueryHandler>()
             .Should().NotBeNull();
         alcance.ServiceProvider.GetRequiredService<ObtenerMiBorradorQueryHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<ObtenerPrevisualizacionDocumentoQueryHandler>()
             .Should().NotBeNull();
         alcance.ServiceProvider.GetRequiredService<IBloqueadorRubricaEvaluacion>()
             .Should().BeOfType<BloqueadorRubricaEvaluacionAdapter>();
@@ -329,6 +339,24 @@ public sealed class InyeccionDependenciasTests
 
         validadoresObtenerMiBorrador.Should().ContainSingle(
             validador => validador is ObtenerMiBorradorQueryValidator);
+
+        var validadoresCargarDocumento = alcance.ServiceProvider
+            .GetServices<IValidator<CargarDocumentoBorradorCommand>>();
+
+        validadoresCargarDocumento.Should().ContainSingle(
+            validador => validador is CargarDocumentoBorradorCommandValidator);
+
+        var validadoresEliminarDocumento = alcance.ServiceProvider
+            .GetServices<IValidator<EliminarDocumentoBorradorCommand>>();
+
+        validadoresEliminarDocumento.Should().ContainSingle(
+            validador => validador is EliminarDocumentoBorradorCommandValidator);
+
+        var validadoresPrevisualizar = alcance.ServiceProvider
+            .GetServices<IValidator<ObtenerPrevisualizacionDocumentoQuery>>();
+
+        validadoresPrevisualizar.Should().ContainSingle(
+            validador => validador is ObtenerPrevisualizacionDocumentoQueryValidator);
 
         var validadoresGuardarBorrador = alcance.ServiceProvider
             .GetServices<IValidator<GuardarBorradorEvaluacionCommand>>();
