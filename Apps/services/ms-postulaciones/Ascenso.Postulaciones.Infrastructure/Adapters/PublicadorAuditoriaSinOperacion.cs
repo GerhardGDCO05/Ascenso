@@ -28,4 +28,12 @@ public sealed class PublicadorAuditoriaSinOperacion : IPublicadorAuditoria
         ArgumentNullException.ThrowIfNull(evento);
         return Task.CompletedTask;
     }
+
+    public Task PublicarPostulacionRecibidaAsync(
+        EventoAuditoriaPostulacionRecibida evento,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+        return Task.CompletedTask;
+    }
 }

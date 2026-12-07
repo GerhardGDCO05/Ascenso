@@ -682,6 +682,8 @@ public sealed class AsignacionesEvaluacionControllerTests : IClassFixture<WebApp
                 servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
                 servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
                 servicios.AddSingleton(Substitute.For<IAlmacenamientoArchivosBorrador>());
+                servicios.AddSingleton(Substitute.For<IPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosPostulacion>());
                 servicios.AddSingleton(Substitute.For<IBorradorPostulacionRepository>());
                 servicios.AddSingleton(Substitute.For<IProgramasClient>());
                 servicios.AddSingleton(Substitute.For<IBecasActivasClient>());

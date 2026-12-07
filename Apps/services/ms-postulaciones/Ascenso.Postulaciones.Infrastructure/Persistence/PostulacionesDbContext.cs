@@ -11,6 +11,8 @@ using Ascenso.Postulaciones.Domain.Evaluaciones.Entidades;
 using Ascenso.Postulaciones.Domain.Excepciones;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Domain.ListaEspera.Agregados;
+using Ascenso.Postulaciones.Domain.Postulaciones.Agregados;
+using Ascenso.Postulaciones.Domain.Postulaciones.Entidades;
 using Ascenso.Postulaciones.Domain.Postulantes.Agregados;
 using Ascenso.Postulaciones.Domain.Postulantes.Entidades;
 using Ascenso.Postulaciones.Domain.Rubricas.Agregados;
@@ -36,6 +38,10 @@ public sealed class PostulacionesDbContext : DbContext, IUnitOfWork
     public DbSet<BorradorPostulacion> BorradoresPostulacion => Set<BorradorPostulacion>();
 
     public DbSet<DocumentoSoporteBorrador> DocumentosSoporteBorrador => Set<DocumentoSoporteBorrador>();
+
+    public DbSet<Postulacion> Postulaciones => Set<Postulacion>();
+
+    public DbSet<DocumentoPostulacion> DocumentosPostulacion => Set<DocumentoPostulacion>();
 
     public DbSet<MiembroFamiliar> MiembrosFamiliares => Set<MiembroFamiliar>();
 
