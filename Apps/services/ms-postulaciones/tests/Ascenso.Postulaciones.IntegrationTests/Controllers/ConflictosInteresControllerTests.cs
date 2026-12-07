@@ -376,5 +376,10 @@ public sealed class ConflictosInteresControllerTests : IClassFixture<WebApplicat
             EventosDelegacion.Add(evento);
             return Task.CompletedTask;
         }
+
+        public Task PublicarPostulacionRecibidaAsync(
+            EventoAuditoriaPostulacionRecibida evento,
+            CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
     }
 }

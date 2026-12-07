@@ -10,6 +10,7 @@ using Ascenso.Postulaciones.Application.Borradores.Comandos.IniciarORetomarBorra
 using Ascenso.Postulaciones.Application.Borradores.Consultas.ListarMisBorradores;
 using Ascenso.Postulaciones.Application.Borradores.Consultas.ObtenerMiBorrador;
 using Ascenso.Postulaciones.Application.Borradores.Consultas.ObtenerPrevisualizacionDocumento;
+using Ascenso.Postulaciones.Application.Borradores.Consultas.ObtenerResumenPrevioEnvio;
 using Ascenso.Postulaciones.Application.Comites.Comandos.AgregarMiembroComite;
 using Ascenso.Postulaciones.Application.Comites.Comandos.CrearComiteEvaluador;
 using Ascenso.Postulaciones.Application.Comites.Comandos.DesvincularMiembroComite;
@@ -45,6 +46,9 @@ using Ascenso.Postulaciones.Application.ListaEspera.Consultas.ObtenerListaEspera
 using Ascenso.Postulaciones.Application.ListaEspera.Consultas.ObtenerSiguienteCandidatoListaEspera;
 using Ascenso.Postulaciones.Application.ListaEspera.Interfaces;
 using Ascenso.Postulaciones.Application.ListaEspera.Servicios;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.EnviarPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ListarMisPostulaciones;
+using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerMiPostulacion;
 using Ascenso.Postulaciones.Application.Postulantes.Comandos.ActualizarPerfilSocioeconomico;
 using Ascenso.Postulaciones.Application.Postulantes.Comandos.RegistrarPostulante;
 using Ascenso.Postulaciones.Application.Postulantes.Consultas.ObtenerMiPerfil;
@@ -124,6 +128,10 @@ public static class DependencyInjection
         services.AddScoped<AsignarDelegadoConflictoInteresCommandHandler>();
         services.AddScoped<ObtenerConflictosInteresPostulacionQueryHandler>();
         services.AddScoped<ListarConflictosInteresQueryHandler>();
+        services.AddScoped<ObtenerResumenPrevioEnvioQueryHandler>();
+        services.AddScoped<EnviarPostulacionCommandHandler>();
+        services.AddScoped<ListarMisPostulacionesQueryHandler>();
+        services.AddScoped<ObtenerMiPostulacionQueryHandler>();
 
         return services;
     }

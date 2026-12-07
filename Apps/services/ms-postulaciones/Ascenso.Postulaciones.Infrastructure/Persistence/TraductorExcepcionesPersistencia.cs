@@ -24,6 +24,9 @@ internal static class TraductorExcepcionesPersistencia
     public const string IndiceConflictoInteresDeclarantePostulacionUnico = "ux_conflictos_interes_declarante_postulacion";
     public const string IndiceBorradorPostulanteConvocatoriaUnico = "ux_borradores_postulacion_postulante_convocatoria";
     public const string IndiceDocumentoSoporteBorradorUnico = "ux_documentos_soporte_borrador_documento_requerido";
+    public const string IndicePostulacionPostulanteConvocatoriaUnico = "ux_postulaciones_postulante_convocatoria";
+    public const string IndicePostulacionCodigoUnico = "ux_postulaciones_codigo";
+    public const string IndiceDocumentoPostulacionRequeridoUnico = "ux_documentos_postulacion_documento_requerido";
 
     public static Exception? TraducirSiAplica(DbUpdateException excepcion)
     {
@@ -115,6 +118,25 @@ internal static class TraductorExcepcionesPersistencia
         {
             return new ExcepcionConflictoConcurrencia(
                 "Ya existe un documento de soporte registrado para ese requisito en el borrador.",
+                ExcepcionConflictoConcurrencia.CodigoRestriccionUnicidad);
+        }
+
+        if (string.Equals(pg.ConstraintName, IndicePostulacionPostulanteConvocatoriaUnico, StringComparison.OrdinalIgnoreCase))
+        {
+            return new PostulacionDuplicadaException();
+        }
+
+        if (string.Equals(pg.ConstraintName, IndicePostulacionCodigoUnico, StringComparison.OrdinalIgnoreCase))
+        {
+            return new ExcepcionConflictoConcurrencia(
+                "Ya existe una postulación registrada con el mismo código.",
+                ExcepcionConflictoConcurrencia.CodigoRestriccionUnicidad);
+        }
+
+        if (string.Equals(pg.ConstraintName, IndiceDocumentoPostulacionRequeridoUnico, StringComparison.OrdinalIgnoreCase))
+        {
+            return new ExcepcionConflictoConcurrencia(
+                "Ya existe un documento congelado para ese requisito en la postulación.",
                 ExcepcionConflictoConcurrencia.CodigoRestriccionUnicidad);
         }
 

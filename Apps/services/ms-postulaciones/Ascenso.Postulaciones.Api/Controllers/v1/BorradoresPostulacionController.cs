@@ -4,7 +4,10 @@ using Ascenso.Postulaciones.Application.Borradores.Comandos.IniciarORetomarBorra
 using Ascenso.Postulaciones.Application.Borradores.Consultas.ListarMisBorradores;
 using Ascenso.Postulaciones.Application.Borradores.Consultas.ObtenerMiBorrador;
 using Ascenso.Postulaciones.Application.Borradores.Consultas.ObtenerPrevisualizacionDocumento;
+using Ascenso.Postulaciones.Application.Borradores.Consultas.ObtenerResumenPrevioEnvio;
 using Ascenso.Postulaciones.Application.Borradores.DTOs;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.EnviarPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -25,6 +28,8 @@ public sealed class BorradoresPostulacionController : ControllerBase
     private readonly CargarDocumentoBorradorCommandHandler _cargarDocumentoHandler;
     private readonly EliminarDocumentoBorradorCommandHandler _eliminarDocumentoHandler;
     private readonly ObtenerPrevisualizacionDocumentoQueryHandler _previsualizarDocumentoHandler;
+    private readonly ObtenerResumenPrevioEnvioQueryHandler _resumenEnvioHandler;
+    private readonly EnviarPostulacionCommandHandler _enviarPostulacionHandler;
 
     public BorradoresPostulacionController(
         IniciarORetomarBorradorCommandHandler iniciarHandler,
@@ -32,7 +37,9 @@ public sealed class BorradoresPostulacionController : ControllerBase
         ObtenerMiBorradorQueryHandler obtenerMioHandler,
         CargarDocumentoBorradorCommandHandler cargarDocumentoHandler,
         EliminarDocumentoBorradorCommandHandler eliminarDocumentoHandler,
-        ObtenerPrevisualizacionDocumentoQueryHandler previsualizarDocumentoHandler)
+        ObtenerPrevisualizacionDocumentoQueryHandler previsualizarDocumentoHandler,
+        ObtenerResumenPrevioEnvioQueryHandler resumenEnvioHandler,
+        EnviarPostulacionCommandHandler enviarPostulacionHandler)
     {
         _iniciarHandler = iniciarHandler
             ?? throw new ArgumentNullException(nameof(iniciarHandler));
@@ -46,6 +53,10 @@ public sealed class BorradoresPostulacionController : ControllerBase
             ?? throw new ArgumentNullException(nameof(eliminarDocumentoHandler));
         _previsualizarDocumentoHandler = previsualizarDocumentoHandler
             ?? throw new ArgumentNullException(nameof(previsualizarDocumentoHandler));
+        _resumenEnvioHandler = resumenEnvioHandler
+            ?? throw new ArgumentNullException(nameof(resumenEnvioHandler));
+        _enviarPostulacionHandler = enviarPostulacionHandler
+            ?? throw new ArgumentNullException(nameof(enviarPostulacionHandler));
     }
 
     [HttpPost]
@@ -177,5 +188,45 @@ public sealed class BorradoresPostulacionController : ControllerBase
             cancellationToken);
 
         return Ok(resultado);
+    }
+
+    [HttpGet("{borradorId:guid}/resumen-envio")]
+    [ProducesResponseType(typeof(ResumenPrevioEnvioBorradorDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<ResumenPrevioEnvioBorradorDto>> ObtenerResumenEnvio(
+        Guid borradorId,
+        CancellationToken cancellationToken = default)
+    {
+        var resultado = await _resumenEnvioHandler.HandleAsync(
+            new ObtenerResumenPrevioEnvioQuery(borradorId),
+            cancellationToken);
+
+        return Ok(resultado);
+    }
+
+    [HttpPost("{borradorId:guid}/enviar")]
+    [ProducesResponseType(typeof(PostulacionDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<PostulacionDto>> EnviarPostulacion(
+        Guid borradorId,
+        CancellationToken cancellationToken = default)
+    {
+        var resultado = await _enviarPostulacionHandler.HandleAsync(
+            new EnviarPostulacionCommand(borradorId),
+            cancellationToken);
+
+        return CreatedAtAction(
+            nameof(PostulacionesController.ObtenerPorId),
+            "Postulaciones",
+            new { postulacionId = resultado.Id },
+            resultado);
     }
 }
