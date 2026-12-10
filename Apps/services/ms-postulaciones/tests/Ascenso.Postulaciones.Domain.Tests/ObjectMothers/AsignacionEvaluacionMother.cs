@@ -62,4 +62,17 @@ public static class AsignacionEvaluacionMother
         asignacion.CompletarEvaluacion(fecha.AddHours(2), usuarioEvaluadorId);
         return asignacion;
     }
+
+    public static AsignacionEvaluacion ReasignadaPorConflicto(
+        ComiteEvaluador comite,
+        Guid usuarioEvaluadorId,
+        Guid? postulacionId = null,
+        DateTimeOffset? fechaAsignacion = null,
+        DateTimeOffset? fechaLimite = null)
+    {
+        var fecha = fechaAsignacion ?? FechaAsignacionPorDefecto;
+        var asignacion = Pendiente(comite, usuarioEvaluadorId, postulacionId, fecha, fechaLimite);
+        asignacion.ReasignarPorConflicto(fecha.AddHours(1), usuarioEvaluadorId);
+        return asignacion;
+    }
 }

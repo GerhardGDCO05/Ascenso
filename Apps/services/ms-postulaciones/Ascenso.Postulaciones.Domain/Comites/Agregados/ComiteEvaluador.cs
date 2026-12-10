@@ -176,11 +176,6 @@ public sealed class ComiteEvaluador : AggregateRoot
         var miembro = _miembros.FirstOrDefault(item => item.Id == miembroId)
             ?? throw new MiembroComiteNoEncontradoException();
 
-        if (miembro.Rol == RolMiembroComite.Jefatura)
-        {
-            throw new JefaturaNoDesvinculableException();
-        }
-
         var desvinculado = miembro.Desvincular(fechaDesvinculacion, usuarioModificacionId);
         if (!desvinculado)
         {
