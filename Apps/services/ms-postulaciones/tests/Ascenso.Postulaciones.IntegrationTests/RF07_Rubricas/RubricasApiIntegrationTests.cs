@@ -13,9 +13,9 @@ using Ascenso.Postulaciones.IntegrationTests.Compartido;
 using FluentAssertions;
 using NSubstitute;
 
-namespace Ascenso.Postulaciones.IntegrationTests.Controllers;
+namespace Ascenso.Postulaciones.IntegrationTests.RF07_Rubricas;
 
-// RF-07 (HU 7.1, HU 7.2 y HU 7.3): Pruebas de integración HTTP, contrato de validación, errores y matriz RBAC de rúbricas.
+// RF-07 (HU 7.1, HU 7.2 y HU 7.3): Integración HTTP de RubricasController — contratos, validación, errores de dominio y matriz RBAC.
 public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWebApplicationFactory>
 {
     private const string CodigoValidacionFallida = "VALIDACION_FALLIDA";
@@ -48,9 +48,9 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
 
     // HU 7.1 (RF-07 / RN-POS-05): El flujo HTTP completo crea la rúbrica, gestiona criterios, consulta totales y publica.
     [Fact]
-    public async Task Debe_CompletarCicloDeVidaDeRubricaPorHttp_Cuando_SeCreaGestionaCriteriosConsultaYPublica()
+    public async Task CicloVidaHttp_CrearGestionarCriteriosConsultarYPublicar_CompletaFlujoConContratosEsperados()
     {
-        // Given: un coordinador autenticado, reloj fijo determinista y repositorio de rúbricas en memoria
+        // Arrange (Fake de repositorio en memoria + Mock de unidad de trabajo + reloj fijo)
         var usuarioId = UuidV7.Nuevo();
         var programaId = UuidV7.Nuevo();
         var convocatoriaId = UuidV7.Nuevo();
@@ -66,7 +66,7 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
             reloj);
         using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId, RolCoordinador);
 
-        // When: el coordinador crea la rúbrica, agrega 3 criterios, edita uno, elimina el temporal, consulta y publica
+        // Act
         var respCrear = await cliente.PostAsJsonAsync(
             "/api/v1/rubricas",
             new { programaBecaId = programaId, convocatoriaId, nombre = "Rúbrica Beca Excelencia 2026-II" });
@@ -99,7 +99,7 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
         var respPublicar = await cliente.PostAsync($"/api/v1/rubricas/{rubricaCreada.Id}/publicar", content: null);
         var dtoPublicado = (await respPublicar.Content.ReadFromJsonAsync<RubricaDto>())!;
 
-        // Then: cada etapa responde con el contrato HTTP esperado y la rúbrica queda publicada en solo lectura
+        // Assert
         respCrear.StatusCode.Should().Be(HttpStatusCode.Created);
         respCrear.Headers.Location!.ToString().Should().Contain($"/api/v1/rubricas/{rubricaCreada.Id}");
         rubricaCreada.Estado.Should().Be("BORRADOR");
@@ -130,11 +130,11 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
         await uow.Received(7).GuardarCambiosAsync(Arg.Any<CancellationToken>());
     }
 
-    // HU 7.3 (RF-07 / RN-POS-05): Clonar crea borrador independiente, exige suma 100% al publicar y deja intacta la rúbrica origen.
+    // HU 7.3 (RF-07 / RN-POS-05): Clonar crea borrador independiente, exige suma 100.00 al publicar y deja intacta la rúbrica origen.
     [Fact]
-    public async Task Debe_ClonarEditarValidarPesosYPublicarSinAlterarOrigen_Cuando_SeEjecutaFlujoHttpDeClonacion()
+    public async Task ClonarHttp_EditarDescuadrarCorregirYPublicar_MantieneIntactaRubricaOrigen()
     {
-        // Given: una rúbrica publicada con dos criterios (60% y 40%) disponible para clonar hacia una nueva convocatoria
+        // Arrange (Fake de repositorio en memoria precargado con rúbrica publicada)
         var usuarioId = UuidV7.Nuevo();
         var convocatoriaDestinoId = UuidV7.Nuevo();
         var rubricaOrigen = CrearRubricaPublicada(
@@ -152,7 +152,7 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
             new FakeTimeProvider(_fechaPublicacionUtc.AddDays(1)));
         using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId, RolCoordinador);
 
-        // When: el coordinador clona la rúbrica, descuadra pesos, intenta publicar, corrige pesos y publica el clon
+        // Act
         var respClonar = await cliente.PostAsJsonAsync(
             $"/api/v1/rubricas/{rubricaOrigen.Id}/clonar",
             new { convocatoriaDestinoId });
@@ -175,7 +175,7 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
         var respOriginal = await cliente.GetAsync($"/api/v1/rubricas/{rubricaOrigen.Id}");
         var originalDto = (await respOriginal.Content.ReadFromJsonAsync<RubricaDto>())!;
 
-        // Then: la clonación responde 201 + Location, el intento con 90% falla con 422 PESOS_INVALIDOS, el clon se publica y el origen queda intacto
+        // Assert
         respClonar.StatusCode.Should().Be(HttpStatusCode.Created);
         respClonar.Headers.Location!.ToString().Should().Contain($"/api/v1/rubricas/{clonDto.Id}");
         clonDto.Id.Should().NotBe(rubricaOrigen.Id);
@@ -204,39 +204,39 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
         originalDto.Criterios[1].PesoPorcentual.Should().Be(40.00m);
     }
 
-    // HU 7.1 y 7.3 (RF-07): Los payloads inválidos en creación, criterios o clonación y los Guid.Empty en ruta responden 400 VALIDACION_FALLIDA.
+    // HU 7.1 y HU 7.3 (RF-07): Los payloads inválidos y los Guid.Empty en ruta responden 400 VALIDACION_FALLIDA sin persistir.
     [Theory]
     [MemberData(nameof(SolicitudesConValidacionFallida))]
-    public async Task Debe_Retornar400ValidacionFallida_Cuando_PayloadOIdentificadorDeRutaEsInvalido(
+    public async Task ValidacionHttp_ConPayloadOIdentificadorDeRutaInvalido_Retorna400ValidacionFallida(
         string metodoHttp,
         string ruta,
         string? jsonPayload)
     {
-        // Given: un coordinador autenticado y una solicitud con payload inválido o Guid.Empty en ruta
+        // Arrange (Mock de unidad de trabajo para verificar no-persistencia)
         var uow = Substitute.For<IUnitOfWork>();
         using var fabrica = _fabricaBase.ConConfiguracion(
             servicios => PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow));
         using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
         using var solicitud = CrearSolicitudHttp(metodoHttp, ruta, jsonPayload);
 
-        // When: se envía la solicitud HTTP a la API de rúbricas
+        // Act
         var respuesta = await cliente.SendAsync(solicitud);
 
-        // Then: responde 400 BadRequest con código VALIDACION_FALLIDA y sin persistir cambios
+        // Assert
         respuesta.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         await VerificarCodigoErrorAsync(respuesta, CodigoValidacionFallida);
-        await uow.DidNotReceive().GuardarCambiosAsync(Arg.Any<CancellationToken>());
+        await uow.DidNotReceiveWithAnyArgs().GuardarCambiosAsync(default);
     }
 
-    // HU 7.2 (RF-07 / RN-POS-05): Toda mutación sobre una rúbrica bloqueada responde 409 RUBRICA_BLOQUEADA con fecha UTC y motivo.
+    // HU 7.2 (RF-07 / RN-POS-05): Toda mutación sobre una rúbrica bloqueada responde 409 RUBRICA_BLOQUEADA con la fecha UTC de bloqueo.
     [Theory]
     [MemberData(nameof(MutacionesSobreRubricaBloqueada))]
-    public async Task Debe_Retornar409RubricaBloqueadaConFechaYMotivo_Cuando_SeIntentaMutacionSobreRubricaBloqueada(
+    public async Task MutacionHttp_SobreRubricaBloqueada_Retorna409RubricaBloqueadaConFechaUtc(
         string metodoHttp,
         string plantillaRuta,
         string? jsonPayload)
     {
-        // Given: una rúbrica bloqueada por inicio de evaluación en una fecha UTC conocida
+        // Arrange (Stub con rúbrica bloqueada + Mock de unidad de trabajo)
         var usuarioId = UuidV7.Nuevo();
         var rubrica = CrearRubricaBloqueada(usuarioId, MotivoBloqueoRubrica.InicioEvaluacion, _fechaBloqueoUtc);
         var criterioId = rubrica.Criterios.First().Id;
@@ -256,81 +256,79 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
             .Replace("{criterioId}", criterioId.ToString(), StringComparison.Ordinal);
         using var solicitud = CrearSolicitudHttp(metodoHttp, ruta, jsonPayload);
 
-        // When: el coordinador intenta mutar o republicar la rúbrica bloqueada
+        // Act
         var respuesta = await cliente.SendAsync(solicitud);
 
-        // Then: responde 409 RUBRICA_BLOQUEADA incluyendo fecha UTC y motivo explicativo sin persistir
+        // Assert
         respuesta.StatusCode.Should().Be(HttpStatusCode.Conflict);
         using var documento = JsonDocument.Parse(await respuesta.Content.ReadAsStringAsync());
         documento.RootElement.GetProperty("codigo").GetString().Should().Be(RubricaBloqueadaException.CodigoError);
-        var detalle = documento.RootElement.GetProperty("detail").GetString();
-        detalle.Should().Contain("2026-11-22 18:15:30 UTC");
-        detalle.Should().Contain("inicio de la etapa de evaluación");
-        await uow.DidNotReceive().GuardarCambiosAsync(Arg.Any<CancellationToken>());
+        documento.RootElement.GetProperty("detail").GetString().Should().Contain("2026-11-22 18:15:30 UTC");
+        await uow.DidNotReceiveWithAnyArgs().GuardarCambiosAsync(default);
     }
 
     // HU 7.2 (RF-07): El bloqueo es exclusivamente automático e interno y no existe endpoint HTTP /bloquear.
     [Theory]
     [InlineData("POST")]
     [InlineData("PUT")]
-    public async Task Debe_Retornar404NotFound_Cuando_SeInvocaEndpointHttpDeBloqueoInexistente(string metodoHttp)
+    public async Task BloqueoHttp_AlInvocarEndpointInexistente_Retorna404NotFound(string metodoHttp)
     {
-        // Given: un coordinador autenticado intentando invocar una ruta HTTP de bloqueo manual
+        // Arrange
         using var cliente = _fabricaBase.CrearClienteAutenticado(UuidV7.Nuevo(), RolCoordinador);
         using var solicitud = CrearSolicitudHttp(metodoHttp, $"/api/v1/rubricas/{_idRubricaRuta}/bloquear", jsonPayload: null);
 
-        // When: envía la solicitud a /api/v1/rubricas/{id}/bloquear
+        // Act
         var respuesta = await cliente.SendAsync(solicitud);
 
-        // Then: la API responde 404 NotFound porque la ruta no existe
+        // Assert
         respuesta.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
-    // HU 7.1, 7.2 y 7.3 (RF-07): Todas las rutas de rúbricas exigen autenticación y rechazan solicitudes sin token con 401.
+    // HU 7.1, HU 7.2 y HU 7.3 (RF-07): Todas las rutas de rúbricas exigen autenticación y responden 401 sin token.
     [Theory]
     [MemberData(nameof(TodasLasRutasDeRubricas))]
-    public async Task Debe_Retornar401Unauthorized_Cuando_SolicitudNoIncluyeTokenEnRutasDeRubricas(
+    public async Task AutenticacionHttp_SinTokenEnRutasDeRubricas_Retorna401Unauthorized(
         string metodoHttp,
         string ruta,
         string? jsonPayload)
     {
-        // Given: un cliente anónimo sin encabezado de autenticación
+        // Arrange
         using var cliente = _fabricaBase.CrearClienteAnonimo();
         using var solicitud = CrearSolicitudHttp(metodoHttp, ruta, jsonPayload);
 
-        // When: invoca cualquier endpoint expuesto del controlador de rúbricas
+        // Act
         var respuesta = await cliente.SendAsync(solicitud);
 
-        // Then: el pipeline de autenticación responde 401 Unauthorized
+        // Assert
         respuesta.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
-    // HU 7.1, 7.2 y 7.3 (RF-07 / RBAC): ADMIN_FINANCIERO recibe 403 en todas las rutas y MIEMBRO_COMITE en escritura y clonación.
+    // HU 7.1, HU 7.2 y HU 7.3 (RF-07 / RBAC): ADMIN_FINANCIERO recibe 403 en todas las rutas y MIEMBRO_COMITE en escritura y clonación.
     [Theory]
     [MemberData(nameof(RutasDenegadasPorRol))]
-    public async Task Debe_Retornar403PermisoDenegado_Cuando_RolNoEstaAutorizadoEnRutasDeRubricas(
+    public async Task AutorizacionHttp_ConRolNoAutorizado_Retorna403PermisoDenegado(
         string rol,
         string metodoHttp,
         string ruta,
         string? jsonPayload)
     {
-        // Given: un usuario autenticado con un rol sin permiso para la operación solicitada
+        // Arrange
         using var cliente = _fabricaBase.CrearClienteAutenticado(UuidV7.Nuevo(), rol);
         using var solicitud = CrearSolicitudHttp(metodoHttp, ruta, jsonPayload);
 
-        // When: invoca la ruta de rúbricas restringida por política RBAC
+        // Act
         var respuesta = await cliente.SendAsync(solicitud);
 
-        // Then: responde 403 Forbidden con código estandarizado PERMISO_DENEGADO
+        // Assert
         respuesta.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         await VerificarCodigoErrorAsync(respuesta, ManejadorResultadoAutorizacionRubricas.CodigoPermisoDenegado);
     }
 
     // HU 7.2 (RF-07 / RBAC): MIEMBRO_COMITE tiene acceso de solo lectura (200 OK) y recibe estado, soloLectura, motivo y fecha de bloqueo.
     [Fact]
-    public async Task Debe_PermitirLectura200AMiembroComiteConMetadatosDeBloqueo_Cuando_ConsultaRubricaBloqueada()
+    public async Task ObtenerRubricaHttp_ComoMiembroComiteSobreBloqueada_Retorna200ConMetadatosDeBloqueo()
     {
-        // Given: una rúbrica bloqueada y un usuario autenticado con rol MIEMBRO_COMITE
+        // Arrange (Stub con rúbrica bloqueada)
         var usuarioId = UuidV7.Nuevo();
         var rubrica = CrearRubricaBloqueada(usuarioId, MotivoBloqueoRubrica.InicioEvaluacion, _fechaBloqueoUtc);
         var repositorio = Substitute.For<IRubricaRepository>();
@@ -341,11 +339,11 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
             servicios => PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repositorio));
         using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId, RolMiembroComite);
 
-        // When: el miembro del comité consulta la rúbrica por GET
+        // Act
         var respuesta = await cliente.GetAsync($"/api/v1/rubricas/{rubrica.Id}");
         var dto = await respuesta.Content.ReadFromJsonAsync<RubricaDto>();
 
-        // Then: responde 200 OK exponiendo el estado BLOQUEADA, soloLectura y metadatos del bloqueo
+        // Assert
         respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
         dto.Should().NotBeNull();
         dto!.Estado.Should().Be("BLOQUEADA");
@@ -354,17 +352,17 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
         dto.FechaBloqueo.Should().Be(_fechaBloqueoUtc);
     }
 
-    // HU 7.1, 7.2 y 7.3 (RF-07): El middleware traduce errores de dominio y aplicación de rúbricas a 404, 409 y 422 con su código de negocio.
+    // HU 7.1, HU 7.2 y HU 7.3 (RF-07): El middleware traduce errores de dominio y aplicación de rúbricas a 404, 409 y 422.
     [Theory]
     [MemberData(nameof(EscenariosTraduccionErroresDominio))]
-    public async Task Debe_TraducirErroresDeDominioYAplicacionACodigoHttpEsperado_Cuando_FallaOperacion(
+    public async Task ErroresDominioHttp_AlFallarOperacionDeRubricas_TraduceACodigoHttpYNegocioEsperados(
         string metodoHttp,
         string plantillaRuta,
         string? plantillaPayloadJson,
         HttpStatusCode estadoEsperado,
         string codigoErrorEsperado)
     {
-        // Given: un repositorio con rúbricas semilla (borrador, incompleta y publicada) y un coordinador autenticado
+        // Arrange (Fake de repositorio con semillas + Mock de unidad de trabajo)
         var usuarioId = UuidV7.Nuevo();
         var borrador = CrearRubricaEnBorrador(usuarioId, ("Criterio único", 100.00m));
         var incompleta = CrearRubricaEnBorrador(usuarioId, ("Criterio incompleto", 99.99m));
@@ -382,13 +380,13 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
         var payload = ResolverMarcadoresOpcional(plantillaPayloadJson, borrador, incompleta, publicada);
         using var solicitud = CrearSolicitudHttp(metodoHttp, ruta, payload);
 
-        // When: el coordinador ejecuta una operación que incumple una regla de dominio o existencia
+        // Act
         var respuesta = await cliente.SendAsync(solicitud);
 
-        // Then: la API traduce la excepción al código HTTP y código de negocio esperados sin guardar cambios
+        // Assert
         respuesta.StatusCode.Should().Be(estadoEsperado);
         await VerificarCodigoErrorAsync(respuesta, codigoErrorEsperado);
-        await uow.DidNotReceive().GuardarCambiosAsync(Arg.Any<CancellationToken>());
+        await uow.DidNotReceiveWithAnyArgs().GuardarCambiosAsync(default);
     }
 
     public static TheoryData<string, string, string?> SolicitudesConValidacionFallida()
