@@ -95,6 +95,12 @@ builder.Services.AddAuthorization(options =>
         policy => policy.RequireRole(PoliticasAutorizacionAsignaciones.RolCoordinadorPrograma));
 
     options.AddPolicy(
+        PoliticasAutorizacionAsignaciones.AutorizacionExcepcionEvaluadorUnico,
+        policy => policy.RequireRole(
+            PoliticasAutorizacionAsignaciones.RolCoordinadorPrograma,
+            PoliticasAutorizacionAsignaciones.RolDireccion));
+
+    options.AddPolicy(
         PoliticasAutorizacionAsignaciones.ConsultaMisAsignaciones,
         policy => policy.RequireRole(PoliticasAutorizacionAsignaciones.RolMiembroComite));
 

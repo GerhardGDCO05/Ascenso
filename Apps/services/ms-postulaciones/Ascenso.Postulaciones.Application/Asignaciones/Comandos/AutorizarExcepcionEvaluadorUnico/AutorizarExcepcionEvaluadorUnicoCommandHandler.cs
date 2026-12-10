@@ -7,7 +7,6 @@ using Ascenso.Postulaciones.Domain.Comun;
 using Ascenso.Postulaciones.Domain.Excepciones;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using FluentValidation;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Ascenso.Postulaciones.Application.Asignaciones.Comandos.AutorizarExcepcionEvaluadorUnico;
 
@@ -23,7 +22,6 @@ public sealed class AutorizarExcepcionEvaluadorUnicoCommandHandler
     private readonly IValidator<AutorizarExcepcionEvaluadorUnicoCommand> _validator;
     private readonly TimeProvider _timeProvider;
 
-    [ActivatorUtilitiesConstructor]
     public AutorizarExcepcionEvaluadorUnicoCommandHandler(
         IUsuarioActual usuarioActual,
         IExcepcionEvaluadorUnicoRepository excepcionRepository,
@@ -46,27 +44,6 @@ public sealed class AutorizarExcepcionEvaluadorUnicoCommandHandler
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _validator = validator ?? throw new ArgumentNullException(nameof(validator));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
-    }
-
-    public AutorizarExcepcionEvaluadorUnicoCommandHandler(
-        IUsuarioActual usuarioActual,
-        IExcepcionEvaluadorUnicoRepository excepcionRepository,
-        IAsignacionEvaluacionRepository asignacionRepository,
-        IConsolidadorPostulacionEvaluacion consolidadorPostulacion,
-        IUnitOfWork unitOfWork,
-        IValidator<AutorizarExcepcionEvaluadorUnicoCommand> validator,
-        TimeProvider timeProvider)
-        : this(
-            usuarioActual,
-            excepcionRepository,
-            asignacionRepository,
-            consolidadorPostulacion,
-            VerificadorSinConflictoInterno.Instancia,
-            ConsultaContextoSinOperacion.Instancia,
-            unitOfWork,
-            validator,
-            timeProvider)
-    {
     }
 
     public async Task<ExcepcionEvaluadorUnicoDto> HandleAsync(
@@ -121,27 +98,5 @@ public sealed class AutorizarExcepcionEvaluadorUnicoCommandHandler
             cancellationToken);
 
         return autorizacion.ADto();
-    }
-
-    private sealed class VerificadorSinConflictoInterno : IVerificadorConflictoInteresDecisor
-    {
-        public static readonly VerificadorSinConflictoInterno Instancia = new();
-
-        public Task<bool> TieneConflictoEnPostulacionesAsync(
-            Guid convocatoriaId,
-            Guid usuarioDecisorId,
-            IReadOnlyCollection<Guid> postulacionIds,
-            CancellationToken cancellationToken = default)
-            => Task.FromResult(false);
-    }
-
-    private sealed class ConsultaContextoSinOperacion : IConsultaContextoConflictoInteresRepository
-    {
-        public static readonly ConsultaContextoSinOperacion Instancia = new();
-
-        public Task<Guid?> ObtenerConvocatoriaIdPorPostulacionAsync(
-            Guid postulacionId,
-            CancellationToken cancellationToken = default)
-            => Task.FromResult<Guid?>(null);
     }
 }

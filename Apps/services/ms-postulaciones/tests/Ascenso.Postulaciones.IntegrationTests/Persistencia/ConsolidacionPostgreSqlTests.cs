@@ -1114,6 +1114,8 @@ public sealed class ConsolidacionPostgreSqlTests
             new ExcepcionEvaluadorUnicoRepository(contexto),
             new AsignacionEvaluacionRepository(contexto),
             new ConsolidadorPostulacionEvaluacionAdapter(consolidarHandler),
+            new VerificadorConflictoInteresDecisor(contexto),
+            new ConsultaContextoConflictoInteresRepository(contexto),
             contexto,
             new AutorizarExcepcionEvaluadorUnicoCommandValidator(),
             timeProvider);

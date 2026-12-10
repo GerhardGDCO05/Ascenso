@@ -2,13 +2,9 @@ using Ascenso.Postulaciones.Application.Asignaciones.DTOs;
 using Ascenso.Postulaciones.Application.Common;
 using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Domain.Asignaciones.Servicios;
-using Ascenso.Postulaciones.Domain.ConflictosInteres.Agregados;
-using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Excepciones;
 using Ascenso.Postulaciones.Domain.Interfaces;
-using Ascenso.Postulaciones.Domain.Interfaces.Contratos;
 using FluentValidation;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Ascenso.Postulaciones.Application.Asignaciones.Comandos.AsignarEvaluadoresPostulacion;
 
@@ -26,7 +22,6 @@ public sealed class AsignarEvaluadoresPostulacionCommandHandler
     private readonly IValidator<AsignarEvaluadoresPostulacionCommand> _validator;
     private readonly TimeProvider _timeProvider;
 
-    [ActivatorUtilitiesConstructor]
     public AsignarEvaluadoresPostulacionCommandHandler(
         IUsuarioActual usuarioActual,
         IComiteEvaluadorRepository comiteRepository,
@@ -45,26 +40,6 @@ public sealed class AsignarEvaluadoresPostulacionCommandHandler
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _validator = validator ?? throw new ArgumentNullException(nameof(validator));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
-    }
-
-    public AsignarEvaluadoresPostulacionCommandHandler(
-        IUsuarioActual usuarioActual,
-        IComiteEvaluadorRepository comiteRepository,
-        IAsignacionEvaluacionRepository asignacionRepository,
-        IExcepcionEvaluadorUnicoRepository excepcionRepository,
-        IUnitOfWork unitOfWork,
-        IValidator<AsignarEvaluadoresPostulacionCommand> validator,
-        TimeProvider timeProvider)
-        : this(
-            usuarioActual,
-            comiteRepository,
-            asignacionRepository,
-            excepcionRepository,
-            ConflictoInteresRepositoryVacioInterno.Instancia,
-            unitOfWork,
-            validator,
-            timeProvider)
-    {
     }
 
     public async Task<AsignacionesPostulacionDto> HandleAsync(
@@ -139,39 +114,5 @@ public sealed class AsignarEvaluadoresPostulacionCommandHandler
         return new AsignacionesPostulacionDto(
             command.PostulacionId,
             nuevasAsignaciones.Select(asignacion => asignacion.ADto()).ToArray());
-    }
-
-    private sealed class ConflictoInteresRepositoryVacioInterno : IConflictoInteresRepository
-    {
-        public static readonly ConflictoInteresRepositoryVacioInterno Instancia = new();
-
-        public Task AgregarAsync(ConflictoInteres conflicto, CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
-
-        public Task<ConflictoInteres?> ObtenerPorIdAsync(Guid id, CancellationToken cancellationToken = default)
-            => Task.FromResult<ConflictoInteres?>(null);
-
-        public Task<ConflictoInteres?> ObtenerParaActualizarPorIdAsync(Guid id, CancellationToken cancellationToken = default)
-            => Task.FromResult<ConflictoInteres?>(null);
-
-        public Task<bool> ExisteAsync(Guid usuarioDeclaranteId, Guid postulacionId, CancellationToken cancellationToken = default)
-            => Task.FromResult(false);
-
-        public Task<IReadOnlyList<ConflictoInteres>> ListarPorPostulacionAsync(Guid postulacionId, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<ConflictoInteres>>([]);
-
-        public Task<IReadOnlyList<Guid>> ListarUsuariosConConflictoPorPostulacionAsync(Guid postulacionId, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<Guid>>([]);
-
-        public Task<IReadOnlyList<ConflictoInteres>> ListarPendientesReemplazoPorPostulacionAsync(Guid postulacionId, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<ConflictoInteres>>([]);
-
-        public Task<PaginaResultado<ConflictoInteres>> ListarPaginadoAsync(
-            Guid? convocatoriaId,
-            EstadoSeguimientoConflictoInteres? estadoSeguimiento,
-            int pagina,
-            int tamano,
-            CancellationToken cancellationToken = default)
-            => Task.FromResult(new PaginaResultado<ConflictoInteres>([], 0));
     }
 }

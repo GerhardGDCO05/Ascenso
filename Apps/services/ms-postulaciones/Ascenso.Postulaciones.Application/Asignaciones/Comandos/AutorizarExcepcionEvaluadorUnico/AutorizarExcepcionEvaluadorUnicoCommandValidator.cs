@@ -11,7 +11,7 @@ public sealed class AutorizarExcepcionEvaluadorUnicoCommandValidator
     {
         RuleFor(x => x.PostulacionId)
             .NotEmpty()
-            .WithErrorCode("VALIDACION_INVALIDA")
+            .WithErrorCode("VALIDACION_FALLIDA")
             .WithMessage("El identificador de la postulación es obligatorio.");
 
         RuleFor(x => x.Justificacion)

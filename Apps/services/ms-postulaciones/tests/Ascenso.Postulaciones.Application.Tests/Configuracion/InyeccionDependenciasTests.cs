@@ -300,6 +300,18 @@ public sealed class InyeccionDependenciasTests
         validadoresDesvincularMiembro.Should().ContainSingle(
             validador => validador is DesvincularMiembroComiteCommandValidator);
 
+        var validadoresObtenerComite = alcance.ServiceProvider
+            .GetServices<IValidator<ObtenerComiteEvaluadorQuery>>();
+
+        validadoresObtenerComite.Should().ContainSingle(
+            validador => validador is ObtenerComiteEvaluadorQueryValidator);
+
+        var validadoresObtenerComitePorPrograma = alcance.ServiceProvider
+            .GetServices<IValidator<ObtenerComitePorProgramaQuery>>();
+
+        validadoresObtenerComitePorPrograma.Should().ContainSingle(
+            validador => validador is ObtenerComitePorProgramaQueryValidator);
+
         var validadoresAsignarEvaluadores = alcance.ServiceProvider
             .GetServices<IValidator<AsignarEvaluadoresPostulacionCommand>>();
 

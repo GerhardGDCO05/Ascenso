@@ -46,73 +46,23 @@ public sealed class MiembroComite : EntidadAuditable
 
     public bool Activo { get; private set; }
 
-    public static MiembroComite Crear(
+    internal static MiembroComite Crear(
         Guid comiteEvaluadorId,
         Guid usuarioEvaluadorId,
         TipoEvaluador tipo,
         RolMiembroComite rol,
         DateTimeOffset fechaAsignacion,
         Guid usuarioCreacionId)
-    {
-        if (comiteEvaluadorId == Guid.Empty)
-        {
-            throw new ComiteEvaluadorInvalidoException(
-                "El miembro del comité debe estar asociado a un comité evaluador.");
-        }
-
-        if (usuarioEvaluadorId == Guid.Empty)
-        {
-            throw new ComiteEvaluadorInvalidoException(
-                "El identificador del usuario evaluador es obligatorio.");
-        }
-
-        if (!Enum.IsDefined(tipo))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(tipo),
-                tipo,
-                "El tipo de evaluador no es válido.");
-        }
-
-        if (!Enum.IsDefined(rol))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(rol),
-                rol,
-                "El rol del miembro del comité no es válido.");
-        }
-
-        if (rol == RolMiembroComite.Jefatura && tipo != TipoEvaluador.Interno)
-        {
-            throw new ComiteEvaluadorInvalidoException(
-                "La jefatura del comité evaluador debe ser un evaluador interno.");
-        }
-
-        return new MiembroComite(
+        => new(
             comiteEvaluadorId,
             usuarioEvaluadorId,
             tipo,
             rol,
             fechaAsignacion,
             usuarioCreacionId);
-    }
 
     internal bool Desvincular(DateTimeOffset fechaDesvinculacion, Guid usuarioModificacionId)
     {
-        if (fechaDesvinculacion == default)
-        {
-            throw new ArgumentException(
-                "La fecha de desvinculación es obligatoria.",
-                nameof(fechaDesvinculacion));
-        }
-
-        if (usuarioModificacionId == Guid.Empty)
-        {
-            throw new ArgumentException(
-                "El usuario de modificación es obligatorio.",
-                nameof(usuarioModificacionId));
-        }
-
         if (Rol == RolMiembroComite.Jefatura)
         {
             throw new JefaturaNoDesvinculableException();

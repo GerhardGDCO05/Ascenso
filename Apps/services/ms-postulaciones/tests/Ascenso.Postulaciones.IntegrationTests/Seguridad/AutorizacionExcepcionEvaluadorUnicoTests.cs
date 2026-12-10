@@ -71,6 +71,38 @@ public sealed class AutorizacionExcepcionEvaluadorUnicoTests : IClassFixture<Web
         respGet.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
+    [Fact]
+    public async Task Debe_PermitirAutorizacionADireccionPorDelegacionRnPos06_YDenegarConsultaADireccion()
+    {
+        var direccionId = Guid.NewGuid();
+        var postulacionId = Guid.NewGuid();
+
+        var repoExcepciones = Substitute.For<IExcepcionEvaluadorUnicoRepository>();
+        repoExcepciones.ObtenerPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
+            .Returns((AutorizacionExcepcionEvaluadorUnico?)null);
+
+        var repoAsignaciones = Substitute.For<IAsignacionEvaluacionRepository>();
+        repoAsignaciones.ListarVigentesPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
+            .Returns([]);
+
+        using var fabrica = CrearFabrica(repoExcepciones: repoExcepciones, repoAsignaciones: repoAsignaciones);
+        using var cliente = fabrica.CreateClient();
+        cliente.DefaultRequestHeaders.Add(HeaderSub, direccionId.ToString());
+        cliente.DefaultRequestHeaders.Add(HeaderRol, "DIRECCION");
+
+        var respPost = await cliente.PostAsJsonAsync(
+            $"/api/v1/asignaciones-evaluacion/postulaciones/{postulacionId}/excepcion-evaluador-unico",
+            new
+            {
+                justificacion = "Autorización delegada a Dirección ante conflicto de interés del coordinador."
+            });
+        respPost.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var respGet = await cliente.GetAsync(
+            $"/api/v1/asignaciones-evaluacion/postulaciones/{postulacionId}/excepcion-evaluador-unico");
+        respGet.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
     [Theory]
     [InlineData("MIEMBRO_COMITE")]
     [InlineData("ADMIN_FINANCIERO")]

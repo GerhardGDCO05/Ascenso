@@ -286,6 +286,7 @@ public sealed class ExcepcionEvaluadorUnicoPostgreSqlTests
                 new ComiteEvaluadorRepository(contextoSinExcepcion),
                 new AsignacionEvaluacionRepository(contextoSinExcepcion),
                 new ExcepcionEvaluadorUnicoRepository(contextoSinExcepcion),
+                new ConflictoInteresRepository(contextoSinExcepcion),
                 contextoSinExcepcion,
                 new AsignarEvaluadoresPostulacionCommandValidator(),
                 timeProvider);
@@ -318,6 +319,8 @@ public sealed class ExcepcionEvaluadorUnicoPostgreSqlTests
                 new ExcepcionEvaluadorUnicoRepository(contextoAutorizar),
                 new AsignacionEvaluacionRepository(contextoAutorizar),
                 Substitute.For<IConsolidadorPostulacionEvaluacion>(),
+                new Infrastructure.Adapters.VerificadorConflictoInteresDecisor(contextoAutorizar),
+                new ConsultaContextoConflictoInteresRepository(contextoAutorizar),
                 contextoAutorizar,
                 new AutorizarExcepcionEvaluadorUnicoCommandValidator(),
                 timeProvider);
@@ -339,6 +342,7 @@ public sealed class ExcepcionEvaluadorUnicoPostgreSqlTests
                 new ComiteEvaluadorRepository(contextoConExcepcion),
                 new AsignacionEvaluacionRepository(contextoConExcepcion),
                 new ExcepcionEvaluadorUnicoRepository(contextoConExcepcion),
+                new ConflictoInteresRepository(contextoConExcepcion),
                 contextoConExcepcion,
                 new AsignarEvaluadoresPostulacionCommandValidator(),
                 timeProvider);

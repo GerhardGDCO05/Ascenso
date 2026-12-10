@@ -358,7 +358,7 @@ El sistema `MS-POS` SHALL persistir las asignaciones en `postulaciones.asignacio
 
 ### Requirement: Autorización de la excepción de evaluador único
 
-El sistema `MS-POS` SHALL permitir al `COORDINADOR_PROGRAMA` autorizar, con `justificacion` obligatoria de 10 a 1000 caracteres, una excepción de evaluador único para una postulación (RN-POS-04). El autorizador SHALL salir del usuario autenticado y la fecha UTC del servidor. SHALL existir como máximo una excepción por postulación y solo mientras tenga menos de 2 asignaciones vigentes.
+El sistema `MS-POS` SHALL permitir al `COORDINADOR_PROGRAMA` o a `DIRECCION` (delegación ante conflicto de interés del coordinador según `RN-POS-06`) autorizar, con `justificacion` obligatoria de 10 a 1000 caracteres, una excepción de evaluador único para una postulación (RN-POS-04), manteniendo activo el bloqueo por conflicto de interés del decisor (`IVerificadorConflictoInteresDecisor`). El autorizador SHALL salir del usuario autenticado y la fecha UTC del servidor. SHALL existir como máximo una excepción por postulación y solo mientras tenga menos de 2 asignaciones vigentes.
 
 #### Scenario: Autorización exitosa
 
@@ -408,7 +408,13 @@ El sistema `MS-POS` SHALL permitir al `COORDINADOR_PROGRAMA` consultar la excepc
 
 ### Requirement: Autorización por rol de la excepción de evaluador único
 
-Los endpoints de autorización y consulta de la excepción SHALL permitirse exclusivamente al rol literal `COORDINADOR_PROGRAMA`. Cualquier otro rol autenticado SHALL recibir `403 Forbidden` con `ProblemDetails` y `codigo = PERMISO_DENEGADO`; sin token SHALL responder `401`. Los contratos de `Postulantes`, `Rubricas`, `Comites` y de los demás endpoints de `Asignaciones` no cambian.
+El endpoint de autorización de la excepción (`POST /api/v1/asignaciones-evaluacion/postulaciones/{postulacionId}/excepcion-evaluador-unico`) SHALL permitirse a los roles literales `COORDINADOR_PROGRAMA` y `DIRECCION` (delegación ante conflicto de interés del coordinador según `RN-POS-06`, manteniendo activo `IVerificadorConflictoInteresDecisor`). El endpoint de consulta (`GET /api/v1/asignaciones-evaluacion/postulaciones/{postulacionId}/excepcion-evaluador-unico`) SHALL permitirse exclusivamente al rol literal `COORDINADOR_PROGRAMA`. Cualquier otro rol autenticado SHALL recibir `403 Forbidden` con `ProblemDetails` y `codigo = PERMISO_DENEGADO`; sin token SHALL responder `401`. Los contratos de `Postulantes`, `Rubricas`, `Comites` y de los demás endpoints de `Asignaciones` no cambian.
+
+#### Scenario: Delegación a Dirección para autorizar la excepción
+
+- **GIVEN** un usuario con rol `DIRECCION` sin conflicto de interés sobre la postulación
+- **WHEN** invoca `POST /api/v1/asignaciones-evaluacion/postulaciones/{postulacionId}/excepcion-evaluador-unico` con justificación válida
+- **THEN** la autorización se concede y responde `201 Created`; si tiene conflicto de interés declarado sobre la postulación, responde `403 Forbidden` con `codigo = CONFLICTO_INTERES_DECISOR`.
 
 #### Scenario: Roles no permitidos
 

@@ -283,7 +283,7 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
     }
 
     [Fact]
-    public async Task Debe_Retornar400ConSolicitudInvalida_Cuando_AgregarMiembroTieneTipoInvalido()
+    public async Task Debe_Retornar400ConValidacionFallida_Cuando_AgregarMiembroTieneTipoInvalido()
     {
         using var fabrica = CrearFabrica();
         using var cliente = CrearClienteAutenticado(fabrica, Guid.NewGuid(), RolCoordinador);
@@ -297,7 +297,7 @@ public sealed class ComitesEvaluadoresControllerTests : IClassFixture<WebApplica
             });
 
         respuesta.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        await VerificarCodigoErrorAsync(respuesta, "SOLICITUD_INVALIDA");
+        await VerificarCodigoErrorAsync(respuesta, "VALIDACION_FALLIDA");
     }
 
     [Fact]

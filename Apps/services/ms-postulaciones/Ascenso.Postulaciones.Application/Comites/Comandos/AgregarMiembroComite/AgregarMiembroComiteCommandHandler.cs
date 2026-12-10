@@ -1,6 +1,7 @@
 using Ascenso.Postulaciones.Application.Comites.DTOs;
 using Ascenso.Postulaciones.Application.Common;
 using Ascenso.Postulaciones.Application.Interfaces;
+using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Excepciones;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using FluentValidation;
@@ -43,9 +44,11 @@ public sealed class AgregarMiembroComiteCommandHandler
             .ObtenerParaActualizarPorIdAsync(command.ComiteId, cancellationToken)
             ?? throw new ComiteNoEncontradoException();
 
+        var tipo = CodigoEnum.DesdeCodigo<TipoEvaluador>(command.Tipo);
+
         comite.AgregarMiembro(
             command.UsuarioEvaluadorId,
-            command.Tipo,
+            tipo,
             _timeProvider.GetUtcNow(),
             usuarioId);
 

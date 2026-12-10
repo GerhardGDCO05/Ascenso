@@ -241,6 +241,9 @@ public sealed class ComitePostgreSqlTests
             var nuevoEvaluadorSimultaneo = Guid.CreateVersion7();
             var fechaHoy = DateOnly.FromDateTime(ahora.UtcDateTime);
 
+            var comiteEnB = await new ComiteEvaluadorRepository(contextoB).ObtenerParaActualizarPorIdAsync(comite.Id);
+            comiteEnB.Should().NotBeNull();
+
             // Insertamos directamente una fila con el usuario para simular carrera sin chocar con Version del comité
             await contextoA.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO postulaciones.miembros_comite (
@@ -254,16 +257,11 @@ public sealed class ComitePostgreSqlTests
                 )
                 """);
 
-            var comiteEnB = await new ComiteEvaluadorRepository(contextoB).ObtenerParaActualizarPorIdAsync(comite.Id);
-            // comiteEnB fue cargado después del insert pero filtrando manualmente o agregando una entidad MiembroComite con otro usuario y cambiándolo
-            contextoB.MiembrosComite.Add(
-                Ascenso.Postulaciones.Domain.Comites.Entidades.MiembroComite.Crear(
-                    comite.Id,
-                    nuevoEvaluadorSimultaneo,
-                    TipoEvaluador.Interno,
-                    RolMiembroComite.Evaluador,
-                    ahora,
-                    usuarioId));
+            comiteEnB!.AgregarMiembro(
+                nuevoEvaluadorSimultaneo,
+                TipoEvaluador.Interno,
+                ahora.AddMinutes(10),
+                usuarioId);
 
             var guardarDuplicado = () => contextoB.GuardarCambiosAsync();
             var exTraducida = (await guardarDuplicado.Should().ThrowAsync<MiembroComiteDuplicadoException>()).Which;
