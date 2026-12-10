@@ -10,15 +10,16 @@ using Ascenso.Postulaciones.Domain.Rubricas.Agregados;
 using Ascenso.Postulaciones.Infrastructure.Persistence;
 using Ascenso.Postulaciones.Infrastructure.Persistence.Repositorios;
 using Ascenso.Postulaciones.IntegrationTests.Compartido;
+using Ascenso.Postulaciones.IntegrationTests.Persistencia;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using NSubstitute;
 
-namespace Ascenso.Postulaciones.IntegrationTests.Persistencia;
+namespace Ascenso.Postulaciones.IntegrationTests.RF07_Rubricas;
 
-// RF-07 (HU 7.1, HU 7.2 y HU 7.3): Persistencia real en PostgreSQL (Testcontainers), restricciones CHECK/UK/FK y concurrencia.
+// RF-07 (HU 7.1, HU 7.2 y HU 7.3): Persistencia real en PostgreSQL (Testcontainers), contrato de RubricaRepository, CHECK/UK/FK y concurrencia.
 [Collection(ColeccionPostgreSql.Nombre)]
 public sealed class RubricaPostgreSqlTests
 {
@@ -33,9 +34,9 @@ public sealed class RubricaPostgreSqlTests
 
     // HU 7.1 (RF-07 / RN-POS-05): Persiste creación, criterios, edición, eliminación física de huérfano y publicación en PostgreSQL real.
     [Fact]
-    public async Task Debe_PersistirCicloDeVidaCompletoYEliminarCriterioHuerfano_Cuando_SeOperaEnPostgreSqlReal()
+    public async Task CicloVidaPersistencia_CrearEditarEliminarHuerfanoYPublicar_PersisteEstadoFinalEnPostgreSql()
     {
-        // Given: identificadores nuevos y marcas de tiempo UTC fijas para el ciclo de vida de la rúbrica
+        // Arrange
         var programaBecaId = UuidV7.Nuevo();
         var convocatoriaId = UuidV7.Nuevo();
         var usuarioId = UuidV7.Nuevo();
@@ -47,7 +48,7 @@ public sealed class RubricaPostgreSqlTests
         Guid criterio2Id;
         Guid criterio3Id;
 
-        // When: se persiste la rúbrica, se agregan 3 criterios, se edita el 1 y el 3, se elimina el 2 y se publica
+        // Act
         await using (var contextoCreacion = _fixture.CrearContexto())
         {
             var repositorioCreacion = new RubricaRepository(contextoCreacion);
@@ -135,7 +136,7 @@ public sealed class RubricaPostgreSqlTests
             await contextoPublicar.GuardarCambiosAsync();
         }
 
-        // Then: la lectura fresca confirma estado PUBLICADA, criterios actualizados y borrado físico del criterio huérfano
+        // Assert
         await using var contextoLectura = _fixture.CrearContexto();
         var repositorioLectura = new RubricaRepository(contextoLectura);
         var rubricaPersistida = await repositorioLectura.ObtenerPorIdAsync(rubricaId);
@@ -165,11 +166,78 @@ public sealed class RubricaPostgreSqlTests
         criterioEliminadoEnBd.Should().BeFalse();
     }
 
-    // HU 7.1 (RF-07 / RN-POS-05): El índice único ux_rubricas_programa_convocatoria impide duplicados y se traduce a 409 RUBRICA_DUPLICADA.
+    // HU 7.1 (RF-07): Consultar una rúbrica o combinación programa/convocatoria inexistente retorna null y false.
     [Fact]
-    public async Task Debe_RechazarRubricaDuplicadaPorProgramaYConvocatoria_Cuando_SeViolaIndiceUnico()
+    public async Task ConsultarRubrica_CuandoNoExisteEnBaseDeDatos_RetornaNuloYFalso()
     {
-        // Given: una rúbrica ya persistida para un par específico de programa y convocatoria
+        // Arrange
+        await using var contexto = _fixture.CrearContexto();
+        var repositorio = new RubricaRepository(contexto);
+
+        // Act
+        var rubricaPorId = await repositorio.ObtenerPorIdAsync(UuidV7.Nuevo());
+        var rubricaParaActualizar = await repositorio.ObtenerParaActualizarPorIdAsync(UuidV7.Nuevo());
+        var existe = await repositorio.ExistePorProgramaYConvocatoriaAsync(UuidV7.Nuevo(), UuidV7.Nuevo());
+
+        // Assert
+        rubricaPorId.Should().BeNull();
+        rubricaParaActualizar.Should().BeNull();
+        existe.Should().BeFalse();
+    }
+
+    // HU 7.1 (RF-07): RubricaRepository rechaza Guid.Empty en ObtenerPorIdAsync con ArgumentException.
+    [Fact]
+    public async Task ObtenerPorId_ConIdentificadorVacio_LanzaArgumentException()
+    {
+        // Arrange
+        await using var contexto = _fixture.CrearContexto();
+        var repositorio = new RubricaRepository(contexto);
+
+        // Act
+        var accion = () => repositorio.ObtenerPorIdAsync(Guid.Empty);
+
+        // Assert
+        await accion.Should().ThrowAsync<ArgumentException>();
+    }
+
+    // HU 7.1 (RF-07): RubricaRepository rechaza Guid.Empty en ObtenerParaActualizarPorIdAsync con ArgumentException.
+    [Fact]
+    public async Task ObtenerParaActualizarPorId_ConIdentificadorVacio_LanzaArgumentException()
+    {
+        // Arrange
+        await using var contexto = _fixture.CrearContexto();
+        var repositorio = new RubricaRepository(contexto);
+
+        // Act
+        var accion = () => repositorio.ObtenerParaActualizarPorIdAsync(Guid.Empty);
+
+        // Assert
+        await accion.Should().ThrowAsync<ArgumentException>();
+    }
+
+    // HU 7.1 (RF-07): RubricaRepository rechaza programa o convocatoria vacíos en ExistePorProgramaYConvocatoriaAsync.
+    [Theory]
+    [MemberData(nameof(ParesConGuidVacio))]
+    public async Task ExistePorProgramaYConvocatoria_ConIdentificadorVacio_LanzaArgumentException(
+        Guid programaBecaId,
+        Guid convocatoriaId)
+    {
+        // Arrange
+        await using var contexto = _fixture.CrearContexto();
+        var repositorio = new RubricaRepository(contexto);
+
+        // Act
+        var accion = () => repositorio.ExistePorProgramaYConvocatoriaAsync(programaBecaId, convocatoriaId);
+
+        // Assert
+        await accion.Should().ThrowAsync<ArgumentException>();
+    }
+
+    // HU 7.1 (RF-07 / RN-POS-05): El índice único ux_rubricas_programa_convocatoria impide duplicados y traduce a 409 RUBRICA_DUPLICADA.
+    [Fact]
+    public async Task CrearRubrica_ConProgramaYConvocatoriaDuplicados_TraduceIndiceUnicoA409RubricaDuplicada()
+    {
+        // Arrange
         var programaBecaId = UuidV7.Nuevo();
         var convocatoriaId = UuidV7.Nuevo();
         var usuarioId = UuidV7.Nuevo();
@@ -185,7 +253,7 @@ public sealed class RubricaPostgreSqlTests
             await contexto1.GuardarCambiosAsync();
         }
 
-        // When: otro contexto intenta persistir una segunda rúbrica para el mismo programa y convocatoria
+        // Act
         await using var contexto2 = _fixture.CrearContexto();
         contexto2.Rubricas.Add(RubricaEvaluacion.Crear(
             programaBecaId,
@@ -196,7 +264,7 @@ public sealed class RubricaPostgreSqlTests
 
         var accion = () => contexto2.GuardarCambiosAsync();
 
-        // Then: la unidad de trabajo traduce la violación del índice único a 409 RUBRICA_DUPLICADA
+        // Assert
         var excepcion = (await accion.Should().ThrowAsync<RubricaDuplicadaException>()).Which;
         excepcion.Codigo.Should().Be(RubricaDuplicadaException.CodigoError);
         excepcion.EstadoHttp.Should().Be(409);
@@ -204,9 +272,9 @@ public sealed class RubricaPostgreSqlTests
 
     // HU 7.1 (RF-07): El índice único ux_criterios_evaluacion_rubrica_orden impide dos criterios con el mismo orden en una rúbrica.
     [Fact]
-    public async Task Debe_RechazarOrdenDuplicadoEnLaMismaRubrica_Cuando_SeViolaIndiceUnicoDeCriterios()
+    public async Task Criterios_ConOrdenDuplicadoEnMismaRubrica_RechazaPorIndiceUnico()
     {
-        // Given: una rúbrica persistida con dos criterios en órdenes distintos (1 y 2)
+        // Arrange
         var usuarioId = UuidV7.Nuevo();
         var rubrica = RubricaEvaluacion.Crear(
             UuidV7.Nuevo(),
@@ -221,14 +289,14 @@ public sealed class RubricaPostgreSqlTests
         contexto.Rubricas.Add(rubrica);
         await contexto.GuardarCambiosAsync();
 
-        // When: se intenta forzar en PostgreSQL que el segundo criterio tenga el mismo orden que el primero
+        // Act
         var accionSql = () => contexto.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE postulaciones.criterios_evaluacion
             SET orden = {criterio1.Orden}
             WHERE id = {criterio2.Id}
             """);
 
-        // Then: PostgreSQL rechaza la operación por violación del índice ux_criterios_evaluacion_rubrica_orden
+        // Assert
         var pgExcepcion = (await accionSql.Should().ThrowAsync<PostgresException>()).Which;
         pgExcepcion.SqlState.Should().Be(PostgresErrorCodes.UniqueViolation);
         pgExcepcion.ConstraintName.Should().Be("ux_criterios_evaluacion_rubrica_orden");
@@ -237,13 +305,13 @@ public sealed class RubricaPostgreSqlTests
     // HU 7.2 (RF-07): Las restricciones CHECK de bloqueo exigen coherencia entre estado, motivo_bloqueo y fecha_bloqueo.
     [Theory]
     [MemberData(nameof(ViolacionesCheckBloqueo))]
-    public async Task Debe_RechazarViolacionesDeChecksDeBloqueo_Cuando_SeEvaluanEnPostgreSqlReal(
+    public async Task BloqueoPersistencia_ConCombinacionIncoherenteEstadoMotivoFecha_RechazaPorCheckConstraint(
         string estadoSql,
         string? motivoSql,
         DateTimeOffset? fechaBloqueoSql,
         string constraintEsperada)
     {
-        // Given: una rúbrica persistida en borrador en PostgreSQL real
+        // Arrange
         var usuarioId = UuidV7.Nuevo();
         var rubrica = RubricaEvaluacion.Crear(
             UuidV7.Nuevo(),
@@ -257,14 +325,14 @@ public sealed class RubricaPostgreSqlTests
         contexto.Rubricas.Add(rubrica);
         await contexto.GuardarCambiosAsync();
 
-        // When: se intenta actualizar la fila con una combinación inconsistente de estado, motivo y fecha de bloqueo
+        // Act
         var accionSql = () => contexto.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE postulaciones.rubricas
             SET estado = {estadoSql}, motivo_bloqueo = {motivoSql}, fecha_bloqueo = {fechaBloqueoSql}
             WHERE id = {rubrica.Id}
             """);
 
-        // Then: PostgreSQL rechaza la mutación con CheckViolation sobre la restricción esperada
+        // Assert
         var pgExcepcion = (await accionSql.Should().ThrowAsync<PostgresException>()).Which;
         pgExcepcion.SqlState.Should().Be(PostgresErrorCodes.CheckViolation);
         pgExcepcion.ConstraintName.Should().Be(constraintEsperada);
@@ -272,9 +340,9 @@ public sealed class RubricaPostgreSqlTests
 
     // HU 7.2 (RF-07 / C1): Dos bloqueos concurrentes producen un único cambio efectivo y dejan el ChangeTracker limpio en el scope perdedor.
     [Fact]
-    public async Task Debe_ResolverBloqueosConcurrentesIdempotentementeYDejarChangeTrackerLimpio_Cuando_DosScopesBloqueanEnParalelo()
+    public async Task BloquearRubrica_ConDosScopesEnParalelo_ResuelveIdempotentementeYDejaChangeTrackerLimpio()
     {
-        // Given: una rúbrica publicada en PostgreSQL y dos handlers independientes sincronizados con una barrera antes de guardar
+        // Arrange
         var usuarioId = UuidV7.Nuevo();
         var fechaPublicacion = _fechaBaseUtc.AddMinutes(5);
         var fechaHandler1 = _fechaBaseUtc.AddHours(1);
@@ -317,7 +385,7 @@ public sealed class RubricaPostgreSqlTests
             new UnitOfWorkConBarrera(contexto2, lecturaCompletada2, barreraLecturas),
             new FakeTimeProvider(fechaHandler2));
 
-        // When: ambos scopes ejecutan el bloqueo en paralelo y luego intentan persistir una operación posterior en el mismo scope
+        // Act
         var resultados = await Task.WhenAll(
             Task.Run(() => handler1.HandleAsync(new BloquearRubricaCommand(rubricaId, MotivoBloqueoRubrica.InicioEvaluacion))),
             Task.Run(() => handler2.HandleAsync(new BloquearRubricaCommand(rubricaId, MotivoBloqueoRubrica.PrimeraCalificacion))));
@@ -330,7 +398,7 @@ public sealed class RubricaPostgreSqlTests
         var filasScope1 = await contexto1.GuardarCambiosAsync();
         var filasScope2 = await contexto2.GuardarCambiosAsync();
 
-        // Then: ambos retornan el mismo bloqueo persistido, la versión sube solo una vez y ningún scope queda contaminado
+        // Assert
         resultados.Should().HaveCount(2);
         resultados[0].Estado.Should().Be("BLOQUEADA");
         resultados[1].Estado.Should().Be("BLOQUEADA");
@@ -356,11 +424,11 @@ public sealed class RubricaPostgreSqlTests
             (MotivoBloqueoRubrica.PrimeraCalificacion, fechaHandler2));
     }
 
-    // HU 7.3 (RF-07): La clonación persiste rubrica_origen_clonada_id y criterios nuevos independientes sin alterar la rúbrica origen.
+    // HU 7.3 (RF-07): La clonación persiste rubrica_origen_clonada_id y criterios nuevos independientes sin alterar el origen.
     [Fact]
-    public async Task Debe_PersistirYRecargarRubricaOrigenClonadaIdYCriteriosIndependientes_Cuando_SeClonaEnPostgreSqlReal()
+    public async Task ClonarRubrica_EnPostgreSqlReal_PersisteOrigenClonadaIdYCriteriosIndependientes()
     {
-        // Given: una rúbrica publicada con dos criterios persistida en PostgreSQL
+        // Arrange
         var usuarioId = UuidV7.Nuevo();
         var programaOrigenId = UuidV7.Nuevo();
         var convocatoriaOrigenId = UuidV7.Nuevo();
@@ -389,7 +457,7 @@ public sealed class RubricaPostgreSqlTests
             await contextoOrigen.GuardarCambiosAsync();
         }
 
-        // When: se recarga la rúbrica origen, se clona hacia una nueva convocatoria y se persiste el clon
+        // Act
         Guid rubricaClonadaId;
         await using (var contextoClonar = _fixture.CrearContexto())
         {
@@ -408,7 +476,7 @@ public sealed class RubricaPostgreSqlTests
             await contextoClonar.GuardarCambiosAsync();
         }
 
-        // Then: el clon se recarga en BORRADOR con referencia al origen y criterios nuevos, y el origen queda intacto
+        // Assert
         await using var contextoLectura = _fixture.CrearContexto();
         var repoLectura = new RubricaRepository(contextoLectura);
         var clonCargado = await repoLectura.ObtenerPorIdAsync(rubricaClonadaId);
@@ -436,9 +504,9 @@ public sealed class RubricaPostgreSqlTests
 
     // HU 7.3 (RF-07): PostgreSQL impide auto-referencia de clonación (CHECK) y borrado físico de rúbrica origen con clones (FK Restrict).
     [Fact]
-    public async Task Debe_RechazarAutoReferenciaYBorradoDeOrigenConClones_Cuando_SeEvaluanRestriccionesDeClonacionEnPostgreSqlReal()
+    public async Task ClonarRubrica_ConAutoReferenciaYBorradoDeOrigenConClones_RechazaPorCheckYForeignKey()
     {
-        // Given: una rúbrica origen publicada y un clon dependiente persistidos en PostgreSQL
+        // Arrange
         var usuarioId = UuidV7.Nuevo();
         var origen = RubricaEvaluacion.Crear(
             UuidV7.Nuevo(),
@@ -469,7 +537,7 @@ public sealed class RubricaPostgreSqlTests
             await contextoClon.GuardarCambiosAsync();
         }
 
-        // When: se intenta crear una auto-referencia sobre el origen y luego eliminar físicamente la rúbrica origen
+        // Act
         await using var contextoRestricciones = _fixture.CrearContexto();
         var accionAutoReferencia = () => contextoRestricciones.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE postulaciones.rubricas
@@ -482,7 +550,7 @@ public sealed class RubricaPostgreSqlTests
             WHERE id = {origen.Id}
             """);
 
-        // Then: PostgreSQL rechaza ambas operaciones con las restricciones CHECK y FK Restrict esperadas y conserva el clon
+        // Assert
         var exCheck = (await accionAutoReferencia.Should().ThrowAsync<PostgresException>()).Which;
         exCheck.SqlState.Should().Be(PostgresErrorCodes.CheckViolation);
         exCheck.ConstraintName.Should().Be("ck_rubricas_origen_clonada_distinta");
@@ -495,11 +563,11 @@ public sealed class RubricaPostgreSqlTests
         clonSigueEnBd.Should().BeTrue();
     }
 
-    // HU 7.3 (RF-07 / RN-POS-05): Dos clonaciones concurrentes al mismo programa y convocatoria persisten una sola y rechazan la otra con 409.
+    // HU 7.3 (RF-07 / RN-POS-05): Dos clonaciones concurrentes al mismo destino persisten una sola y rechazan la otra con 409.
     [Fact]
-    public async Task Debe_PersistirUnaYRechazarLaOtraCon409RubricaDuplicada_Cuando_DosClonacionesConcurrentesApuntanAlMismoDestino()
+    public async Task ClonarRubrica_ConDosScopesConcurrentesAlMismoDestino_PersisteUnaYRechazaOtraCon409Duplicada()
     {
-        // Given: una rúbrica origen publicada y dos scopes independientes que compiten por clonar al mismo destino
+        // Arrange
         var usuarioId = UuidV7.Nuevo();
         var programaDestinoId = UuidV7.Nuevo();
         var convocatoriaDestinoId = UuidV7.Nuevo();
@@ -545,12 +613,12 @@ public sealed class RubricaPostgreSqlTests
             programaDestinoId,
             "Rúbrica Clon Concurrente");
 
-        // When: ambas clonaciones se ejecutan en paralelo sincronizadas antes de guardar en PostgreSQL
+        // Act
         var resultados = await Task.WhenAll(
             EjecutarClonacionEnScopeAsync(proveedor, usuarioActual, lecturaCompletada1, barreraLecturas, _fechaBaseUtc.AddMinutes(5), comando),
             EjecutarClonacionEnScopeAsync(proveedor, usuarioActual, lecturaCompletada2, barreraLecturas, _fechaBaseUtc.AddMinutes(6), comando));
 
-        // Then: exactamente una clonación persiste el registro y la otra falla con 409 RUBRICA_DUPLICADA
+        // Assert
         resultados.Count(resultado => resultado.Resultado is not null).Should().Be(1);
         resultados.Count(resultado => resultado.Excepcion is not null).Should().Be(1);
 
@@ -569,6 +637,13 @@ public sealed class RubricaPostgreSqlTests
             .CountAsync(rubrica => rubrica.ProgramaBecaId == programaDestinoId && rubrica.ConvocatoriaId == convocatoriaDestinoId);
         cantidadPersistida.Should().Be(1);
     }
+
+    public static TheoryData<Guid, Guid> ParesConGuidVacio()
+        => new()
+        {
+            { Guid.Empty, UuidV7.Nuevo() },
+            { UuidV7.Nuevo(), Guid.Empty }
+        };
 
     public static TheoryData<string, string?, DateTimeOffset?, string> ViolacionesCheckBloqueo()
         => new()
