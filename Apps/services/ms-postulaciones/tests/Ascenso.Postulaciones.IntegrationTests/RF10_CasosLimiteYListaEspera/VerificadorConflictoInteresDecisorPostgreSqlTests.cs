@@ -1,5 +1,6 @@
 using Ascenso.Postulaciones.Application.Auditoria.Eventos;
 using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
+using Ascenso.Postulaciones.Domain.Comun;
 using Ascenso.Postulaciones.Domain.ConflictosInteres.Agregados;
 using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Interfaces;
@@ -11,29 +12,33 @@ using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace Ascenso.Postulaciones.IntegrationTests.Adapters;
+namespace Ascenso.Postulaciones.IntegrationTests.RF10_CasosLimiteYListaEspera;
 
+// RF-10 (HU 10.1 / RN-POS-06): Verificación real en PostgreSQL (Testcontainers) de VerificadorConflictoInteresDecisor y adaptadores de infraestructura asociados.
 [Collection(ColeccionPostgreSql.Nombre)]
-public sealed class VerificadorConflictoInteresDecisorTests
+public sealed class VerificadorConflictoInteresDecisorPostgreSqlTests
 {
+    private static readonly DateTimeOffset _fechaBaseUtc = new(2026, 11, 29, 10, 0, 0, TimeSpan.Zero);
+
     private readonly PostgreSqlFixture _fixture;
 
-    public VerificadorConflictoInteresDecisorTests(PostgreSqlFixture fixture)
+    public VerificadorConflictoInteresDecisorPostgreSqlTests(PostgreSqlFixture fixture)
     {
         _fixture = fixture;
     }
 
+    // HU 10.1 (RF-10 / RN-POS-06): VerificadorConflictoInteresDecisor detecta conflicto en el grupo afectado y retorna false para ajena, otra convocatoria u otro decisor con AsNoTracking.
     [Fact]
-    public async Task Debe_ReportarConflictoEnGrupoYNoEnAjenaNiOtraConvocatoria_Cuando_SeConsultaEnPostgreSqlReal()
+    public async Task TieneConflictoEnPostulaciones_ContraPostgreSqlReal_ReportaSoloConflictoDelDecisorEnConvocatoriaYGrupo()
     {
-        var convocatoriaX = Guid.CreateVersion7();
-        var convocatoriaY = Guid.CreateVersion7();
-        var decisorId = Guid.CreateVersion7();
-        var otroUsuarioId = Guid.CreateVersion7();
-        var postulacionConConflicto = Guid.CreateVersion7();
-        var postulacionAjena = Guid.CreateVersion7();
-        var postulacionOtraConvocatoria = Guid.CreateVersion7();
-        var ahora = new DateTimeOffset(2026, 11, 29, 10, 0, 0, TimeSpan.Zero);
+        // Arrange
+        var convocatoriaX = UuidV7.Nuevo();
+        var convocatoriaY = UuidV7.Nuevo();
+        var decisorId = UuidV7.Nuevo();
+        var otroUsuarioId = UuidV7.Nuevo();
+        var postulacionConConflicto = UuidV7.Nuevo();
+        var postulacionAjena = UuidV7.Nuevo();
+        var postulacionOtraConvocatoria = UuidV7.Nuevo();
 
         var conflicto = ConflictoInteres.Registrar(
             postulacionConConflicto,
@@ -42,7 +47,7 @@ public sealed class VerificadorConflictoInteresDecisorTests
             RolConflicto.Coordinador,
             "Vínculo familiar directo con el postulante de esta solicitud.",
             "198.51.100.12",
-            ahora);
+            _fechaBaseUtc);
 
         await using (var contextoSemilla = _fixture.CrearContexto())
         {
@@ -50,6 +55,7 @@ public sealed class VerificadorConflictoInteresDecisorTests
             await contextoSemilla.GuardarCambiosAsync();
         }
 
+        // Act
         await using var contextoConsulta = _fixture.CrearContexto();
         var verificador = new VerificadorConflictoInteresDecisor(contextoConsulta);
 
@@ -57,136 +63,118 @@ public sealed class VerificadorConflictoInteresDecisorTests
             convocatoriaX,
             decisorId,
             [postulacionAjena, postulacionConConflicto]);
-
         var soloAjena = await verificador.TieneConflictoEnPostulacionesAsync(
             convocatoriaX,
             decisorId,
             [postulacionAjena]);
-
         var otraConvocatoria = await verificador.TieneConflictoEnPostulacionesAsync(
             convocatoriaY,
             decisorId,
             [postulacionConConflicto, postulacionOtraConvocatoria]);
-
         var otroDecisor = await verificador.TieneConflictoEnPostulacionesAsync(
             convocatoriaX,
             otroUsuarioId,
             [postulacionConConflicto]);
 
+        // Assert
         enGrupo.Should().BeTrue();
         soloAjena.Should().BeFalse();
         otraConvocatoria.Should().BeFalse();
         otroDecisor.Should().BeFalse();
+        contextoConsulta.ChangeTracker.Entries().Should().BeEmpty();
     }
 
+    // HU 10.1 (RF-10 / RN-POS-06): VerificadorConflictoInteresDecisor rechaza contexto nulo, identificadores vacíos y colecciones nulas, vacías o con Guid.Empty.
     [Fact]
-    public async Task Debe_LanzarExcepcion_Cuando_LosArgumentosSonInvalidos()
+    public async Task TieneConflictoEnPostulaciones_ConArgumentosInvalidos_LanzaExcepcionesDeContrato()
     {
+        // Arrange
+        var ctorNulo = () => new VerificadorConflictoInteresDecisor(null!);
         await using var contexto = _fixture.CrearContexto();
         var verificador = new VerificadorConflictoInteresDecisor(contexto);
 
-        var ctorNulo = () => new VerificadorConflictoInteresDecisor(null!);
-        var convocatoriaVacia = () => verificador.TieneConflictoEnPostulacionesAsync(
-            Guid.Empty,
-            Guid.NewGuid(),
-            [Guid.NewGuid()]);
-        var usuarioVacio = () => verificador.TieneConflictoEnPostulacionesAsync(
-            Guid.NewGuid(),
-            Guid.Empty,
-            [Guid.NewGuid()]);
-        var postulacionesNulas = () => verificador.TieneConflictoEnPostulacionesAsync(
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            null!);
-        var postulacionesVacias = () => verificador.TieneConflictoEnPostulacionesAsync(
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            []);
-        var postulacionConGuidEmpty = () => verificador.TieneConflictoEnPostulacionesAsync(
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            [Guid.Empty]);
-
+        // Act & Assert
         ctorNulo.Should().Throw<ArgumentNullException>();
-        await convocatoriaVacia.Should().ThrowAsync<ArgumentException>();
-        await usuarioVacio.Should().ThrowAsync<ArgumentException>();
-        await postulacionesNulas.Should().ThrowAsync<ArgumentNullException>();
-        await postulacionesVacias.Should().ThrowAsync<ArgumentException>();
-        await postulacionConGuidEmpty.Should().ThrowAsync<ArgumentException>();
+        await FluentActions.Awaiting(() => verificador.TieneConflictoEnPostulacionesAsync(Guid.Empty, UuidV7.Nuevo(), [UuidV7.Nuevo()]))
+            .Should().ThrowAsync<ArgumentException>();
+        await FluentActions.Awaiting(() => verificador.TieneConflictoEnPostulacionesAsync(UuidV7.Nuevo(), Guid.Empty, [UuidV7.Nuevo()]))
+            .Should().ThrowAsync<ArgumentException>();
+        await FluentActions.Awaiting(() => verificador.TieneConflictoEnPostulacionesAsync(UuidV7.Nuevo(), UuidV7.Nuevo(), null!))
+            .Should().ThrowAsync<ArgumentNullException>();
+        await FluentActions.Awaiting(() => verificador.TieneConflictoEnPostulacionesAsync(UuidV7.Nuevo(), UuidV7.Nuevo(), []))
+            .Should().ThrowAsync<ArgumentException>();
+        await FluentActions.Awaiting(() => verificador.TieneConflictoEnPostulacionesAsync(UuidV7.Nuevo(), UuidV7.Nuevo(), [Guid.Empty]))
+            .Should().ThrowAsync<ArgumentException>();
     }
 
+    // HU 10.1 (RF-10 / RN-POS-06): AgregarInfraestructuraPostulaciones registra VerificadorConflictoInteresDecisor y adaptadores de auditoría como Scoped.
     [Fact]
-    public async Task Debe_RegistrarAdaptadoresRealesYAuditoriaEnDi_Cuando_SeConfiguraInfraestructura()
+    public async Task RegistroInfraestructura_AlResolverAdaptadoresDeConflictoYAuditoria_ResuelveScopedYRegistraErroresEnLogger()
     {
+        // Arrange
         var servicios = new ServiceCollection();
         servicios.AddLogging();
-        servicios.AgregarInfraestructuraPostulaciones(
-            PostulacionesDbContextFactory.CadenaConexionPorDefecto);
-
-        servicios.Should().Contain(d =>
-            d.ServiceType == typeof(IVerificadorConflictoInteresDecisor)
-            && d.ImplementationType == typeof(VerificadorConflictoInteresDecisor)
-            && d.Lifetime == ServiceLifetime.Scoped);
-
-        servicios.Should().Contain(d =>
-            d.ServiceType == typeof(IPublicadorAuditoria)
-            && d.ImplementationType == typeof(PublicadorAuditoriaSinOperacion)
-            && d.Lifetime == ServiceLifetime.Scoped);
-
-        servicios.Should().Contain(d =>
-            d.ServiceType == typeof(IRegistradorFalloAuditoria)
-            && d.ImplementationType == typeof(RegistradorFalloAuditoriaLogger)
-            && d.Lifetime == ServiceLifetime.Scoped);
+        servicios.AgregarInfraestructuraPostulaciones(PostulacionesDbContextFactory.CadenaConexionPorDefecto);
 
         using var proveedor = servicios.BuildServiceProvider();
         using var scope = proveedor.CreateScope();
 
-        scope.ServiceProvider.GetRequiredService<IVerificadorConflictoInteresDecisor>()
-            .Should().BeOfType<VerificadorConflictoInteresDecisor>();
+        // Act
+        var verificador = scope.ServiceProvider.GetRequiredService<IVerificadorConflictoInteresDecisor>();
         var publicador = scope.ServiceProvider.GetRequiredService<IPublicadorAuditoria>();
-        publicador.Should().BeOfType<PublicadorAuditoriaSinOperacion>();
-
         var registrador = scope.ServiceProvider.GetRequiredService<IRegistradorFalloAuditoria>();
-        registrador.Should().BeOfType<RegistradorFalloAuditoriaLogger>();
 
-        // Verificar que PublicadorAuditoriaSinOperacion completa sin error con eventos válidos
-        var ahora = new DateTimeOffset(2026, 11, 29, 10, 15, 0, TimeSpan.Zero);
         await publicador.PublicarConflictoInteresRegistradoAsync(new EventoConflictoInteresRegistrado(
             EventoConflictoInteresRegistrado.NombreAccion,
-            Guid.CreateVersion7(),
-            Guid.CreateVersion7(),
-            Guid.CreateVersion7(),
-            Guid.CreateVersion7(),
+            UuidV7.Nuevo(),
+            UuidV7.Nuevo(),
+            UuidV7.Nuevo(),
+            UuidV7.Nuevo(),
             "COORDINADOR",
             "Motivo justificado de prueba para auditoría.",
             "203.0.113.10",
             "DELEGACION_PENDIENTE",
             null,
             null,
-            ahora));
+            _fechaBaseUtc.AddMinutes(15)));
 
         await publicador.PublicarDelegadoConflictoAsignadoAsync(new EventoDelegadoConflictoAsignado(
             EventoDelegadoConflictoAsignado.NombreAccion,
-            Guid.CreateVersion7(),
-            Guid.CreateVersion7(),
-            Guid.CreateVersion7(),
-            Guid.CreateVersion7(),
+            UuidV7.Nuevo(),
+            UuidV7.Nuevo(),
+            UuidV7.Nuevo(),
+            UuidV7.Nuevo(),
             "COORDINADOR",
             "Motivo justificado de prueba para auditoría.",
             "203.0.113.10",
             "DELEGADO",
-            Guid.CreateVersion7(),
+            UuidV7.Nuevo(),
             "DIRECCION",
-            ahora));
+            _fechaBaseUtc.AddMinutes(15)));
 
-        // Verificar que RegistradorFalloAuditoriaLogger escribe en ILogger con LogLevel.Error
         var loggerCaptura = new LoggerCaptura();
         var registradorConCaptura = new RegistradorFalloAuditoriaLogger(loggerCaptura);
-        var conflictoId = Guid.CreateVersion7();
+        var conflictoId = UuidV7.Nuevo();
         var falla = new InvalidOperationException("Broker temporalmente caído");
-
         registradorConCaptura.RegistrarErrorPublicacion("CONFLICTO_INTERES_REGISTRADO", conflictoId, falla);
 
+        // Assert
+        servicios.Should().Contain(d =>
+            d.ServiceType == typeof(IVerificadorConflictoInteresDecisor)
+            && d.ImplementationType == typeof(VerificadorConflictoInteresDecisor)
+            && d.Lifetime == ServiceLifetime.Scoped);
+        servicios.Should().Contain(d =>
+            d.ServiceType == typeof(IPublicadorAuditoria)
+            && d.ImplementationType == typeof(PublicadorAuditoriaSinOperacion)
+            && d.Lifetime == ServiceLifetime.Scoped);
+        servicios.Should().Contain(d =>
+            d.ServiceType == typeof(IRegistradorFalloAuditoria)
+            && d.ImplementationType == typeof(RegistradorFalloAuditoriaLogger)
+            && d.Lifetime == ServiceLifetime.Scoped);
+
+        verificador.Should().BeOfType<VerificadorConflictoInteresDecisor>();
+        publicador.Should().BeOfType<PublicadorAuditoriaSinOperacion>();
+        registrador.Should().BeOfType<RegistradorFalloAuditoriaLogger>();
         loggerCaptura.Entradas.Should().ContainSingle(entrada =>
             entrada.Nivel == LogLevel.Error
             && entrada.Excepcion == falla

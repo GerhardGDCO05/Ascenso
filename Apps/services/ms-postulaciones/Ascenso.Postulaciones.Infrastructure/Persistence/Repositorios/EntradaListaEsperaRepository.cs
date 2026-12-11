@@ -49,14 +49,11 @@ public sealed class EntradaListaEsperaRepository : IEntradaListaEsperaRepository
                 nameof(entradaListaEsperaId));
         }
 
-        return ConsultarPorId(entradaListaEsperaId)
+        return _contexto.EntradasListaEspera
+            .AsNoTracking()
+            .Where(entrada => entrada.Id == entradaListaEsperaId)
             .SingleOrDefaultAsync(cancellationToken);
     }
-
-    internal IQueryable<EntradaListaEspera> ConsultarPorId(Guid entradaListaEsperaId)
-        => _contexto.EntradasListaEspera
-            .AsNoTracking()
-            .Where(entrada => entrada.Id == entradaListaEsperaId);
 
     public Task<EntradaListaEspera?> ObtenerPorPostulacionAsync(
         Guid postulacionId,
@@ -69,14 +66,11 @@ public sealed class EntradaListaEsperaRepository : IEntradaListaEsperaRepository
                 nameof(postulacionId));
         }
 
-        return ConsultarPorPostulacion(postulacionId)
+        return _contexto.EntradasListaEspera
+            .AsNoTracking()
+            .Where(entrada => entrada.PostulacionId == postulacionId)
             .SingleOrDefaultAsync(cancellationToken);
     }
-
-    internal IQueryable<EntradaListaEspera> ConsultarPorPostulacion(Guid postulacionId)
-        => _contexto.EntradasListaEspera
-            .AsNoTracking()
-            .Where(entrada => entrada.PostulacionId == postulacionId);
 
     public async Task<IReadOnlyList<EntradaListaEspera>> ListarPorConvocatoriaAsync(
         Guid convocatoriaId,
@@ -92,14 +86,6 @@ public sealed class EntradaListaEsperaRepository : IEntradaListaEsperaRepository
                 "El estado de lista de espera especificado no es válido.");
         }
 
-        return await ConsultarPorConvocatoria(convocatoriaId, estado)
-            .ToListAsync(cancellationToken);
-    }
-
-    internal IQueryable<EntradaListaEspera> ConsultarPorConvocatoria(
-        Guid convocatoriaId,
-        EstadoListaEspera? estado = null)
-    {
         var consulta = _contexto.EntradasListaEspera
             .AsNoTracking()
             .Where(entrada => entrada.ConvocatoriaId == convocatoriaId);
@@ -110,9 +96,10 @@ public sealed class EntradaListaEsperaRepository : IEntradaListaEsperaRepository
             consulta = consulta.Where(entrada => entrada.Estado == estadoFiltro);
         }
 
-        return consulta
+        return await consulta
             .OrderBy(entrada => entrada.PosicionOrden)
-            .ThenBy(entrada => entrada.Id);
+            .ThenBy(entrada => entrada.Id)
+            .ToListAsync(cancellationToken);
     }
 
     public Task<EntradaListaEspera?> ObtenerSiguientePendientePorConvocatoriaAsync(
@@ -121,17 +108,14 @@ public sealed class EntradaListaEsperaRepository : IEntradaListaEsperaRepository
     {
         ValidarConvocatoriaId(convocatoriaId);
 
-        return ConsultarSiguientePendientePorConvocatoria(convocatoriaId)
-            .FirstOrDefaultAsync(cancellationToken);
-    }
-
-    internal IQueryable<EntradaListaEspera> ConsultarSiguientePendientePorConvocatoria(Guid convocatoriaId)
-        => _contexto.EntradasListaEspera
+        return _contexto.EntradasListaEspera
             .AsNoTracking()
             .Where(entrada => entrada.ConvocatoriaId == convocatoriaId
                 && entrada.Estado != EstadoListaEspera.Promovida)
             .OrderBy(entrada => entrada.PosicionOrden)
-            .ThenBy(entrada => entrada.Id);
+            .ThenBy(entrada => entrada.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
 
     private static void ValidarConvocatoriaId(Guid convocatoriaId)
     {
