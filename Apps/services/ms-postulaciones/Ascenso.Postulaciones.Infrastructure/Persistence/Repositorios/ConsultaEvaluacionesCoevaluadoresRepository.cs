@@ -25,18 +25,13 @@ public sealed class ConsultaEvaluacionesCoevaluadoresRepository : IConsultaEvalu
     {
         ValidarArgumentos(postulacionId, usuarioEvaluadorId);
 
-        return ConsultarAsignacionVigenteEvaluador(postulacionId, usuarioEvaluadorId)
-            .SingleOrDefaultAsync(cancellationToken);
-    }
-
-    internal IQueryable<AsignacionEvaluacion> ConsultarAsignacionVigenteEvaluador(
-        Guid postulacionId,
-        Guid usuarioEvaluadorId)
-        => _contexto.AsignacionesEvaluacion
+        return _contexto.AsignacionesEvaluacion
             .AsNoTracking()
             .Where(asignacion => asignacion.PostulacionId == postulacionId
                 && asignacion.UsuarioEvaluadorId == usuarioEvaluadorId
-                && asignacion.Estado != EstadoAsignacionEvaluacion.ReasignadaPorConflicto);
+                && asignacion.Estado != EstadoAsignacionEvaluacion.ReasignadaPorConflicto)
+            .SingleOrDefaultAsync(cancellationToken);
+    }
 
     public async Task<IReadOnlyList<Evaluacion>> ListarDefinitivasDeCoevaluadoresAsync(
         Guid postulacionId,
@@ -45,21 +40,16 @@ public sealed class ConsultaEvaluacionesCoevaluadoresRepository : IConsultaEvalu
     {
         ValidarArgumentos(postulacionId, usuarioEvaluadorId);
 
-        return await ConsultarDefinitivasDeCoevaluadores(postulacionId, usuarioEvaluadorId)
-            .ToListAsync(cancellationToken);
-    }
-
-    internal IQueryable<Evaluacion> ConsultarDefinitivasDeCoevaluadores(
-        Guid postulacionId,
-        Guid usuarioEvaluadorId)
-        => _contexto.Evaluaciones
+        return await _contexto.Evaluaciones
             .AsNoTracking()
             .Include(evaluacion => evaluacion.Calificaciones)
             .Where(evaluacion => evaluacion.PostulacionId == postulacionId
                 && evaluacion.EvaluadorId != usuarioEvaluadorId
                 && evaluacion.Estado == EstadoEvaluacion.EnviadaDefinitiva)
             .OrderBy(evaluacion => evaluacion.FechaEnvio)
-            .ThenBy(evaluacion => evaluacion.Id);
+            .ThenBy(evaluacion => evaluacion.Id)
+            .ToListAsync(cancellationToken);
+    }
 
     private static void ValidarArgumentos(Guid postulacionId, Guid usuarioEvaluadorId)
     {
