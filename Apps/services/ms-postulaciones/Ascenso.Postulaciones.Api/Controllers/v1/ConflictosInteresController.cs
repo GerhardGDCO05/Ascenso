@@ -45,20 +45,18 @@ public sealed class ConflictosInteresController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<ConflictoInteresDto>> Registrar(
         [FromRoute] Guid postulacionId,
-        [FromBody] RegistrarConflictoInteresRequest request,
+        [FromBody] RegistrarConflictoInteresRequest? request,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
-        RolConflicto? rolDeclaranteSolicitado = string.IsNullOrWhiteSpace(request.RolDeclarante)
+        RolConflicto? rolDeclaranteSolicitado = string.IsNullOrWhiteSpace(request?.RolDeclarante)
             ? null
-            : CodigoEnum.DesdeCodigo<RolConflicto>(request.RolDeclarante);
+            : ParsearEnum(request.RolDeclarante, (RolConflicto)(-1));
 
         var ipOrigen = ObtenerIpOrigenConexion();
 
         var comando = new RegistrarConflictoInteresCommand(
             postulacionId,
-            request.MotivoJustificado ?? string.Empty,
+            request?.MotivoJustificado ?? string.Empty,
             rolDeclaranteSolicitado,
             ipOrigen);
 
@@ -101,7 +99,7 @@ public sealed class ConflictosInteresController : ControllerBase
     {
         EstadoSeguimientoConflictoInteres? estadoFiltro = string.IsNullOrWhiteSpace(estadoSeguimiento)
             ? null
-            : CodigoEnum.DesdeCodigo<EstadoSeguimientoConflictoInteres>(estadoSeguimiento);
+            : ParsearEnum(estadoSeguimiento, (EstadoSeguimientoConflictoInteres)(-1));
 
         var resultado = await _listarHandler.HandleAsync(
             new ListarConflictosInteresQuery(convocatoriaId, estadoFiltro, pagina, tamano),
@@ -122,24 +120,40 @@ public sealed class ConflictosInteresController : ControllerBase
     public async Task<ActionResult<ConflictoInteresDto>> AsignarDelegado(
         [FromRoute] Guid postulacionId,
         [FromRoute] Guid conflictoId,
-        [FromBody] AsignarDelegadoConflictoInteresRequest request,
+        [FromBody] AsignarDelegadoConflictoInteresRequest? request,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
-        var tipoDelegado = CodigoEnum.DesdeCodigo<TipoDelegado>(request.TipoDelegado);
+        var tipoDelegado = ParsearEnum(request?.TipoDelegado, (TipoDelegado)(-1));
         var ipOrigen = ObtenerIpOrigenConexion();
 
         var comando = new AsignarDelegadoConflictoInteresCommand(
             postulacionId,
             conflictoId,
-            request.UsuarioDelegadoId,
+            request?.UsuarioDelegadoId ?? Guid.Empty,
             tipoDelegado,
             ipOrigen);
 
         var resultado = await _asignarDelegadoHandler.HandleAsync(comando, cancellationToken);
 
         return Ok(resultado);
+    }
+
+    private static TEnum ParsearEnum<TEnum>(string? codigo, TEnum valorInvalido)
+        where TEnum : struct, Enum
+    {
+        if (string.IsNullOrWhiteSpace(codigo))
+        {
+            return valorInvalido;
+        }
+
+        try
+        {
+            return CodigoEnum.DesdeCodigo<TEnum>(codigo);
+        }
+        catch (ArgumentException)
+        {
+            return valorInvalido;
+        }
     }
 
     private string? ObtenerIpOrigenConexion()
@@ -166,6 +180,6 @@ public sealed class ConflictosInteresController : ControllerBase
         string? RolDeclarante = null);
 
     public sealed record class AsignarDelegadoConflictoInteresRequest(
-        Guid UsuarioDelegadoId,
-        string TipoDelegado);
+        Guid UsuarioDelegadoId = default,
+        string? TipoDelegado = null);
 }

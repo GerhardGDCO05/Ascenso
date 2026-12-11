@@ -179,11 +179,6 @@ public sealed class ConflictoInteres : AggregateRoot
             throw new DelegacionYaAsignadaException();
         }
 
-        if (EstadoSeguimiento != EstadoSeguimientoConflictoInteres.DelegacionPendiente)
-        {
-            throw new ConflictoNoRequiereDelegacionException();
-        }
-
         if (usuarioDelegadoId == Guid.Empty || usuarioDelegadoId == UsuarioDeclaranteId)
         {
             throw new DelegadoInvalidoException(
