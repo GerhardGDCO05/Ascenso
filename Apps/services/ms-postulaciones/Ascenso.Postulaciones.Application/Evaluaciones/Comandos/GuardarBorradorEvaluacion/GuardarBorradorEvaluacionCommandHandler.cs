@@ -125,14 +125,19 @@ public sealed class GuardarBorradorEvaluacionCommandHandler
             esCreacion = false;
         }
 
-        await _unitOfWork.GuardarCambiosAsync(cancellationToken);
+        await _unitOfWork.EjecutarEnTransaccionAsync(
+            async ct =>
+            {
+                await _unitOfWork.GuardarCambiosAsync(ct);
 
-        if (rubrica.Estado == EstadoRubrica.Publicada)
-        {
-            await _bloqueadorRubrica.BloquearPorPrimeraCalificacionAsync(
-                rubrica.Id,
-                cancellationToken);
-        }
+                if (rubrica.Estado == EstadoRubrica.Publicada)
+                {
+                    await _bloqueadorRubrica.BloquearPorPrimeraCalificacionAsync(
+                        rubrica.Id,
+                        ct);
+                }
+            },
+            cancellationToken);
 
         return new ResultadoGuardarBorradorEvaluacionDto(evaluacion.ADto(), esCreacion);
     }

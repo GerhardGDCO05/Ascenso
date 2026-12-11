@@ -35,16 +35,11 @@ public sealed class ConsultaRubricaParaEvaluacionRepository : IConsultaRubricaPa
                 nameof(convocatoriaId));
         }
 
-        return ConsultarPorProgramaYConvocatoria(programaBecaId, convocatoriaId)
-            .SingleOrDefaultAsync(cancellationToken);
-    }
-
-    internal IQueryable<RubricaEvaluacion> ConsultarPorProgramaYConvocatoria(
-        Guid programaBecaId,
-        Guid convocatoriaId)
-        => _contexto.Rubricas
+        return _contexto.Rubricas
             .AsNoTracking()
             .Include(rubrica => rubrica.Criterios)
             .Where(rubrica => rubrica.ProgramaBecaId == programaBecaId
-                && rubrica.ConvocatoriaId == convocatoriaId);
+                && rubrica.ConvocatoriaId == convocatoriaId)
+            .SingleOrDefaultAsync(cancellationToken);
+    }
 }

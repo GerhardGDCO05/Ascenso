@@ -31,15 +31,12 @@ public sealed class EvaluacionRepository : IEvaluacionRepository
                 nameof(asignacionEvaluacionId));
         }
 
-        return ConsultarPorAsignacion(asignacionEvaluacionId)
-            .SingleOrDefaultAsync(cancellationToken);
-    }
-
-    internal IQueryable<Evaluacion> ConsultarPorAsignacion(Guid asignacionEvaluacionId)
-        => _contexto.Evaluaciones
+        return _contexto.Evaluaciones
             .AsNoTracking()
             .Include(evaluacion => evaluacion.Calificaciones)
-            .Where(evaluacion => evaluacion.AsignacionEvaluacionId == asignacionEvaluacionId);
+            .Where(evaluacion => evaluacion.AsignacionEvaluacionId == asignacionEvaluacionId)
+            .SingleOrDefaultAsync(cancellationToken);
+    }
 
     public Task<Evaluacion?> ObtenerParaActualizarPorAsignacionAsync(
         Guid asignacionEvaluacionId,
@@ -52,14 +49,11 @@ public sealed class EvaluacionRepository : IEvaluacionRepository
                 nameof(asignacionEvaluacionId));
         }
 
-        return ConsultarParaActualizarPorAsignacion(asignacionEvaluacionId)
+        return _contexto.Evaluaciones
+            .Include(evaluacion => evaluacion.Calificaciones)
+            .Where(evaluacion => evaluacion.AsignacionEvaluacionId == asignacionEvaluacionId)
             .SingleOrDefaultAsync(cancellationToken);
     }
-
-    internal IQueryable<Evaluacion> ConsultarParaActualizarPorAsignacion(Guid asignacionEvaluacionId)
-        => _contexto.Evaluaciones
-            .Include(evaluacion => evaluacion.Calificaciones)
-            .Where(evaluacion => evaluacion.AsignacionEvaluacionId == asignacionEvaluacionId);
 
     public async Task<PaginaResultado<Evaluacion>> ListarPorEvaluadorAsync(
         Guid evaluadorId,
@@ -72,13 +66,47 @@ public sealed class EvaluacionRepository : IEvaluacionRepository
 
         var consultaBase = ConsultarPorEvaluador(evaluadorId, estado);
         var total = await consultaBase.CountAsync(cancellationToken);
-        var items = await ConsultarPaginaPorEvaluador(evaluadorId, estado, pagina, tamano)
+        var items = await consultaBase
+            .Include(evaluacion => evaluacion.Calificaciones)
+            .OrderByDescending(evaluacion => evaluacion.FechaUltimaModificacion)
+            .ThenBy(evaluacion => evaluacion.Id)
+            .Skip((pagina - 1) * tamano)
+            .Take(tamano)
             .ToListAsync(cancellationToken);
 
         return new PaginaResultado<Evaluacion>(items, total);
     }
 
-    internal IQueryable<Evaluacion> ConsultarPorEvaluador(
+    public async Task<IReadOnlyList<Evaluacion>> ListarDefinitivasPorPostulacionAsync(
+        Guid postulacionId,
+        CancellationToken cancellationToken = default)
+    {
+        if (postulacionId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "El identificador de la postulación es obligatorio.",
+                nameof(postulacionId));
+        }
+
+        return await _contexto.Evaluaciones
+            .AsNoTracking()
+            .Include(evaluacion => evaluacion.Calificaciones)
+            .Where(evaluacion => evaluacion.PostulacionId == postulacionId
+                && evaluacion.Estado != EstadoEvaluacion.Borrador)
+            .OrderBy(evaluacion => evaluacion.FechaEnvio)
+            .ThenBy(evaluacion => evaluacion.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task AgregarAsync(
+        Evaluacion evaluacion,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(evaluacion);
+        await _contexto.Evaluaciones.AddAsync(evaluacion, cancellationToken);
+    }
+
+    private IQueryable<Evaluacion> ConsultarPorEvaluador(
         Guid evaluadorId,
         EstadoEvaluacion? estado)
     {
@@ -93,50 +121,6 @@ public sealed class EvaluacionRepository : IEvaluacionRepository
         }
 
         return consulta;
-    }
-
-    internal IQueryable<Evaluacion> ConsultarPaginaPorEvaluador(
-        Guid evaluadorId,
-        EstadoEvaluacion? estado,
-        int pagina,
-        int tamano)
-        => ConsultarPorEvaluador(evaluadorId, estado)
-            .Include(evaluacion => evaluacion.Calificaciones)
-            .OrderByDescending(evaluacion => evaluacion.FechaUltimaModificacion)
-            .ThenBy(evaluacion => evaluacion.Id)
-            .Skip((pagina - 1) * tamano)
-            .Take(tamano);
-
-    public async Task<IReadOnlyList<Evaluacion>> ListarDefinitivasPorPostulacionAsync(
-        Guid postulacionId,
-        CancellationToken cancellationToken = default)
-    {
-        if (postulacionId == Guid.Empty)
-        {
-            throw new ArgumentException(
-                "El identificador de la postulación es obligatorio.",
-                nameof(postulacionId));
-        }
-
-        return await ConsultarDefinitivasPorPostulacion(postulacionId)
-            .ToListAsync(cancellationToken);
-    }
-
-    internal IQueryable<Evaluacion> ConsultarDefinitivasPorPostulacion(Guid postulacionId)
-        => _contexto.Evaluaciones
-            .AsNoTracking()
-            .Include(evaluacion => evaluacion.Calificaciones)
-            .Where(evaluacion => evaluacion.PostulacionId == postulacionId
-                && evaluacion.Estado != EstadoEvaluacion.Borrador)
-            .OrderBy(evaluacion => evaluacion.FechaEnvio)
-            .ThenBy(evaluacion => evaluacion.Id);
-
-    public async Task AgregarAsync(
-        Evaluacion evaluacion,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(evaluacion);
-        await _contexto.Evaluaciones.AddAsync(evaluacion, cancellationToken);
     }
 
     private static void ValidarConsultaPorEvaluador(

@@ -6,7 +6,6 @@ using Ascenso.Postulaciones.Application.Evaluaciones.Comandos.EnviarEvaluacionDe
 using Ascenso.Postulaciones.Application.Evaluaciones.Comandos.GuardarBorradorEvaluacion;
 using Ascenso.Postulaciones.Application.Evaluaciones.Servicios;
 using Ascenso.Postulaciones.Application.Interfaces;
-using Ascenso.Postulaciones.Application.Rubricas.Comandos.BloquearRubrica;
 using Ascenso.Postulaciones.Domain.Asignaciones.Agregados;
 using Ascenso.Postulaciones.Domain.Comites.Agregados;
 using Ascenso.Postulaciones.Domain.Consolidacion.Agregados;
@@ -886,11 +885,6 @@ public sealed class ConsolidacionPostgreSqlTests
                 senalEnvioPropio,
                 barreraPostEnvio);
 
-            var bloquearRubricaHandler = new BloquearRubricaCommandHandler(
-                new RubricaRepository(contexto),
-                contexto,
-                timeProvider);
-
             var enviarHandler = new EnviarEvaluacionDefinitivaCommandHandler(
                 new UsuarioActualFijo(evaluadorId),
                 new ConsultaAsignacionParaEvaluacionRepository(contexto),
@@ -898,7 +892,7 @@ public sealed class ConsolidacionPostgreSqlTests
                 new EvaluacionRepository(contexto),
                 new ComiteEvaluadorRepository(contexto),
                 new ConsultaRubricaParaEvaluacionRepository(contexto),
-                new BloqueadorRubricaEvaluacionAdapter(bloquearRubricaHandler),
+                new BloqueadorRubricaEvaluacionAdapter(new RubricaRepository(contexto), timeProvider),
                 consolidadorConBarreraPostEnvio,
                 contexto,
                 new EnviarEvaluacionDefinitivaCommandValidator(),
@@ -1044,11 +1038,6 @@ public sealed class ConsolidacionPostgreSqlTests
         Guid usuarioEvaluadorId,
         TimeProvider timeProvider)
     {
-        var bloquearRubricaHandler = new BloquearRubricaCommandHandler(
-            new RubricaRepository(contexto),
-            contexto,
-            timeProvider);
-
         return new GuardarBorradorEvaluacionCommandHandler(
             new UsuarioActualFijo(usuarioEvaluadorId),
             new ConsultaAsignacionParaEvaluacionRepository(contexto),
@@ -1056,7 +1045,7 @@ public sealed class ConsolidacionPostgreSqlTests
             new ComiteEvaluadorRepository(contexto),
             new ConsultaRubricaParaEvaluacionRepository(contexto),
             new EvaluacionRepository(contexto),
-            new BloqueadorRubricaEvaluacionAdapter(bloquearRubricaHandler),
+            new BloqueadorRubricaEvaluacionAdapter(new RubricaRepository(contexto), timeProvider),
             contexto,
             new GuardarBorradorEvaluacionCommandValidator(),
             timeProvider);
@@ -1067,11 +1056,6 @@ public sealed class ConsolidacionPostgreSqlTests
         Guid usuarioEvaluadorId,
         TimeProvider timeProvider)
     {
-        var bloquearRubricaHandler = new BloquearRubricaCommandHandler(
-            new RubricaRepository(contexto),
-            contexto,
-            timeProvider);
-
         var consolidarHandler = new ConsolidarPostulacionCommandHandler(
             new UsuarioActualFijo(usuarioEvaluadorId),
             new ResultadoConsolidadoRepository(contexto),
@@ -1088,7 +1072,7 @@ public sealed class ConsolidacionPostgreSqlTests
             new EvaluacionRepository(contexto),
             new ComiteEvaluadorRepository(contexto),
             new ConsultaRubricaParaEvaluacionRepository(contexto),
-            new BloqueadorRubricaEvaluacionAdapter(bloquearRubricaHandler),
+            new BloqueadorRubricaEvaluacionAdapter(new RubricaRepository(contexto), timeProvider),
             new ConsolidadorPostulacionEvaluacionAdapter(consolidarHandler),
             contexto,
             new EnviarEvaluacionDefinitivaCommandValidator(),

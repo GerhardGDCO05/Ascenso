@@ -266,7 +266,11 @@ public sealed class PostulacionesWebApplicationFactory : WebApplicationFactory<P
         ReemplazarServicio(servicios, Substitute.For<IProgramasClient>());
         ReemplazarServicio(servicios, Substitute.For<IBecasActivasClient>());
         ReemplazarServicio(servicios, Substitute.For<IConvocatoriaEvaluacionClient>());
-        ReemplazarServicio(servicios, Substitute.For<IUnitOfWork>());
+        var unitOfWork = Substitute.For<IUnitOfWork>();
+        unitOfWork
+            .EjecutarEnTransaccionAsync(Arg.Any<Func<CancellationToken, Task>>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo => callInfo.Arg<Func<CancellationToken, Task>>()(callInfo.Arg<CancellationToken>()));
+        ReemplazarServicio(servicios, unitOfWork);
     }
 
     private sealed class FiltroIpRemotaPrueba : IStartupFilter
