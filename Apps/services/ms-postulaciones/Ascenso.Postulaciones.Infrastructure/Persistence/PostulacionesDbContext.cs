@@ -89,6 +89,23 @@ public sealed class PostulacionesDbContext : DbContext, IUnitOfWork
         }
     }
 
+    public async Task EjecutarEnTransaccionAsync(
+        Func<CancellationToken, Task> operacion,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(operacion);
+
+        if (Database.CurrentTransaction is not null)
+        {
+            await operacion(cancellationToken);
+            return;
+        }
+
+        await using var transaccion = await Database.BeginTransactionAsync(cancellationToken);
+        await operacion(cancellationToken);
+        await transaccion.CommitAsync(cancellationToken);
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

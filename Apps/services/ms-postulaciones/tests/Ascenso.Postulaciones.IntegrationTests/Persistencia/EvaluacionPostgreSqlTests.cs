@@ -3,7 +3,6 @@ using Ascenso.Postulaciones.Application.Evaluaciones.Comandos.EnviarEvaluacionDe
 using Ascenso.Postulaciones.Application.Evaluaciones.Comandos.GuardarBorradorEvaluacion;
 using Ascenso.Postulaciones.Application.Evaluaciones.Servicios;
 using Ascenso.Postulaciones.Application.Interfaces;
-using Ascenso.Postulaciones.Application.Rubricas.Comandos.BloquearRubrica;
 using Ascenso.Postulaciones.Domain.Asignaciones.Agregados;
 using Ascenso.Postulaciones.Domain.Comites.Agregados;
 using Ascenso.Postulaciones.Domain.Enums;
@@ -777,11 +776,9 @@ public sealed class EvaluacionPostgreSqlTests
         IUnitOfWork? unitOfWorkPersonalizado = null)
     {
         var uow = unitOfWorkPersonalizado ?? contexto;
-        var bloquearRubricaHandler = new BloquearRubricaCommandHandler(
+        var bloqueadorAdapter = new BloqueadorRubricaEvaluacionAdapter(
             new RubricaRepository(contexto),
-            contexto,
             timeProvider);
-        var bloqueadorAdapter = new BloqueadorRubricaEvaluacionAdapter(bloquearRubricaHandler);
 
         return new GuardarBorradorEvaluacionCommandHandler(
             new UsuarioActualFijo(usuarioEvaluadorId),
@@ -801,11 +798,9 @@ public sealed class EvaluacionPostgreSqlTests
         Guid usuarioEvaluadorId,
         TimeProvider timeProvider)
     {
-        var bloquearRubricaHandler = new BloquearRubricaCommandHandler(
+        var bloqueadorAdapter = new BloqueadorRubricaEvaluacionAdapter(
             new RubricaRepository(contexto),
-            contexto,
             timeProvider);
-        var bloqueadorAdapter = new BloqueadorRubricaEvaluacionAdapter(bloquearRubricaHandler);
 
         return new EnviarEvaluacionDefinitivaCommandHandler(
             new UsuarioActualFijo(usuarioEvaluadorId),
@@ -897,5 +892,10 @@ public sealed class EvaluacionPostgreSqlTests
 
             return await _interno.GuardarCambiosAsync(cancellationToken);
         }
+
+        public Task EjecutarEnTransaccionAsync(
+            Func<CancellationToken, Task> operacion,
+            CancellationToken cancellationToken = default)
+            => _interno.EjecutarEnTransaccionAsync(operacion, cancellationToken);
     }
 }

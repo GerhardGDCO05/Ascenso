@@ -9,6 +9,7 @@ public sealed class EnviarEvaluacionDefinitivaCommandValidator
     {
         RuleFor(x => x.AsignacionEvaluacionId)
             .NotEmpty()
+            .WithErrorCode("VALIDACION_FALLIDA")
             .WithMessage("El identificador de la asignación de evaluación es obligatorio.");
     }
 }

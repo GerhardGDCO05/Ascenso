@@ -147,11 +147,16 @@ public static class DependencyInjection
             becasBuilder.AddHttpMessageHandler<TokenServicioDelegatingHandler>();
         }
 
-        services.AddHttpClient<IConvocatoriaEvaluacionClient, ConvocatoriaEvaluacionClient>((proveedor, cliente) =>
+        var convocatoriaEvaluacionBuilder = services.AddHttpClient<IConvocatoriaEvaluacionClient, ConvocatoriaEvaluacionClient>((proveedor, cliente) =>
         {
             var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
             cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
         });
+
+        if (usaServiceToken)
+        {
+            convocatoriaEvaluacionBuilder.AddHttpMessageHandler<TokenServicioDelegatingHandler>();
+        }
 
         services.AddHttpClient<IDisponibilidadRankingClient, DisponibilidadRankingClient>((proveedor, cliente) =>
         {

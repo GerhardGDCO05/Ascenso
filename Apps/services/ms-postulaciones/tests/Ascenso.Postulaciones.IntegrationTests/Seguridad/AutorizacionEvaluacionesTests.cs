@@ -534,7 +534,11 @@ public sealed class AutorizacionEvaluacionesTests : IClassFixture<WebApplication
                 servicios.AddSingleton(Substitute.For<IProgramasClient>());
                 servicios.AddSingleton(Substitute.For<IBecasActivasClient>());
                 servicios.AddSingleton(convocatoriaClient ?? clienteConvocatoriaPorDefecto);
-                servicios.AddSingleton(Substitute.For<IUnitOfWork>());
+                var unitOfWork = Substitute.For<IUnitOfWork>();
+                unitOfWork
+                    .EjecutarEnTransaccionAsync(Arg.Any<Func<CancellationToken, Task>>(), Arg.Any<CancellationToken>())
+                    .Returns(callInfo => callInfo.Arg<Func<CancellationToken, Task>>()(callInfo.Arg<CancellationToken>()));
+                servicios.AddSingleton(unitOfWork);
                 servicios.AddSingleton(TimeProvider.System);
 
                 servicios.AddAuthentication(opciones =>

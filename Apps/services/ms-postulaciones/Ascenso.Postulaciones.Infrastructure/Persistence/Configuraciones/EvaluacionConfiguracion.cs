@@ -12,8 +12,6 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Configuraciones;
 /// </summary>
 internal sealed class EvaluacionConfiguracion : IEntityTypeConfiguration<Evaluacion>
 {
-    public const int LongitudMaximaMotivoInvalidacion = 1000;
-
     public void Configure(EntityTypeBuilder<Evaluacion> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -91,7 +89,7 @@ internal sealed class EvaluacionConfiguracion : IEntityTypeConfiguration<Evaluac
 
         builder.Property(evaluacion => evaluacion.MotivoInvalidacion)
             .HasColumnName("motivo_invalidacion")
-            .HasMaxLength(LongitudMaximaMotivoInvalidacion);
+            .HasMaxLength(Evaluacion.LongitudMaximaMotivoInvalidacion);
 
         builder.HasOne<AsignacionEvaluacion>()
             .WithMany()

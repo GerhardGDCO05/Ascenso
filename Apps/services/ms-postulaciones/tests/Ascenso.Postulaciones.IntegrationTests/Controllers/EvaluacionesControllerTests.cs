@@ -157,7 +157,7 @@ public sealed class EvaluacionesControllerTests : IClassFixture<WebApplicationFa
             .Do(callInfo => evaluacionPersistida = callInfo.Arg<Evaluacion>());
 
         var bloqueadorRubrica = Substitute.For<IBloqueadorRubricaEvaluacion>();
-        var uow = Substitute.For<IUnitOfWork>();
+        var uow = CrearUnitOfWorkTransaccional();
 
         using var fabrica = CrearFabrica(
             repoAsignacion: repoAsignacion,
@@ -271,7 +271,7 @@ public sealed class EvaluacionesControllerTests : IClassFixture<WebApplicationFa
                 Arg.Any<CancellationToken>())
             .Returns(rubrica);
 
-        var uow = Substitute.For<IUnitOfWork>();
+        var uow = CrearUnitOfWorkTransaccional();
 
         using var fabrica = CrearFabrica(
             repoAsignacion: repoAsignacion,
@@ -921,6 +921,14 @@ public sealed class EvaluacionesControllerTests : IClassFixture<WebApplicationFa
         await VerificarCodigoErrorAsync(respReenviar, EvaluacionYaEnviadaException.CodigoError);
     }
 
+    private static IUnitOfWork CrearUnitOfWorkTransaccional()
+    {
+        var uow = Substitute.For<IUnitOfWork>();
+        uow.EjecutarEnTransaccionAsync(Arg.Any<Func<CancellationToken, Task>>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo => callInfo.Arg<Func<CancellationToken, Task>>()(callInfo.Arg<CancellationToken>()));
+        return uow;
+    }
+
     private WebApplicationFactory<Program> CrearFabrica(
         IConsultaAsignacionParaEvaluacionRepository? repoAsignacion = null,
         IComiteEvaluadorRepository? repoComites = null,
@@ -1014,7 +1022,7 @@ public sealed class EvaluacionesControllerTests : IClassFixture<WebApplicationFa
                 servicios.AddSingleton(Substitute.For<IProgramasClient>());
                 servicios.AddSingleton(Substitute.For<IBecasActivasClient>());
                 servicios.AddSingleton(convocatoriaClient ?? clienteConvocatoriaPorDefecto);
-                servicios.AddSingleton(uow ?? Substitute.For<IUnitOfWork>());
+                servicios.AddSingleton(uow ?? CrearUnitOfWorkTransaccional());
                 servicios.AddSingleton(TimeProvider.System);
 
                 servicios.AddAuthentication(opciones =>

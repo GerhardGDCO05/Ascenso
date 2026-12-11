@@ -138,7 +138,7 @@ public sealed class ConflictosInteresPostgreSqlTests : IClassFixture<WebApplicat
             new
             {
                 comentariosGenerales = "Intento tras conflicto",
-                calificaciones = new[] { new { criterioEvaluacionId = criterio.Id, puntaje = 85.00m, comentario = "ok" } }
+                calificaciones = new[] { new { criterioEvaluacionId = criterio.Id, puntajeAsignado = 85.00m, comentario = "ok" } }
             });
         respIntentoBorrador.StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
