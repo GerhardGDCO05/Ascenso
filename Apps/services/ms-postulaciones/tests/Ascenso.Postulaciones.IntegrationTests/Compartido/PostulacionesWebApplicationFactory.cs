@@ -115,6 +115,12 @@ public sealed class PostulacionesWebApplicationFactory : WebApplicationFactory<P
         string? ipRemota = null)
         => CrearClienteConClaims(this, usuarioId, roles, permisos, scopes, claimsAdicionales, ipRemota);
 
+    public HttpClient CrearClienteTokenServicio(
+        IEnumerable<string>? scopes = null,
+        IEnumerable<string>? permisos = null,
+        IEnumerable<KeyValuePair<string, string>>? claimsAdicionales = null)
+        => CrearClienteTokenServicio(this, scopes, permisos, claimsAdicionales);
+
     public static void ReemplazarServicio<TServicio>(
         IServiceCollection servicios,
         TServicio implementacion)
@@ -139,6 +145,13 @@ public sealed class PostulacionesWebApplicationFactory : WebApplicationFactory<P
         params string[] roles)
         => CrearClienteConClaims(fabrica, usuarioId, roles: roles);
 
+    public static HttpClient CrearClienteTokenServicio(
+        WebApplicationFactory<Program> fabrica,
+        IEnumerable<string>? scopes = null,
+        IEnumerable<string>? permisos = null,
+        IEnumerable<KeyValuePair<string, string>>? claimsAdicionales = null)
+        => CrearClienteInterno(fabrica, usuarioId: null, roles: null, permisos: permisos, scopes: scopes, claimsAdicionales: claimsAdicionales, ipRemota: null);
+
     public static HttpClient CrearClienteConClaims(
         WebApplicationFactory<Program> fabrica,
         Guid usuarioId,
@@ -147,11 +160,24 @@ public sealed class PostulacionesWebApplicationFactory : WebApplicationFactory<P
         IEnumerable<string>? scopes = null,
         IEnumerable<KeyValuePair<string, string>>? claimsAdicionales = null,
         string? ipRemota = null)
+        => CrearClienteInterno(fabrica, usuarioId, roles, permisos, scopes, claimsAdicionales, ipRemota);
+
+    private static HttpClient CrearClienteInterno(
+        WebApplicationFactory<Program> fabrica,
+        Guid? usuarioId,
+        IEnumerable<string>? roles,
+        IEnumerable<string>? permisos,
+        IEnumerable<string>? scopes,
+        IEnumerable<KeyValuePair<string, string>>? claimsAdicionales,
+        string? ipRemota)
     {
         ArgumentNullException.ThrowIfNull(fabrica);
 
         var cliente = fabrica.CreateClient();
-        cliente.DefaultRequestHeaders.Add(HeaderSub, usuarioId.ToString());
+        if (usuarioId.HasValue)
+        {
+            cliente.DefaultRequestHeaders.Add(HeaderSub, usuarioId.Value.ToString());
+        }
 
         if (roles is not null)
         {
@@ -305,15 +331,22 @@ public sealed class PostulacionesWebApplicationFactory : WebApplicationFactory<P
 
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
-            if (!Request.Headers.TryGetValue(HeaderSub, out var valoresSub))
+            var tieneSub = Request.Headers.TryGetValue(HeaderSub, out var valoresSub);
+            var tieneRol = Request.Headers.ContainsKey(HeaderRol);
+            var tienePermiso = Request.Headers.ContainsKey(HeaderPermiso);
+            var tieneScope = Request.Headers.ContainsKey(HeaderScope);
+            var tieneClaim = Request.Headers.ContainsKey(HeaderClaim);
+
+            if (!tieneSub && !tieneRol && !tienePermiso && !tieneScope && !tieneClaim)
             {
                 return Task.FromResult(AuthenticateResult.NoResult());
             }
 
-            var claims = new List<Claim>
+            var claims = new List<Claim>();
+            if (tieneSub)
             {
-                new("sub", valoresSub.FirstOrDefault() ?? string.Empty)
-            };
+                claims.Add(new Claim("sub", valoresSub.FirstOrDefault() ?? string.Empty));
+            }
 
             AgregarClaimsDesdeHeader(HeaderRol, "roles", claims);
             AgregarClaimsDesdeHeader(HeaderPermiso, "permissions", claims);

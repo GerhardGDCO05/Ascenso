@@ -34,15 +34,11 @@ public sealed class ResolverCasoLimiteRankingCommandValidator
             .WithMessage("La justificación de resolución del caso límite es obligatoria.")
             .Must(justificacion =>
             {
-                if (string.IsNullOrWhiteSpace(justificacion))
-                {
-                    return true;
-                }
-
                 var longitud = justificacion.Trim().Length;
                 return longitud >= ResultadoConsolidadoRanking.LongitudMinimaJustificacionCasoLimite
                     && longitud <= ResultadoConsolidadoRanking.LongitudMaximaJustificacionCasoLimite;
             })
+            .When(x => !string.IsNullOrWhiteSpace(x.Justificacion), ApplyConditionTo.CurrentValidator)
             .WithErrorCode(JustificacionCasoLimiteInvalidaException.CodigoError)
             .WithMessage(
                 $"La justificación de resolución del caso límite debe tener entre {ResultadoConsolidadoRanking.LongitudMinimaJustificacionCasoLimite} y {ResultadoConsolidadoRanking.LongitudMaximaJustificacionCasoLimite} caracteres.");

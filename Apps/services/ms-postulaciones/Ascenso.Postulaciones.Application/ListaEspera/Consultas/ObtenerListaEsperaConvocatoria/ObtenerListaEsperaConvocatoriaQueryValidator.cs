@@ -36,14 +36,9 @@ public sealed class ObtenerListaEsperaConvocatoriaQueryValidator
 
     private static bool EsEstadoValido(string? estado)
     {
-        if (string.IsNullOrWhiteSpace(estado))
-        {
-            return true;
-        }
-
         try
         {
-            _ = CodigoEnum.DesdeCodigo<EstadoListaEspera>(estado);
+            _ = CodigoEnum.DesdeCodigo<EstadoListaEspera>(estado!);
             return true;
         }
         catch (ArgumentException)

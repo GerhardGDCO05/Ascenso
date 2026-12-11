@@ -12,6 +12,7 @@ namespace Ascenso.Postulaciones.Application.Consolidacion.Comandos.ResolverCasoL
 public sealed class ResolverCasoLimiteRankingCommandHandler
 {
     public const string RolCoordinadorPrograma = "COORDINADOR_PROGRAMA";
+    public const string RolDireccion = "DIRECCION";
 
     private readonly IUsuarioActual _usuarioActual;
     private readonly IRolesUsuarioActual _rolesUsuarioActual;
@@ -67,7 +68,8 @@ public sealed class ResolverCasoLimiteRankingCommandHandler
 
         var usuarioDecisorId = _usuarioActual.ObtenerUsuarioIdRequerido();
 
-        if (!_rolesUsuarioActual.TieneRol(RolCoordinadorPrograma))
+        if (!_rolesUsuarioActual.TieneRol(RolCoordinadorPrograma)
+            && !_rolesUsuarioActual.TieneRol(RolDireccion))
         {
             var esJefaturaActiva = await _consultaJefaturaComiteRepository
                 .EsJefaturaActivaEnConvocatoriaAsync(command.ConvocatoriaId, usuarioDecisorId, cancellationToken);
