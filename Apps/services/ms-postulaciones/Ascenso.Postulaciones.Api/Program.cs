@@ -126,6 +126,7 @@ builder.Services.AddAuthorization(options =>
         PoliticasAutorizacionConsolidacion.ResolucionCasosLimiteRanking,
         policy => policy.RequireRole(
             PoliticasAutorizacionConsolidacion.RolCoordinadorPrograma,
+            PoliticasAutorizacionConsolidacion.RolDireccion,
             PoliticasAutorizacionConsolidacion.RolMiembroComite));
 
     options.AddPolicy(

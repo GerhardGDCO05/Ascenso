@@ -62,7 +62,7 @@ public sealed class AutorizacionCasosLimiteTests : IClassFixture<WebApplicationF
 
         (await servicioAutorizacion.AuthorizeAsync(coordinador, null, politica!)).Succeeded.Should().BeTrue();
         (await servicioAutorizacion.AuthorizeAsync(miembroComite, null, politica!)).Succeeded.Should().BeTrue();
-        (await servicioAutorizacion.AuthorizeAsync(direccion, null, politica!)).Succeeded.Should().BeFalse();
+        (await servicioAutorizacion.AuthorizeAsync(direccion, null, politica!)).Succeeded.Should().BeTrue();
         (await servicioAutorizacion.AuthorizeAsync(adminFinanciero, null, politica!)).Succeeded.Should().BeFalse();
         (await servicioAutorizacion.AuthorizeAsync(postulante, null, politica!)).Succeeded.Should().BeFalse();
     }
@@ -174,18 +174,39 @@ public sealed class AutorizacionCasosLimiteTests : IClassFixture<WebApplicationF
         await VerificarPermisoDenegadoAsync(respuesta);
     }
 
-    [Theory]
-    [InlineData("DIRECCION")]
-    [InlineData("ADMIN_FINANCIERO")]
-    public async Task Debe_Denegar403ConPermisoDenegadoEnResolucionDeCasoLimite_Cuando_RolEsDireccionOAdminFinanciero(
-        string rol)
+    [Fact]
+    public async Task Debe_PermitirADireccionResolverCasoLimiteSinConsultarJefaturaDeComite()
+    {
+        var (convocatoriaId, postulacionGanadoraId, _, repoJefatura, fabrica) = CrearFabricaConEmpateActivo();
+        using var fabricaViva = fabrica;
+        using var cliente = fabricaViva.CreateClient();
+        cliente.DefaultRequestHeaders.Add(HeaderSub, Guid.NewGuid().ToString());
+        cliente.DefaultRequestHeaders.Add(HeaderRol, "DIRECCION");
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/rankings/convocatorias/{convocatoriaId}/casos-limite/resolver",
+            new
+            {
+                postulacionesSeleccionadasIds = new[] { postulacionGanadoraId },
+                justificacion = "Desempate formal autorizado por delegación a Dirección."
+            });
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        await repoJefatura.DidNotReceive().EsJefaturaActivaEnConvocatoriaAsync(
+            Arg.Any<Guid>(),
+            Arg.Any<Guid>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Debe_Denegar403ConPermisoDenegadoEnResolucionDeCasoLimite_Cuando_RolEsAdminFinanciero()
     {
         var convocatoriaId = Guid.NewGuid();
 
         using var fabrica = CrearFabrica();
         using var cliente = fabrica.CreateClient();
         cliente.DefaultRequestHeaders.Add(HeaderSub, Guid.NewGuid().ToString());
-        cliente.DefaultRequestHeaders.Add(HeaderRol, rol);
+        cliente.DefaultRequestHeaders.Add(HeaderRol, "ADMIN_FINANCIERO");
 
         var respuesta = await cliente.PostAsJsonAsync(
             $"/api/v1/rankings/convocatorias/{convocatoriaId}/casos-limite/resolver",
