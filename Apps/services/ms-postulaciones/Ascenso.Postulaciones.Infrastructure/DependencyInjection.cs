@@ -158,17 +158,27 @@ public static class DependencyInjection
             convocatoriaEvaluacionBuilder.AddHttpMessageHandler<TokenServicioDelegatingHandler>();
         }
 
-        services.AddHttpClient<IDisponibilidadRankingClient, DisponibilidadRankingClient>((proveedor, cliente) =>
+        var disponibilidadRankingBuilder = services.AddHttpClient<IDisponibilidadRankingClient, DisponibilidadRankingClient>((proveedor, cliente) =>
         {
             var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
             cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
         });
 
-        services.AddHttpClient<IProveedorMontoEstimadoBeca, ProveedorMontoEstimadoBecaClient>((proveedor, cliente) =>
+        if (usaServiceToken)
+        {
+            disponibilidadRankingBuilder.AddHttpMessageHandler<TokenServicioDelegatingHandler>();
+        }
+
+        var montoEstimadoBecaBuilder = services.AddHttpClient<IProveedorMontoEstimadoBeca, ProveedorMontoEstimadoBecaClient>((proveedor, cliente) =>
         {
             var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
             cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
         });
+
+        if (usaServiceToken)
+        {
+            montoEstimadoBecaBuilder.AddHttpMessageHandler<TokenServicioDelegatingHandler>();
+        }
 
         RegistrarAlmacenamientoBorrador(services, configuration);
 

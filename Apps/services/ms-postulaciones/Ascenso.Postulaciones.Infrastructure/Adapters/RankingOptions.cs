@@ -11,7 +11,7 @@ public sealed class RankingOptions
 
     public const string RutaDetalleProgramaPorDefecto = "api/v1/programas/{programaId}";
 
-    public const decimal MontoEstimadoBecaReferenciaPorDefectoConstante = 1000.00m;
+    public static readonly decimal MontoEstimadoBecaReferenciaPorDefectoConstante = 1000.00m;
 
     public string RutaDisponibilidadPrograma { get; set; } = RutaDisponibilidadProgramaPorDefecto;
 
