@@ -32,12 +32,9 @@ public static class ServicioRegistroConflictoInteres
 
         if (rolSolicitado.HasValue)
         {
-            var poseeRol = rolSolicitado.Value switch
-            {
-                RolConflicto.Evaluador => esMiembroComite,
-                RolConflicto.Coordinador => esCoordinador,
-                _ => false
-            };
+            var poseeRol = rolSolicitado.Value == RolConflicto.Evaluador
+                ? esMiembroComite
+                : esCoordinador;
 
             if (!poseeRol)
             {

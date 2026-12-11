@@ -5,7 +5,7 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Repositorios;
 
 /// <summary>
 /// Implementación EF Core del puerto de lectura que deriva la convocatoria de una postulación
-/// desde las asignaciones de evaluación o, en su defecto, desde los resultados consolidados locales.
+/// desde las asignaciones de evaluación, los resultados consolidados o, como respaldo, desde la tabla de postulaciones.
 /// </summary>
 public sealed class ConsultaContextoConflictoInteresRepository : IConsultaContextoConflictoInteresRepository
 {
@@ -38,10 +38,21 @@ public sealed class ConsultaContextoConflictoInteresRepository : IConsultaContex
             return convocatoriaDesdeAsignacion;
         }
 
-        return await _contexto.ResultadosConsolidadosRanking
+        var convocatoriaDesdeConsolidado = await _contexto.ResultadosConsolidadosRanking
             .AsNoTracking()
             .Where(resultado => resultado.PostulacionId == postulacionId)
             .Select(resultado => (Guid?)resultado.ConvocatoriaId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (convocatoriaDesdeConsolidado.HasValue)
+        {
+            return convocatoriaDesdeConsolidado;
+        }
+
+        return await _contexto.Postulaciones
+            .AsNoTracking()
+            .Where(postulacion => postulacion.Id == postulacionId)
+            .Select(postulacion => (Guid?)postulacion.ConvocatoriaId)
             .FirstOrDefaultAsync(cancellationToken);
     }
 }
