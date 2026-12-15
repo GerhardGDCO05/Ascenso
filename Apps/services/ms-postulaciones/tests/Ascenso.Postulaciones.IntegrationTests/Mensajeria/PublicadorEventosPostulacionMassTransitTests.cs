@@ -82,4 +82,66 @@ public sealed class PublicadorEventosPostulacionMassTransitTests
             await harness.Stop();
         }
     }
+
+    [Fact]
+    public async Task PublicarElegibilidadAnuladaPorExcepcionAsync_PublicaSobreConEventIdJustificacionYEstadoResultante()
+    {
+        var servicios = new ServiceCollection();
+        servicios.AddLogging();
+        servicios.AddMassTransitTestHarness();
+        servicios.AddScoped<IPublicadorEventosPostulacion, PublicadorEventosPostulacionMassTransit>();
+
+        await using var proveedor = servicios.BuildServiceProvider(true);
+        var harness = proveedor.GetRequiredService<ITestHarness>();
+        await harness.Start();
+
+        try
+        {
+            var postulacionId = Guid.Parse("01900000-0000-7000-8000-000000000811");
+            var postulanteId = Guid.Parse("01900000-0000-7000-8000-000000000812");
+            var convocatoriaId = Guid.Parse("01900000-0000-7000-8000-000000000813");
+            var verificacionId = Guid.Parse("01900000-0000-7000-8000-000000000814");
+            var coordinadorId = Guid.Parse("01900000-0000-7000-8000-000000000815");
+
+            var evento = new ElegibilidadAnuladaPorExcepcionEvento(
+                postulacionId,
+                "POST-2026-ABCD5678",
+                postulanteId,
+                convocatoriaId,
+                verificacionId,
+                coordinadorId,
+                "Caso límite validado por coordinación académica.",
+                EstadoPostulacion.EnVerificacion,
+                $"/postulaciones/{postulacionId}/verificacion-elegibilidad",
+                versionAgregado: 3,
+                _ahoraUtc);
+
+            using var scope = proveedor.CreateScope();
+            var publicador = scope.ServiceProvider.GetRequiredService<IPublicadorEventosPostulacion>();
+
+            await publicador.PublicarElegibilidadAnuladaPorExcepcionAsync(evento);
+
+            var publicados = harness.Published
+                .Select<EventoIntegracion<ElegibilidadAnuladaPorExcepcionPayload>>()
+                .ToArray();
+
+            publicados.Should().ContainSingle();
+            var mensaje = publicados[0].Context.Message;
+
+            mensaje.EventId.Should().Be(evento.EventId);
+            mensaje.Producer.Should().Be("ms-postulaciones");
+            mensaje.AggregateId.Should().Be(postulacionId);
+            mensaje.AggregateVersion.Should().Be(3);
+            mensaje.AccionEsperada.Should().Be("NOTIFICAR_ELEGIBILIDAD_ANULADA_POR_EXCEPCION");
+            mensaje.Payload.PostulacionId.Should().Be(postulacionId);
+            mensaje.Payload.EstadoResultante.Should().Be("EN_VERIFICACION");
+            mensaje.Payload.CoordinadorAnuladorId.Should().Be(coordinadorId);
+            mensaje.Payload.JustificacionAnulacion.Should().Be("Caso límite validado por coordinación académica.");
+            mensaje.Payload.UrlAccion.Should().Be($"/postulaciones/{postulacionId}/verificacion-elegibilidad");
+        }
+        finally
+        {
+            await harness.Stop();
+        }
+    }
 }

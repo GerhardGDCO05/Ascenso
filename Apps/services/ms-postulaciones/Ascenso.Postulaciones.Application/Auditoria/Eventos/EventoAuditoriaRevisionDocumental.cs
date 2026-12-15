@@ -22,4 +22,5 @@ public sealed record class EventoAuditoriaRevisionDocumental(
     public const string AccionSubsanacionReabierta = "SUBSANACION_DOCUMENTAL_REABIERTA";
     public const string AccionSubsanacionVencida = "SUBSANACION_DOCUMENTAL_VENCIDA";
     public const string AccionElegibilidadDictaminada = "VERIFICACION_ELEGIBILIDAD_DICTAMINADA";
+    public const string AccionElegibilidadAnuladaPorExcepcion = "ELEGIBILIDAD_ANULADA_POR_EXCEPCION";
 }

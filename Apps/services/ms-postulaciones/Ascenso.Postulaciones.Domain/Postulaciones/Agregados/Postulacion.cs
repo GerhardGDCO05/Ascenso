@@ -20,6 +20,7 @@ public sealed class Postulacion : AggregateRoot
     private static readonly TimeSpan _desfaseUtcMenosCuatro = TimeSpan.FromHours(-4);
     private readonly List<DocumentoPostulacion> _documentos = [];
     private readonly List<VerificacionElegibilidad> _verificacionesElegibilidad = [];
+    private readonly List<HistorialEstadoPostulacion> _historialEstados = [];
 
     private Postulacion()
     {
@@ -75,6 +76,8 @@ public sealed class Postulacion : AggregateRoot
     public IReadOnlyCollection<DocumentoPostulacion> Documentos => _documentos.AsReadOnly();
 
     public IReadOnlyCollection<VerificacionElegibilidad> VerificacionesElegibilidad => _verificacionesElegibilidad.AsReadOnly();
+
+    public IReadOnlyCollection<HistorialEstadoPostulacion> HistorialEstados => _historialEstados.AsReadOnly();
 
     public VerificacionElegibilidad? UltimaVerificacionElegibilidad
         => _verificacionesElegibilidad
@@ -283,6 +286,97 @@ public sealed class Postulacion : AggregateRoot
         }
 
         ActualizarAuditoria(usuarioSistemaId, ahoraUtc);
+        return verificacion;
+    }
+
+    /// <summary>
+    /// Anula excepcionalmente un dictamen automático de no elegibilidad (RF-04 / DEC-09 / HU 4.3),
+    /// devolviendo la postulación a EN_VERIFICACION sin re-ejecutar el motor automático y
+    /// registrando la transición inmutable en <see cref="HistorialEstados"/>.
+    /// </summary>
+    public VerificacionElegibilidad AnularElegibilidad(
+        string justificacion,
+        bool requiereRevisionDocumentalPrevia,
+        Guid actorId,
+        DateTimeOffset ahora)
+    {
+        if (actorId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del actor es obligatorio.", nameof(actorId));
+        }
+
+        if (Estado != EstadoPostulacion.NoElegible
+            || CausaNoElegibilidad != Enums.CausaNoElegibilidad.ReglaElegibilidad)
+        {
+            throw new TransicionPostulacionInvalidaException(
+                "Solo es posible anular la elegibilidad de postulaciones en estado NO_ELEGIBLE por causa REGLA_ELEGIBILIDAD.");
+        }
+
+        var verificacion = UltimaVerificacionElegibilidad;
+        if (verificacion is null || verificacion.AnuladaPorCoordinador)
+        {
+            throw new TransicionPostulacionInvalidaException(
+                "No existe un dictamen de no elegibilidad vigente susceptible de anulación.");
+        }
+
+        var ahoraUtc = ahora.ToUniversalTime();
+        verificacion.AnularPorCoordinador(actorId, justificacion, ahoraUtc);
+
+        var justificacionLimpia = verificacion.JustificacionAnulacion!;
+
+        Estado = EstadoPostulacion.EnVerificacion;
+        EstadoElegibilidadAutomatica = EstadoElegibilidadAutomatica.AnuladaPorExcepcion;
+        CausaNoElegibilidad = null;
+
+        _historialEstados.Add(
+            HistorialEstadoPostulacion.Crear(
+                Id,
+                EstadoPostulacion.NoElegible,
+                EstadoPostulacion.EnVerificacion,
+                justificacionLimpia,
+                actorId,
+                ahoraUtc));
+
+        if (!requiereRevisionDocumentalPrevia)
+        {
+            Estado = EstadoPostulacion.EnEvaluacion;
+
+            _historialEstados.Add(
+                HistorialEstadoPostulacion.Crear(
+                    Id,
+                    EstadoPostulacion.EnVerificacion,
+                    EstadoPostulacion.EnEvaluacion,
+                    "Elegibilidad anulada por excepción en convocatoria sin revisión documental previa.",
+                    actorId,
+                    ahoraUtc.AddMilliseconds(1)));
+
+            RegistrarEventoDominio(
+                new PostulacionElegibleParaEvaluacionEvento(
+                    Id,
+                    CodigoPostulacion,
+                    PostulanteId,
+                    ConvocatoriaId,
+                    ProgramaBecaId,
+                    PeriodoAcademicoId,
+                    ahoraUtc));
+        }
+
+        ActualizarAuditoria(actorId, ahoraUtc);
+
+        RegistrarEventoDominio(
+            new ElegibilidadAnuladaPorExcepcionEvento(
+                Id,
+                CodigoPostulacion,
+                PostulanteId,
+                ConvocatoriaId,
+                verificacion.Id,
+                actorId,
+                justificacionLimpia,
+                Estado,
+                $"/postulaciones/{Id}/verificacion-elegibilidad",
+                Version,
+                ahoraUtc));
+
         return verificacion;
     }
 

@@ -1068,6 +1068,12 @@ public sealed class SwaggerApiTests : IClassFixture<WebApplicationFactory<Progra
             "VerificacionElegibilidadDto");
 
         VerificarRespuestasConEsquema(
+            rutas.GetProperty("/api/v1/postulaciones/{postulacionId}/anular-elegibilidad").GetProperty("post"),
+            "200",
+            ["200", "400", "401", "403", "404", "409", "503"],
+            "PostulacionDto");
+
+        VerificarRespuestasConEsquema(
             rutas.GetProperty("/api/v1/postulaciones/{postulacionId}/documentos/{documentoRequeridoId}/aprobar").GetProperty("post"),
             "200",
             ["200", "400", "401", "403", "404", "409", "503"],
@@ -1106,6 +1112,8 @@ public sealed class SwaggerApiTests : IClassFixture<WebApplicationFactory<Progra
         esquemas.TryGetProperty("ReabrirSubsanacionDocumentalRequest", out _).Should().BeTrue();
         esquemas.TryGetProperty("VerificacionElegibilidadDto", out _).Should().BeTrue();
         esquemas.TryGetProperty("DetalleReglaEvaluadaDto", out _).Should().BeTrue();
+        esquemas.TryGetProperty("AnularElegibilidadRequest", out _).Should().BeTrue();
+        esquemas.TryGetProperty("HistorialEstadoPostulacionDto", out _).Should().BeTrue();
     }
 
     private static void VerificarRespuestas(

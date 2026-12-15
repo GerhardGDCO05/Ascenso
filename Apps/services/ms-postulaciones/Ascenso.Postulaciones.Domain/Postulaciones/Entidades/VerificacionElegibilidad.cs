@@ -1,5 +1,6 @@
 using Ascenso.Postulaciones.Domain.Comun;
 using Ascenso.Postulaciones.Domain.Enums;
+using Ascenso.Postulaciones.Domain.Excepciones;
 using Ascenso.Postulaciones.Domain.Postulaciones.ObjetosValor;
 
 namespace Ascenso.Postulaciones.Domain.Postulaciones.Entidades;
@@ -9,6 +10,8 @@ namespace Ascenso.Postulaciones.Domain.Postulaciones.Entidades;
 /// </summary>
 public sealed class VerificacionElegibilidad : EntidadInmutable
 {
+    public const int LongitudMinimaJustificacionAnulacion = 10;
+
     private readonly List<DetalleReglaEvaluada> _reglasEvaluadas = [];
 
     private VerificacionElegibilidad()
@@ -95,5 +98,35 @@ public sealed class VerificacionElegibilidad : EntidadInmutable
             reglasEvaluadas,
             usuarioActorId,
             fechaUtc);
+    }
+
+    internal void AnularPorCoordinador(
+        Guid coordinadorId,
+        string justificacion,
+        DateTimeOffset fechaAnulacion)
+    {
+        if (coordinadorId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del coordinador anulador es obligatorio.", nameof(coordinadorId));
+        }
+
+        if (EsElegible || AnuladaPorCoordinador)
+        {
+            throw new TransicionPostulacionInvalidaException(
+                "Solo es posible anular un dictamen de no elegibilidad que no haya sido anulado previamente.");
+        }
+
+        var justificacionLimpia = justificacion?.Trim() ?? string.Empty;
+        if (justificacionLimpia.Length < LongitudMinimaJustificacionAnulacion)
+        {
+            throw new ArgumentException(
+                $"La justificación de anulación debe tener al menos {LongitudMinimaJustificacionAnulacion} caracteres.",
+                nameof(justificacion));
+        }
+
+        AnuladaPorCoordinador = true;
+        CoordinadorAnuladorId = coordinadorId;
+        JustificacionAnulacion = justificacionLimpia;
+        FechaAnulacion = fechaAnulacion.ToUniversalTime();
     }
 }

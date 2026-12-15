@@ -26,6 +26,7 @@ public sealed class PostulacionRepository : IPostulacionRepository
             .Include(p => p.Documentos)
             .ThenInclude(d => d.Historial)
             .Include(p => p.VerificacionesElegibilidad)
+            .Include(p => p.HistorialEstados)
             .SingleOrDefaultAsync(p => p.Id == postulacionId, cancellationToken);
 
     public Task<Postulacion?> ObtenerParaActualizarPorIdAsync(
@@ -36,6 +37,7 @@ public sealed class PostulacionRepository : IPostulacionRepository
             .Include(p => p.Documentos)
             .ThenInclude(d => d.Historial)
             .Include(p => p.VerificacionesElegibilidad)
+            .Include(p => p.HistorialEstados)
             .SingleOrDefaultAsync(p => p.Id == postulacionId, cancellationToken);
 
     public Task<Postulacion?> ObtenerPorPostulanteYConvocatoriaAsync(
@@ -48,6 +50,7 @@ public sealed class PostulacionRepository : IPostulacionRepository
             .Include(p => p.Documentos)
             .ThenInclude(d => d.Historial)
             .Include(p => p.VerificacionesElegibilidad)
+            .Include(p => p.HistorialEstados)
             .SingleOrDefaultAsync(
                 p => p.PostulanteId == postulanteId && p.ConvocatoriaId == convocatoriaId,
                 cancellationToken);
@@ -61,6 +64,7 @@ public sealed class PostulacionRepository : IPostulacionRepository
             .Include(p => p.Documentos)
             .ThenInclude(d => d.Historial)
             .Include(p => p.VerificacionesElegibilidad)
+            .Include(p => p.HistorialEstados)
             .Where(p => p.PostulanteId == postulanteId)
             .OrderByDescending(p => p.FechaEnvio)
             .ToArrayAsync(cancellationToken);

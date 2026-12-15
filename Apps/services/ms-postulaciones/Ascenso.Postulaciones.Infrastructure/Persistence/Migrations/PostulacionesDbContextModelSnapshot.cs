@@ -1330,6 +1330,60 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.Postulaciones.Entidades.HistorialEstadoPostulacion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CorrelacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correlacion_id");
+
+                    b.Property<string>("EstadoAnterior")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar")
+                        .HasColumnName("estado_anterior");
+
+                    b.Property<string>("EstadoNuevo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar")
+                        .HasColumnName("estado_nuevo");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_cambio");
+
+                    b.Property<string>("Motivo")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("motivo");
+
+                    b.Property<Guid>("PostulacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("postulacion_id");
+
+                    b.Property<Guid>("UsuarioAutorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_actor_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_historial_estados_postulacion");
+
+                    b.HasIndex("PostulacionId", "FechaCreacion")
+                        .HasDatabaseName("ix_historial_estados_postulacion_postulacion_fecha");
+
+                    b.ToTable("historial_estados_postulacion", "postulaciones", t =>
+                        {
+                            t.HasCheckConstraint("ck_historial_estados_postulacion_estado_anterior_valido", "estado_anterior IN ('RECIBIDA', 'EN_VERIFICACION', 'EN_EVALUACION', 'NO_ELEGIBLE', 'OTORGADA', 'RECHAZADA', 'RETIRADA')");
+
+                            t.HasCheckConstraint("ck_historial_estados_postulacion_estado_nuevo_valido", "estado_nuevo IN ('RECIBIDA', 'EN_VERIFICACION', 'EN_EVALUACION', 'NO_ELEGIBLE', 'OTORGADA', 'RECHAZADA', 'RETIRADA')");
+                        });
+                });
+
             modelBuilder.Entity("Ascenso.Postulaciones.Domain.Postulaciones.Entidades.VerificacionElegibilidad", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1543,13 +1597,13 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_postulante_ingreso_mensual_no_negativo", "ingreso_mensual_postulante IS NULL OR ingreso_mensual_postulante >= 0");
 
-                            t.HasCheckConstraint("ck_postulante_longitudes_minimas", "char_length(trim(numero_documento_identidad)) >= 5\r\nAND char_length(trim(nombres)) >= 2\r\nAND char_length(trim(apellidos)) >= 2");
+                            t.HasCheckConstraint("ck_postulante_longitudes_minimas", "char_length(trim(numero_documento_identidad)) >= 5\nAND char_length(trim(nombres)) >= 2\nAND char_length(trim(apellidos)) >= 2");
 
                             t.HasCheckConstraint("ck_postulante_numero_integrantes_familia", "numero_integrantes_familia IS NULL OR numero_integrantes_familia >= 1");
 
                             t.HasCheckConstraint("ck_postulante_ocupacion_valida", "ocupacion IS NULL OR ocupacion IN ('EMPLEADO', 'INDEPENDIENTE', 'ESTUDIANTE', 'LABORES_HOGAR', 'JUBILADO', 'NO_TRABAJA', 'OTRO')");
 
-                            t.HasCheckConstraint("ck_postulante_perfil_completo_campos_requeridos", "estado_perfil <> 'COMPLETO' OR (\r\n    estado_civil IS NOT NULL\r\n    AND promedio_actual IS NOT NULL\r\n    AND trabaja IS NOT NULL\r\n    AND ocupacion IS NOT NULL\r\n    AND ingreso_mensual_postulante IS NOT NULL\r\n    AND numero_integrantes_familia IS NOT NULL\r\n    AND ingreso_familiar_mensual_total IS NOT NULL\r\n)");
+                            t.HasCheckConstraint("ck_postulante_perfil_completo_campos_requeridos", "estado_perfil <> 'COMPLETO' OR (\n    estado_civil IS NOT NULL\n    AND promedio_actual IS NOT NULL\n    AND trabaja IS NOT NULL\n    AND ocupacion IS NOT NULL\n    AND ingreso_mensual_postulante IS NOT NULL\n    AND numero_integrantes_familia IS NOT NULL\n    AND ingreso_familiar_mensual_total IS NOT NULL\n)");
 
                             t.HasCheckConstraint("ck_postulante_promedio_actual_rango", "promedio_actual IS NULL OR (promedio_actual >= 0 AND promedio_actual <= 20)");
                         });
@@ -1923,6 +1977,16 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_historial_documentos_postulacion_documentos");
                 });
 
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.Postulaciones.Entidades.HistorialEstadoPostulacion", b =>
+                {
+                    b.HasOne("Ascenso.Postulaciones.Domain.Postulaciones.Agregados.Postulacion", null)
+                        .WithMany("HistorialEstados")
+                        .HasForeignKey("PostulacionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_historial_estados_postulacion_postulaciones");
+                });
+
             modelBuilder.Entity("Ascenso.Postulaciones.Domain.Postulaciones.Entidades.VerificacionElegibilidad", b =>
                 {
                     b.HasOne("Ascenso.Postulaciones.Domain.Postulaciones.Agregados.Postulacion", null)
@@ -2063,6 +2127,8 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Ascenso.Postulaciones.Domain.Postulaciones.Agregados.Postulacion", b =>
                 {
                     b.Navigation("Documentos");
+
+                    b.Navigation("HistorialEstados");
 
                     b.Navigation("VerificacionesElegibilidad");
                 });
