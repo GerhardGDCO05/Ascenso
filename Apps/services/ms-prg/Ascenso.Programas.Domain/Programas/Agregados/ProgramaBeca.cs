@@ -55,6 +55,7 @@ public sealed class ProgramaBeca : AggregateRoot
         TerminosCompromisoEspecial = terminosCompromisoEspecial;
         PresupuestoTotalAsignado = 0.00m;
         PresupuestoReservado = 0.00m;
+        ComprometidoBecasActivas = 0.00m;
         PresupuestoEjecutado = 0.00m;
         Moneda = "USD";
         Estado = EstadoProgramaBeca.Borrador;
@@ -94,10 +95,12 @@ public sealed class ProgramaBeca : AggregateRoot
 
     public decimal PresupuestoReservado { get; private set; }
 
+    public decimal ComprometidoBecasActivas { get; private set; }
+
     public decimal PresupuestoEjecutado { get; private set; }
 
     public decimal PresupuestoDisponible => decimal.Round(
-        PresupuestoTotalAsignado - PresupuestoReservado - PresupuestoEjecutado,
+        PresupuestoTotalAsignado - PresupuestoReservado - ComprometidoBecasActivas - PresupuestoEjecutado,
         2,
         MidpointRounding.AwayFromZero);
 
@@ -289,7 +292,7 @@ public sealed class ProgramaBeca : AggregateRoot
             2,
             MidpointRounding.AwayFromZero);
 
-        if (nuevoPresupuestoTotal < PresupuestoReservado + PresupuestoEjecutado)
+        if (nuevoPresupuestoTotal < PresupuestoReservado + ComprometidoBecasActivas + PresupuestoEjecutado)
         {
             throw new PresupuestoEnEjecucionException(Id);
         }
@@ -719,5 +722,217 @@ public sealed class ProgramaBeca : AggregateRoot
             fechaEfectiva));
 
         return movimiento;
+    }
+
+    public (ReservaPresupuestaria Reserva, MovimientoPresupuestario Movimiento) ConfirmarReservaInterna(
+        Guid reservaId,
+        Guid usuarioModificacionId,
+        DateTimeOffset? fechaConfirmacion = null,
+        Guid? correlacionId = null)
+    {
+        if (reservaId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador de la reserva es obligatorio.", nameof(reservaId));
+        }
+
+        if (usuarioModificacionId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del usuario modificador es obligatorio.", nameof(usuarioModificacionId));
+        }
+
+        var reserva = _reservasPresupuestarias.SingleOrDefault(item => item.Id == reservaId)
+            ?? throw new ReservaPresupuestariaNoEncontradaException(Id, reservaId);
+
+        var fechaEfectiva = (fechaConfirmacion ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        var correlacionEfectiva = correlacionId.HasValue && correlacionId.Value != Guid.Empty
+            ? correlacionId.Value
+            : UuidV7.Nuevo(fechaEfectiva);
+
+        reserva.ConfirmarInterna(usuarioModificacionId, fechaEfectiva);
+
+        var movimiento = MovimientoPresupuestario.Crear(
+            Id,
+            TipoMovimientoPresupuestario.ConfirmacionReserva,
+            reserva.Monto,
+            reserva.PeriodoAcademicoId,
+            $"Confirmación interna de oferta/reserva '{reserva.Id}' (referencia '{reserva.ReferenciaExternaId}').",
+            usuarioModificacionId,
+            reserva.ReferenciaExternaId,
+            fechaEfectiva,
+            correlacionEfectiva);
+
+        _movimientosPresupuestarios.Add(movimiento);
+
+        ActualizarAuditoria(usuarioModificacionId, fechaEfectiva);
+
+        return (reserva, movimiento);
+    }
+
+    public (ReservaPresupuestaria Reserva, MovimientoPresupuestario Movimiento) ActivarReservaInterna(
+        Guid reservaId,
+        Guid usuarioModificacionId,
+        DateTimeOffset? fechaActivacion = null,
+        Guid? correlacionId = null)
+    {
+        if (reservaId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador de la reserva es obligatorio.", nameof(reservaId));
+        }
+
+        if (usuarioModificacionId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del usuario modificador es obligatorio.", nameof(usuarioModificacionId));
+        }
+
+        var reserva = _reservasPresupuestarias.SingleOrDefault(item => item.Id == reservaId)
+            ?? throw new ReservaPresupuestariaNoEncontradaException(Id, reservaId);
+
+        if (PresupuestoReservado < reserva.Monto || CuposReservados < reserva.Cupos)
+        {
+            throw new InvalidOperationException(
+                $"Los acumuladores reservados del programa '{Id}' son insuficientes para activar la reserva '{reserva.Id}'.");
+        }
+
+        var fechaEfectiva = (fechaActivacion ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        var correlacionEfectiva = correlacionId.HasValue && correlacionId.Value != Guid.Empty
+            ? correlacionId.Value
+            : UuidV7.Nuevo(fechaEfectiva);
+
+        reserva.Activar(usuarioModificacionId, fechaEfectiva);
+
+        // Transferencia de ofertas pendientes hacia becas activas sin alterar el disponible (sin doble descuento).
+        PresupuestoReservado = decimal.Round(
+            PresupuestoReservado - reserva.Monto,
+            2,
+            MidpointRounding.AwayFromZero);
+        ComprometidoBecasActivas = decimal.Round(
+            ComprometidoBecasActivas + reserva.Monto,
+            2,
+            MidpointRounding.AwayFromZero);
+        CuposReservados -= reserva.Cupos;
+        CuposOcupados += reserva.Cupos;
+
+        var movimiento = MovimientoPresupuestario.Crear(
+            Id,
+            TipoMovimientoPresupuestario.ActivacionBeca,
+            reserva.Monto,
+            reserva.PeriodoAcademicoId,
+            $"Activación de beca sobre reserva '{reserva.Id}' (referencia '{reserva.ReferenciaExternaId}').",
+            usuarioModificacionId,
+            reserva.ReferenciaExternaId,
+            fechaEfectiva,
+            correlacionEfectiva);
+
+        _movimientosPresupuestarios.Add(movimiento);
+
+        ActualizarAuditoria(usuarioModificacionId, fechaEfectiva);
+
+        RegistrarEventoDominio(new PresupuestoProgramaConfirmadoDominioEvent(
+            Id,
+            reserva.Id,
+            reserva.ReferenciaExternaId,
+            reserva.PeriodoAcademicoId,
+            reserva.Monto,
+            ComprometidoBecasActivas,
+            CuposOcupados,
+            correlacionEfectiva,
+            fechaEfectiva));
+
+        return (reserva, movimiento);
+    }
+
+    public (ReservaPresupuestaria Reserva, MovimientoPresupuestario Movimiento) LiberarReservaInterna(
+        Guid reservaId,
+        string motivo,
+        Guid usuarioModificacionId,
+        DateTimeOffset? fechaLiberacion = null,
+        Guid? correlacionId = null)
+    {
+        if (reservaId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador de la reserva es obligatorio.", nameof(reservaId));
+        }
+
+        if (string.IsNullOrWhiteSpace(motivo))
+        {
+            throw new ArgumentException("El motivo de liberación de la reserva es obligatorio.", nameof(motivo));
+        }
+
+        if (usuarioModificacionId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del usuario modificador es obligatorio.", nameof(usuarioModificacionId));
+        }
+
+        var reserva = _reservasPresupuestarias.SingleOrDefault(item => item.Id == reservaId)
+            ?? throw new ReservaPresupuestariaNoEncontradaException(Id, reservaId);
+
+        var estadoPrevio = reserva.Estado;
+        var fechaEfectiva = (fechaLiberacion ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        var correlacionEfectiva = correlacionId.HasValue && correlacionId.Value != Guid.Empty
+            ? correlacionId.Value
+            : UuidV7.Nuevo(fechaEfectiva);
+
+        reserva.LiberarInterna(motivo, usuarioModificacionId, fechaEfectiva);
+
+        switch (estadoPrevio)
+        {
+            case EstadoReservaPresupuestaria.Reservada:
+            case EstadoReservaPresupuestaria.Confirmada:
+                if (PresupuestoReservado < reserva.Monto || CuposReservados < reserva.Cupos)
+                {
+                    throw new InvalidOperationException(
+                        $"Los acumuladores reservados del programa '{Id}' son insuficientes para liberar la reserva '{reserva.Id}'.");
+                }
+
+                PresupuestoReservado = decimal.Round(
+                    PresupuestoReservado - reserva.Monto,
+                    2,
+                    MidpointRounding.AwayFromZero);
+                CuposReservados -= reserva.Cupos;
+                break;
+
+            case EstadoReservaPresupuestaria.Activada:
+                if (ComprometidoBecasActivas < reserva.Monto || CuposOcupados < reserva.Cupos)
+                {
+                    throw new InvalidOperationException(
+                        $"Los acumuladores activos del programa '{Id}' son insuficientes para liberar la reserva '{reserva.Id}'.");
+                }
+
+                ComprometidoBecasActivas = decimal.Round(
+                    ComprometidoBecasActivas - reserva.Monto,
+                    2,
+                    MidpointRounding.AwayFromZero);
+                CuposOcupados -= reserva.Cupos;
+                break;
+        }
+
+        var movimiento = MovimientoPresupuestario.Crear(
+            Id,
+            TipoMovimientoPresupuestario.LiberacionReserva,
+            reserva.Monto,
+            reserva.PeriodoAcademicoId,
+            $"Liberación interna de reserva '{reserva.Id}': {motivo.Trim()}",
+            usuarioModificacionId,
+            reserva.ReferenciaExternaId,
+            fechaEfectiva,
+            correlacionEfectiva);
+
+        _movimientosPresupuestarios.Add(movimiento);
+
+        ActualizarAuditoria(usuarioModificacionId, fechaEfectiva);
+
+        RegistrarEventoDominio(new ReservaPresupuestoLiberadaDominioEvent(
+            Id,
+            reserva.Id,
+            reserva.ReferenciaExternaId,
+            reserva.PeriodoAcademicoId,
+            reserva.Monto,
+            reserva.MotivoLiberacion!,
+            PresupuestoDisponible,
+            CuposDisponibles,
+            correlacionEfectiva,
+            fechaEfectiva));
+
+        return (reserva, movimiento);
     }
 }

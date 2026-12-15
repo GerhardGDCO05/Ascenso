@@ -10,5 +10,7 @@ public enum TipoMovimientoPresupuestario
     ReservaCupo = 3,
     ConfirmacionDesembolso = 4,
     LiberacionReserva = 5,
-    CierrePeriodo = 6
+    CierrePeriodo = 6,
+    ConfirmacionReserva = 7,
+    ActivacionBeca = 8
 }

@@ -332,6 +332,9 @@
           "name": "programas:asignar_cupos"
         },
         {
+          "name": "universidades:leer"
+        },
+        {
           "name": "postulaciones:crear"
         },
         {

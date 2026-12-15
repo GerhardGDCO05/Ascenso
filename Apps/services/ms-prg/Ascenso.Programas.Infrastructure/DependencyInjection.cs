@@ -1,5 +1,7 @@
 using Ascenso.Programas.Application.Convocatorias.Abstracciones;
 using Ascenso.Programas.Application.Donantes.Abstracciones;
+using Ascenso.Programas.Application.Programas.Abstracciones;
+using Ascenso.Programas.Application.Universidades.Abstracciones;
 using Ascenso.Programas.Domain.Interfaces;
 using Ascenso.Programas.Infrastructure.Consultas;
 using Ascenso.Programas.Infrastructure.Integraciones;
@@ -43,6 +45,9 @@ public static class DependencyInjection
         services.AddScoped<IProgramaBecaRepository, ProgramaBecaRepository>();
         services.AddScoped<IConvocatoriaRepository, ConvocatoriaRepository>();
         services.AddScoped<ICatalogoConvocatoriaReader, CatalogoConvocatoriaReader>();
+        services.AddScoped<IProgramaInternoReader, ProgramaInternoReader>();
+        services.AddScoped<IUniversidadInternaReader, UniversidadInternaReader>();
+        services.AddScoped<IIdempotenciaOperacionStore, IdempotenciaOperacionStore>();
         services.AddScoped<CerrarConvocatoriasVencidasJob>();
         services.AddScoped<IIntegrationEventPublisher, MassTransitIntegrationEventPublisher>();
 

@@ -325,7 +325,7 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_donante_estado_valido", "estado_donante IN ('ACTIVO', 'INACTIVO')");
 
-                            t.HasCheckConstraint("ck_donante_saldos_no_negativos", "saldo_total_historico >= 0\r\nAND saldo_disponible_asignacion >= 0\r\nAND saldo_disponible_asignacion <= saldo_total_historico");
+                            t.HasCheckConstraint("ck_donante_saldos_no_negativos", "saldo_total_historico >= 0\nAND saldo_disponible_asignacion >= 0\nAND saldo_disponible_asignacion <= saldo_total_historico");
 
                             t.HasCheckConstraint("ck_donante_tipo_valido", "tipo_donante IN ('EMPRESA', 'ORGANIZACION', 'EGRESADO_PERSONA')");
                         });
@@ -434,6 +434,13 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
                         .HasColumnName("codigo");
+
+                    b.Property<decimal>("ComprometidoBecasActivas")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasDefaultValue(0.00m)
+                        .HasColumnName("comprometido_becas_activas");
 
                     b.Property<int>("CupoTotal")
                         .HasColumnType("integer")
@@ -547,6 +554,8 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
 
                     b.ToTable("programas_beca", "programas", t =>
                         {
+                            t.HasCheckConstraint("ck_programa_beca_comprometido_activas_no_negativo", "comprometido_becas_activas >= 0");
+
                             t.HasCheckConstraint("ck_programa_beca_cupo_positivo", "cupo_total > 0");
 
                             t.HasCheckConstraint("ck_programa_beca_cupos_dentro_de_limite", "cupos_reservados + cupos_ocupados <= cupo_total");
@@ -561,7 +570,7 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_programa_beca_fechas_vigencia", "vigencia_hasta > vigencia_desde");
 
-                            t.HasCheckConstraint("ck_programa_beca_presupuesto_dentro_de_limite", "presupuesto_reservado + presupuesto_ejecutado <= presupuesto_total_asignado");
+                            t.HasCheckConstraint("ck_programa_beca_presupuesto_dentro_de_limite", "presupuesto_reservado + comprometido_becas_activas + presupuesto_ejecutado <= presupuesto_total_asignado");
 
                             t.HasCheckConstraint("ck_programa_beca_presupuesto_ejecutado_no_negativo", "presupuesto_ejecutado >= 0");
 
@@ -719,7 +728,7 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_movimiento_presupuestario_monto_no_negativo", "monto >= 0");
 
-                            t.HasCheckConstraint("ck_movimiento_presupuestario_tipo_valido", "tipo_movimiento IN ('ASIGNACION_DONANTE', 'REAJUSTE_DONANTE', 'RESERVA_CUPO', 'CONFIRMACION_DESEMBOLSO', 'LIBERACION_RESERVA', 'CIERRE_PERIODO')");
+                            t.HasCheckConstraint("ck_movimiento_presupuestario_tipo_valido", "tipo_movimiento IN ('ASIGNACION_DONANTE', 'REAJUSTE_DONANTE', 'RESERVA_CUPO', 'CONFIRMACION_DESEMBOLSO', 'LIBERACION_RESERVA', 'CIERRE_PERIODO', 'CONFIRMACION_RESERVA', 'ACTIVACION_BECA')");
                         });
                 });
 
@@ -728,6 +737,12 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<int>("Cupos")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("cupos");
 
                     b.Property<string>("Descripcion")
                         .IsRequired()
@@ -740,6 +755,10 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("varchar")
                         .HasColumnName("estado");
+
+                    b.Property<DateTimeOffset>("ExpiraEn")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("expira_en");
 
                     b.Property<DateTimeOffset>("FechaCreacion")
                         .HasColumnType("timestamptz")
@@ -788,6 +807,14 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("referencia_externa_id");
 
+                    b.Property<string>("TipoReserva")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar")
+                        .HasDefaultValue("OFERTA_BECA")
+                        .HasColumnName("tipo_reserva");
+
                     b.Property<Guid>("UsuarioCreacionId")
                         .HasColumnType("uuid")
                         .HasColumnName("usuario_creacion_id");
@@ -813,9 +840,13 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
 
                     b.ToTable("reservas_presupuestarias", "programas", t =>
                         {
-                            t.HasCheckConstraint("ck_reserva_presupuestaria_estado_valido", "estado IN ('RESERVADA', 'CONFIRMADA', 'LIBERADA')");
+                            t.HasCheckConstraint("ck_reserva_presupuestaria_cupos_no_negativo", "cupos >= 0");
+
+                            t.HasCheckConstraint("ck_reserva_presupuestaria_estado_valido", "estado IN ('RESERVADA', 'CONFIRMADA', 'LIBERADA', 'ACTIVADA')");
 
                             t.HasCheckConstraint("ck_reserva_presupuestaria_monto_positivo", "monto > 0");
+
+                            t.HasCheckConstraint("ck_reserva_presupuestaria_tipo_valido", "tipo_reserva IN ('OFERTA_BECA', 'RENOVACION')");
                         });
                 });
 
@@ -1114,6 +1145,56 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_costo_matricula_version_positiva", "numero_version > 0");
                         });
+                });
+
+            modelBuilder.Entity("Ascenso.Programas.Infrastructure.Persistence.Entidades.RegistroIdempotencia", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ClaveIdempotencia")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("clave_idempotencia");
+
+                    b.Property<int>("EstadoHttp")
+                        .HasColumnType("integer")
+                        .HasColumnName("estado_http");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<string>("HuellaPayload")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("huella_payload");
+
+                    b.Property<string>("Operacion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("operacion");
+
+                    b.Property<string>("RespuestaJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("respuesta_json");
+
+                    b.HasKey("Id")
+                        .HasName("pk_idempotencia_operaciones");
+
+                    b.HasIndex("FechaCreacion")
+                        .HasDatabaseName("ix_idempotencia_operaciones_fecha_creacion");
+
+                    b.HasIndex("ClaveIdempotencia", "Operacion")
+                        .IsUnique()
+                        .HasDatabaseName("ux_idempotencia_operaciones_clave_operacion");
+
+                    b.ToTable("idempotencia_operaciones", "programas");
                 });
 
             modelBuilder.Entity("MassTransit.EntityFrameworkCoreIntegration.InboxState", b =>

@@ -1,0 +1,440 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Ascenso.Programas.Api.Controllers.internalv1;
+using Ascenso.Programas.Application.Convocatorias.Abstracciones;
+using Ascenso.Programas.Application.Donantes.Abstracciones;
+using Ascenso.Programas.Application.Programas.Abstracciones;
+using Ascenso.Programas.Application.Universidades.Abstracciones;
+using Ascenso.Programas.Domain.Enums;
+using Ascenso.Programas.Domain.Excepciones;
+using Ascenso.Programas.Domain.Interfaces;
+using Ascenso.Programas.Domain.Programas.Agregados;
+using Ascenso.Programas.Domain.Programas.Entidades;
+using Ascenso.Programas.Domain.Programas.ObjetosValor;
+using Ascenso.Programas.Domain.Universidades.Agregados;
+using Ascenso.Programas.Domain.Universidades.ObjetosValor;
+using FluentAssertions;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using NSubstitute;
+
+namespace Ascenso.Programas.IntegrationTests.Api;
+
+public sealed class ContratosInternosApiIntegrationTests
+{
+    private static readonly Guid _actorId = Guid.Parse("01966000-0000-7000-8000-000000000701");
+    private static readonly DateTimeOffset _ahoraFijo = new(2026, 6, 15, 10, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task Debe_ExigirAutenticacionYPermisosPbac_EnTodasLasRutasInternasDeProgramasYUniversidades()
+    {
+        var programaReader = Substitute.For<IProgramaInternoReader>();
+        var universidadReader = Substitute.For<IUniversidadInternaReader>();
+        var programaRepository = Substitute.For<IProgramaBecaRepository>();
+        var store = new IdempotenciaStoreEnMemoria();
+
+        using var factory = CrearFactory(programaReader, universidadReader, programaRepository, store);
+        using var cliente = factory.CreateClient();
+
+        var programaId = Guid.NewGuid();
+        var reservaId = Guid.NewGuid();
+        var universidadId = Guid.NewGuid();
+
+        var rutas = new (HttpMethod Metodo, string Ruta, object? Cuerpo, string PermisoValido)[]
+        {
+            (HttpMethod.Get, $"/internal/v1/programas/{programaId:D}/condiciones?carreraId={Guid.NewGuid():D}&periodoId={Guid.NewGuid():D}", null, "programas:leer"),
+            (HttpMethod.Get, $"/internal/v1/programas/{programaId:D}/disponibilidad", null, "programas:leer"),
+            (HttpMethod.Post, $"/internal/v1/programas/{programaId:D}/reservas", new ReservarPresupuestoInternoRequest("OFERTA_BECA", Guid.NewGuid(), Guid.NewGuid(), 1000.00m, 1), "programas:asignar_cupos"),
+            (HttpMethod.Post, $"/internal/v1/programas/{programaId:D}/reservas/{reservaId:D}/confirmar", null, "programas:asignar_cupos"),
+            (HttpMethod.Post, $"/internal/v1/programas/{programaId:D}/reservas/{reservaId:D}/activar", null, "programas:asignar_cupos"),
+            (HttpMethod.Post, $"/internal/v1/programas/{programaId:D}/reservas/{reservaId:D}/liberar", null, "programas:asignar_cupos"),
+            (HttpMethod.Get, "/internal/v1/universidades/activas", null, "universidades:leer"),
+            (HttpMethod.Get, $"/internal/v1/universidades/{universidadId:D}/validar", null, "universidades:leer")
+        };
+
+        foreach (var (metodo, ruta, cuerpo, _) in rutas)
+        {
+            using var sinToken = CrearSolicitud(metodo, ruta, permiso: null, cuerpo: cuerpo, autenticado: false);
+            var respSinToken = await cliente.SendAsync(sinToken);
+            respSinToken.StatusCode.Should().Be(HttpStatusCode.Unauthorized, ruta);
+
+            using var sinPermiso = CrearSolicitud(metodo, ruta, permiso: "convocatorias:leer", cuerpo: cuerpo, autenticado: true);
+            var respSinPermiso = await cliente.SendAsync(sinPermiso);
+            respSinPermiso.StatusCode.Should().Be(HttpStatusCode.Forbidden, ruta);
+
+            using var json = await JsonDocument.ParseAsync(await respSinPermiso.Content.ReadAsStreamAsync());
+            json.RootElement.GetProperty("codigo").GetString().Should().Be("PERMISO_DENEGADO", ruta);
+        }
+    }
+
+    [Fact]
+    public async Task Debe_ExponerContratosInternosCompatibles1A1ConConsumidores_YRechazarErroresEsperados()
+    {
+        var programaReader = Substitute.For<IProgramaInternoReader>();
+        var universidadReader = Substitute.For<IUniversidadInternaReader>();
+        var programaRepository = Substitute.For<IProgramaBecaRepository>();
+        var store = new IdempotenciaStoreEnMemoria();
+
+        var periodoId = Guid.Parse("01966000-0000-7000-8000-000000000801");
+        var universidadActiva = UniversidadAliada.CrearConConvenioInicial(
+            "UCAB",
+            "Universidad Católica Andrés Bello",
+            "Caracas",
+            new ContactoEnlace("Laura", "laura@ucab.edu.ve", "+58 212 4074111"),
+            null,
+            null,
+            "CONV-2026",
+            "Convenio vigente",
+            new DateOnly(2025, 1, 1),
+            new DateOnly(2028, 12, 31),
+            "/convenios/ucab.pdf",
+            true,
+            _actorId,
+            _ahoraFijo);
+        var carrera = universidadActiva.AgregarCarreraElegible("ING-INF", "Ingeniería Informática", 10, _actorId, _ahoraFijo);
+        var costo = universidadActiva.ActualizarCostoMatricula(carrera.Id, periodoId.ToString("D"), 2200.00m, "USD", _actorId, _ahoraFijo);
+
+        var universidadVencida = UniversidadAliada.CrearConConvenioInicial(
+            "UNIV-VENC",
+            "Universidad Convenio Vencido",
+            "Caracas",
+            new ContactoEnlace("Pedro", "pedro@univ.edu.ve", "+58 212 5551111"),
+            null,
+            null,
+            "CONV-OLD",
+            "Convenio vencido",
+            new DateOnly(2020, 1, 1),
+            new DateOnly(2025, 12, 31),
+            "/convenios/vencido.pdf",
+            true,
+            _actorId,
+            _ahoraFijo);
+        universidadVencida.MarcarConvenioVencido(universidadVencida.Convenios.Single().Id, _actorId, _ahoraFijo);
+        var carreraVencida = universidadVencida.AgregarCarreraElegible("DER", "Derecho", 10, _actorId, _ahoraFijo);
+        var costoVencido = universidadVencida.ActualizarCostoMatricula(carreraVencida.Id, periodoId.ToString("D"), 1500.00m, "USD", _actorId, _ahoraFijo);
+
+        var programa = ProgramaBeca.Crear(
+            "BECA-STEM",
+            "Beca STEM",
+            "Programa STEM",
+            new PoliticaCobertura(ModalidadCobertura.Parcial, 75.00m, 0.00m, "USD"),
+            5,
+            8,
+            periodoId.ToString("D"),
+            new DateOnly(2026, 1, 1),
+            new DateOnly(2026, 12, 31),
+            false,
+            true,
+            null,
+            _actorId,
+            _ahoraFijo);
+        programa.AsignarFondoDonante(Guid.NewGuid(), periodoId.ToString("D"), 10000.00m, _actorId, _ahoraFijo);
+        programa.ConfigurarElegibilidadYPermanencia(
+            new CriteriosElegibilidadPrograma(15.00m, 17, 25, 1200.00m, [universidadActiva.Id, universidadVencida.Id], [carrera.Id, carreraVencida.Id]),
+            new CondicionesPermanencia(14.00m, 4, 1, 10, FrecuenciaReporteAcademico.Semestral, ConsecuenciaIncumplimiento.Suspension, 0.50m, 2, true),
+            todasLasUniversidadesTienenConvenioVigente: true,
+            todasLasCarrerasSonElegibles: true,
+            _actorId,
+            _ahoraFijo);
+        programa.Activar(_actorId, _ahoraFijo);
+
+        programaReader.ObtenerDatosCondicionesAsync(programa.Id, carrera.Id, periodoId, Arg.Any<CancellationToken>())
+            .Returns(new DatosCondicionesProgramaInterno(programa, universidadActiva, carrera, costo));
+        programaReader.ObtenerDatosCondicionesAsync(programa.Id, carreraVencida.Id, periodoId, Arg.Any<CancellationToken>())
+            .Returns(new DatosCondicionesProgramaInterno(programa, universidadVencida, carreraVencida, costoVencido));
+        programaReader.ObtenerDatosDisponibilidadAsync(programa.Id, Arg.Any<CancellationToken>())
+            .Returns(_ => new DatosDisponibilidadProgramaInterna(programa, 0.00m));
+
+        universidadReader.ObtenerActivasConConveniosYCarrerasAsync(Arg.Any<CancellationToken>())
+            .Returns([universidadActiva, universidadVencida]);
+        universidadReader.ObtenerPorIdConConveniosYCarrerasAsync(universidadVencida.Id, Arg.Any<CancellationToken>())
+            .Returns(universidadVencida);
+
+        var ofertaId = Guid.Parse("01966000-0000-7000-8000-000000000809");
+        ReservaPresupuestaria? reservaCreada = null;
+        programaRepository.ReservarPresupuestoInternoAtomicoAsync(
+                programa.Id,
+                TipoReservaPresupuestaria.OfertaBeca,
+                ofertaId,
+                periodoId.ToString("D"),
+                2000.00m,
+                1,
+                Arg.Any<string>(),
+                _actorId,
+                _ahoraFijo,
+                _ahoraFijo.AddMinutes(5),
+                Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                var (reserva, mov, _) = programa.ReservarPresupuesto(
+                    ofertaId,
+                    periodoId.ToString("D"),
+                    2000.00m,
+                    "Reserva API",
+                    _actorId,
+                    _ahoraFijo);
+                reservaCreada = reserva;
+                return (programa, reserva, mov);
+            });
+        programaRepository.ObtenerPorIdAsync(programa.Id, Arg.Any<CancellationToken>())
+            .Returns(programa);
+
+        using var factory = CrearFactory(programaReader, universidadReader, programaRepository, store);
+        using var cliente = factory.CreateClient();
+
+        // 1. Condiciones 200 OK
+        using var reqCond = CrearSolicitud(
+            HttpMethod.Get,
+            $"/internal/v1/programas/{programa.Id:D}/condiciones?carreraId={carrera.Id:D}&periodoId={periodoId:D}",
+            "programas:leer");
+        var respCond = await cliente.SendAsync(reqCond);
+        respCond.StatusCode.Should().Be(HttpStatusCode.OK);
+        using (var jsonCond = await JsonDocument.ParseAsync(await respCond.Content.ReadAsStreamAsync()))
+        {
+            var root = jsonCond.RootElement;
+            root.GetProperty("programaBecaId").GetGuid().Should().Be(programa.Id);
+            root.GetProperty("costoMatricula").GetProperty("fechaVigenciaDesde").GetString().Should().Be("2026-06-15");
+            root.GetProperty("convenio").GetProperty("fechaFin").GetString().Should().Be("2028-12-31");
+        }
+
+        // 2. Condiciones 422 CONVENIO_VENCIDO
+        using var reqVenc = CrearSolicitud(
+            HttpMethod.Get,
+            $"/internal/v1/programas/{programa.Id:D}/condiciones?carreraId={carreraVencida.Id:D}&periodoId={periodoId:D}",
+            "programas:leer");
+        var respVenc = await cliente.SendAsync(reqVenc);
+        respVenc.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        using (var jsonVenc = await JsonDocument.ParseAsync(await respVenc.Content.ReadAsStreamAsync()))
+        {
+            jsonVenc.RootElement.GetProperty("codigo").GetString().Should().Be("CONVENIO_VENCIDO");
+        }
+
+        // 3. Disponibilidad 200 OK
+        using var reqDisp = CrearSolicitud(
+            HttpMethod.Get,
+            $"/internal/v1/programas/{programa.Id:D}/disponibilidad",
+            "programas:leer");
+        var respDisp = await cliente.SendAsync(reqDisp);
+        respDisp.StatusCode.Should().Be(HttpStatusCode.OK);
+        using (var jsonDisp = await JsonDocument.ParseAsync(await respDisp.Content.ReadAsStreamAsync()))
+        {
+            jsonDisp.RootElement.GetProperty("presupuestoDisponible").GetDecimal().Should().Be(10000.00m);
+            jsonDisp.RootElement.GetProperty("cuposDisponibles").GetInt32().Should().Be(5);
+        }
+
+        // 4. POST /reservas sin Idempotency-Key -> 400 IDEMPOTENCY_KEY_REQUERIDA
+        using var reqSinKey = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/reservas",
+            "programas:asignar_cupos",
+            new ReservarPresupuestoInternoRequest("OFERTA_BECA", ofertaId, periodoId, 2000.00m, 1));
+        var respSinKey = await cliente.SendAsync(reqSinKey);
+        respSinKey.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        using (var jsonSinKey = await JsonDocument.ParseAsync(await respSinKey.Content.ReadAsStreamAsync()))
+        {
+            jsonSinKey.RootElement.GetProperty("codigo").GetString().Should().Be("IDEMPOTENCY_KEY_REQUERIDA");
+        }
+
+        // 5. Ciclo completo: Reservar (201) -> Confirmar (200) -> Activar (200) + Reintento idempotente (200)
+        using var reqReservar = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/reservas",
+            "programas:asignar_cupos",
+            new ReservarPresupuestoInternoRequest("OFERTA_BECA", ofertaId, periodoId, 2000.00m, 1),
+            idempotencyKey: $"oferta-{ofertaId}");
+        var respReservar = await cliente.SendAsync(reqReservar);
+        respReservar.StatusCode.Should().Be(HttpStatusCode.Created);
+        using (var jsonRes = await JsonDocument.ParseAsync(await respReservar.Content.ReadAsStreamAsync()))
+        {
+            jsonRes.RootElement.GetProperty("reservaId").GetGuid().Should().Be(reservaCreada!.Id);
+            jsonRes.RootElement.GetProperty("estado").GetString().Should().Be("PENDIENTE");
+        }
+
+        using var reqConfirmar = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/reservas/{reservaCreada!.Id:D}/confirmar",
+            "programas:asignar_cupos",
+            idempotencyKey: $"confirmar-{ofertaId}");
+        var respConfirmar = await cliente.SendAsync(reqConfirmar);
+        respConfirmar.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var reqActivar = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/reservas/{reservaCreada.Id:D}/activar",
+            "programas:asignar_cupos",
+            idempotencyKey: $"activar-{ofertaId}");
+        var respActivar = await cliente.SendAsync(reqActivar);
+        respActivar.StatusCode.Should().Be(HttpStatusCode.OK);
+        using (var jsonAct = await JsonDocument.ParseAsync(await respActivar.Content.ReadAsStreamAsync()))
+        {
+            jsonAct.RootElement.GetProperty("estado").GetString().Should().Be("ACTIVADA");
+        }
+
+        programa.PresupuestoDisponible.Should().Be(8000.00m);
+        programa.ComprometidoBecasActivas.Should().Be(2000.00m);
+        programa.CuposDisponibles.Should().Be(4);
+
+        // Reintento de reserva con mismo key -> 200 OK
+        using var reqReintento = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/reservas",
+            "programas:asignar_cupos",
+            new ReservarPresupuestoInternoRequest("OFERTA_BECA", ofertaId, periodoId, 2000.00m, 1),
+            idempotencyKey: $"oferta-{ofertaId}");
+        var respReintento = await cliente.SendAsync(reqReintento);
+        respReintento.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Reintento con mismo key pero distinto monto -> 409 IDEMPOTENCY_KEY_CONFLICTO
+        using var reqConflicto = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/reservas",
+            "programas:asignar_cupos",
+            new ReservarPresupuestoInternoRequest("OFERTA_BECA", ofertaId, periodoId, 3000.00m, 1),
+            idempotencyKey: $"oferta-{ofertaId}");
+        var respConflicto = await cliente.SendAsync(reqConflicto);
+        respConflicto.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        using (var jsonConf = await JsonDocument.ParseAsync(await respConflicto.Content.ReadAsStreamAsync()))
+        {
+            jsonConf.RootElement.GetProperty("codigo").GetString().Should().Be("IDEMPOTENCY_KEY_CONFLICTO");
+        }
+
+        // 6. Universidades internas: activas y validar
+        using var reqActivas = CrearSolicitud(HttpMethod.Get, "/internal/v1/universidades/activas", "universidades:leer");
+        var respActivas = await cliente.SendAsync(reqActivas);
+        respActivas.StatusCode.Should().Be(HttpStatusCode.OK);
+        using (var jsonActivas = await JsonDocument.ParseAsync(await respActivas.Content.ReadAsStreamAsync()))
+        {
+            jsonActivas.RootElement.GetArrayLength().Should().Be(1);
+            jsonActivas.RootElement[0].GetProperty("id").GetGuid().Should().Be(universidadActiva.Id);
+        }
+
+        using var reqValidar = CrearSolicitud(
+            HttpMethod.Get,
+            $"/internal/v1/universidades/{universidadVencida.Id:D}/validar",
+            "universidades:leer");
+        var respValidar = await cliente.SendAsync(reqValidar);
+        respValidar.StatusCode.Should().Be(HttpStatusCode.OK);
+        using (var jsonVal = await JsonDocument.ParseAsync(await respValidar.Content.ReadAsStreamAsync()))
+        {
+            jsonVal.RootElement.GetProperty("tieneConvenioVigente").GetBoolean().Should().BeFalse();
+        }
+    }
+
+    private static WebApplicationFactory<global::Program> CrearFactory(
+        IProgramaInternoReader programaReader,
+        IUniversidadInternaReader universidadReader,
+        IProgramaBecaRepository programaRepository,
+        IIdempotenciaOperacionStore idempotenciaStore)
+    {
+        return new WebApplicationFactory<global::Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Testing");
+            builder.UseSetting("ConnectionStrings:Programas", string.Empty);
+
+            builder.ConfigureAppConfiguration((_, configuracion) =>
+                configuracion.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ConnectionStrings:Programas"] = string.Empty,
+                    ["Keycloak:Authority"] = string.Empty,
+                    ["Keycloak:Audience"] = string.Empty,
+                    ["Keycloak:RequireHttpsMetadata"] = "false"
+                }));
+
+            builder.ConfigureTestServices(servicios =>
+            {
+                servicios.RemoveAll<IRelojConvocatorias>();
+                servicios.AddSingleton<IRelojConvocatorias>(new RelojFijo(_ahoraFijo));
+
+                servicios.AddScoped(_ => programaReader);
+                servicios.AddScoped(_ => universidadReader);
+                servicios.AddScoped(_ => programaRepository);
+                servicios.AddScoped<IIdempotenciaOperacionStore>(_ => idempotenciaStore);
+                servicios.AddScoped(_ => Substitute.For<IUnitOfWork>());
+                servicios.AddScoped(_ => Substitute.For<IIntegrationEventPublisher>());
+
+                servicios
+                    .AddAuthentication(opciones =>
+                    {
+                        opciones.DefaultAuthenticateScheme = AutenticacionPruebaHandler.Esquema;
+                        opciones.DefaultChallengeScheme = AutenticacionPruebaHandler.Esquema;
+                        opciones.DefaultForbidScheme = AutenticacionPruebaHandler.Esquema;
+                    })
+                    .AddScheme<AuthenticationSchemeOptions, AutenticacionPruebaHandler>(
+                        AutenticacionPruebaHandler.Esquema,
+                        _ => { });
+            });
+        });
+    }
+
+    private static HttpRequestMessage CrearSolicitud(
+        HttpMethod metodo,
+        string ruta,
+        string? permiso,
+        object? cuerpo = null,
+        bool autenticado = true,
+        string? idempotencyKey = null)
+    {
+        var solicitud = new HttpRequestMessage(metodo, ruta);
+        if (autenticado)
+        {
+            solicitud.Headers.Add(AutenticacionPruebaHandler.CabeceraAutenticado, "true");
+        }
+
+        if (permiso is not null)
+        {
+            solicitud.Headers.Add(AutenticacionPruebaHandler.CabeceraPermiso, permiso);
+        }
+
+        if (idempotencyKey is not null)
+        {
+            solicitud.Headers.Add(ProgramasInternosController.EncabezadoIdempotencia, idempotencyKey);
+        }
+
+        if (cuerpo is not null)
+        {
+            solicitud.Content = JsonContent.Create(cuerpo);
+        }
+
+        return solicitud;
+    }
+
+    private sealed class RelojFijo(DateTimeOffset ahora) : IRelojConvocatorias
+    {
+        public DateTimeOffset Ahora { get; } = ahora;
+    }
+
+    private sealed class IdempotenciaStoreEnMemoria : IIdempotenciaOperacionStore
+    {
+        private readonly Dictionary<(string Clave, string Operacion), (string Huella, object Respuesta)> _registros = [];
+
+        public async Task<ResultadoIdempotente<TResponse>> EjecutarAsync<TResponse>(
+            string claveIdempotencia,
+            string operacion,
+            string huellaPayload,
+            int estadoHttpExito,
+            Func<CancellationToken, Task<TResponse>> ejecutarOperacionAsync,
+            CancellationToken cancellationToken = default)
+            where TResponse : class
+        {
+            if (_registros.TryGetValue((claveIdempotencia, operacion), out var existente))
+            {
+                if (!string.Equals(existente.Huella, huellaPayload, StringComparison.Ordinal))
+                {
+                    throw new IdempotencyKeyConflictoException(claveIdempotencia, operacion);
+                }
+
+                return new ResultadoIdempotente<TResponse>((TResponse)existente.Respuesta, 200, EsReintento: true);
+            }
+
+            var respuesta = await ejecutarOperacionAsync(cancellationToken);
+            _registros[(claveIdempotencia, operacion)] = (huellaPayload, respuesta);
+            return new ResultadoIdempotente<TResponse>(respuesta, estadoHttpExito, EsReintento: false);
+        }
+    }
+}

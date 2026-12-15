@@ -12,6 +12,7 @@ using Ascenso.Programas.Domain.Universidades.Agregados;
 using Ascenso.Programas.Domain.Universidades.Entidades;
 using Ascenso.Programas.Domain.Universidades.ObjetosValor;
 using Ascenso.Programas.Infrastructure.Persistence;
+using Ascenso.Programas.Infrastructure.Persistence.Entidades;
 using FluentAssertions;
 using MassTransit.EntityFrameworkCoreIntegration;
 using Microsoft.EntityFrameworkCore;
@@ -357,6 +358,50 @@ public sealed class ModeloPersistenciaProgramasTests
         var version = convocatoria.FindProperty(nameof(Convocatoria.Version));
         version.Should().NotBeNull();
         version!.IsConcurrencyToken.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Debe_ConfigurarEsquemaDeIdempotenciaYActivacionDeReservas_EnModeloEfCore()
+    {
+        using var contexto = CrearContextoModelo();
+        var modelo = contexto.GetService<IDesignTimeModel>().Model;
+
+        var idempotencia = modelo.FindEntityType(typeof(RegistroIdempotencia));
+        idempotencia.Should().NotBeNull();
+        idempotencia!.GetSchema().Should().Be(ProgramasDbContext.Esquema);
+        idempotencia.GetTableName().Should().Be("idempotencia_operaciones");
+        idempotencia.FindProperty(nameof(RegistroIdempotencia.Id))!.ValueGenerated.Should().Be(ValueGenerated.Never);
+        idempotencia.FindProperty(nameof(RegistroIdempotencia.RespuestaJson))!.GetColumnType().Should().Be("jsonb");
+        idempotencia.GetIndexes()
+            .Should().Contain(indice => indice.IsUnique
+                && indice.GetDatabaseName() == "ux_idempotencia_operaciones_clave_operacion");
+
+        var programa = modelo.FindEntityType(typeof(ProgramaBeca))!;
+        var comprometidoActivas = programa.FindProperty(nameof(ProgramaBeca.ComprometidoBecasActivas));
+        comprometidoActivas.Should().NotBeNull();
+        comprometidoActivas!.GetColumnName().Should().Be("comprometido_becas_activas");
+        comprometidoActivas.GetPrecision().Should().Be(18);
+        comprometidoActivas.GetScale().Should().Be(2);
+        programa.GetCheckConstraints().Select(restriccion => restriccion.Name)
+            .Should().Contain([
+                "ck_programa_beca_comprometido_activas_no_negativo",
+                "ck_programa_beca_presupuesto_dentro_de_limite"
+            ]);
+
+        var reserva = modelo.FindEntityType(typeof(ReservaPresupuestaria))!;
+        reserva.FindProperty(nameof(ReservaPresupuestaria.TipoReserva))!.GetColumnName().Should().Be("tipo_reserva");
+        reserva.FindProperty(nameof(ReservaPresupuestaria.Cupos))!.GetColumnName().Should().Be("cupos");
+        reserva.FindProperty(nameof(ReservaPresupuestaria.ExpiraEn))!.GetColumnType().Should().Be("timestamptz");
+        reserva.GetCheckConstraints()
+            .Single(restriccion => restriccion.Name == "ck_reserva_presupuestaria_estado_valido")
+            .Sql.Should().Contain("ACTIVADA");
+
+        var movimiento = modelo.FindEntityType(typeof(MovimientoPresupuestario))!;
+        var sqlTipoMovimiento = movimiento.GetCheckConstraints()
+            .Single(restriccion => restriccion.Name == "ck_movimiento_presupuestario_tipo_valido")
+            .Sql;
+        sqlTipoMovimiento.Should().Contain("CONFIRMACION_RESERVA");
+        sqlTipoMovimiento.Should().Contain("ACTIVACION_BECA");
     }
 
     private static IProperty ObtenerPropiedad(

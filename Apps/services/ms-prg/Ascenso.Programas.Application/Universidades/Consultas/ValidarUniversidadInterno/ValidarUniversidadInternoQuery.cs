@@ -1,0 +1,3 @@
+namespace Ascenso.Programas.Application.Universidades.Consultas.ValidarUniversidadInterno;
+
+public sealed record ValidarUniversidadInternoQuery(Guid UniversidadAliadaId);

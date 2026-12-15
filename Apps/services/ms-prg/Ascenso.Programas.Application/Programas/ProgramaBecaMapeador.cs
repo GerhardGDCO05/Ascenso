@@ -103,6 +103,24 @@ internal static class ProgramaBecaMapeador
             ABalanceResponse(programa),
             yaExistia);
 
+    public static string AEstadoReservaInterno(EstadoReservaPresupuestaria estado)
+        => estado switch
+        {
+            EstadoReservaPresupuestaria.Reservada => "PENDIENTE",
+            EstadoReservaPresupuestaria.Confirmada => "CONFIRMADA",
+            EstadoReservaPresupuestaria.Activada => "ACTIVADA",
+            EstadoReservaPresupuestaria.Liberada => "LIBERADA",
+            _ => throw new ArgumentOutOfRangeException(nameof(estado), "El estado de la reserva no es válido.")
+        };
+
+    public static ReservaPresupuestoInternaDto AReservaInternaDto(ReservaPresupuestaria reserva)
+        => new(
+            reserva.Id,
+            AEstadoReservaInterno(reserva.Estado),
+            reserva.Monto,
+            reserva.Cupos,
+            reserva.ExpiraEn);
+
     private static PoliticaCoberturaDto ADto(PoliticaCobertura politica)
         => new(
             politica.Modalidad.ACodigo(),

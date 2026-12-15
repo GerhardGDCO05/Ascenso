@@ -20,17 +20,23 @@ using Ascenso.Programas.Application.Donantes.Comandos.RegistrarDonante;
 using Ascenso.Programas.Application.Donantes.Consultas.ConsultarDonantes;
 using Ascenso.Programas.Application.Donantes.Consultas.ConsultarHistorialAportes;
 using Ascenso.Programas.Application.Donantes.Consultas.ObtenerDonantePorId;
+using Ascenso.Programas.Application.Programas.Comandos.ActivarReservaInterna;
 using Ascenso.Programas.Application.Programas.Comandos.AsignarPresupuestoDonantes;
 using Ascenso.Programas.Application.Programas.Comandos.CerrarPeriodoPrograma;
 using Ascenso.Programas.Application.Programas.Comandos.ConfigurarCriteriosElegibilidad;
+using Ascenso.Programas.Application.Programas.Comandos.ConfirmarReservaInterna;
 using Ascenso.Programas.Application.Programas.Comandos.ConfirmarReservaPresupuesto;
 using Ascenso.Programas.Application.Programas.Comandos.CrearProgramaBeca;
+using Ascenso.Programas.Application.Programas.Comandos.LiberarReservaInterna;
 using Ascenso.Programas.Application.Programas.Comandos.LiberarReservaPresupuesto;
 using Ascenso.Programas.Application.Programas.Comandos.ReajustarPresupuestoDonante;
+using Ascenso.Programas.Application.Programas.Comandos.ReservarPresupuestoInterno;
 using Ascenso.Programas.Application.Programas.Comandos.ReservarPresupuestoPrograma;
 using Ascenso.Programas.Application.Programas.Consultas.ConsultarMovimientosPresupuestarios;
 using Ascenso.Programas.Application.Programas.Consultas.ConsultarProgramas;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerBalancePrograma;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerCondicionesProgramaInterno;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerDisponibilidadProgramaInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerProgramaPorId;
 using Ascenso.Programas.Application.Universidades.Comandos.ActualizarCostoMatricula;
 using Ascenso.Programas.Application.Universidades.Comandos.AgregarCarreraElegible;
@@ -39,7 +45,9 @@ using Ascenso.Programas.Application.Universidades.Comandos.RegistrarNuevoConveni
 using Ascenso.Programas.Application.Universidades.Comandos.RegistrarUniversidadConvenio;
 using Ascenso.Programas.Application.Universidades.Consultas.ConsultarHistorialCostosCarrera;
 using Ascenso.Programas.Application.Universidades.Consultas.ConsultarUniversidades;
+using Ascenso.Programas.Application.Universidades.Consultas.ConsultarUniversidadesActivasInterno;
 using Ascenso.Programas.Application.Universidades.Consultas.ObtenerUniversidadPorId;
+using Ascenso.Programas.Application.Universidades.Consultas.ValidarUniversidadInterno;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -72,6 +80,8 @@ public static class DependencyInjection
         services.AddScoped<ConsultarUniversidadesQueryHandler>();
         services.AddScoped<ObtenerUniversidadPorIdQueryHandler>();
         services.AddScoped<ConsultarHistorialCostosCarreraQueryHandler>();
+        services.AddScoped<ConsultarUniversidadesActivasInternoQueryHandler>();
+        services.AddScoped<ValidarUniversidadInternoQueryHandler>();
 
         services.AddScoped<CrearProgramaBecaCommandHandler>();
         services.AddScoped<AsignarPresupuestoDonantesCommandHandler>();
@@ -81,11 +91,17 @@ public static class DependencyInjection
         services.AddScoped<ConfirmarReservaPresupuestoCommandHandler>();
         services.AddScoped<LiberarReservaPresupuestoCommandHandler>();
         services.AddScoped<CerrarPeriodoProgramaCommandHandler>();
+        services.AddScoped<ReservarPresupuestoInternoCommandHandler>();
+        services.AddScoped<ConfirmarReservaInternaCommandHandler>();
+        services.AddScoped<ActivarReservaInternaCommandHandler>();
+        services.AddScoped<LiberarReservaInternaCommandHandler>();
 
         services.AddScoped<ConsultarProgramasQueryHandler>();
         services.AddScoped<ObtenerProgramaPorIdQueryHandler>();
         services.AddScoped<ObtenerBalanceProgramaQueryHandler>();
         services.AddScoped<ConsultarMovimientosPresupuestariosQueryHandler>();
+        services.AddScoped<ObtenerCondicionesProgramaInternoQueryHandler>();
+        services.AddScoped<ObtenerDisponibilidadProgramaInternoQueryHandler>();
 
         services.AddSingleton<IRelojConvocatorias, RelojSistema>();
         services.AddScoped<ValidadorDisponibilidadConvocatoria>();
