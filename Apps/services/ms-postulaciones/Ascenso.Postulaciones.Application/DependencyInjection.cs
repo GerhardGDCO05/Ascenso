@@ -54,6 +54,7 @@ using Ascenso.Postulaciones.Application.Postulaciones.Comandos.SubsanarDocumento
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.VencerSubsanacionDocumentos;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ListarMisPostulaciones;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerMiPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerVerificacionElegibilidad;
 using Ascenso.Postulaciones.Application.Postulantes.Comandos.ActualizarPerfilSocioeconomico;
 using Ascenso.Postulaciones.Application.Postulantes.Comandos.RegistrarPostulante;
 using Ascenso.Postulaciones.Application.Postulantes.Consultas.ObtenerMiPerfil;
@@ -142,6 +143,7 @@ public static class DependencyInjection
         services.AddScoped<VencerSubsanacionDocumentosCommandHandler>();
         services.AddScoped<ListarMisPostulacionesQueryHandler>();
         services.AddScoped<ObtenerMiPostulacionQueryHandler>();
+        services.AddScoped<ObtenerVerificacionElegibilidadQueryHandler>();
 
         return services;
     }

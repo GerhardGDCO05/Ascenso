@@ -5,6 +5,7 @@ using Ascenso.Postulaciones.Application.Postulaciones.Comandos.RechazarDocumento
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.SubsanarDocumentoPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ListarMisPostulaciones;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerMiPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerVerificacionElegibilidad;
 using Ascenso.Postulaciones.Application.Postulaciones.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -28,6 +29,7 @@ public sealed class PostulacionesController : ControllerBase
 {
     private readonly ListarMisPostulacionesQueryHandler _listarMiasHandler;
     private readonly ObtenerMiPostulacionQueryHandler _obtenerMiaHandler;
+    private readonly ObtenerVerificacionElegibilidadQueryHandler _obtenerVerificacionHandler;
     private readonly AprobarDocumentoPostulacionCommandHandler _aprobarDocumentoHandler;
     private readonly RechazarDocumentoPostulacionCommandHandler _rechazarDocumentoHandler;
     private readonly SubsanarDocumentoPostulacionCommandHandler _subsanarDocumentoHandler;
@@ -36,6 +38,7 @@ public sealed class PostulacionesController : ControllerBase
     public PostulacionesController(
         ListarMisPostulacionesQueryHandler listarMiasHandler,
         ObtenerMiPostulacionQueryHandler obtenerMiaHandler,
+        ObtenerVerificacionElegibilidadQueryHandler obtenerVerificacionHandler,
         AprobarDocumentoPostulacionCommandHandler aprobarDocumentoHandler,
         RechazarDocumentoPostulacionCommandHandler rechazarDocumentoHandler,
         SubsanarDocumentoPostulacionCommandHandler subsanarDocumentoHandler,
@@ -45,6 +48,8 @@ public sealed class PostulacionesController : ControllerBase
             ?? throw new ArgumentNullException(nameof(listarMiasHandler));
         _obtenerMiaHandler = obtenerMiaHandler
             ?? throw new ArgumentNullException(nameof(obtenerMiaHandler));
+        _obtenerVerificacionHandler = obtenerVerificacionHandler
+            ?? throw new ArgumentNullException(nameof(obtenerVerificacionHandler));
         _aprobarDocumentoHandler = aprobarDocumentoHandler
             ?? throw new ArgumentNullException(nameof(aprobarDocumentoHandler));
         _rechazarDocumentoHandler = rechazarDocumentoHandler
@@ -79,6 +84,23 @@ public sealed class PostulacionesController : ControllerBase
     {
         var resultado = await _obtenerMiaHandler.HandleAsync(
             new ObtenerMiPostulacionQuery(postulacionId),
+            cancellationToken);
+
+        return Ok(resultado);
+    }
+
+    [HttpGet("{postulacionId:guid}/verificacion-elegibilidad")]
+    [ProducesResponseType(typeof(VerificacionElegibilidadDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<VerificacionElegibilidadDto>> ObtenerVerificacionElegibilidad(
+        Guid postulacionId,
+        CancellationToken cancellationToken = default)
+    {
+        var esCoordinador = User.IsInRole(PoliticasAutorizacionRubricas.RolCoordinadorPrograma);
+        var resultado = await _obtenerVerificacionHandler.HandleAsync(
+            new ObtenerVerificacionElegibilidadQuery(postulacionId, esCoordinador),
             cancellationToken);
 
         return Ok(resultado);

@@ -9,6 +9,7 @@ using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
 using Ascenso.Postulaciones.Application.Postulaciones.DTOs;
 using Ascenso.Postulaciones.Domain.Borradores.Agregados;
 using Ascenso.Postulaciones.Domain.Enums;
+using Ascenso.Postulaciones.Domain.Excepciones;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Domain.Interfaces.Contratos;
 using Ascenso.Postulaciones.Domain.Postulaciones.Agregados;
@@ -19,6 +20,7 @@ using Ascenso.Postulaciones.IntegrationTests.Compartido;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 
 namespace Ascenso.Postulaciones.IntegrationTests.Controllers;
 
@@ -100,6 +102,7 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         var convocatoriasClient = Substitute.For<IConvocatoriasClient>();
         var programasClient = Substitute.For<IProgramasClient>();
         var becasClient = Substitute.For<IBecasActivasClient>();
+        var catalogoClient = Substitute.For<ICatalogoAcademicoClient>();
         var auditoria = Substitute.For<IPublicadorAuditoria>();
         var eventos = Substitute.For<IPublicadorEventosPostulacion>();
 
@@ -112,7 +115,8 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             postulacionRepo,
             convocatoriasClient,
             programasClient,
-            becasClient);
+            becasClient,
+            catalogoAcademicoClient: catalogoClient);
 
         using var fabrica = CrearFabrica(
             postulanteRepo,
@@ -122,7 +126,8 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             programasClient,
             becasClient,
             auditoria,
-            eventos);
+            eventos,
+            catalogoAcademicoClient: catalogoClient);
         using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
 
         var respuesta = await cliente.PostAsync($"/api/v1/borradores-postulacion/{borrador.Id}/enviar", content: null);
@@ -130,7 +135,10 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         respuesta.StatusCode.Should().Be(HttpStatusCode.Created);
         var dto = await respuesta.Content.ReadFromJsonAsync<PostulacionDto>();
         dto.Should().NotBeNull();
-        dto!.Estado.Should().Be("RECIBIDA");
+        dto!.Estado.Should().Be("EN_VERIFICACION");
+        dto.EstadoElegibilidadAutomatica.Should().Be("APROBADA");
+        dto.VerificacionElegibilidad.Should().NotBeNull();
+        dto.VerificacionElegibilidad!.EsElegible.Should().BeTrue();
         dto.CodigoPostulacion.Should().StartWith("POST-2026-");
         dto.FechaEnvio.Should().Be(_ahora);
         dto.Documentos.Should().ContainSingle(d => d.Congelado && d.Estado == "CARGADO" && d.VersionActual == 1);
@@ -212,6 +220,7 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         var convocatoriasClient = Substitute.For<IConvocatoriasClient>();
         var programasClient = Substitute.For<IProgramasClient>();
         var becasClient = Substitute.For<IBecasActivasClient>();
+        var catalogoClient = Substitute.For<ICatalogoAcademicoClient>();
 
         ConfigurarEnvioExitoso(
             postulante,
@@ -222,7 +231,8 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             postulacionRepo,
             convocatoriasClient,
             programasClient,
-            becasClient);
+            becasClient,
+            catalogoAcademicoClient: catalogoClient);
 
         using var fabrica = CrearFabrica(
             postulanteRepo,
@@ -230,7 +240,8 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             postulacionRepo,
             convocatoriasClient,
             programasClient,
-            becasClient);
+            becasClient,
+            catalogoAcademicoClient: catalogoClient);
         using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
 
         var respuesta = await cliente.PostAsync($"/api/v1/borradores-postulacion/{borrador.Id}/enviar", content: null);
@@ -616,6 +627,226 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         dto.Documentos.Single().PuedeSubsanar.Should().BeTrue();
     }
 
+    [Fact]
+    public async Task PostEnviar_ConIncumplimientoPromedio_Retorna201CreatedConEstadoNoElegible()
+    {
+        var usuarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(usuarioId, promedioActual: 13.5m);
+        var convocatoria = CrearConvocatoria();
+        var borrador = CrearBorrador(postulante.Id, convocatoria, usuarioId, incluirObligatorios: true);
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var borradorRepo = Substitute.For<IBorradorPostulacionRepository>();
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        var convocatoriasClient = Substitute.For<IConvocatoriasClient>();
+        var programasClient = Substitute.For<IProgramasClient>();
+        var becasClient = Substitute.For<IBecasActivasClient>();
+        var catalogoClient = Substitute.For<ICatalogoAcademicoClient>();
+
+        ConfigurarEnvioExitoso(
+            postulante,
+            convocatoria,
+            borrador,
+            postulanteRepo,
+            borradorRepo,
+            postulacionRepo,
+            convocatoriasClient,
+            programasClient,
+            becasClient,
+            catalogoAcademicoClient: catalogoClient);
+
+        using var fabrica = CrearFabrica(
+            postulanteRepo,
+            borradorRepo,
+            postulacionRepo,
+            convocatoriasClient,
+            programasClient,
+            becasClient,
+            catalogoAcademicoClient: catalogoClient);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
+
+        var respuesta = await cliente.PostAsync($"/api/v1/borradores-postulacion/{borrador.Id}/enviar", content: null);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Created);
+        var dto = await respuesta.Content.ReadFromJsonAsync<PostulacionDto>();
+        dto.Should().NotBeNull();
+        dto!.Estado.Should().Be("NO_ELEGIBLE");
+        dto.CausaNoElegibilidad.Should().Be("REGLA_ELEGIBILIDAD");
+        dto.VerificacionElegibilidad.Should().NotBeNull();
+        dto.VerificacionElegibilidad!.EsElegible.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task PostEnviar_ElegibleSinRevisionDocumentalPrevia_Retorna201CreatedConEstadoEnEvaluacionYPublicaEvento()
+    {
+        var usuarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(usuarioId);
+        var convocatoria = CrearConvocatoria(requiereRevisionDocumentalPrevia: false);
+        var borrador = CrearBorrador(postulante.Id, convocatoria, usuarioId, incluirObligatorios: true);
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var borradorRepo = Substitute.For<IBorradorPostulacionRepository>();
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        var convocatoriasClient = Substitute.For<IConvocatoriasClient>();
+        var programasClient = Substitute.For<IProgramasClient>();
+        var becasClient = Substitute.For<IBecasActivasClient>();
+        var catalogoClient = Substitute.For<ICatalogoAcademicoClient>();
+        var eventos = Substitute.For<IPublicadorEventosPostulacion>();
+
+        ConfigurarEnvioExitoso(
+            postulante,
+            convocatoria,
+            borrador,
+            postulanteRepo,
+            borradorRepo,
+            postulacionRepo,
+            convocatoriasClient,
+            programasClient,
+            becasClient,
+            catalogoAcademicoClient: catalogoClient);
+
+        using var fabrica = CrearFabrica(
+            postulanteRepo,
+            borradorRepo,
+            postulacionRepo,
+            convocatoriasClient,
+            programasClient,
+            becasClient,
+            eventos: eventos,
+            catalogoAcademicoClient: catalogoClient);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
+
+        var respuesta = await cliente.PostAsync($"/api/v1/borradores-postulacion/{borrador.Id}/enviar", content: null);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Created);
+        var dto = await respuesta.Content.ReadFromJsonAsync<PostulacionDto>();
+        dto.Should().NotBeNull();
+        dto!.Estado.Should().Be("EN_EVALUACION");
+        await eventos.Received(1).PublicarPostulacionElegibleParaEvaluacionAsync(
+            Arg.Is<PostulacionElegibleParaEvaluacionEvento>(e => e.PostulacionId == dto.Id),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PostEnviar_CuandoCatalogoAcademicoFalla_Retorna503ServiceUnavailable()
+    {
+        var usuarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(usuarioId);
+        var convocatoria = CrearConvocatoria();
+        var borrador = CrearBorrador(postulante.Id, convocatoria, usuarioId, incluirObligatorios: true);
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var borradorRepo = Substitute.For<IBorradorPostulacionRepository>();
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        var convocatoriasClient = Substitute.For<IConvocatoriasClient>();
+        var programasClient = Substitute.For<IProgramasClient>();
+        var becasClient = Substitute.For<IBecasActivasClient>();
+        var catalogoClient = Substitute.For<ICatalogoAcademicoClient>();
+
+        ConfigurarEnvioExitoso(
+            postulante,
+            convocatoria,
+            borrador,
+            postulanteRepo,
+            borradorRepo,
+            postulacionRepo,
+            convocatoriasClient,
+            programasClient,
+            becasClient,
+            catalogoAcademicoClient: catalogoClient);
+
+        catalogoClient.ObtenerUniversidadAsync(postulante.UniversidadAliadaId, Arg.Any<CancellationToken>())
+            .ThrowsAsync(new DependenciaNoDisponibleException("MS-PRG no disponible"));
+
+        using var fabrica = CrearFabrica(
+            postulanteRepo,
+            borradorRepo,
+            postulacionRepo,
+            convocatoriasClient,
+            programasClient,
+            becasClient,
+            catalogoAcademicoClient: catalogoClient);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
+
+        var respuesta = await cliente.PostAsync($"/api/v1/borradores-postulacion/{borrador.Id}/enviar", content: null);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        await postulacionRepo.DidNotReceive().AgregarAsync(Arg.Any<Postulacion>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetVerificacionElegibilidad_ComoPropietarioYCoordinador_Retorna200Ok()
+    {
+        var propietarioId = Guid.NewGuid();
+        var coordinadorId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(propietarioId, promedioActual: 14.0m);
+        var convocatoria = CrearConvocatoria();
+        var borrador = CrearBorrador(postulante.Id, convocatoria, propietarioId, incluirObligatorios: true);
+        var postulacion = Postulacion.CrearDesdeBorrador(borrador, convocatoria.DocumentosRequeridos, propietarioId, _ahora);
+        var universidad = new UniversidadAliadaCatalogo(
+            postulante.UniversidadAliadaId,
+            "Universidad Mayor",
+            EstadoUniversidadAliada.Activa,
+            TieneConvenioVigente: true,
+            [new CarreraCatalogo(postulante.CarreraId, "Ingeniería", Activa: true)]);
+        var verificacion = Domain.Postulaciones.Servicios.MotorElegibilidadBasica.Evaluar(
+            postulacion.Id,
+            postulante,
+            convocatoria,
+            universidad,
+            new ProgramaBecaPolitica(convocatoria.ProgramaBecaId, ModalidadCobertura.Parcial, false),
+            [],
+            Domain.Comun.UsuarioSistema.Id,
+            _ahora);
+        postulacion.AplicarVerificacionElegibilidad(verificacion, true, Domain.Comun.UsuarioSistema.Id, _ahora);
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        postulanteRepo.ObtenerPorUsuarioIdAsync(propietarioId, Arg.Any<CancellationToken>()).Returns(postulante);
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(postulanteRepo: postulanteRepo, postulacionRepo: postulacionRepo);
+
+        using var clientePropietario = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, propietarioId);
+        var respPropietario = await clientePropietario.GetAsync($"/api/v1/postulaciones/{postulacion.Id}/verificacion-elegibilidad");
+        respPropietario.StatusCode.Should().Be(HttpStatusCode.OK);
+        var dtoPropietario = await respPropietario.Content.ReadFromJsonAsync<VerificacionElegibilidadDto>();
+        dtoPropietario.Should().NotBeNull();
+        dtoPropietario!.EsElegible.Should().BeFalse();
+        dtoPropietario.ReglasEvaluadas.Should().HaveCount(7);
+
+        using var clienteCoordinador = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+            fabrica,
+            coordinadorId,
+            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+        var respCoordinador = await clienteCoordinador.GetAsync($"/api/v1/postulaciones/{postulacion.Id}/verificacion-elegibilidad");
+        respCoordinador.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task GetVerificacionElegibilidad_ComoOtroPostulante_Retorna404NotFound()
+    {
+        var propietarioId = Guid.NewGuid();
+        var otroUsuarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(propietarioId);
+        var otroPostulante = CrearPostulanteCompleto(otroUsuarioId);
+        var convocatoria = CrearConvocatoria();
+        var borrador = CrearBorrador(postulante.Id, convocatoria, propietarioId, incluirObligatorios: true);
+        var postulacion = Postulacion.CrearDesdeBorrador(borrador, convocatoria.DocumentosRequeridos, propietarioId, _ahora);
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        postulanteRepo.ObtenerPorUsuarioIdAsync(otroUsuarioId, Arg.Any<CancellationToken>()).Returns(otroPostulante);
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(postulanteRepo: postulanteRepo, postulacionRepo: postulacionRepo);
+        using var clienteOtro = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, otroUsuarioId);
+
+        var respuesta = await clienteOtro.GetAsync($"/api/v1/postulaciones/{postulacion.Id}/verificacion-elegibilidad");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
     private WebApplicationFactory<Program> CrearFabrica(
         IPostulanteRepository? postulanteRepo = null,
         IBorradorPostulacionRepository? borradorRepo = null,
@@ -627,6 +858,7 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         IPublicadorEventosPostulacion? eventos = null,
         IVerificadorConflictoInteresDecisor? verificadorConflicto = null,
         IAlmacenamientoArchivosBorrador? almacenamiento = null,
+        ICatalogoAcademicoClient? catalogoAcademicoClient = null,
         FakeTimeProvider? reloj = null)
         => _fabricaBase.ConConfiguracion(
             servicios =>
@@ -680,6 +912,11 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
                 {
                     PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, almacenamiento);
                 }
+
+                if (catalogoAcademicoClient is not null)
+                {
+                    PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, catalogoAcademicoClient);
+                }
             },
             reloj ?? new FakeTimeProvider(_ahora));
 
@@ -717,7 +954,8 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         IProgramasClient programasClient,
         IBecasActivasClient becasClient,
         ModalidadCobertura modalidadDestino = ModalidadCobertura.Parcial,
-        IReadOnlyList<BecaActivaInformacion>? becasActivas = null)
+        IReadOnlyList<BecaActivaInformacion>? becasActivas = null,
+        ICatalogoAcademicoClient? catalogoAcademicoClient = null)
     {
         postulanteRepo.ObtenerPorUsuarioIdAsync(postulante.UsuarioId, Arg.Any<CancellationToken>()).Returns(postulante);
         borradorRepo.ObtenerParaActualizarPorIdAsync(borrador.Id, Arg.Any<CancellationToken>()).Returns(borrador);
@@ -728,6 +966,13 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             .Returns(new ProgramaBecaPolitica(convocatoria.ProgramaBecaId, modalidadDestino, false));
         becasClient.ConsultarActivasAsync(postulante.Id, convocatoria.PeriodoAcademicoId, Arg.Any<CancellationToken>())
             .Returns(becasActivas ?? Array.Empty<BecaActivaInformacion>());
+        catalogoAcademicoClient?.ObtenerUniversidadAsync(postulante.UniversidadAliadaId, Arg.Any<CancellationToken>())
+            .Returns(new UniversidadAliadaCatalogo(
+                postulante.UniversidadAliadaId,
+                "Universidad Mayor",
+                EstadoUniversidadAliada.Activa,
+                TieneConvenioVigente: true,
+                [new CarreraCatalogo(postulante.CarreraId, "Ingeniería", Activa: true)]));
     }
 
     private static async Task VerificarCodigoErrorAsync(HttpResponseMessage respuesta, string codigoEsperado)
@@ -782,14 +1027,15 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             Guid.NewGuid(),
             CondicionAcademicaIngreso.Admitido,
             aceptaTratamientoDatos: true,
-            _ahora.AddDays(-5));
+            _ahora.AddDays(-5),
+            fechaNacimiento: new DateOnly(2005, 5, 10));
 
-    private static Postulante CrearPostulanteCompleto(Guid usuarioId)
+    private static Postulante CrearPostulanteCompleto(Guid usuarioId, decimal promedioActual = 17.5m)
     {
         var postulante = CrearPostulanteIncompleto(usuarioId);
         postulante.RegistrarPerfilSocioeconomico(
             EstadoCivil.Soltero,
-            17.5m,
+            promedioActual,
             false,
             Ocupacion.Estudiante,
             0m,
@@ -801,7 +1047,8 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
 
     private static ConvocatoriaInformacion CrearConvocatoria(
         DateTimeOffset? apertura = null,
-        DateTimeOffset? cierre = null)
+        DateTimeOffset? cierre = null,
+        bool requiereRevisionDocumentalPrevia = true)
     {
         var fechaApertura = apertura ?? _ahora.AddDays(-5);
         var fechaCierre = cierre ?? _ahora.AddDays(5);
@@ -818,7 +1065,7 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             fechaCierre.AddDays(1),
             fechaCierre.AddDays(2),
             fechaCierre.AddDays(8),
-            true,
+            requiereRevisionDocumentalPrevia,
             15,
             new CriteriosElegibilidadConvocatoria(15m, 18, 30, 1000m, [], []),
             [

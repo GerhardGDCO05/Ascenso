@@ -25,6 +25,7 @@ public sealed class PostulacionRepository : IPostulacionRepository
             .AsSplitQuery()
             .Include(p => p.Documentos)
             .ThenInclude(d => d.Historial)
+            .Include(p => p.VerificacionesElegibilidad)
             .SingleOrDefaultAsync(p => p.Id == postulacionId, cancellationToken);
 
     public Task<Postulacion?> ObtenerParaActualizarPorIdAsync(
@@ -34,6 +35,7 @@ public sealed class PostulacionRepository : IPostulacionRepository
             .AsSplitQuery()
             .Include(p => p.Documentos)
             .ThenInclude(d => d.Historial)
+            .Include(p => p.VerificacionesElegibilidad)
             .SingleOrDefaultAsync(p => p.Id == postulacionId, cancellationToken);
 
     public Task<Postulacion?> ObtenerPorPostulanteYConvocatoriaAsync(
@@ -45,6 +47,7 @@ public sealed class PostulacionRepository : IPostulacionRepository
             .AsSplitQuery()
             .Include(p => p.Documentos)
             .ThenInclude(d => d.Historial)
+            .Include(p => p.VerificacionesElegibilidad)
             .SingleOrDefaultAsync(
                 p => p.PostulanteId == postulanteId && p.ConvocatoriaId == convocatoriaId,
                 cancellationToken);
@@ -57,6 +60,7 @@ public sealed class PostulacionRepository : IPostulacionRepository
             .AsSplitQuery()
             .Include(p => p.Documentos)
             .ThenInclude(d => d.Historial)
+            .Include(p => p.VerificacionesElegibilidad)
             .Where(p => p.PostulanteId == postulanteId)
             .OrderByDescending(p => p.FechaEnvio)
             .ToArrayAsync(cancellationToken);

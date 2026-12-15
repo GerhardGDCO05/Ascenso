@@ -9,7 +9,7 @@
   - [x] HU 2.2: Visualización de convocatorias vigentes e inicio/retomado de borrador de postulación (`rf2-2-int1-mspos` en MS-POS, 2026-12-02)
 - [ ] **RF-03**: Carga de documentos de soporte (HU 3.1 implementada en MS-PRG; HU 3.2 y 3.3 pendientes en MS-POS)
   - [x] HU 3.1: Configuración de documentos requeridos por convocatoria (`rf3-1-int1-msprg` en MS-PRG, 2026-12-05)
-- [ ] **RF-04**: Verificación automática de elegibilidad básica (Microservicio POS)
+- [x] **RF-04**: Verificación automática de elegibilidad básica (Microservicio POS)
 - [ ] **RF-05**: Retiro voluntario de postulación (Microservicio POS)
 - [ ] **RF-32**: Mensajería de postulantes hacia la Fundación (Microservicio PLT)
 - [ ] **RF-37**: Gestión de usuarios internos y permisos RBAC (Microservicio PLT)

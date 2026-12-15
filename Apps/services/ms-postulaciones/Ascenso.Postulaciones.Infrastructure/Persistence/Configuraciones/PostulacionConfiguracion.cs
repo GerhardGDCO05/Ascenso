@@ -118,6 +118,16 @@ internal sealed class PostulacionConfiguracion : IEntityTypeConfiguration<Postul
             .HasField("_documentos")
             .UsePropertyAccessMode(PropertyAccessMode.Field);
 
+        builder.HasMany(postulacion => postulacion.VerificacionesElegibilidad)
+            .WithOne()
+            .HasForeignKey(verificacion => verificacion.PostulacionId)
+            .HasConstraintName("fk_verificaciones_elegibilidad_postulaciones")
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(postulacion => postulacion.VerificacionesElegibilidad)
+            .HasField("_verificacionesElegibilidad")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
         builder.HasIndex(postulacion => new { postulacion.PostulanteId, postulacion.ConvocatoriaId })
             .IsUnique()
             .HasDatabaseName(TraductorExcepcionesPersistencia.IndicePostulacionPostulanteConvocatoriaUnico);

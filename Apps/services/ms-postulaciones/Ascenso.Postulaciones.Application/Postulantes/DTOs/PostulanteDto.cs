@@ -23,4 +23,5 @@ public sealed record class PostulanteDto(
     IReadOnlyList<MiembroFamiliarDto> MiembrosFamiliares,
     string EstadoPerfil,
     bool AceptaTratamientoDatos,
-    DateTimeOffset FechaRegistro);
+    DateTimeOffset FechaRegistro,
+    DateOnly? FechaNacimiento = null);
