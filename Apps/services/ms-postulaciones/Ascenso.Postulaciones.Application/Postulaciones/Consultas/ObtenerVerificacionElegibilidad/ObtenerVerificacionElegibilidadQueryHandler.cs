@@ -34,20 +34,17 @@ public sealed class ObtenerVerificacionElegibilidadQueryHandler
 
         await _validator.ValidateAndThrowAsync(query, cancellationToken);
 
-        _usuarioActual.ObtenerUsuarioIdRequerido();
+        var usuarioId = _usuarioActual.ObtenerUsuarioIdRequerido();
 
         var postulacion = await _postulacionRepository.ObtenerPorIdAsync(query.PostulacionId, cancellationToken)
             ?? throw new PostulacionNoEncontradaException();
 
-        if (!query.PermitirAccesoCoordinador)
+        if (!query.PermitirAccesoAdministrativo)
         {
-            var usuarioId = _usuarioActual.ObtenerUsuarioIdRequerido();
-            var postulante = await _postulanteRepository.ObtenerPorUsuarioIdAsync(usuarioId, cancellationToken)
-                ?? throw new PostulacionNoEncontradaException();
-
-            if (postulacion.PostulanteId != postulante.Id)
+            var postulante = await _postulanteRepository.ObtenerPorUsuarioIdAsync(usuarioId, cancellationToken);
+            if (postulante is null || postulacion.PostulanteId != postulante.Id)
             {
-                throw new PostulacionNoEncontradaException();
+                throw new AccesoVerificacionElegibilidadDenegadoException();
             }
         }
 
@@ -55,6 +52,6 @@ public sealed class ObtenerVerificacionElegibilidadQueryHandler
             ?? throw new PostulacionNoEncontradaException(
                 "La postulación aún no cuenta con un dictamen de verificación de elegibilidad.");
 
-        return verificacion.ADto();
+        return verificacion.ADto(postulacion);
     }
 }

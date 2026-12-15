@@ -84,7 +84,7 @@ public static class PostulacionMapeador
                 .OrderBy(d => d.FechaCarga)
                 .Select(d => d.ADto(ahoraUtc, postulacion.Estado))
                 .ToArray(),
-            postulacion.UltimaVerificacionElegibilidad?.ADto());
+            postulacion.UltimaVerificacionElegibilidad?.ADto(postulacion));
     }
 
     public static DetalleReglaEvaluadaDto ADto(this DetalleReglaEvaluada detalle)
@@ -100,9 +100,32 @@ public static class PostulacionMapeador
             detalle.Mensaje);
     }
 
-    public static VerificacionElegibilidadDto ADto(this VerificacionElegibilidad verificacion)
+    public static VerificacionElegibilidadDto ADto(
+        this VerificacionElegibilidad verificacion,
+        Postulacion postulacion)
     {
         ArgumentNullException.ThrowIfNull(verificacion);
+        ArgumentNullException.ThrowIfNull(postulacion);
+
+        var reglasEvaluadas = verificacion.ReglasEvaluadas
+            .Select(r => r.ADto())
+            .ToArray();
+
+        var reglasIncumplidas = verificacion.EsElegible
+            ? Array.Empty<DetalleReglaEvaluadaDto>()
+            : verificacion.ReglasEvaluadas
+                .Where(r => r.EsExcluyente && !r.Cumple)
+                .Select(r => r.ADto())
+                .ToArray();
+
+        var puedeConsultarFundacion = postulacion.Estado == EstadoPostulacion.NoElegible
+            && postulacion.CausaNoElegibilidad == CausaNoElegibilidad.ReglaElegibilidad;
+
+        var urlCanalConsultas = puedeConsultarFundacion
+            ? $"/postulaciones/{postulacion.Id}/consultas"
+            : null;
+
+        var mensajeEstadoPostulante = ResolverMensajeEstadoPostulante(postulacion, verificacion);
 
         return new VerificacionElegibilidadDto(
             verificacion.Id,
@@ -115,9 +138,36 @@ public static class PostulacionMapeador
             verificacion.CoordinadorAnuladorId,
             verificacion.JustificacionAnulacion,
             verificacion.FechaAnulacion,
-            verificacion.ReglasEvaluadas
-                .Select(r => r.ADto())
-                .ToArray());
+            reglasEvaluadas,
+            postulacion.Estado.ACodigo(),
+            postulacion.CausaNoElegibilidad?.ACodigo(),
+            reglasIncumplidas,
+            mensajeEstadoPostulante,
+            puedeConsultarFundacion,
+            urlCanalConsultas);
+    }
+
+    private static string ResolverMensajeEstadoPostulante(
+        Postulacion postulacion,
+        VerificacionElegibilidad verificacion)
+    {
+        if (postulacion.Estado == EstadoPostulacion.NoElegible
+            && postulacion.CausaNoElegibilidad == CausaNoElegibilidad.ReglaElegibilidad)
+        {
+            return "Tu postulación fue dictaminada como No elegible por incumplimiento de uno o más requisitos básicos de la convocatoria. Revisa el detalle de reglas incumplidas o contacta a la Fundación si consideras que existe un error o caso límite.";
+        }
+
+        if (postulacion.Estado == EstadoPostulacion.EnVerificacion && verificacion.AnuladaPorCoordinador)
+        {
+            return "El dictamen previo de no elegibilidad fue anulado por el coordinador del programa. Tu postulación se encuentra en verificación.";
+        }
+
+        return postulacion.Estado switch
+        {
+            EstadoPostulacion.EnVerificacion => "Tu postulación superó la verificación automática de requisitos básicos y se encuentra pendiente de revisión documental.",
+            EstadoPostulacion.EnEvaluacion => "Tu postulación superó la verificación automática de elegibilidad y avanzó a la etapa de evaluación.",
+            _ => "El resultado de verificación automática de tu postulación fue registrado."
+        };
     }
 
     public static PostulacionResumenDto AResumenDto(this Postulacion postulacion)

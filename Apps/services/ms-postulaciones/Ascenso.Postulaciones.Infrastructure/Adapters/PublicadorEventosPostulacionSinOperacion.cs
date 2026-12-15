@@ -1,3 +1,4 @@
+using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Domain.Postulaciones.Eventos;
 using Microsoft.Extensions.Logging;
@@ -34,11 +35,11 @@ public sealed class PublicadorEventosPostulacionSinOperacion : IPublicadorEvento
             new EventId(3403, nameof(PublicarSubsanacionReabiertaAsync)),
             "Evento SubsanacionDocumentalReabierta emitido para postulación {PostulacionId}, nueva fecha límite {NuevaFechaLimite}, documentos reabiertos {CantidadDocumentos}.");
 
-    private static readonly Action<ILogger, Guid, string, string?, Exception?> _logDictaminadaNoElegible =
-        LoggerMessage.Define<Guid, string, string?>(
+    private static readonly Action<ILogger, Guid, Guid, string, string, Exception?> _logDictaminadaNoElegible =
+        LoggerMessage.Define<Guid, Guid, string, string>(
             LogLevel.Information,
             new EventId(4101, nameof(PublicarPostulacionDictaminadaNoElegibleAsync)),
-            "Evento PostulacionDictaminadaNoElegible emitido para postulación {PostulacionId} ({CodigoPostulacion}), motivo {Motivo}.");
+            "Evento PostulacionDictaminadaNoElegible ({EventId}) emitido para postulación {PostulacionId} ({CodigoPostulacion}), reglas incumplidas [{Reglas}].");
 
     private static readonly Action<ILogger, Guid, string, Guid, Exception?> _logElegibleParaEvaluacion =
         LoggerMessage.Define<Guid, string, Guid>(
@@ -132,9 +133,10 @@ public sealed class PublicadorEventosPostulacionSinOperacion : IPublicadorEvento
 
         _logDictaminadaNoElegible(
             _logger,
+            evento.EventId,
             evento.PostulacionId,
             evento.CodigoPostulacion,
-            evento.MotivoNoElegibilidad,
+            string.Join(",", evento.CodigosReglasIncumplidas.Select(c => c.ACodigo())),
             null);
 
         return Task.CompletedTask;

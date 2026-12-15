@@ -68,7 +68,7 @@ public static class MotorElegibilidadBasica
             ? "Universidad aliada activa con convenio vigente"
             : $"Universidad aliada activa con convenio vigente dentro de {criterios.UniversidadesPermitidasIds.Count} permitida(s)";
 
-        var valorObtenido = $"{universidad.Nombre} ({universidad.Estado.ACodigo()}, convenio={(universidad.TieneConvenioVigente ? "VIGENTE" : "NO_VIGENTE")})";
+        var valorObtenido = $"{universidad.Nombre} ({universidad.Estado.ACodigo()}, {(universidad.TieneConvenioVigente ? "convenio vigente" : "sin convenio vigente")})";
 
         var mensaje = cumple
             ? "La universidad aliada posee convenio vigente y está habilitada para la convocatoria."
@@ -102,8 +102,8 @@ public static class MotorElegibilidadBasica
             : $"Carrera activa dentro de {criterios.CarrerasPermitidasIds.Count} permitida(s)";
 
         var valorObtenido = carrera is null
-            ? "CARRERA_NO_ENCONTRADA"
-            : $"{carrera.Nombre} (activa={carrera.Activa})";
+            ? "Carrera no registrada en la universidad"
+            : $"{carrera.Nombre} ({(carrera.Activa ? "activa" : "inactiva")})";
 
         var mensaje = cumple
             ? "La carrera declarada es elegible para la convocatoria."

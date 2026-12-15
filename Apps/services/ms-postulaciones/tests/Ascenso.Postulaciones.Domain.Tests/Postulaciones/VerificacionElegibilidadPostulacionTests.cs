@@ -43,11 +43,51 @@ public sealed class VerificacionElegibilidadPostulacionTests
         postulacion.CausaNoElegibilidad.Should().Be(CausaNoElegibilidad.ReglaElegibilidad);
         postulacion.UltimaVerificacionElegibilidad.Should().Be(verificacion);
 
-        postulacion.EventosDominio.OfType<PostulacionDictaminadaNoElegibleEvento>()
-            .Should().ContainSingle(e =>
-                e.PostulacionId == postulacion.Id
-                && e.CausaNoElegibilidad == CausaNoElegibilidad.ReglaElegibilidad
-                && e.MotivoNoElegibilidad.Contains("12.00"));
+        var evento = postulacion.EventosDominio.OfType<PostulacionDictaminadaNoElegibleEvento>()
+            .Should().ContainSingle().Which;
+        evento.EventId.Should().NotBeEmpty();
+        evento.PostulacionId.Should().Be(postulacion.Id);
+        evento.CausaNoElegibilidad.Should().Be(CausaNoElegibilidad.ReglaElegibilidad);
+        evento.CodigosReglasIncumplidas.Should().Equal(CodigoReglaElegibilidad.PromedioMinimo);
+        evento.UrlAccion.Should().Be($"/postulaciones/{postulacion.Id}/verificacion-elegibilidad");
+        evento.PermiteConsultaMensajeria.Should().BeTrue();
+        evento.VersionAgregado.Should().Be(postulacion.Version);
+    }
+
+    [Fact]
+    public void AplicarVerificacionElegibilidad_PorExcesoIngresoFamiliar_EventoNoContieneMontosNiDatosFamiliares()
+    {
+        var (postulante, convocatoria, postulacion, universidad) = CrearEscenario(
+            promedio: 17.50m,
+            requiereRevisionPrevia: true,
+            ingresoPostulante: 1500.00m);
+        var verificacion = MotorElegibilidadBasica.Evaluar(
+            postulacion.Id,
+            postulante,
+            convocatoria,
+            universidad,
+            new ProgramaBecaPolitica(_programaId, ModalidadCobertura.Parcial, false),
+            [],
+            _sistemaId,
+            _ahora);
+
+        postulacion.AplicarVerificacionElegibilidad(verificacion, convocatoria.RequiereRevisionDocumentalPrevia, _sistemaId, _ahora);
+
+        var evento = postulacion.EventosDominio.OfType<PostulacionDictaminadaNoElegibleEvento>()
+            .Should().ContainSingle().Which;
+        evento.CodigosReglasIncumplidas.Should().Equal(CodigoReglaElegibilidad.TopeIngresoFamiliar);
+        evento.ResumenSinPii.Should().NotContain("1500");
+        evento.ResumenSinPii.Should().NotContain("1000");
+        evento.UrlAccion.Should().NotContain("1500");
+    }
+
+    [Fact]
+    public void AccesoVerificacionElegibilidadDenegadoException_ConstructorPorDefecto_Retorna403YCodigoEsperado()
+    {
+        var excepcion = new AccesoVerificacionElegibilidadDenegadoException();
+
+        excepcion.EstadoHttp.Should().Be(403);
+        excepcion.Codigo.Should().Be("ACCESO_VERIFICACION_ELEGIBILIDAD_DENEGADO");
     }
 
     [Fact]
@@ -118,7 +158,7 @@ public sealed class VerificacionElegibilidadPostulacionTests
     }
 
     private static (Postulante Postulante, ConvocatoriaInformacion Convocatoria, Postulacion Postulacion, UniversidadAliadaCatalogo Universidad)
-        CrearEscenario(decimal promedio, bool requiereRevisionPrevia)
+        CrearEscenario(decimal promedio, bool requiereRevisionPrevia, decimal ingresoPostulante = 0m)
     {
         var postulante = Postulante.Crear(
             personaId: null,
@@ -138,9 +178,9 @@ public sealed class VerificacionElegibilidadPostulacionTests
         postulante.RegistrarPerfilSocioeconomico(
             EstadoCivil.Soltero,
             promedio,
-            false,
-            Ocupacion.Estudiante,
-            0m,
+            ingresoPostulante > 0m,
+            ingresoPostulante > 0m ? Ocupacion.Empleado : Ocupacion.Estudiante,
+            ingresoPostulante,
             [],
             _usuarioId,
             _ahora.AddDays(-4));
