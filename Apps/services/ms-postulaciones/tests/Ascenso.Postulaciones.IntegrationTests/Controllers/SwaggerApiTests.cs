@@ -1061,6 +1061,30 @@ public sealed class SwaggerApiTests : IClassFixture<WebApplicationFactory<Progra
             ["200", "400", "401", "404"],
             "PostulacionDto");
 
+        VerificarRespuestasConEsquema(
+            rutas.GetProperty("/api/v1/postulaciones/{postulacionId}/documentos/{documentoRequeridoId}/aprobar").GetProperty("post"),
+            "200",
+            ["200", "400", "401", "403", "404", "409", "503"],
+            "PostulacionDto");
+
+        VerificarRespuestasConEsquema(
+            rutas.GetProperty("/api/v1/postulaciones/{postulacionId}/documentos/{documentoRequeridoId}/rechazar").GetProperty("post"),
+            "200",
+            ["200", "400", "401", "403", "404", "409", "422", "503"],
+            "DocumentoPostulacionDto");
+
+        VerificarRespuestasConEsquema(
+            rutas.GetProperty("/api/v1/postulaciones/{postulacionId}/documentos/{documentoRequeridoId}/subsanar").GetProperty("put"),
+            "200",
+            ["200", "400", "401", "404", "409", "422", "503"],
+            "DocumentoPostulacionDto");
+
+        VerificarRespuestasConEsquema(
+            rutas.GetProperty("/api/v1/postulaciones/{postulacionId}/reabrir-subsanacion").GetProperty("post"),
+            "200",
+            ["200", "400", "401", "403", "404", "409", "422"],
+            "PostulacionDto");
+
         var esquemas = raiz.GetProperty("components").GetProperty("schemas");
         esquemas.TryGetProperty("IniciarORetomarBorradorRequest", out _).Should().BeTrue();
         esquemas.TryGetProperty("BorradorPostulacionDto", out _).Should().BeTrue();
@@ -1071,6 +1095,9 @@ public sealed class SwaggerApiTests : IClassFixture<WebApplicationFactory<Progra
         esquemas.TryGetProperty("PostulacionDto", out _).Should().BeTrue();
         esquemas.TryGetProperty("PostulacionResumenDto", out _).Should().BeTrue();
         esquemas.TryGetProperty("DocumentoPostulacionDto", out _).Should().BeTrue();
+        esquemas.TryGetProperty("HistorialDocumentoPostulacionDto", out _).Should().BeTrue();
+        esquemas.TryGetProperty("RechazarDocumentoPostulacionRequest", out _).Should().BeTrue();
+        esquemas.TryGetProperty("ReabrirSubsanacionDocumentalRequest", out _).Should().BeTrue();
     }
 
     private static void VerificarRespuestas(

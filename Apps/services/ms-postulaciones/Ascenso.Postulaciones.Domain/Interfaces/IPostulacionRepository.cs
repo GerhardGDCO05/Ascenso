@@ -11,6 +11,10 @@ public interface IPostulacionRepository
         Guid postulacionId,
         CancellationToken cancellationToken = default);
 
+    Task<Postulacion?> ObtenerParaActualizarPorIdAsync(
+        Guid postulacionId,
+        CancellationToken cancellationToken = default);
+
     Task<Postulacion?> ObtenerPorPostulanteYConvocatoriaAsync(
         Guid postulanteId,
         Guid convocatoriaId,
@@ -18,6 +22,10 @@ public interface IPostulacionRepository
 
     Task<IReadOnlyList<Postulacion>> ListarPorPostulanteAsync(
         Guid postulanteId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Postulacion>> ListarConSubsanacionVencidaAsync(
+        DateTimeOffset ahoraUtc,
         CancellationToken cancellationToken = default);
 
     Task AgregarAsync(

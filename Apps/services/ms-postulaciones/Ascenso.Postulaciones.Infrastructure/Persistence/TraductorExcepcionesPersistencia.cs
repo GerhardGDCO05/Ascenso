@@ -27,6 +27,7 @@ internal static class TraductorExcepcionesPersistencia
     public const string IndicePostulacionPostulanteConvocatoriaUnico = "ux_postulaciones_postulante_convocatoria";
     public const string IndicePostulacionCodigoUnico = "ux_postulaciones_codigo";
     public const string IndiceDocumentoPostulacionRequeridoUnico = "ux_documentos_postulacion_documento_requerido";
+    public const string IndiceHistorialDocumentoVersionUnica = "ux_historial_documentos_postulacion_version";
 
     public static Exception? TraducirSiAplica(DbUpdateException excepcion)
     {
@@ -137,6 +138,13 @@ internal static class TraductorExcepcionesPersistencia
         {
             return new ExcepcionConflictoConcurrencia(
                 "Ya existe un documento congelado para ese requisito en la postulación.",
+                ExcepcionConflictoConcurrencia.CodigoRestriccionUnicidad);
+        }
+
+        if (string.Equals(pg.ConstraintName, IndiceHistorialDocumentoVersionUnica, StringComparison.OrdinalIgnoreCase))
+        {
+            return new ExcepcionConflictoConcurrencia(
+                "Ya existe la versión indicada en el historial inmutable del documento.",
                 ExcepcionConflictoConcurrencia.CodigoRestriccionUnicidad);
         }
 

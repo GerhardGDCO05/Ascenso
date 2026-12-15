@@ -36,4 +36,12 @@ public sealed class PublicadorAuditoriaSinOperacion : IPublicadorAuditoria
         ArgumentNullException.ThrowIfNull(evento);
         return Task.CompletedTask;
     }
+
+    public Task PublicarRevisionDocumentalAsync(
+        EventoAuditoriaRevisionDocumental evento,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+        return Task.CompletedTask;
+    }
 }

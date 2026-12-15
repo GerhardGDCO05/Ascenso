@@ -84,7 +84,7 @@ public sealed class PostulacionPostgreSqlTests
         postulacionPersistida.Documentos.Should().ContainSingle(d =>
             d.DocumentoRequeridoId == reqId
             && d.Congelado
-            && d.Estado == EstadoDocumentoPostulacion.Congelado
+            && d.Estado == EstadoDocumentoPostulacion.Cargado
             && d.NombreArchivoOriginal == "cedula.pdf");
     }
 

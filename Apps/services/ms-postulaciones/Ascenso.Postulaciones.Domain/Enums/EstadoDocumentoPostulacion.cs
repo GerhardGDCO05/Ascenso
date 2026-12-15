@@ -1,11 +1,14 @@
 namespace Ascenso.Postulaciones.Domain.Enums;
 
 /// <summary>
-/// Estado de revisión e inmutabilidad de un documento adjunto a una postulación formal.
+/// Los 6 estados oficiales de revisión y subsanación de un documento de postulación según DDD V7.
 /// </summary>
 public enum EstadoDocumentoPostulacion
 {
-    Congelado,
-    Verificado,
-    Rechazado
+    Cargado,
+    EnRevision,
+    Aprobado,
+    Rechazado,
+    Corregido,
+    NoSubsanado
 }

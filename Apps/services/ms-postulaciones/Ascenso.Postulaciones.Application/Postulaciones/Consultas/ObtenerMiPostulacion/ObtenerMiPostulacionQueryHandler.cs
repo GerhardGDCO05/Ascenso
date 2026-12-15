@@ -12,17 +12,20 @@ public sealed class ObtenerMiPostulacionQueryHandler
     private readonly IUsuarioActual _usuarioActual;
     private readonly IPostulanteRepository _postulanteRepository;
     private readonly IPostulacionRepository _postulacionRepository;
+    private readonly TimeProvider _timeProvider;
     private readonly IValidator<ObtenerMiPostulacionQuery> _validator;
 
     public ObtenerMiPostulacionQueryHandler(
         IUsuarioActual usuarioActual,
         IPostulanteRepository postulanteRepository,
         IPostulacionRepository postulacionRepository,
+        TimeProvider timeProvider,
         IValidator<ObtenerMiPostulacionQuery> validator)
     {
         _usuarioActual = usuarioActual ?? throw new ArgumentNullException(nameof(usuarioActual));
         _postulanteRepository = postulanteRepository ?? throw new ArgumentNullException(nameof(postulanteRepository));
         _postulacionRepository = postulacionRepository ?? throw new ArgumentNullException(nameof(postulacionRepository));
+        _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
         _validator = validator ?? throw new ArgumentNullException(nameof(validator));
     }
 
@@ -45,6 +48,6 @@ public sealed class ObtenerMiPostulacionQueryHandler
             throw new PostulacionNoEncontradaException();
         }
 
-        return postulacion.ADto();
+        return postulacion.ADto(_timeProvider.GetUtcNow());
     }
 }

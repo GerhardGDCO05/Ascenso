@@ -6,9 +6,7 @@ namespace Ascenso.Postulaciones.Infrastructure.Adapters;
 
 /// <summary>
 /// Adaptador desacoplado por defecto para la publicación asíncrona de eventos
-/// del ciclo de vida de la postulación (<c>PostulacionRecibida</c>).
-/// Registra la emisión estructurada en logs y queda listo para reemplazarse por
-/// un adaptador de mensajería cuando se habilite el broker de eventos.
+/// del ciclo de vida de la postulación (<c>PostulacionRecibida</c>, revisión y subsanación documental).
 /// </summary>
 public sealed class PublicadorEventosPostulacionSinOperacion : IPublicadorEventosPostulacion
 {
@@ -17,6 +15,24 @@ public sealed class PublicadorEventosPostulacionSinOperacion : IPublicadorEvento
             LogLevel.Information,
             new EventId(3301, nameof(PublicarPostulacionRecibidaAsync)),
             "Evento PostulacionRecibida emitido para postulación {PostulacionId} ({CodigoPostulacion}) en convocatoria {ConvocatoriaId} a las {FechaEnvio}.");
+
+    private static readonly Action<ILogger, Guid, Guid, DateTimeOffset, Exception?> _logDocumentoRechazado =
+        LoggerMessage.Define<Guid, Guid, DateTimeOffset>(
+            LogLevel.Information,
+            new EventId(3401, nameof(PublicarDocumentoRechazadoAsync)),
+            "Evento DocumentoPostulacionRechazado emitido para postulación {PostulacionId}, documento requerido {DocumentoRequeridoId}, límite {FechaLimite}.");
+
+    private static readonly Action<ILogger, Guid, Guid, int, Exception?> _logDocumentoSubsanado =
+        LoggerMessage.Define<Guid, Guid, int>(
+            LogLevel.Information,
+            new EventId(3402, nameof(PublicarDocumentoSubsanadoAsync)),
+            "Evento DocumentoPostulacionSubsanado emitido para postulación {PostulacionId}, documento requerido {DocumentoRequeridoId}, versión {Version}.");
+
+    private static readonly Action<ILogger, Guid, DateTimeOffset, int, Exception?> _logSubsanacionReabierta =
+        LoggerMessage.Define<Guid, DateTimeOffset, int>(
+            LogLevel.Information,
+            new EventId(3403, nameof(PublicarSubsanacionReabiertaAsync)),
+            "Evento SubsanacionDocumentalReabierta emitido para postulación {PostulacionId}, nueva fecha límite {NuevaFechaLimite}, documentos reabiertos {CantidadDocumentos}.");
 
     private readonly ILogger<PublicadorEventosPostulacionSinOperacion> _logger;
 
@@ -39,6 +55,57 @@ public sealed class PublicadorEventosPostulacionSinOperacion : IPublicadorEvento
             evento.CodigoPostulacion,
             evento.ConvocatoriaId,
             evento.FechaEnvio,
+            null);
+
+        return Task.CompletedTask;
+    }
+
+    public Task PublicarDocumentoRechazadoAsync(
+        DocumentoPostulacionRechazadoEvento evento,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        _logDocumentoRechazado(
+            _logger,
+            evento.PostulacionId,
+            evento.DocumentoRequeridoId,
+            evento.FechaLimiteCorreccion,
+            null);
+
+        return Task.CompletedTask;
+    }
+
+    public Task PublicarDocumentoSubsanadoAsync(
+        DocumentoPostulacionSubsanadoEvento evento,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        _logDocumentoSubsanado(
+            _logger,
+            evento.PostulacionId,
+            evento.DocumentoRequeridoId,
+            evento.NuevaVersion,
+            null);
+
+        return Task.CompletedTask;
+    }
+
+    public Task PublicarSubsanacionReabiertaAsync(
+        SubsanacionDocumentalReabiertaEvento evento,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        _logSubsanacionReabierta(
+            _logger,
+            evento.PostulacionId,
+            evento.NuevaFechaLimiteCorreccion,
+            evento.DocumentosReabiertosIds.Count,
             null);
 
         return Task.CompletedTask;

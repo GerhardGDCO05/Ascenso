@@ -92,7 +92,7 @@ public sealed class EnvioPostulacionTests
         dto.BorradorPostulacionId.Should().Be(escenario.Borrador.Id);
         dto.FechaEnvio.Should().Be(new DateTimeOffset(2026, 12, 7, 18, 0, 0, TimeSpan.Zero));
         dto.Documentos.Should().HaveCount(3);
-        dto.Documentos.Should().OnlyContain(d => d.Congelado && d.Estado == "CONGELADO");
+        dto.Documentos.Should().OnlyContain(d => d.Congelado && d.Estado == "CARGADO" && d.VersionActual == 1);
 
         escenario.Borrador.Estado.Should().Be(EstadoBorrador.Enviado);
         escenario.PostulacionRepository.Almacen.Should().ContainSingle(p => p.Id == dto.Id);
@@ -448,6 +448,7 @@ public sealed class EnvioPostulacionTests
             usuarioActual,
             postulanteRepo,
             postulacionRepo,
+            reloj,
             new ObtenerMiPostulacionQueryValidator());
 
         return new EscenarioEnvio(
@@ -610,6 +611,9 @@ public sealed class EnvioPostulacionTests
         public Task<Postulacion?> ObtenerPorIdAsync(Guid postulacionId, CancellationToken cancellationToken = default)
             => Task.FromResult(Almacen.SingleOrDefault(p => p.Id == postulacionId));
 
+        public Task<Postulacion?> ObtenerParaActualizarPorIdAsync(Guid postulacionId, CancellationToken cancellationToken = default)
+            => Task.FromResult(Almacen.SingleOrDefault(p => p.Id == postulacionId));
+
         public Task<Postulacion?> ObtenerPorPostulanteYConvocatoriaAsync(
             Guid postulanteId,
             Guid convocatoriaId,
@@ -622,6 +626,13 @@ public sealed class EnvioPostulacionTests
             CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<Postulacion>>(
                 Almacen.Where(p => p.PostulanteId == postulanteId).ToArray());
+
+        public Task<IReadOnlyList<Postulacion>> ListarConSubsanacionVencidaAsync(
+            DateTimeOffset ahoraUtc,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<Postulacion>>(
+                Almacen.Where(p => p.Estado == EstadoPostulacion.EnVerificacion
+                    && p.Documentos.Any(d => d.TienePlazoVencidoEn(ahoraUtc))).ToArray());
 
         public Task AgregarAsync(Postulacion postulacion, CancellationToken cancellationToken = default)
         {

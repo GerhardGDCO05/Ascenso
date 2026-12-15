@@ -11,10 +11,12 @@ namespace Ascenso.Postulaciones.Domain.Postulaciones.Agregados;
 
 /// <summary>
 /// Agregado raíz que representa una postulación formal enviada por un postulante
-/// a una convocatoria, con sus documentos congelados en modo solo lectura.
+/// a una convocatoria, con sus documentos congelados y ciclo de verificación documental.
 /// </summary>
 public sealed class Postulacion : AggregateRoot
 {
+    public const int LongitudMinimaJustificacionReapertura = 10;
+
     private static readonly TimeSpan _desfaseUtcMenosCuatro = TimeSpan.FromHours(-4);
     private readonly List<DocumentoPostulacion> _documentos = [];
 
@@ -41,6 +43,7 @@ public sealed class Postulacion : AggregateRoot
         ProgramaBecaId = programaBecaId;
         PeriodoAcademicoId = periodoAcademicoId;
         Estado = EstadoPostulacion.Recibida;
+        EstadoElegibilidadAutomatica = EstadoElegibilidadAutomatica.Pendiente;
         FechaEnvio = fechaEnvioUtc;
     }
 
@@ -57,6 +60,14 @@ public sealed class Postulacion : AggregateRoot
     public Guid PeriodoAcademicoId { get; private set; }
 
     public EstadoPostulacion Estado { get; private set; }
+
+    public EstadoElegibilidadAutomatica EstadoElegibilidadAutomatica { get; private set; }
+
+    public CausaNoElegibilidad? CausaNoElegibilidad { get; private set; }
+
+    public string? JustificacionUltimaReapertura { get; private set; }
+
+    public DateTimeOffset? FechaUltimaReapertura { get; private set; }
 
     public DateTimeOffset FechaEnvio { get; private set; }
 
@@ -139,6 +150,287 @@ public sealed class Postulacion : AggregateRoot
             .OrderBy(r => r.Nombre, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
+
+    /// <summary>
+    /// Habilita la postulación en <see cref="EstadoPostulacion.EnVerificacion"/> tras superarse o anularse
+    /// la verificación automática de elegibilidad (RF-04 / DEC-09).
+    /// </summary>
+    public void HabilitarVerificacionDocumental(
+        EstadoElegibilidadAutomatica estadoElegibilidad,
+        Guid usuarioId,
+        DateTimeOffset ahora)
+    {
+        if (usuarioId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del usuario es obligatorio.", nameof(usuarioId));
+        }
+
+        if (Estado is not (EstadoPostulacion.Recibida or EstadoPostulacion.EnVerificacion))
+        {
+            throw new PostulacionNoEnVerificacionException(
+                "Solo una postulación recibida o en verificación puede actualizar su compuerta de elegibilidad.");
+        }
+
+        var ahoraUtc = ahora.ToUniversalTime();
+        EstadoElegibilidadAutomatica = estadoElegibilidad;
+
+        if (estadoElegibilidad == EstadoElegibilidadAutomatica.Rechazada)
+        {
+            Estado = EstadoPostulacion.NoElegible;
+            CausaNoElegibilidad = Enums.CausaNoElegibilidad.ReglaElegibilidad;
+        }
+        else
+        {
+            Estado = EstadoPostulacion.EnVerificacion;
+            CausaNoElegibilidad = null;
+        }
+
+        ActualizarAuditoria(usuarioId, ahoraUtc);
+    }
+
+    public DocumentoPostulacion AprobarDocumento(
+        Guid documentoRequeridoId,
+        Guid coordinadorId,
+        IReadOnlyCollection<Guid> documentosObligatoriosIds,
+        DateTimeOffset ahora)
+    {
+        ArgumentNullException.ThrowIfNull(documentosObligatoriosIds);
+
+        if (coordinadorId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del coordinador es obligatorio.", nameof(coordinadorId));
+        }
+
+        AsegurarCompuertaRevisionDocumental();
+
+        var documento = ObtenerDocumentoRequerido(documentoRequeridoId);
+        var ahoraUtc = ahora.ToUniversalTime();
+        documento.Aprobar(coordinadorId, ahoraUtc);
+
+        var todosObligatoriosAprobados = documentosObligatoriosIds.All(reqId =>
+            _documentos.Any(d =>
+                d.DocumentoRequeridoId == reqId
+                && d.Estado == EstadoDocumentoPostulacion.Aprobado));
+
+        if (todosObligatoriosAprobados)
+        {
+            Estado = EstadoPostulacion.EnEvaluacion;
+        }
+
+        ActualizarAuditoria(coordinadorId, ahoraUtc);
+        return documento;
+    }
+
+    public DocumentoPostulacion RechazarDocumento(
+        Guid documentoRequeridoId,
+        string motivoRechazo,
+        DateTimeOffset fechaLimiteCorreccion,
+        Guid coordinadorId,
+        DateTimeOffset ahora)
+    {
+        if (coordinadorId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del coordinador es obligatorio.", nameof(coordinadorId));
+        }
+
+        AsegurarCompuertaRevisionDocumental();
+
+        var documento = ObtenerDocumentoRequerido(documentoRequeridoId);
+        var ahoraUtc = ahora.ToUniversalTime();
+        documento.Rechazar(motivoRechazo, fechaLimiteCorreccion, coordinadorId, ahoraUtc);
+        ActualizarAuditoria(coordinadorId, ahoraUtc);
+
+        RegistrarEventoDominio(
+            new DocumentoPostulacionRechazadoEvento(
+                Id,
+                CodigoPostulacion,
+                PostulanteId,
+                ConvocatoriaId,
+                documento.Id,
+                documento.DocumentoRequeridoId,
+                documento.MotivoRechazo!,
+                documento.FechaLimiteCorreccion!.Value,
+                coordinadorId,
+                ahoraUtc));
+
+        return documento;
+    }
+
+    public DocumentoPostulacion SubsanarDocumento(
+        Guid documentoRequeridoId,
+        string nombreArchivoOriginal,
+        string tipoMime,
+        long tamanioBytes,
+        string rutaAlmacenamiento,
+        string hashSha256,
+        Guid usuarioId,
+        DateTimeOffset ahora)
+    {
+        if (usuarioId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del usuario es obligatorio.", nameof(usuarioId));
+        }
+
+        if (Estado != EstadoPostulacion.EnVerificacion)
+        {
+            throw new PostulacionNoEnVerificacionException(
+                "Solo es posible subsanar documentos mientras la postulación se encuentre en estado EN_VERIFICACION.");
+        }
+
+        var documento = ObtenerDocumentoRequerido(documentoRequeridoId);
+        var ahoraUtc = ahora.ToUniversalTime();
+        documento.Subsanar(
+            nombreArchivoOriginal,
+            tipoMime,
+            tamanioBytes,
+            rutaAlmacenamiento,
+            hashSha256,
+            usuarioId,
+            ahoraUtc);
+
+        ActualizarAuditoria(usuarioId, ahoraUtc);
+
+        RegistrarEventoDominio(
+            new DocumentoPostulacionSubsanadoEvento(
+                Id,
+                CodigoPostulacion,
+                PostulanteId,
+                ConvocatoriaId,
+                documento.Id,
+                documento.DocumentoRequeridoId,
+                documento.VersionActual,
+                documento.HashSha256,
+                usuarioId,
+                ahoraUtc));
+
+        return documento;
+    }
+
+    public bool VencerSubsanacion(DateTimeOffset ahora, Guid usuarioSistemaId)
+    {
+        if (usuarioSistemaId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del usuario del sistema es obligatorio.", nameof(usuarioSistemaId));
+        }
+
+        if (Estado != EstadoPostulacion.EnVerificacion)
+        {
+            return false;
+        }
+
+        var ahoraUtc = ahora.ToUniversalTime();
+        var vencidos = _documentos.Where(d => d.TienePlazoVencidoEn(ahoraUtc)).ToArray();
+        if (vencidos.Length == 0)
+        {
+            return false;
+        }
+
+        foreach (var documento in vencidos)
+        {
+            documento.MarcarNoSubsanado(usuarioSistemaId, ahoraUtc);
+        }
+
+        Estado = EstadoPostulacion.NoElegible;
+        CausaNoElegibilidad = Enums.CausaNoElegibilidad.DocumentacionNoSubsanada;
+        ActualizarAuditoria(usuarioSistemaId, ahoraUtc);
+
+        return true;
+    }
+
+    public IReadOnlyList<Guid> ReabrirSubsanacionDocumental(
+        string justificacion,
+        DateTimeOffset nuevaFechaLimiteCorreccion,
+        Guid coordinadorId,
+        DateTimeOffset ahora)
+    {
+        if (coordinadorId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del coordinador es obligatorio.", nameof(coordinadorId));
+        }
+
+        if (Estado != EstadoPostulacion.NoElegible
+            || CausaNoElegibilidad != Enums.CausaNoElegibilidad.DocumentacionNoSubsanada)
+        {
+            throw new ReaperturaSubsanacionInvalidaException(
+                "Solo se puede reabrir la subsanación documental en postulaciones en estado NO_ELEGIBLE por causa DOCUMENTACION_NO_SUBSANADA.",
+                estadoHttp: 409);
+        }
+
+        var justificacionLimpia = justificacion?.Trim() ?? string.Empty;
+        if (justificacionLimpia.Length < LongitudMinimaJustificacionReapertura)
+        {
+            throw new ReaperturaSubsanacionInvalidaException(
+                $"La justificación de reapertura debe tener al menos {LongitudMinimaJustificacionReapertura} caracteres.",
+                estadoHttp: 422);
+        }
+
+        var ahoraUtc = ahora.ToUniversalTime();
+        var nuevaFechaUtc = nuevaFechaLimiteCorreccion.ToUniversalTime();
+        if (nuevaFechaUtc <= ahoraUtc)
+        {
+            throw new ReaperturaSubsanacionInvalidaException(
+                "La nueva fecha límite de corrección debe ser posterior a la fecha y hora actuales.",
+                estadoHttp: 422);
+        }
+
+        var documentosNoSubsanados = _documentos
+            .Where(d => d.Estado == EstadoDocumentoPostulacion.NoSubsanado)
+            .ToArray();
+
+        if (documentosNoSubsanados.Length == 0)
+        {
+            throw new ReaperturaSubsanacionInvalidaException(
+                "No existen documentos en estado NO_SUBSANADO para reabrir en esta postulación.",
+                estadoHttp: 409);
+        }
+
+        foreach (var documento in documentosNoSubsanados)
+        {
+            documento.ReabrirParaSubsanacion(nuevaFechaUtc, coordinadorId, ahoraUtc);
+        }
+
+        Estado = EstadoPostulacion.EnVerificacion;
+        CausaNoElegibilidad = null;
+        JustificacionUltimaReapertura = justificacionLimpia;
+        FechaUltimaReapertura = ahoraUtc;
+        ActualizarAuditoria(coordinadorId, ahoraUtc);
+
+        var idsReabiertos = documentosNoSubsanados.Select(d => d.DocumentoRequeridoId).ToArray();
+
+        RegistrarEventoDominio(
+            new SubsanacionDocumentalReabiertaEvento(
+                Id,
+                CodigoPostulacion,
+                PostulanteId,
+                ConvocatoriaId,
+                justificacionLimpia,
+                nuevaFechaUtc,
+                idsReabiertos,
+                coordinadorId,
+                ahoraUtc));
+
+        return idsReabiertos;
+    }
+
+    private void AsegurarCompuertaRevisionDocumental()
+    {
+        if (Estado != EstadoPostulacion.EnVerificacion)
+        {
+            throw new PostulacionNoEnVerificacionException();
+        }
+
+        if (EstadoElegibilidadAutomatica is not (
+            EstadoElegibilidadAutomatica.Aprobada
+            or EstadoElegibilidadAutomatica.AnuladaPorExcepcion))
+        {
+            throw new ElegibilidadPreviaRequeridaException();
+        }
+    }
+
+    private DocumentoPostulacion ObtenerDocumentoRequerido(Guid documentoRequeridoId)
+        => _documentos.SingleOrDefault(d => d.DocumentoRequeridoId == documentoRequeridoId)
+            ?? throw new DocumentoSoporteNoEncontradoException(
+                "El documento solicitado no existe en la postulación.");
 
     private static string GenerarCodigoPostulacion(Guid postulacionId, DateTimeOffset fechaUtc)
     {

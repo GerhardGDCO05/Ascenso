@@ -11,9 +11,33 @@ namespace Ascenso.Postulaciones.Application.Postulaciones.DTOs;
 
 public static class PostulacionMapeador
 {
-    public static DocumentoPostulacionDto ADto(this DocumentoPostulacion documento)
+    public static HistorialDocumentoPostulacionDto ADto(this HistorialDocumentoPostulacion historial)
+    {
+        ArgumentNullException.ThrowIfNull(historial);
+
+        return new HistorialDocumentoPostulacionDto(
+            historial.Id,
+            historial.NumeroVersion,
+            historial.NombreArchivoOriginal,
+            historial.TipoMime,
+            historial.TamanioBytes,
+            historial.HashSha256,
+            historial.Estado.ACodigo(),
+            historial.Observacion,
+            historial.UsuarioAutorId,
+            historial.FechaCreacion);
+    }
+
+    public static DocumentoPostulacionDto ADto(
+        this DocumentoPostulacion documento,
+        DateTimeOffset? ahoraUtc = null,
+        EstadoPostulacion? estadoPostulacion = null)
     {
         ArgumentNullException.ThrowIfNull(documento);
+
+        var puedeSubsanar = ahoraUtc.HasValue
+            && (estadoPostulacion is null || estadoPostulacion == EstadoPostulacion.EnVerificacion)
+            && documento.PuedeSubsanarseEn(ahoraUtc.Value);
 
         return new DocumentoPostulacionDto(
             documento.Id,
@@ -24,10 +48,20 @@ public static class PostulacionMapeador
             documento.HashSha256,
             documento.FechaCarga,
             documento.Congelado,
-            documento.Estado.ACodigo());
+            documento.Estado.ACodigo(),
+            documento.VersionActual,
+            documento.MotivoRechazo,
+            documento.FechaLimiteCorreccion,
+            puedeSubsanar,
+            documento.Historial
+                .OrderBy(h => h.NumeroVersion)
+                .Select(h => h.ADto())
+                .ToArray());
     }
 
-    public static PostulacionDto ADto(this Postulacion postulacion)
+    public static PostulacionDto ADto(
+        this Postulacion postulacion,
+        DateTimeOffset? ahoraUtc = null)
     {
         ArgumentNullException.ThrowIfNull(postulacion);
 
@@ -40,10 +74,14 @@ public static class PostulacionMapeador
             postulacion.ProgramaBecaId,
             postulacion.PeriodoAcademicoId,
             postulacion.Estado.ACodigo(),
+            postulacion.EstadoElegibilidadAutomatica.ACodigo(),
+            postulacion.CausaNoElegibilidad?.ACodigo(),
+            postulacion.JustificacionUltimaReapertura,
+            postulacion.FechaUltimaReapertura,
             postulacion.FechaEnvio,
             postulacion.Documentos
                 .OrderBy(d => d.FechaCarga)
-                .Select(d => d.ADto())
+                .Select(d => d.ADto(ahoraUtc, postulacion.Estado))
                 .ToArray());
     }
 

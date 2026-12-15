@@ -1039,6 +1039,11 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("borrador_postulacion_id");
 
+                    b.Property<string>("CausaNoElegibilidad")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar")
+                        .HasColumnName("causa_no_elegibilidad");
+
                     b.Property<string>("CodigoPostulacion")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -1055,6 +1060,12 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar")
                         .HasColumnName("estado");
 
+                    b.Property<string>("EstadoElegibilidadAutomatica")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar")
+                        .HasColumnName("estado_elegibilidad_automatica");
+
                     b.Property<DateTimeOffset>("FechaCreacion")
                         .HasColumnType("timestamptz")
                         .HasColumnName("fecha_creacion");
@@ -1066,6 +1077,15 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("FechaUltimaModificacion")
                         .HasColumnType("timestamptz")
                         .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<DateTimeOffset?>("FechaUltimaReapertura")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_ultima_reapertura");
+
+                    b.Property<string>("JustificacionUltimaReapertura")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("justificacion_ultima_reapertura");
 
                     b.Property<Guid>("PeriodoAcademicoId")
                         .HasColumnType("uuid")
@@ -1107,7 +1127,11 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
 
                     b.ToTable("postulaciones", "postulaciones", t =>
                         {
-                            t.HasCheckConstraint("ck_postulaciones_estado_valido", "estado IN ('RECIBIDA', 'RETIRADA')");
+                            t.HasCheckConstraint("ck_postulaciones_causa_no_elegibilidad_valida", "causa_no_elegibilidad IS NULL OR causa_no_elegibilidad IN ('REGLA_ELEGIBILIDAD', 'DOCUMENTACION_NO_SUBSANADA')");
+
+                            t.HasCheckConstraint("ck_postulaciones_elegibilidad_automatica_valida", "estado_elegibilidad_automatica IN ('PENDIENTE', 'APROBADA', 'ANULADA_POR_EXCEPCION', 'RECHAZADA')");
+
+                            t.HasCheckConstraint("ck_postulaciones_estado_valido", "estado IN ('RECIBIDA', 'EN_VERIFICACION', 'EN_EVALUACION', 'NO_ELEGIBLE', 'OTORGADA', 'RECHAZADA', 'RETIRADA')");
                         });
                 });
 
@@ -1139,6 +1163,14 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("fecha_creacion");
 
+                    b.Property<DateTimeOffset?>("FechaLimiteCorreccion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_limite_correccion");
+
+                    b.Property<DateTimeOffset?>("FechaRevision")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_revision");
+
                     b.Property<DateTimeOffset>("FechaUltimaModificacion")
                         .HasColumnType("timestamptz")
                         .HasColumnName("fecha_ultima_modificacion");
@@ -1148,6 +1180,11 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("hash_sha256");
+
+                    b.Property<string>("MotivoRechazo")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("motivo_rechazo");
 
                     b.Property<string>("NombreArchivoOriginal")
                         .IsRequired()
@@ -1183,10 +1220,18 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("usuario_modificacion_id");
 
+                    b.Property<Guid?>("UsuarioRevisorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_revisor_id");
+
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("integer")
                         .HasColumnName("version");
+
+                    b.Property<int>("VersionActual")
+                        .HasColumnType("integer")
+                        .HasColumnName("version_actual");
 
                     b.HasKey("Id")
                         .HasName("pk_documentos_postulacion");
@@ -1197,9 +1242,91 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
 
                     b.ToTable("documentos_postulacion", "postulaciones", t =>
                         {
-                            t.HasCheckConstraint("ck_documentos_postulacion_estado_valido", "estado IN ('CONGELADO', 'VERIFICADO', 'RECHAZADO')");
+                            t.HasCheckConstraint("ck_documentos_postulacion_estado_valido", "estado IN ('CARGADO', 'EN_REVISION', 'APROBADO', 'RECHAZADO', 'CORREGIDO', 'NO_SUBSANADO')");
 
                             t.HasCheckConstraint("ck_documentos_postulacion_tamanio_valido", "tamanio_bytes > 0 AND tamanio_bytes <= 5242880");
+                        });
+                });
+
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.Postulaciones.Entidades.HistorialDocumentoPostulacion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CorrelacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correlacion_id");
+
+                    b.Property<Guid>("DocumentoPostulacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("documento_postulacion_id");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar")
+                        .HasColumnName("estado");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_registro");
+
+                    b.Property<string>("HashSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("hash_sha256");
+
+                    b.Property<string>("NombreArchivoOriginal")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("nombre_archivo_original");
+
+                    b.Property<int>("NumeroVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("numero_version");
+
+                    b.Property<string>("Observacion")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("observacion");
+
+                    b.Property<string>("RutaAlmacenamiento")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("ruta_almacenamiento");
+
+                    b.Property<long>("TamanioBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("tamanio_bytes");
+
+                    b.Property<string>("TipoMime")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("tipo_mime");
+
+                    b.Property<Guid>("UsuarioAutorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_actor_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_historial_documentos_postulacion");
+
+                    b.HasIndex("DocumentoPostulacionId", "NumeroVersion")
+                        .IsUnique()
+                        .HasDatabaseName("ux_historial_documentos_postulacion_version");
+
+                    b.ToTable("historial_documentos_postulacion", "postulaciones", t =>
+                        {
+                            t.HasCheckConstraint("ck_historial_documentos_postulacion_estado_valido", "estado IN ('CARGADO', 'EN_REVISION', 'APROBADO', 'RECHAZADO', 'CORREGIDO', 'NO_SUBSANADO')");
+
+                            t.HasCheckConstraint("ck_historial_documentos_postulacion_tamanio_valido", "tamanio_bytes > 0 AND tamanio_bytes <= 5242880");
+
+                            t.HasCheckConstraint("ck_historial_documentos_postulacion_version_valida", "numero_version > 0");
                         });
                 });
 
@@ -1716,6 +1843,16 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_documentos_postulacion_postulaciones");
                 });
 
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.Postulaciones.Entidades.HistorialDocumentoPostulacion", b =>
+                {
+                    b.HasOne("Ascenso.Postulaciones.Domain.Postulaciones.Entidades.DocumentoPostulacion", null)
+                        .WithMany("Historial")
+                        .HasForeignKey("DocumentoPostulacionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_historial_documentos_postulacion_documentos");
+                });
+
             modelBuilder.Entity("Ascenso.Postulaciones.Domain.Postulantes.Agregados.Postulante", b =>
                 {
                     b.OwnsOne("Ascenso.Postulaciones.Domain.Postulantes.ObjetosValor.DatosContacto", "DatosContacto", b1 =>
@@ -1794,6 +1931,11 @@ namespace Ascenso.Postulaciones.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Ascenso.Postulaciones.Domain.Postulaciones.Agregados.Postulacion", b =>
                 {
                     b.Navigation("Documentos");
+                });
+
+            modelBuilder.Entity("Ascenso.Postulaciones.Domain.Postulaciones.Entidades.DocumentoPostulacion", b =>
+                {
+                    b.Navigation("Historial");
                 });
 
             modelBuilder.Entity("Ascenso.Postulaciones.Domain.Postulantes.Agregados.Postulante", b =>

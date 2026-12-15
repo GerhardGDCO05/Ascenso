@@ -52,7 +52,9 @@ public sealed class PostulacionTests
         postulacion.Documentos.Should().OnlyContain(d =>
             d.PostulacionId == postulacion.Id
             && d.Congelado
-            && d.Estado == EstadoDocumentoPostulacion.Congelado);
+            && d.Estado == EstadoDocumentoPostulacion.Cargado
+            && d.VersionActual == 1
+            && d.Historial.Count == 1);
 
         var cedula = postulacion.Documentos.Single(d => d.DocumentoRequeridoId == _reqCedulaId);
         cedula.NombreArchivoOriginal.Should().Be($"doc-{_reqCedulaId:N}.pdf");
@@ -183,13 +185,25 @@ public sealed class PostulacionTests
     }
 
     [Fact]
-    public void CodigoEnum_EstadoPostulacionYEstadoDocumento_TraducenCodigosEsperados()
+    public void CodigoEnum_EstadoPostulacionYEstadoDocumento_TraducenCodigosExactosDelPrdYDdd()
     {
         EstadoPostulacion.Recibida.ACodigo().Should().Be("RECIBIDA");
+        EstadoPostulacion.EnVerificacion.ACodigo().Should().Be("EN_VERIFICACION");
+        EstadoPostulacion.EnEvaluacion.ACodigo().Should().Be("EN_EVALUACION");
+        EstadoPostulacion.NoElegible.ACodigo().Should().Be("NO_ELEGIBLE");
+        EstadoPostulacion.Otorgada.ACodigo().Should().Be("OTORGADA");
+        EstadoPostulacion.Rechazada.ACodigo().Should().Be("RECHAZADA");
         EstadoPostulacion.Retirada.ACodigo().Should().Be("RETIRADA");
-        EstadoDocumentoPostulacion.Congelado.ACodigo().Should().Be("CONGELADO");
-        EstadoDocumentoPostulacion.Verificado.ACodigo().Should().Be("VERIFICADO");
+
+        EstadoDocumentoPostulacion.Cargado.ACodigo().Should().Be("CARGADO");
+        EstadoDocumentoPostulacion.EnRevision.ACodigo().Should().Be("EN_REVISION");
+        EstadoDocumentoPostulacion.Aprobado.ACodigo().Should().Be("APROBADO");
         EstadoDocumentoPostulacion.Rechazado.ACodigo().Should().Be("RECHAZADO");
+        EstadoDocumentoPostulacion.Corregido.ACodigo().Should().Be("CORREGIDO");
+        EstadoDocumentoPostulacion.NoSubsanado.ACodigo().Should().Be("NO_SUBSANADO");
+
+        CausaNoElegibilidad.ReglaElegibilidad.ACodigo().Should().Be("REGLA_ELEGIBILIDAD");
+        CausaNoElegibilidad.DocumentacionNoSubsanada.ACodigo().Should().Be("DOCUMENTACION_NO_SUBSANADA");
     }
 
     private static BorradorPostulacion CrearBorradorConDocumentos(params Guid[] requisitosCargados)

@@ -46,7 +46,12 @@ using Ascenso.Postulaciones.Application.ListaEspera.Consultas.ObtenerListaEspera
 using Ascenso.Postulaciones.Application.ListaEspera.Consultas.ObtenerSiguienteCandidatoListaEspera;
 using Ascenso.Postulaciones.Application.ListaEspera.Interfaces;
 using Ascenso.Postulaciones.Application.ListaEspera.Servicios;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.AprobarDocumentoPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.EnviarPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.ReabrirSubsanacionDocumental;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.RechazarDocumentoPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.SubsanarDocumentoPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.VencerSubsanacionDocumentos;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ListarMisPostulaciones;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerMiPostulacion;
 using Ascenso.Postulaciones.Application.Postulantes.Comandos.ActualizarPerfilSocioeconomico;
@@ -130,6 +135,11 @@ public static class DependencyInjection
         services.AddScoped<ListarConflictosInteresQueryHandler>();
         services.AddScoped<ObtenerResumenPrevioEnvioQueryHandler>();
         services.AddScoped<EnviarPostulacionCommandHandler>();
+        services.AddScoped<AprobarDocumentoPostulacionCommandHandler>();
+        services.AddScoped<RechazarDocumentoPostulacionCommandHandler>();
+        services.AddScoped<SubsanarDocumentoPostulacionCommandHandler>();
+        services.AddScoped<ReabrirSubsanacionDocumentalCommandHandler>();
+        services.AddScoped<VencerSubsanacionDocumentosCommandHandler>();
         services.AddScoped<ListarMisPostulacionesQueryHandler>();
         services.AddScoped<ObtenerMiPostulacionQueryHandler>();
 

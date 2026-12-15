@@ -226,6 +226,8 @@ public sealed class PostulacionesWebApplicationFactory : WebApplicationFactory<P
     {
         ArgumentNullException.ThrowIfNull(builder);
 
+        builder.UseSetting("SubsanacionDocumentos:JobHabilitado", "false");
+
         if (!string.IsNullOrWhiteSpace(_cadenaConexionPostgreSql))
         {
             builder.UseSetting("ConnectionStrings:Postulaciones", _cadenaConexionPostgreSql);

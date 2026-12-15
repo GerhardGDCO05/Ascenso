@@ -21,6 +21,12 @@ internal sealed class PostulacionConfiguracion : IEntityTypeConfiguration<Postul
             tabla.HasCheckConstraint(
                 "ck_postulaciones_estado_valido",
                 $"estado IN ({ConfiguracionPersistencia.ValoresSql<EstadoPostulacion>()})");
+            tabla.HasCheckConstraint(
+                "ck_postulaciones_elegibilidad_automatica_valida",
+                $"estado_elegibilidad_automatica IN ({ConfiguracionPersistencia.ValoresSql<EstadoElegibilidadAutomatica>()})");
+            tabla.HasCheckConstraint(
+                "ck_postulaciones_causa_no_elegibilidad_valida",
+                $"causa_no_elegibilidad IS NULL OR causa_no_elegibilidad IN ({ConfiguracionPersistencia.ValoresSql<CausaNoElegibilidad>()})");
         });
 
         builder.HasKey(postulacion => postulacion.Id)
@@ -65,6 +71,25 @@ internal sealed class PostulacionConfiguracion : IEntityTypeConfiguration<Postul
             .ComoCodigoEnum()
             .HasMaxLength(30)
             .IsRequired();
+
+        builder.Property(postulacion => postulacion.EstadoElegibilidadAutomatica)
+            .HasColumnName("estado_elegibilidad_automatica")
+            .ComoCodigoEnum()
+            .HasMaxLength(30)
+            .IsRequired();
+
+        builder.Property(postulacion => postulacion.CausaNoElegibilidad)
+            .HasColumnName("causa_no_elegibilidad")
+            .ComoCodigoEnumOpcional()
+            .HasMaxLength(40);
+
+        builder.Property(postulacion => postulacion.JustificacionUltimaReapertura)
+            .HasColumnName("justificacion_ultima_reapertura")
+            .HasMaxLength(1000);
+
+        builder.Property(postulacion => postulacion.FechaUltimaReapertura)
+            .HasColumnName("fecha_ultima_reapertura")
+            .HasColumnType("timestamptz");
 
         builder.Property(postulacion => postulacion.FechaEnvio)
             .HasColumnName("fecha_envio")

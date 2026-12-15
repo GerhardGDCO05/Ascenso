@@ -1671,5 +1671,10 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
             EventoAuditoriaPostulacionRecibida evento,
             CancellationToken cancellationToken = default)
             => Task.CompletedTask;
+
+        public Task PublicarRevisionDocumentalAsync(
+            EventoAuditoriaRevisionDocumental evento,
+            CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
     }
 }
