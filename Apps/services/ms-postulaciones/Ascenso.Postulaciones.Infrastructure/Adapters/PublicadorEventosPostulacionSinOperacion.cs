@@ -47,6 +47,12 @@ public sealed class PublicadorEventosPostulacionSinOperacion : IPublicadorEvento
             new EventId(4102, nameof(PublicarPostulacionElegibleParaEvaluacionAsync)),
             "Evento PostulacionElegibleParaEvaluacion emitido para postulación {PostulacionId} ({CodigoPostulacion}) en convocatoria {ConvocatoriaId}.");
 
+    private static readonly Action<ILogger, Guid, Guid, string, string, Exception?> _logElegibilidadAnulada =
+        LoggerMessage.Define<Guid, Guid, string, string>(
+            LogLevel.Information,
+            new EventId(4301, nameof(PublicarElegibilidadAnuladaPorExcepcionAsync)),
+            "Evento ElegibilidadAnuladaPorExcepcion ({EventId}) emitido para postulación {PostulacionId} ({CodigoPostulacion}), estado resultante {EstadoResultante}.");
+
     private readonly ILogger<PublicadorEventosPostulacionSinOperacion> _logger;
 
     public PublicadorEventosPostulacionSinOperacion(
@@ -154,6 +160,24 @@ public sealed class PublicadorEventosPostulacionSinOperacion : IPublicadorEvento
             evento.PostulacionId,
             evento.CodigoPostulacion,
             evento.ConvocatoriaId,
+            null);
+
+        return Task.CompletedTask;
+    }
+
+    public Task PublicarElegibilidadAnuladaPorExcepcionAsync(
+        ElegibilidadAnuladaPorExcepcionEvento evento,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        _logElegibilidadAnulada(
+            _logger,
+            evento.EventId,
+            evento.PostulacionId,
+            evento.CodigoPostulacion,
+            evento.EstadoResultante.ACodigo(),
             null);
 
         return Task.CompletedTask;

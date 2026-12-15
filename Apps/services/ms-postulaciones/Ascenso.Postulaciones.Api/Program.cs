@@ -192,7 +192,14 @@ builder.Services.AddAuthorization(options =>
         policy => policy.RequireRole(
             PoliticasAutorizacionConflictosInteres.RolCoordinadorPrograma,
             PoliticasAutorizacionConflictosInteres.RolDireccion));
+
+    options.AddPolicy(
+        PoliticasAutorizacionElegibilidad.AnulacionElegibilidad,
+        policy => policy.RequireRole(
+            PoliticasAutorizacionElegibilidad.RolCoordinadorPrograma,
+            PoliticasAutorizacionElegibilidad.RolDireccion));
 });
+builder.Services.AddSingleton(OpcionesSeguridadElegibilidad.Leer(builder.Configuration));
 builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, ManejadorResultadoAutorizacionRubricas>();
 
 builder.Services.AgregarAplicacionPostulaciones();

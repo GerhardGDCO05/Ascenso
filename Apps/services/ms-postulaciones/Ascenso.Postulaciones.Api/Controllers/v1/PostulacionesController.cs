@@ -1,4 +1,7 @@
+using System.Security.Claims;
+using System.Text.Json;
 using Ascenso.Postulaciones.Api.Seguridad;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.AnularElegibilidad;
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.AprobarDocumentoPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.ReabrirSubsanacionDocumental;
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.RechazarDocumentoPostulacion;
@@ -7,6 +10,7 @@ using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ListarMisPostula
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerMiPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerVerificacionElegibilidad;
 using Ascenso.Postulaciones.Application.Postulaciones.DTOs;
+using Ascenso.Postulaciones.Domain.Excepciones;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -21,6 +25,10 @@ public sealed record SubsanarDocumentoPostulacionRequest(IFormFile Archivo);
 public sealed record ReabrirSubsanacionDocumentalRequest(
     string Justificacion,
     DateTimeOffset NuevaFechaLimiteCorreccion);
+
+public sealed record AnularElegibilidadRequest(
+    string Justificacion,
+    int? VersionEsperada = null);
 
 [ApiController]
 [Authorize]
@@ -38,19 +46,23 @@ public sealed class PostulacionesController : ControllerBase
     private readonly ListarMisPostulacionesQueryHandler _listarMiasHandler;
     private readonly ObtenerMiPostulacionQueryHandler _obtenerMiaHandler;
     private readonly ObtenerVerificacionElegibilidadQueryHandler _obtenerVerificacionHandler;
+    private readonly AnularElegibilidadCommandHandler _anularElegibilidadHandler;
     private readonly AprobarDocumentoPostulacionCommandHandler _aprobarDocumentoHandler;
     private readonly RechazarDocumentoPostulacionCommandHandler _rechazarDocumentoHandler;
     private readonly SubsanarDocumentoPostulacionCommandHandler _subsanarDocumentoHandler;
     private readonly ReabrirSubsanacionDocumentalCommandHandler _reabrirSubsanacionHandler;
+    private readonly OpcionesSeguridadElegibilidad _opcionesSeguridad;
 
     public PostulacionesController(
         ListarMisPostulacionesQueryHandler listarMiasHandler,
         ObtenerMiPostulacionQueryHandler obtenerMiaHandler,
         ObtenerVerificacionElegibilidadQueryHandler obtenerVerificacionHandler,
+        AnularElegibilidadCommandHandler anularElegibilidadHandler,
         AprobarDocumentoPostulacionCommandHandler aprobarDocumentoHandler,
         RechazarDocumentoPostulacionCommandHandler rechazarDocumentoHandler,
         SubsanarDocumentoPostulacionCommandHandler subsanarDocumentoHandler,
-        ReabrirSubsanacionDocumentalCommandHandler reabrirSubsanacionHandler)
+        ReabrirSubsanacionDocumentalCommandHandler reabrirSubsanacionHandler,
+        OpcionesSeguridadElegibilidad opcionesSeguridad)
     {
         _listarMiasHandler = listarMiasHandler
             ?? throw new ArgumentNullException(nameof(listarMiasHandler));
@@ -58,6 +70,8 @@ public sealed class PostulacionesController : ControllerBase
             ?? throw new ArgumentNullException(nameof(obtenerMiaHandler));
         _obtenerVerificacionHandler = obtenerVerificacionHandler
             ?? throw new ArgumentNullException(nameof(obtenerVerificacionHandler));
+        _anularElegibilidadHandler = anularElegibilidadHandler
+            ?? throw new ArgumentNullException(nameof(anularElegibilidadHandler));
         _aprobarDocumentoHandler = aprobarDocumentoHandler
             ?? throw new ArgumentNullException(nameof(aprobarDocumentoHandler));
         _rechazarDocumentoHandler = rechazarDocumentoHandler
@@ -66,6 +80,8 @@ public sealed class PostulacionesController : ControllerBase
             ?? throw new ArgumentNullException(nameof(subsanarDocumentoHandler));
         _reabrirSubsanacionHandler = reabrirSubsanacionHandler
             ?? throw new ArgumentNullException(nameof(reabrirSubsanacionHandler));
+        _opcionesSeguridad = opcionesSeguridad
+            ?? throw new ArgumentNullException(nameof(opcionesSeguridad));
     }
 
     [HttpGet("mias")]
@@ -108,11 +124,126 @@ public sealed class PostulacionesController : ControllerBase
         CancellationToken cancellationToken = default)
     {
         var esRolAdministrativoAutorizado = _rolesAdministrativosElegibilidad.Any(User.IsInRole);
+        var puedeEvaluarAnulacion = User.IsInRole(PoliticasAutorizacionElegibilidad.RolCoordinadorPrograma)
+            || User.IsInRole(PoliticasAutorizacionElegibilidad.RolDireccion);
+
         var resultado = await _obtenerVerificacionHandler.HandleAsync(
-            new ObtenerVerificacionElegibilidadQuery(postulacionId, esRolAdministrativoAutorizado),
+            new ObtenerVerificacionElegibilidadQuery(
+                postulacionId,
+                esRolAdministrativoAutorizado,
+                puedeEvaluarAnulacion),
             cancellationToken);
 
         return Ok(resultado);
+    }
+
+    [HttpPost("{postulacionId:guid}/anular-elegibilidad")]
+    [Authorize(Policy = PoliticasAutorizacionElegibilidad.AnulacionElegibilidad)]
+    [ProducesResponseType(typeof(PostulacionDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<PostulacionDto>> AnularElegibilidad(
+        Guid postulacionId,
+        [FromBody] AnularElegibilidadRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (_opcionesSeguridad.Validar2FaEnAnulacion && !TieneSegundoFactorActivo(User))
+        {
+            throw new SegundoFactorRequeridoException();
+        }
+
+        var esDireccion = User.IsInRole(PoliticasAutorizacionElegibilidad.RolDireccion);
+        var programasAutorizados = ExtraerProgramasAutorizados(User);
+
+        var resultado = await _anularElegibilidadHandler.HandleAsync(
+            new AnularElegibilidadCommand(
+                postulacionId,
+                request.Justificacion,
+                request.VersionEsperada,
+                esDireccion,
+                programasAutorizados),
+            cancellationToken);
+
+        return Ok(resultado);
+    }
+
+    private static bool TieneSegundoFactorActivo(ClaimsPrincipal usuario)
+    {
+        var amrClaims = usuario.FindAll("amr")
+            .SelectMany(c => ExtraerValoresClaim(c.Value));
+
+        if (amrClaims.Any(v => v is "otp" or "totp" or "mfa"))
+        {
+            return true;
+        }
+
+        var acrClaims = usuario.FindAll("acr")
+            .Select(c => c.Value.Trim());
+
+        return acrClaims.Any(v =>
+            string.Equals(v, "2fa", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(v, "aal2", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(v, "urn:ascenso:loa:2fa", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static Guid[]? ExtraerProgramasAutorizados(ClaimsPrincipal usuario)
+    {
+        var claims = usuario.FindAll("programa_ids").ToArray();
+        if (claims.Length == 0)
+        {
+            return null;
+        }
+
+        var ids = new List<Guid>();
+        foreach (var claim in claims)
+        {
+            foreach (var token in ExtraerValoresClaim(claim.Value))
+            {
+                if (Guid.TryParse(token, out var programaId) && programaId != Guid.Empty)
+                {
+                    ids.Add(programaId);
+                }
+            }
+        }
+
+        return [.. ids];
+    }
+
+    private static IEnumerable<string> ExtraerValoresClaim(string valor)
+    {
+        var limpio = valor?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(limpio))
+        {
+            return [];
+        }
+
+        if (limpio.StartsWith('['))
+        {
+            try
+            {
+                var arreglo = JsonSerializer.Deserialize<string[]>(limpio);
+                if (arreglo is not null)
+                {
+                    return arreglo
+                        .Where(s => !string.IsNullOrWhiteSpace(s))
+                        .Select(s => s.Trim().ToLowerInvariant());
+                }
+            }
+            catch (JsonException)
+            {
+                // Si el claim no es JSON válido, se procesa como lista delimitada.
+            }
+        }
+
+        return limpio
+            .Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => s.ToLowerInvariant());
     }
 
     [HttpPost("{postulacionId:guid}/documentos/{documentoRequeridoId:guid}/aprobar")]

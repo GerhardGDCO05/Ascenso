@@ -31,4 +31,8 @@ public interface IPublicadorEventosPostulacion
     Task PublicarPostulacionElegibleParaEvaluacionAsync(
         PostulacionElegibleParaEvaluacionEvento evento,
         CancellationToken cancellationToken = default);
+
+    Task PublicarElegibilidadAnuladaPorExcepcionAsync(
+        ElegibilidadAnuladaPorExcepcionEvento evento,
+        CancellationToken cancellationToken = default);
 }

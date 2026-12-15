@@ -51,6 +51,14 @@ public sealed record DetalleReglaEvaluadaDto(
     string ValorObtenido,
     string Mensaje);
 
+public sealed record HistorialEstadoPostulacionDto(
+    Guid Id,
+    string EstadoAnterior,
+    string EstadoNuevo,
+    string Motivo,
+    Guid UsuarioActorId,
+    DateTimeOffset FechaCambio);
+
 public sealed record VerificacionElegibilidadDto(
     Guid Id,
     Guid PostulacionId,
@@ -68,7 +76,8 @@ public sealed record VerificacionElegibilidadDto(
     IReadOnlyList<DetalleReglaEvaluadaDto> ReglasIncumplidas,
     string MensajeEstadoPostulante,
     bool PuedeConsultarFundacion,
-    string? UrlCanalConsultas);
+    string? UrlCanalConsultas,
+    bool PuedeAnularElegibilidad = false);
 
 public sealed record PostulacionDto(
     Guid Id,
@@ -85,7 +94,8 @@ public sealed record PostulacionDto(
     DateTimeOffset? FechaUltimaReapertura,
     DateTimeOffset FechaEnvio,
     IReadOnlyList<DocumentoPostulacionDto> Documentos,
-    VerificacionElegibilidadDto? VerificacionElegibilidad = null);
+    VerificacionElegibilidadDto? VerificacionElegibilidad = null,
+    IReadOnlyList<HistorialEstadoPostulacionDto>? HistorialEstados = null);
 
 public sealed record DatosClavePostulanteResumenDto(
     Guid PostulanteId,

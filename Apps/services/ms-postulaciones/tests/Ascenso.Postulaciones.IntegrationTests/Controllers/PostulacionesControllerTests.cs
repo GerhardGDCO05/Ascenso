@@ -830,6 +830,8 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
         var respCoordinador = await clienteCoordinador.GetAsync($"/api/v1/postulaciones/{postulacion.Id}/verificacion-elegibilidad");
         respCoordinador.StatusCode.Should().Be(HttpStatusCode.OK);
+        var dtoCoordinador = await respCoordinador.Content.ReadFromJsonAsync<VerificacionElegibilidadDto>();
+        dtoCoordinador!.PuedeAnularElegibilidad.Should().BeTrue();
     }
 
     [Fact]
@@ -970,6 +972,297 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
+    [Fact]
+    public async Task GetVerificacionElegibilidad_ComoCoordinadorConConflictoEnNoElegible_RetornaPuedeAnularFalse()
+    {
+        var propietarioId = Guid.NewGuid();
+        var coordinadorId = Guid.NewGuid();
+        var postulacion = CrearPostulacionNoElegiblePorRegla(propietarioId, out var convocatoria);
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        var verificadorConflicto = Substitute.For<IVerificadorConflictoInteresDecisor>();
+        verificadorConflicto.TieneConflictoEnPostulacionesAsync(
+                convocatoria.Id,
+                coordinadorId,
+                Arg.Any<IReadOnlyCollection<Guid>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(true);
+
+        using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo, verificadorConflicto: verificadorConflicto);
+        using var clienteCoordinador = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+            fabrica,
+            coordinadorId,
+            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+
+        var respuesta = await clienteCoordinador.GetAsync($"/api/v1/postulaciones/{postulacion.Id}/verificacion-elegibilidad");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        var dto = await respuesta.Content.ReadFromJsonAsync<VerificacionElegibilidadDto>();
+        dto!.PuedeAnularElegibilidad.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task PostAnularElegibilidad_ConJustificacionInvalida_Retorna400JustificacionRequerida()
+    {
+        var coordinadorId = Guid.NewGuid();
+        var postulacion = CrearPostulacionNoElegiblePorRegla(Guid.NewGuid(), out _);
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+            fabrica,
+            coordinadorId,
+            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/anular-elegibilidad",
+            new AnularElegibilidadRequest("Corta"));
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await VerificarCodigoErrorAsync(respuesta, "JUSTIFICACION_REQUERIDA");
+    }
+
+    [Fact]
+    public async Task PostAnularElegibilidad_ConConflictoDeInteres_Retorna403()
+    {
+        var coordinadorId = Guid.NewGuid();
+        var postulacion = CrearPostulacionNoElegiblePorRegla(Guid.NewGuid(), out var convocatoria);
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        var verificadorConflicto = Substitute.For<IVerificadorConflictoInteresDecisor>();
+        verificadorConflicto.TieneConflictoEnPostulacionesAsync(
+                convocatoria.Id,
+                coordinadorId,
+                Arg.Any<IReadOnlyCollection<Guid>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(true);
+
+        using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo, verificadorConflicto: verificadorConflicto);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+            fabrica,
+            coordinadorId,
+            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/anular-elegibilidad",
+            new AnularElegibilidadRequest("Justificación válida de al menos diez caracteres."));
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await VerificarCodigoErrorAsync(respuesta, "CONFLICTO_INTERES_ANULACION_ELEGIBILIDAD");
+    }
+
+    [Fact]
+    public async Task PostAnularElegibilidad_SobreDocumentacionNoSubsanada_Retorna409TransicionInvalida()
+    {
+        var coordinadorId = Guid.NewGuid();
+        var convocatoria = CrearConvocatoria();
+        var postulacion = CrearPostulacionEnVerificacion(Guid.NewGuid(), convocatoria, Guid.NewGuid());
+        var reqId = convocatoria.DocumentosRequeridos[0].Id;
+        postulacion.RechazarDocumento(reqId, "Documento ilegible", _ahora.AddDays(1), coordinadorId, _ahora.AddMinutes(5));
+        postulacion.VencerSubsanacion(_ahora.AddDays(2), Domain.Comun.UsuarioSistema.Id);
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+            fabrica,
+            coordinadorId,
+            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/anular-elegibilidad",
+            new AnularElegibilidadRequest("Intento de anular una causa documental vencida."));
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        await VerificarCodigoErrorAsync(respuesta, "TRANSICION_INVALIDA");
+    }
+
+    [Fact]
+    public async Task PostAnularElegibilidad_ConVersionDesactualizada_Retorna409ConcurrencyConflict()
+    {
+        var coordinadorId = Guid.NewGuid();
+        var postulacion = CrearPostulacionNoElegiblePorRegla(Guid.NewGuid(), out _);
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+            fabrica,
+            coordinadorId,
+            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/anular-elegibilidad",
+            new AnularElegibilidadRequest(
+                "Justificación válida con versión desactualizada.",
+                VersionEsperada: postulacion.Version - 1));
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        await VerificarCodigoErrorAsync(respuesta, "CONCURRENCY_CONFLICT");
+    }
+
+    [Fact]
+    public async Task PostAnularElegibilidad_CoordinadorConProgramaPermitido_Retorna200OkYRegistraHistorialYEvento()
+    {
+        var coordinadorId = Guid.NewGuid();
+        var postulacion = CrearPostulacionNoElegiblePorRegla(Guid.NewGuid(), out var convocatoria);
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        var convocatoriasClient = Substitute.For<IConvocatoriasClient>();
+        convocatoriasClient.ObtenerPorIdAsync(convocatoria.Id, Arg.Any<CancellationToken>()).Returns(convocatoria);
+        var eventos = Substitute.For<IPublicadorEventosPostulacion>();
+
+        using var fabrica = CrearFabrica(
+            postulacionRepo: postulacionRepo,
+            convocatoriasClient: convocatoriasClient,
+            eventos: eventos);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [PoliticasAutorizacionRubricas.RolCoordinadorPrograma],
+            claimsAdicionales: [new KeyValuePair<string, string>("programa_ids", convocatoria.ProgramaBecaId.ToString())]);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/anular-elegibilidad",
+            new AnularElegibilidadRequest(
+                "Caso límite validado tras verificación de acta universitaria.",
+                VersionEsperada: postulacion.Version));
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        var dto = await respuesta.Content.ReadFromJsonAsync<PostulacionDto>();
+        dto.Should().NotBeNull();
+        dto!.Estado.Should().Be("EN_VERIFICACION");
+        dto.VerificacionElegibilidad!.AnuladaPorCoordinador.Should().BeTrue();
+        dto.HistorialEstados.Should().ContainSingle(h =>
+            h.EstadoAnterior == "NO_ELEGIBLE"
+            && h.EstadoNuevo == "EN_VERIFICACION");
+
+        await eventos.Received(1).PublicarElegibilidadAnuladaPorExcepcionAsync(
+            Arg.Is<ElegibilidadAnuladaPorExcepcionEvento>(e => e.PostulacionId == postulacion.Id),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PostAnularElegibilidad_CoordinadorSinAlcanceEnPrograma_Retorna403ProgramaNoAutorizado()
+    {
+        var coordinadorId = Guid.NewGuid();
+        var postulacion = CrearPostulacionNoElegiblePorRegla(Guid.NewGuid(), out _);
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [PoliticasAutorizacionRubricas.RolCoordinadorPrograma],
+            claimsAdicionales: [new KeyValuePair<string, string>("programa_ids", Guid.NewGuid().ToString())]);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/anular-elegibilidad",
+            new AnularElegibilidadRequest("Intento de anulación sobre un programa no asignado."));
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await VerificarCodigoErrorAsync(respuesta, "PROGRAMA_NO_AUTORIZADO");
+    }
+
+    [Fact]
+    public async Task PostAnularElegibilidad_ComoDireccionDelegada_Retorna200Ok()
+    {
+        var direccionId = Guid.NewGuid();
+        var postulacion = CrearPostulacionNoElegiblePorRegla(Guid.NewGuid(), out var convocatoria);
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        var convocatoriasClient = Substitute.For<IConvocatoriasClient>();
+        convocatoriasClient.ObtenerPorIdAsync(convocatoria.Id, Arg.Any<CancellationToken>()).Returns(convocatoria);
+
+        using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo, convocatoriasClient: convocatoriasClient);
+        using var clienteDireccion = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+            fabrica,
+            direccionId,
+            ["DIRECCION"]);
+
+        var respuesta = await clienteDireccion.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/anular-elegibilidad",
+            new AnularElegibilidadRequest("Anulación delegada ejecutada por Dirección institucional."));
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        var dto = await respuesta.Content.ReadFromJsonAsync<PostulacionDto>();
+        dto!.Estado.Should().Be("EN_VERIFICACION");
+    }
+
+    [Fact]
+    public async Task PostAnularElegibilidad_ConValidacion2FaActiva_ExigeClaimAmrYAutorizaConOtp()
+    {
+        var coordinadorId = Guid.NewGuid();
+        var postulacion = CrearPostulacionNoElegiblePorRegla(Guid.NewGuid(), out var convocatoria);
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        var convocatoriasClient = Substitute.For<IConvocatoriasClient>();
+        convocatoriasClient.ObtenerPorIdAsync(convocatoria.Id, Arg.Any<CancellationToken>()).Returns(convocatoria);
+
+        using var fabrica = CrearFabrica(
+            postulacionRepo: postulacionRepo,
+            convocatoriasClient: convocatoriasClient,
+            opcionesSeguridad: new OpcionesSeguridadElegibilidad { Validar2FaEnAnulacion = true });
+
+        using var clienteSin2Fa = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+            fabrica,
+            coordinadorId,
+            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+        var respSin2Fa = await clienteSin2Fa.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/anular-elegibilidad",
+            new AnularElegibilidadRequest("Justificación válida sin segundo factor activo."));
+        respSin2Fa.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        await VerificarCodigoErrorAsync(respSin2Fa, "SEGUNDO_FACTOR_REQUERIDO");
+
+        using var clienteCon2Fa = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [PoliticasAutorizacionRubricas.RolCoordinadorPrograma],
+            claimsAdicionales: [new KeyValuePair<string, string>("amr", "otp")]);
+        var respCon2Fa = await clienteCon2Fa.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/anular-elegibilidad",
+            new AnularElegibilidadRequest("Justificación válida con segundo factor activo en Keycloak."));
+        respCon2Fa.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    private static Postulacion CrearPostulacionNoElegiblePorRegla(
+        Guid usuarioPostulanteId,
+        out ConvocatoriaInformacion convocatoria)
+    {
+        var postulante = CrearPostulanteCompleto(usuarioPostulanteId, promedioActual: 13.5m);
+        convocatoria = CrearConvocatoria(requiereRevisionDocumentalPrevia: true);
+        var borrador = CrearBorrador(postulante.Id, convocatoria, usuarioPostulanteId, incluirObligatorios: true);
+        var postulacion = Postulacion.CrearDesdeBorrador(borrador, convocatoria.DocumentosRequeridos, usuarioPostulanteId, _ahora);
+        var universidad = new UniversidadAliadaCatalogo(
+            postulante.UniversidadAliadaId,
+            "Universidad Mayor",
+            EstadoUniversidadAliada.Activa,
+            TieneConvenioVigente: true,
+            [new CarreraCatalogo(postulante.CarreraId, "Ingeniería", Activa: true)]);
+        var verificacion = Domain.Postulaciones.Servicios.MotorElegibilidadBasica.Evaluar(
+            postulacion.Id,
+            postulante,
+            convocatoria,
+            universidad,
+            new ProgramaBecaPolitica(convocatoria.ProgramaBecaId, ModalidadCobertura.Parcial, false),
+            [],
+            Domain.Comun.UsuarioSistema.Id,
+            _ahora);
+        postulacion.AplicarVerificacionElegibilidad(verificacion, convocatoria.RequiereRevisionDocumentalPrevia, Domain.Comun.UsuarioSistema.Id, _ahora);
+        return postulacion;
+    }
+
     private WebApplicationFactory<Program> CrearFabrica(
         IPostulanteRepository? postulanteRepo = null,
         IBorradorPostulacionRepository? borradorRepo = null,
@@ -982,6 +1275,7 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         IVerificadorConflictoInteresDecisor? verificadorConflicto = null,
         IAlmacenamientoArchivosBorrador? almacenamiento = null,
         ICatalogoAcademicoClient? catalogoAcademicoClient = null,
+        OpcionesSeguridadElegibilidad? opcionesSeguridad = null,
         FakeTimeProvider? reloj = null)
         => _fabricaBase.ConConfiguracion(
             servicios =>
@@ -1039,6 +1333,11 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
                 if (catalogoAcademicoClient is not null)
                 {
                     PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, catalogoAcademicoClient);
+                }
+
+                if (opcionesSeguridad is not null)
+                {
+                    PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, opcionesSeguridad);
                 }
             },
             reloj ?? new FakeTimeProvider(_ahora));

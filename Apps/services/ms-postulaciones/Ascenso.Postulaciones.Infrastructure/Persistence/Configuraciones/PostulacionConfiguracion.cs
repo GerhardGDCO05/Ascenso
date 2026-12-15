@@ -128,6 +128,16 @@ internal sealed class PostulacionConfiguracion : IEntityTypeConfiguration<Postul
             .HasField("_verificacionesElegibilidad")
             .UsePropertyAccessMode(PropertyAccessMode.Field);
 
+        builder.HasMany(postulacion => postulacion.HistorialEstados)
+            .WithOne()
+            .HasForeignKey(historial => historial.PostulacionId)
+            .HasConstraintName("fk_historial_estados_postulacion_postulaciones")
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(postulacion => postulacion.HistorialEstados)
+            .HasField("_historialEstados")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
         builder.HasIndex(postulacion => new { postulacion.PostulanteId, postulacion.ConvocatoriaId })
             .IsUnique()
             .HasDatabaseName(TraductorExcepcionesPersistencia.IndicePostulacionPostulanteConvocatoriaUnico);

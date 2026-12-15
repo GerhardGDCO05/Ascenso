@@ -84,7 +84,24 @@ public static class PostulacionMapeador
                 .OrderBy(d => d.FechaCarga)
                 .Select(d => d.ADto(ahoraUtc, postulacion.Estado))
                 .ToArray(),
-            postulacion.UltimaVerificacionElegibilidad?.ADto(postulacion));
+            postulacion.UltimaVerificacionElegibilidad?.ADto(postulacion),
+            postulacion.HistorialEstados
+                .OrderBy(h => h.FechaCambio)
+                .Select(h => h.ADto())
+                .ToArray());
+    }
+
+    public static HistorialEstadoPostulacionDto ADto(this HistorialEstadoPostulacion historial)
+    {
+        ArgumentNullException.ThrowIfNull(historial);
+
+        return new HistorialEstadoPostulacionDto(
+            historial.Id,
+            historial.EstadoAnterior.ACodigo(),
+            historial.EstadoNuevo.ACodigo(),
+            historial.Motivo,
+            historial.UsuarioAutorId,
+            historial.FechaCambio);
     }
 
     public static DetalleReglaEvaluadaDto ADto(this DetalleReglaEvaluada detalle)
@@ -102,7 +119,8 @@ public static class PostulacionMapeador
 
     public static VerificacionElegibilidadDto ADto(
         this VerificacionElegibilidad verificacion,
-        Postulacion postulacion)
+        Postulacion postulacion,
+        bool puedeAnularElegibilidad = false)
     {
         ArgumentNullException.ThrowIfNull(verificacion);
         ArgumentNullException.ThrowIfNull(postulacion);
@@ -144,7 +162,8 @@ public static class PostulacionMapeador
             reglasIncumplidas,
             mensajeEstadoPostulante,
             puedeConsultarFundacion,
-            urlCanalConsultas);
+            urlCanalConsultas,
+            puedeAnularElegibilidad);
     }
 
     private static string ResolverMensajeEstadoPostulante(

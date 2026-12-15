@@ -262,6 +262,43 @@ public sealed class ValidacionElegibilidadApplicationTests
         dictamen.PostulacionId.Should().Be(enviada.Id);
         dictamen.EsElegible.Should().BeTrue();
         dictamen.Resultado.Should().Be("ELEGIBLE");
+        dictamen.PuedeAnularElegibilidad.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ObtenerVerificacionElegibilidad_ComoCoordinadorSinConflictoEnNoElegible_HabilitaPuedeAnularElegibilidad()
+    {
+        var escenario = CrearEscenario(promedioPostulante: 13.5m);
+        var enviada = await escenario.HandlerEnviar.HandleAsync(
+            new EnviarPostulacionCommand(escenario.Borrador.Id));
+
+        escenario.UsuarioActual.UsuarioId.Returns(_usuarioCoordinadorId);
+
+        var dictamen = await escenario.HandlerConsulta.HandleAsync(
+            new ObtenerVerificacionElegibilidadQuery(
+                enviada.Id,
+                PermitirAccesoAdministrativo: true,
+                PuedeEvaluarAnulacion: true));
+
+        dictamen.PuedeAnularElegibilidad.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ObtenerVerificacionElegibilidad_ComoCoordinadorConConflictoEnNoElegible_DeshabilitaPuedeAnularElegibilidad()
+    {
+        var escenario = CrearEscenario(promedioPostulante: 13.5m, coordinadorConConflicto: true);
+        var enviada = await escenario.HandlerEnviar.HandleAsync(
+            new EnviarPostulacionCommand(escenario.Borrador.Id));
+
+        escenario.UsuarioActual.UsuarioId.Returns(_usuarioCoordinadorId);
+
+        var dictamen = await escenario.HandlerConsulta.HandleAsync(
+            new ObtenerVerificacionElegibilidadQuery(
+                enviada.Id,
+                PermitirAccesoAdministrativo: true,
+                PuedeEvaluarAnulacion: true));
+
+        dictamen.PuedeAnularElegibilidad.Should().BeFalse();
     }
 
     [Fact]
@@ -301,7 +338,8 @@ public sealed class ValidacionElegibilidadApplicationTests
 
     private static EscenarioElegibilidad CrearEscenario(
         decimal promedioPostulante = 17.50m,
-        bool requiereRevisionDocumentalPrevia = true)
+        bool requiereRevisionDocumentalPrevia = true,
+        bool coordinadorConConflicto = false)
     {
         var postulante = CrearPostulanteCompleto(_usuarioPropietarioId, promedioPostulante);
         var convocatoria = CrearConvocatoria(requiereRevisionDocumentalPrevia);
@@ -378,10 +416,19 @@ public sealed class ValidacionElegibilidadApplicationTests
             reloj,
             new EnviarPostulacionCommandValidator());
 
+        var verificadorConflicto = Substitute.For<IVerificadorConflictoInteresDecisor>();
+        verificadorConflicto.TieneConflictoEnPostulacionesAsync(
+                convocatoria.Id,
+                _usuarioCoordinadorId,
+                Arg.Any<IReadOnlyCollection<Guid>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(coordinadorConConflicto);
+
         var handlerConsulta = new ObtenerVerificacionElegibilidadQueryHandler(
             usuarioActual,
             postulanteRepo,
             postulacionRepo,
+            verificadorConflicto,
             new ObtenerVerificacionElegibilidadQueryValidator());
 
         return new EscenarioElegibilidad(

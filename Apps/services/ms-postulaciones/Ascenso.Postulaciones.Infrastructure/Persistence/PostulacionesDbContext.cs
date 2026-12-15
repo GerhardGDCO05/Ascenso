@@ -47,6 +47,8 @@ public sealed class PostulacionesDbContext : DbContext, IUnitOfWork
 
     public DbSet<VerificacionElegibilidad> VerificacionesElegibilidad => Set<VerificacionElegibilidad>();
 
+    public DbSet<HistorialEstadoPostulacion> HistorialEstadosPostulacion => Set<HistorialEstadoPostulacion>();
+
     public DbSet<MiembroFamiliar> MiembrosFamiliares => Set<MiembroFamiliar>();
 
     public DbSet<RubricaEvaluacion> Rubricas => Set<RubricaEvaluacion>();
