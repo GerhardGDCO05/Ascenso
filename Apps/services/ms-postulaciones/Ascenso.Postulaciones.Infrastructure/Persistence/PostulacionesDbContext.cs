@@ -43,6 +43,8 @@ public sealed class PostulacionesDbContext : DbContext, IUnitOfWork
 
     public DbSet<DocumentoPostulacion> DocumentosPostulacion => Set<DocumentoPostulacion>();
 
+    public DbSet<HistorialDocumentoPostulacion> HistorialDocumentosPostulacion => Set<HistorialDocumentoPostulacion>();
+
     public DbSet<MiembroFamiliar> MiembrosFamiliares => Set<MiembroFamiliar>();
 
     public DbSet<RubricaEvaluacion> Rubricas => Set<RubricaEvaluacion>();

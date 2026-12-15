@@ -1,6 +1,9 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Ascenso.Postulaciones.Api.Controllers.v1;
+using Ascenso.Postulaciones.Api.Seguridad;
 using Ascenso.Postulaciones.Application.Auditoria.Eventos;
 using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
 using Ascenso.Postulaciones.Application.Postulaciones.DTOs;
@@ -130,7 +133,7 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         dto!.Estado.Should().Be("RECIBIDA");
         dto.CodigoPostulacion.Should().StartWith("POST-2026-");
         dto.FechaEnvio.Should().Be(_ahora);
-        dto.Documentos.Should().ContainSingle(d => d.Congelado && d.Estado == "CONGELADO");
+        dto.Documentos.Should().ContainSingle(d => d.Congelado && d.Estado == "CARGADO" && d.VersionActual == 1);
 
         await auditoria.Received(1).PublicarPostulacionRecibidaAsync(
             Arg.Is<EventoAuditoriaPostulacionRecibida>(e => e.PostulacionId == dto.Id),
@@ -408,6 +411,211 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         await VerificarCodigoErrorAsync(respuesta, "POSTULACION_NO_ENCONTRADA");
     }
 
+    [Fact]
+    public async Task PostAprobarDocumento_ComoCoordinadorSinConflictoSobreUltimoObligatorio_TransicionaAEnEvaluacion()
+    {
+        var postulanteUsuarioId = Guid.NewGuid();
+        var coordinadorId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(postulanteUsuarioId);
+        var convocatoria = CrearConvocatoria();
+        var reqId = convocatoria.DocumentosRequeridos[0].Id;
+        var postulacion = CrearPostulacionEnVerificacion(postulante.Id, convocatoria, postulanteUsuarioId);
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        var convocatoriasClient = Substitute.For<IConvocatoriasClient>();
+        var verificador = Substitute.For<IVerificadorConflictoInteresDecisor>();
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        convocatoriasClient.ObtenerPorIdAsync(convocatoria.Id, Arg.Any<CancellationToken>()).Returns(convocatoria);
+        verificador.TieneConflictoEnPostulacionesAsync(
+                convocatoria.Id,
+                coordinadorId,
+                Arg.Any<IReadOnlyCollection<Guid>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        using var fabrica = CrearFabrica(
+            postulacionRepo: postulacionRepo,
+            convocatoriasClient: convocatoriasClient,
+            verificadorConflicto: verificador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+            fabrica,
+            coordinadorId,
+            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+
+        var respuesta = await cliente.PostAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/documentos/{reqId}/aprobar",
+            content: null);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        var dto = await respuesta.Content.ReadFromJsonAsync<PostulacionDto>();
+        dto.Should().NotBeNull();
+        dto!.Estado.Should().Be("EN_EVALUACION");
+        dto.Documentos.Single().Estado.Should().Be("APROBADO");
+    }
+
+    [Fact]
+    public async Task PostRechazarDocumento_ComoMiembroComite_Retorna403Forbidden()
+    {
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+            _fabricaBase,
+            Guid.NewGuid(),
+            [PoliticasAutorizacionRubricas.RolMiembroComite]);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{Guid.NewGuid()}/documentos/{Guid.NewGuid()}/rechazar",
+            new RechazarDocumentoPostulacionRequest("Ilegible."));
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task PostRechazarDocumento_CoordinadorConConflictoInteres_Retorna409Conflict()
+    {
+        var postulanteUsuarioId = Guid.NewGuid();
+        var coordinadorId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(postulanteUsuarioId);
+        var convocatoria = CrearConvocatoria();
+        var reqId = convocatoria.DocumentosRequeridos[0].Id;
+        var postulacion = CrearPostulacionEnVerificacion(postulante.Id, convocatoria, postulanteUsuarioId);
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        var verificador = Substitute.For<IVerificadorConflictoInteresDecisor>();
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        verificador.TieneConflictoEnPostulacionesAsync(
+                convocatoria.Id,
+                coordinadorId,
+                Arg.Any<IReadOnlyCollection<Guid>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(true);
+
+        using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo, verificadorConflicto: verificador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+            fabrica,
+            coordinadorId,
+            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/documentos/{reqId}/rechazar",
+            new RechazarDocumentoPostulacionRequest("Documento incompleto."));
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        await VerificarCodigoErrorAsync(respuesta, "COORDINADOR_CON_CONFLICTO_INTERES");
+    }
+
+    [Fact]
+    public async Task PutSubsanarDocumento_DentroDelPlazoConConvocatoriaCerrada_Retorna200ConVersion2()
+    {
+        var postulanteUsuarioId = Guid.NewGuid();
+        var coordinadorId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(postulanteUsuarioId);
+        var convocatoria = CrearConvocatoria(apertura: _ahora.AddDays(-10), cierre: _ahora.AddDays(-1));
+        var reqId = convocatoria.DocumentosRequeridos[0].Id;
+        var postulacion = CrearPostulacionEnVerificacion(postulante.Id, convocatoria, postulanteUsuarioId);
+        postulacion.RechazarDocumento(reqId, "Ilegible.", _ahora.AddDays(2), coordinadorId, _ahora.AddHours(-1));
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        var convocatoriasClient = Substitute.For<IConvocatoriasClient>();
+        var almacenamiento = Substitute.For<IAlmacenamientoArchivosBorrador>();
+
+        postulanteRepo.ObtenerPorUsuarioIdAsync(postulanteUsuarioId, Arg.Any<CancellationToken>()).Returns(postulante);
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        convocatoriasClient.ObtenerPorIdAsync(convocatoria.Id, Arg.Any<CancellationToken>()).Returns(convocatoria);
+        almacenamiento.SubirAsync(
+                Arg.Any<Stream>(),
+                "application/pdf",
+                Arg.Any<string>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new ResultadoArchivoAlmacenado("gs://ascenso/v2/cedula.pdf", new string('b', 64), 10));
+
+        using var fabrica = CrearFabrica(
+            postulanteRepo: postulanteRepo,
+            postulacionRepo: postulacionRepo,
+            convocatoriasClient: convocatoriasClient,
+            almacenamiento: almacenamiento);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, postulanteUsuarioId);
+        using var contenido = CrearMultipartPdf("cedula_v2.pdf", "%PDF-1.7\n"u8.ToArray());
+
+        var respuesta = await cliente.PutAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/documentos/{reqId}/subsanar",
+            contenido);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        var dto = await respuesta.Content.ReadFromJsonAsync<DocumentoPostulacionDto>();
+        dto.Should().NotBeNull();
+        dto!.Estado.Should().Be("CORREGIDO");
+        dto.VersionActual.Should().Be(2);
+        dto.Historial.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task PutSubsanarDocumento_ConPlazoVencido_Retorna409PlazoSubsanacionVencido()
+    {
+        var postulanteUsuarioId = Guid.NewGuid();
+        var coordinadorId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(postulanteUsuarioId);
+        var convocatoria = CrearConvocatoria();
+        var reqId = convocatoria.DocumentosRequeridos[0].Id;
+        var postulacion = CrearPostulacionEnVerificacion(postulante.Id, convocatoria, postulanteUsuarioId);
+        postulacion.RechazarDocumento(reqId, "Ilegible.", _ahora.AddMinutes(30), coordinadorId, _ahora.AddMinutes(1));
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulanteRepo.ObtenerPorUsuarioIdAsync(postulanteUsuarioId, Arg.Any<CancellationToken>()).Returns(postulante);
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(
+            postulanteRepo: postulanteRepo,
+            postulacionRepo: postulacionRepo,
+            reloj: new FakeTimeProvider(_ahora.AddHours(1)));
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, postulanteUsuarioId);
+        using var contenido = CrearMultipartPdf("cedula_tardia.pdf", "%PDF-1.7\n"u8.ToArray());
+
+        var respuesta = await cliente.PutAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/documentos/{reqId}/subsanar",
+            contenido);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        await VerificarCodigoErrorAsync(respuesta, "PLAZO_SUBSANACION_VENCIDO");
+    }
+
+    [Fact]
+    public async Task PostReabrirSubsanacion_ComoCoordinadorSobreNoElegibleDocumental_Retorna200EnVerificacion()
+    {
+        var postulanteUsuarioId = Guid.NewGuid();
+        var coordinadorId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(postulanteUsuarioId);
+        var convocatoria = CrearConvocatoria();
+        var reqId = convocatoria.DocumentosRequeridos[0].Id;
+        var postulacion = CrearPostulacionEnVerificacion(postulante.Id, convocatoria, postulanteUsuarioId);
+        postulacion.RechazarDocumento(reqId, "Ilegible.", _ahora.AddMinutes(30), coordinadorId, _ahora.AddMinutes(1));
+        postulacion.VencerSubsanacion(_ahora.AddMinutes(45), Guid.NewGuid());
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(
+            postulacionRepo: postulacionRepo,
+            reloj: new FakeTimeProvider(_ahora.AddHours(1)));
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+            fabrica,
+            coordinadorId,
+            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/reabrir-subsanacion",
+            new ReabrirSubsanacionDocumentalRequest(
+                "Incidencia técnica verificada durante el cierre del plazo.",
+                _ahora.AddDays(3)));
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        var dto = await respuesta.Content.ReadFromJsonAsync<PostulacionDto>();
+        dto.Should().NotBeNull();
+        dto!.Estado.Should().Be("EN_VERIFICACION");
+        dto.CausaNoElegibilidad.Should().BeNull();
+        dto.Documentos.Single().PuedeSubsanar.Should().BeTrue();
+    }
+
     private WebApplicationFactory<Program> CrearFabrica(
         IPostulanteRepository? postulanteRepo = null,
         IBorradorPostulacionRepository? borradorRepo = null,
@@ -416,7 +624,10 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         IProgramasClient? programasClient = null,
         IBecasActivasClient? becasClient = null,
         IPublicadorAuditoria? auditoria = null,
-        IPublicadorEventosPostulacion? eventos = null)
+        IPublicadorEventosPostulacion? eventos = null,
+        IVerificadorConflictoInteresDecisor? verificadorConflicto = null,
+        IAlmacenamientoArchivosBorrador? almacenamiento = null,
+        FakeTimeProvider? reloj = null)
         => _fabricaBase.ConConfiguracion(
             servicios =>
             {
@@ -459,8 +670,41 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
                 {
                     PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, eventos);
                 }
+
+                if (verificadorConflicto is not null)
+                {
+                    PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, verificadorConflicto);
+                }
+
+                if (almacenamiento is not null)
+                {
+                    PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, almacenamiento);
+                }
             },
-            new FakeTimeProvider(_ahora));
+            reloj ?? new FakeTimeProvider(_ahora));
+
+    private static Postulacion CrearPostulacionEnVerificacion(
+        Guid postulanteId,
+        ConvocatoriaInformacion convocatoria,
+        Guid usuarioId)
+    {
+        var borrador = CrearBorrador(postulanteId, convocatoria, usuarioId, incluirObligatorios: true);
+        var postulacion = Postulacion.CrearDesdeBorrador(borrador, convocatoria.DocumentosRequeridos, usuarioId, _ahora.AddMinutes(-30));
+        postulacion.HabilitarVerificacionDocumental(
+            EstadoElegibilidadAutomatica.Aprobada,
+            Guid.NewGuid(),
+            _ahora.AddMinutes(-20));
+        return postulacion;
+    }
+
+    private static MultipartFormDataContent CrearMultipartPdf(string nombreArchivo, byte[] contenido)
+    {
+        var form = new MultipartFormDataContent();
+        var archivo = new ByteArrayContent(contenido);
+        archivo.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        form.Add(archivo, "archivo", nombreArchivo);
+        return form;
+    }
 
     private static void ConfigurarEnvioExitoso(
         Postulante postulante,

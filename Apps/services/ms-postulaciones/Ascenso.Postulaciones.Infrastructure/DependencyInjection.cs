@@ -181,8 +181,25 @@ public static class DependencyInjection
         }
 
         RegistrarAlmacenamientoBorrador(services, configuration);
+        RegistrarJobVencimientoSubsanacion(services, configuration);
 
         return services;
+    }
+
+    private static void RegistrarJobVencimientoSubsanacion(
+        IServiceCollection services,
+        IConfiguration? configuration)
+    {
+        var opciones = configuration is not null
+            ? OpcionesSubsanacionDocumentos.Leer(configuration)
+            : new OpcionesSubsanacionDocumentos();
+
+        services.AddSingleton(opciones);
+
+        if (opciones.JobHabilitado)
+        {
+            services.AddHostedService<VencerSubsanacionDocumentosJob>();
+        }
     }
 
     private static void RegistrarAlmacenamientoBorrador(

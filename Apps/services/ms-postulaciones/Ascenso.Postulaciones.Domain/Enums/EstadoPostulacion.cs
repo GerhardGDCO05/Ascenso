@@ -1,10 +1,15 @@
 namespace Ascenso.Postulaciones.Domain.Enums;
 
 /// <summary>
-/// Estados del ciclo de vida oficial de una postulación formal enviada.
+/// Los 7 estados oficiales del ciclo de vida de una postulación según el PRD y DDD V7.
 /// </summary>
 public enum EstadoPostulacion
 {
     Recibida,
+    EnVerificacion,
+    EnEvaluacion,
+    NoElegible,
+    Otorgada,
+    Rechazada,
     Retirada
 }

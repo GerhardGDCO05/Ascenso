@@ -3,6 +3,18 @@ using Ascenso.Postulaciones.Application.Convocatorias.DTOs;
 
 namespace Ascenso.Postulaciones.Application.Postulaciones.DTOs;
 
+public sealed record HistorialDocumentoPostulacionDto(
+    Guid Id,
+    int NumeroVersion,
+    string NombreArchivoOriginal,
+    string TipoMime,
+    long TamanioBytes,
+    string HashSha256,
+    string Estado,
+    string? Observacion,
+    Guid UsuarioActorId,
+    DateTimeOffset FechaRegistro);
+
 public sealed record DocumentoPostulacionDto(
     Guid Id,
     Guid DocumentoRequeridoId,
@@ -12,7 +24,12 @@ public sealed record DocumentoPostulacionDto(
     string HashSha256,
     DateTimeOffset FechaCarga,
     bool Congelado,
-    string Estado);
+    string Estado,
+    int VersionActual,
+    string? MotivoRechazo,
+    DateTimeOffset? FechaLimiteCorreccion,
+    bool PuedeSubsanar,
+    IReadOnlyList<HistorialDocumentoPostulacionDto> Historial);
 
 public sealed record PostulacionResumenDto(
     Guid Id,
@@ -35,6 +52,10 @@ public sealed record PostulacionDto(
     Guid ProgramaBecaId,
     Guid PeriodoAcademicoId,
     string Estado,
+    string EstadoElegibilidadAutomatica,
+    string? CausaNoElegibilidad,
+    string? JustificacionUltimaReapertura,
+    DateTimeOffset? FechaUltimaReapertura,
     DateTimeOffset FechaEnvio,
     IReadOnlyList<DocumentoPostulacionDto> Documentos);
 

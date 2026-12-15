@@ -78,6 +78,36 @@ internal sealed class DocumentoPostulacionConfiguracion : IEntityTypeConfigurati
             .HasMaxLength(20)
             .IsRequired();
 
+        builder.Property(documento => documento.VersionActual)
+            .HasColumnName("version_actual")
+            .IsRequired();
+
+        builder.Property(documento => documento.MotivoRechazo)
+            .HasColumnName("motivo_rechazo")
+            .HasMaxLength(1000);
+
+        builder.Property(documento => documento.FechaLimiteCorreccion)
+            .HasColumnName("fecha_limite_correccion")
+            .HasColumnType("timestamptz");
+
+        builder.Property(documento => documento.UsuarioRevisorId)
+            .HasColumnName("usuario_revisor_id")
+            .HasColumnType("uuid");
+
+        builder.Property(documento => documento.FechaRevision)
+            .HasColumnName("fecha_revision")
+            .HasColumnType("timestamptz");
+
+        builder.HasMany(documento => documento.Historial)
+            .WithOne()
+            .HasForeignKey(historial => historial.DocumentoPostulacionId)
+            .HasConstraintName("fk_historial_documentos_postulacion_documentos")
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(documento => documento.Historial)
+            .HasField("_historial")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
         builder.HasIndex(documento => new { documento.PostulacionId, documento.DocumentoRequeridoId })
             .IsUnique()
             .HasDatabaseName(TraductorExcepcionesPersistencia.IndiceDocumentoPostulacionRequeridoUnico);
