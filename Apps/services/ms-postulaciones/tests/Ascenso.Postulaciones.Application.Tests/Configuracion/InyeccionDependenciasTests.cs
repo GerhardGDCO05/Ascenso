@@ -56,6 +56,7 @@ using Ascenso.Postulaciones.Application.Postulaciones.Comandos.SubsanarDocumento
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.VencerSubsanacionDocumentos;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ListarMisPostulaciones;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerMiPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerVerificacionElegibilidad;
 using Ascenso.Postulaciones.Application.Postulantes.Comandos.ActualizarPerfilSocioeconomico;
 using Ascenso.Postulaciones.Application.Postulantes.Comandos.RegistrarPostulante;
 using Ascenso.Postulaciones.Application.Postulantes.Consultas.ObtenerMiPerfil;
@@ -253,6 +254,8 @@ public sealed class InyeccionDependenciasTests
         alcance.ServiceProvider.GetRequiredService<ObtenerConflictosInteresPostulacionQueryHandler>()
             .Should().NotBeNull();
         alcance.ServiceProvider.GetRequiredService<ListarConflictosInteresQueryHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<ObtenerVerificacionElegibilidadQueryHandler>()
             .Should().NotBeNull();
 
         var validadoresRegistro = alcance.ServiceProvider

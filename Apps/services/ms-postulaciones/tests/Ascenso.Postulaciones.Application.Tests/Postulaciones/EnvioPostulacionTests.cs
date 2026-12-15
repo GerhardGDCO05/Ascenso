@@ -87,7 +87,10 @@ public sealed class EnvioPostulacionTests
         var dto = await escenario.HandlerEnviar.HandleAsync(
             new EnviarPostulacionCommand(escenario.Borrador.Id));
 
-        dto.Estado.Should().Be("RECIBIDA");
+        dto.Estado.Should().Be("EN_VERIFICACION");
+        dto.EstadoElegibilidadAutomatica.Should().Be("APROBADA");
+        dto.VerificacionElegibilidad.Should().NotBeNull();
+        dto.VerificacionElegibilidad!.EsElegible.Should().BeTrue();
         dto.CodigoPostulacion.Should().MatchRegex("^POST-2026-[0-9A-F]{8}$");
         dto.BorradorPostulacionId.Should().Be(escenario.Borrador.Id);
         dto.FechaEnvio.Should().Be(new DateTimeOffset(2026, 12, 7, 18, 0, 0, TimeSpan.Zero));
@@ -109,7 +112,7 @@ public sealed class EnvioPostulacionTests
         var dto = await escenario.HandlerEnviar.HandleAsync(
             new EnviarPostulacionCommand(escenario.Borrador.Id));
 
-        dto.Estado.Should().Be("RECIBIDA");
+        dto.Estado.Should().Be("EN_VERIFICACION");
         dto.FechaEnvio.Should().Be(new DateTimeOffset(2026, 12, 11, 3, 59, 59, TimeSpan.Zero));
     }
 
@@ -290,7 +293,7 @@ public sealed class EnvioPostulacionTests
         var dto = await escenario.HandlerEnviar.HandleAsync(
             new EnviarPostulacionCommand(escenario.Borrador.Id));
 
-        dto.Estado.Should().Be("RECIBIDA");
+        dto.Estado.Should().Be("EN_VERIFICACION");
         escenario.PostulacionRepository.Almacen.Should().ContainSingle(p => p.Id == dto.Id);
         escenario.RegistradorFalloAuditoria.Received(1).RegistrarErrorPublicacion(
             nameof(PostulacionRecibidaEvento),
@@ -411,6 +414,15 @@ public sealed class EnvioPostulacionTests
         becasClient.ConsultarActivasAsync(postulante.Id, convocatoria.PeriodoAcademicoId, Arg.Any<CancellationToken>())
             .Returns(becasActivas ?? Array.Empty<BecaActivaInformacion>());
 
+        var catalogoAcademicoClient = Substitute.For<ICatalogoAcademicoClient>();
+        catalogoAcademicoClient.ObtenerUniversidadAsync(postulante.UniversidadAliadaId, Arg.Any<CancellationToken>())
+            .Returns(new UniversidadAliadaCatalogo(
+                postulante.UniversidadAliadaId,
+                "Universidad Mayor",
+                EstadoUniversidadAliada.Activa,
+                TieneConvenioVigente: true,
+                [new CarreraCatalogo(postulante.CarreraId, "Ingeniería de Sistemas", Activa: true)]));
+
         var unitOfWork = Substitute.For<IUnitOfWork>();
         var publicadorAuditoria = Substitute.For<IPublicadorAuditoria>();
         var registradorFallo = Substitute.For<IRegistradorFalloAuditoria>();
@@ -432,6 +444,7 @@ public sealed class EnvioPostulacionTests
             convocatoriasClient,
             programasClient,
             becasClient,
+            catalogoAcademicoClient,
             unitOfWork,
             publicadorAuditoria,
             registradorFallo,
@@ -513,7 +526,8 @@ public sealed class EnvioPostulacionTests
             Guid.NewGuid(),
             CondicionAcademicaIngreso.Admitido,
             aceptaTratamientoDatos: true,
-            _ahora.AddDays(-5));
+            _ahora.AddDays(-5),
+            fechaNacimiento: new DateOnly(2005, 5, 10));
 
     private static Postulante CrearPostulanteCompleto(Guid usuarioId)
     {

@@ -23,4 +23,12 @@ public interface IPublicadorEventosPostulacion
     Task PublicarSubsanacionReabiertaAsync(
         SubsanacionDocumentalReabiertaEvento evento,
         CancellationToken cancellationToken = default);
+
+    Task PublicarPostulacionDictaminadaNoElegibleAsync(
+        PostulacionDictaminadaNoElegibleEvento evento,
+        CancellationToken cancellationToken = default);
+
+    Task PublicarPostulacionElegibleParaEvaluacionAsync(
+        PostulacionElegibleParaEvaluacionEvento evento,
+        CancellationToken cancellationToken = default);
 }

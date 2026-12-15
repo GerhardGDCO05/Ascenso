@@ -11,4 +11,5 @@ public sealed record class RegistrarPostulanteCommand(
     Guid CarreraId,
     Guid PeriodoAcademicoId,
     string CondicionAcademica,
-    bool AceptaTratamientoDatos);
+    bool AceptaTratamientoDatos,
+    DateOnly? FechaNacimiento = null);

@@ -34,6 +34,18 @@ public sealed class PublicadorEventosPostulacionSinOperacion : IPublicadorEvento
             new EventId(3403, nameof(PublicarSubsanacionReabiertaAsync)),
             "Evento SubsanacionDocumentalReabierta emitido para postulación {PostulacionId}, nueva fecha límite {NuevaFechaLimite}, documentos reabiertos {CantidadDocumentos}.");
 
+    private static readonly Action<ILogger, Guid, string, string?, Exception?> _logDictaminadaNoElegible =
+        LoggerMessage.Define<Guid, string, string?>(
+            LogLevel.Information,
+            new EventId(4101, nameof(PublicarPostulacionDictaminadaNoElegibleAsync)),
+            "Evento PostulacionDictaminadaNoElegible emitido para postulación {PostulacionId} ({CodigoPostulacion}), motivo {Motivo}.");
+
+    private static readonly Action<ILogger, Guid, string, Guid, Exception?> _logElegibleParaEvaluacion =
+        LoggerMessage.Define<Guid, string, Guid>(
+            LogLevel.Information,
+            new EventId(4102, nameof(PublicarPostulacionElegibleParaEvaluacionAsync)),
+            "Evento PostulacionElegibleParaEvaluacion emitido para postulación {PostulacionId} ({CodigoPostulacion}) en convocatoria {ConvocatoriaId}.");
+
     private readonly ILogger<PublicadorEventosPostulacionSinOperacion> _logger;
 
     public PublicadorEventosPostulacionSinOperacion(
@@ -106,6 +118,40 @@ public sealed class PublicadorEventosPostulacionSinOperacion : IPublicadorEvento
             evento.PostulacionId,
             evento.NuevaFechaLimiteCorreccion,
             evento.DocumentosReabiertosIds.Count,
+            null);
+
+        return Task.CompletedTask;
+    }
+
+    public Task PublicarPostulacionDictaminadaNoElegibleAsync(
+        PostulacionDictaminadaNoElegibleEvento evento,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        _logDictaminadaNoElegible(
+            _logger,
+            evento.PostulacionId,
+            evento.CodigoPostulacion,
+            evento.MotivoNoElegibilidad,
+            null);
+
+        return Task.CompletedTask;
+    }
+
+    public Task PublicarPostulacionElegibleParaEvaluacionAsync(
+        PostulacionElegibleParaEvaluacionEvento evento,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        _logElegibleParaEvaluacion(
+            _logger,
+            evento.PostulacionId,
+            evento.CodigoPostulacion,
+            evento.ConvocatoriaId,
             null);
 
         return Task.CompletedTask;

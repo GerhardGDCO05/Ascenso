@@ -19,6 +19,7 @@ public sealed class Postulacion : AggregateRoot
 
     private static readonly TimeSpan _desfaseUtcMenosCuatro = TimeSpan.FromHours(-4);
     private readonly List<DocumentoPostulacion> _documentos = [];
+    private readonly List<VerificacionElegibilidad> _verificacionesElegibilidad = [];
 
     private Postulacion()
     {
@@ -72,6 +73,13 @@ public sealed class Postulacion : AggregateRoot
     public DateTimeOffset FechaEnvio { get; private set; }
 
     public IReadOnlyCollection<DocumentoPostulacion> Documentos => _documentos.AsReadOnly();
+
+    public IReadOnlyCollection<VerificacionElegibilidad> VerificacionesElegibilidad => _verificacionesElegibilidad.AsReadOnly();
+
+    public VerificacionElegibilidad? UltimaVerificacionElegibilidad
+        => _verificacionesElegibilidad
+            .OrderByDescending(v => v.FechaCreacion)
+            .FirstOrDefault();
 
     public static Postulacion CrearDesdeBorrador(
         BorradorPostulacion borrador,
@@ -186,6 +194,85 @@ public sealed class Postulacion : AggregateRoot
         }
 
         ActualizarAuditoria(usuarioId, ahoraUtc);
+    }
+
+    /// <summary>
+    /// Ejecuta la transición síncrona RECIBIDA → EN_VERIFICACION y aplica el dictamen
+    /// inmutable emitido por <see cref="Servicios.MotorElegibilidadBasica"/> (RF-04 / DEC-02 / DEC-09).
+    /// </summary>
+    public VerificacionElegibilidad AplicarVerificacionElegibilidad(
+        VerificacionElegibilidad verificacion,
+        bool requiereRevisionDocumentalPrevia,
+        Guid usuarioSistemaId,
+        DateTimeOffset ahora)
+    {
+        ArgumentNullException.ThrowIfNull(verificacion);
+
+        if (usuarioSistemaId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del usuario del sistema es obligatorio.", nameof(usuarioSistemaId));
+        }
+
+        if (Estado != EstadoPostulacion.Recibida)
+        {
+            throw new PostulacionNoEnVerificacionException(
+                "La verificación automática inicial solo puede aplicarse sobre una postulación en estado RECIBIDA.");
+        }
+
+        if (verificacion.PostulacionId != Id)
+        {
+            throw new ArgumentException(
+                "La verificación de elegibilidad no corresponde a esta postulación.",
+                nameof(verificacion));
+        }
+
+        var ahoraUtc = ahora.ToUniversalTime();
+        _verificacionesElegibilidad.Add(verificacion);
+
+        Estado = EstadoPostulacion.EnVerificacion;
+
+        if (!verificacion.EsElegible)
+        {
+            EstadoElegibilidadAutomatica = EstadoElegibilidadAutomatica.Rechazada;
+            Estado = EstadoPostulacion.NoElegible;
+            CausaNoElegibilidad = Enums.CausaNoElegibilidad.ReglaElegibilidad;
+
+            RegistrarEventoDominio(
+                new PostulacionDictaminadaNoElegibleEvento(
+                    Id,
+                    CodigoPostulacion,
+                    PostulanteId,
+                    ConvocatoriaId,
+                    Enums.CausaNoElegibilidad.ReglaElegibilidad,
+                    verificacion.MotivoNoElegibilidad
+                        ?? "La postulación no cumple una o más reglas excluyentes de elegibilidad.",
+                    ahoraUtc));
+        }
+        else if (requiereRevisionDocumentalPrevia)
+        {
+            EstadoElegibilidadAutomatica = EstadoElegibilidadAutomatica.Aprobada;
+            Estado = EstadoPostulacion.EnVerificacion;
+            CausaNoElegibilidad = null;
+        }
+        else
+        {
+            EstadoElegibilidadAutomatica = EstadoElegibilidadAutomatica.Aprobada;
+            Estado = EstadoPostulacion.EnEvaluacion;
+            CausaNoElegibilidad = null;
+
+            RegistrarEventoDominio(
+                new PostulacionElegibleParaEvaluacionEvento(
+                    Id,
+                    CodigoPostulacion,
+                    PostulanteId,
+                    ConvocatoriaId,
+                    ProgramaBecaId,
+                    PeriodoAcademicoId,
+                    ahoraUtc));
+        }
+
+        ActualizarAuditoria(usuarioSistemaId, ahoraUtc);
+        return verificacion;
     }
 
     public DocumentoPostulacion AprobarDocumento(

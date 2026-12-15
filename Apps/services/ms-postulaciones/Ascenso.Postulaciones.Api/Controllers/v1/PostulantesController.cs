@@ -50,7 +50,8 @@ public sealed class PostulantesController : ControllerBase
             request.CarreraId,
             request.PeriodoAcademicoId,
             request.CondicionAcademica,
-            request.AceptaTratamientoDatos);
+            request.AceptaTratamientoDatos,
+            request.FechaNacimiento);
 
         var resultado = await _registrarHandler.HandleAsync(comando, cancellationToken);
 
@@ -112,7 +113,8 @@ public sealed class PostulantesController : ControllerBase
         Guid CarreraId,
         Guid PeriodoAcademicoId,
         string CondicionAcademica,
-        bool AceptaTratamientoDatos);
+        bool AceptaTratamientoDatos,
+        DateOnly? FechaNacimiento = null);
 
     public sealed record class DatosContactoRequest(
         string CorreoElectronico,

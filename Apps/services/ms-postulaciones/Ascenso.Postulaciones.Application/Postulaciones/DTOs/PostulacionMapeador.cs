@@ -5,6 +5,7 @@ using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Interfaces.Contratos;
 using Ascenso.Postulaciones.Domain.Postulaciones.Agregados;
 using Ascenso.Postulaciones.Domain.Postulaciones.Entidades;
+using Ascenso.Postulaciones.Domain.Postulaciones.ObjetosValor;
 using Ascenso.Postulaciones.Domain.Postulantes.Agregados;
 
 namespace Ascenso.Postulaciones.Application.Postulaciones.DTOs;
@@ -82,6 +83,40 @@ public static class PostulacionMapeador
             postulacion.Documentos
                 .OrderBy(d => d.FechaCarga)
                 .Select(d => d.ADto(ahoraUtc, postulacion.Estado))
+                .ToArray(),
+            postulacion.UltimaVerificacionElegibilidad?.ADto());
+    }
+
+    public static DetalleReglaEvaluadaDto ADto(this DetalleReglaEvaluada detalle)
+    {
+        ArgumentNullException.ThrowIfNull(detalle);
+
+        return new DetalleReglaEvaluadaDto(
+            detalle.Codigo.ACodigo(),
+            detalle.Cumple,
+            detalle.EsExcluyente,
+            detalle.ValorEsperado,
+            detalle.ValorObtenido,
+            detalle.Mensaje);
+    }
+
+    public static VerificacionElegibilidadDto ADto(this VerificacionElegibilidad verificacion)
+    {
+        ArgumentNullException.ThrowIfNull(verificacion);
+
+        return new VerificacionElegibilidadDto(
+            verificacion.Id,
+            verificacion.PostulacionId,
+            verificacion.FechaCreacion,
+            verificacion.Resultado.ACodigo(),
+            verificacion.EsElegible,
+            verificacion.MotivoNoElegibilidad,
+            verificacion.AnuladaPorCoordinador,
+            verificacion.CoordinadorAnuladorId,
+            verificacion.JustificacionAnulacion,
+            verificacion.FechaAnulacion,
+            verificacion.ReglasEvaluadas
+                .Select(r => r.ADto())
                 .ToArray());
     }
 

@@ -114,7 +114,8 @@ public sealed class RegistrarPostulanteCommandHandler
             command.PeriodoAcademicoId,
             condicionAcademica,
             command.AceptaTratamientoDatos,
-            _timeProvider.GetUtcNow());
+            _timeProvider.GetUtcNow(),
+            command.FechaNacimiento);
 
         await _postulanteRepository.AgregarAsync(postulante, cancellationToken);
         await _unitOfWork.GuardarCambiosAsync(cancellationToken);

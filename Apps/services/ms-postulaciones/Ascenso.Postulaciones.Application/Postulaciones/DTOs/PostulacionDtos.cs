@@ -43,6 +43,27 @@ public sealed record PostulacionResumenDto(
     DateTimeOffset FechaEnvio,
     int CantidadDocumentosCongelados);
 
+public sealed record DetalleReglaEvaluadaDto(
+    string Codigo,
+    bool Cumple,
+    bool EsExcluyente,
+    string ValorEsperado,
+    string ValorObtenido,
+    string Mensaje);
+
+public sealed record VerificacionElegibilidadDto(
+    Guid Id,
+    Guid PostulacionId,
+    DateTimeOffset FechaVerificacion,
+    string Resultado,
+    bool EsElegible,
+    string? MotivoNoElegibilidad,
+    bool AnuladaPorCoordinador,
+    Guid? CoordinadorAnuladorId,
+    string? JustificacionAnulacion,
+    DateTimeOffset? FechaAnulacion,
+    IReadOnlyList<DetalleReglaEvaluadaDto> ReglasEvaluadas);
+
 public sealed record PostulacionDto(
     Guid Id,
     string CodigoPostulacion,
@@ -57,7 +78,8 @@ public sealed record PostulacionDto(
     string? JustificacionUltimaReapertura,
     DateTimeOffset? FechaUltimaReapertura,
     DateTimeOffset FechaEnvio,
-    IReadOnlyList<DocumentoPostulacionDto> Documentos);
+    IReadOnlyList<DocumentoPostulacionDto> Documentos,
+    VerificacionElegibilidadDto? VerificacionElegibilidad = null);
 
 public sealed record DatosClavePostulanteResumenDto(
     Guid PostulanteId,
