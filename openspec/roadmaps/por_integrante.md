@@ -10,7 +10,7 @@
 - [ ] **RF-03**: Carga de documentos de soporte (HU 3.1 implementada en MS-PRG; HU 3.2 y 3.3 pendientes en MS-POS)
   - [x] HU 3.1: Configuración de documentos requeridos por convocatoria (`rf3-1-int1-msprg` en MS-PRG, 2026-12-05)
 - [x] **RF-04**: Verificación automática de elegibilidad básica (Microservicio POS)
-- [ ] **RF-05**: Retiro voluntario de postulación (Microservicio POS)
+- [x] **RF-05**: Retiro voluntario de postulación (Microservicio POS; `rf5-int1-mspos`, 2026-12-15)
 - [ ] **RF-32**: Mensajería de postulantes hacia la Fundación (Microservicio PLT)
 - [ ] **RF-37**: Gestión de usuarios internos y permisos RBAC (Microservicio PLT)
 - [ ] **RF-38**: Gestión del calendario académico institucional (Microservicio PLT)

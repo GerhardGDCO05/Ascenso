@@ -23,4 +23,5 @@ public sealed record class EventoAuditoriaRevisionDocumental(
     public const string AccionSubsanacionVencida = "SUBSANACION_DOCUMENTAL_VENCIDA";
     public const string AccionElegibilidadDictaminada = "VERIFICACION_ELEGIBILIDAD_DICTAMINADA";
     public const string AccionElegibilidadAnuladaPorExcepcion = "ELEGIBILIDAD_ANULADA_POR_EXCEPCION";
+    public const string AccionPostulacionRetirada = "POSTULACION_RETIRADA_VOLUNTARIAMENTE";
 }

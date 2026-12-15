@@ -1236,6 +1236,178 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         respCon2Fa.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
+    [Fact]
+    public async Task GetMiPostulacion_EnVerificacionYTrasRetirar_ExponePuedeRetirarSegunEstado()
+    {
+        var usuarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(usuarioId);
+        var convocatoria = CrearConvocatoria();
+        var postulacion = CrearPostulacionEnVerificacion(postulante.Id, convocatoria, usuarioId);
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulanteRepo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>()).Returns(postulante);
+        postulacionRepo.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(postulanteRepo: postulanteRepo, postulacionRepo: postulacionRepo);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
+
+        var consultaAntes = await cliente.GetAsync($"/api/v1/postulaciones/{postulacion.Id}");
+        consultaAntes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var dtoAntes = await consultaAntes.Content.ReadFromJsonAsync<PostulacionDto>();
+        dtoAntes!.PuedeRetirar.Should().BeTrue();
+
+        var retiro = await cliente.PostAsync($"/api/v1/postulaciones/{postulacion.Id}/retirar", content: null);
+        retiro.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var consultaDespues = await cliente.GetAsync($"/api/v1/postulaciones/{postulacion.Id}");
+        consultaDespues.StatusCode.Should().Be(HttpStatusCode.OK);
+        var dtoDespues = await consultaDespues.Content.ReadFromJsonAsync<PostulacionDto>();
+        dtoDespues!.Estado.Should().Be("RETIRADA");
+        dtoDespues.PuedeRetirar.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task PostRetirar_SinAutenticacion_Retorna401Unauthorized()
+    {
+        using var cliente = _fabricaBase.CreateClient();
+
+        var respuesta = await cliente.PostAsync($"/api/v1/postulaciones/{Guid.NewGuid()}/retirar", content: null);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task PostRetirar_TitularEnVerificacionSinBodyNiOtp_Retorna200OkConservandoDocumentosYPublicandoEvento()
+    {
+        var usuarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(usuarioId);
+        var convocatoria = CrearConvocatoria();
+        var postulacion = CrearPostulacionEnVerificacion(postulante.Id, convocatoria, usuarioId);
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        var auditoria = Substitute.For<IPublicadorAuditoria>();
+        var eventos = Substitute.For<IPublicadorEventosPostulacion>();
+
+        postulanteRepo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>()).Returns(postulante);
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(
+            postulanteRepo: postulanteRepo,
+            postulacionRepo: postulacionRepo,
+            auditoria: auditoria,
+            eventos: eventos);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
+
+        var respuesta = await cliente.PostAsync($"/api/v1/postulaciones/{postulacion.Id}/retirar", content: null);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        var dto = await respuesta.Content.ReadFromJsonAsync<PostulacionDto>();
+        dto.Should().NotBeNull();
+        dto!.Estado.Should().Be("RETIRADA");
+        dto.PuedeRetirar.Should().BeFalse();
+        dto.Documentos.Should().ContainSingle(d => d.Congelado);
+        dto.HistorialEstados.Should().ContainSingle(h =>
+            h.EstadoAnterior == "EN_VERIFICACION"
+            && h.EstadoNuevo == "RETIRADA"
+            && h.Motivo == "Retiro voluntario confirmado por el postulante.");
+
+        await auditoria.Received(1).PublicarRevisionDocumentalAsync(
+            Arg.Is<EventoAuditoriaRevisionDocumental>(e =>
+                e.Accion == "POSTULACION_RETIRADA_VOLUNTARIAMENTE"
+                && e.PostulacionId == postulacion.Id
+                && e.EstadoPostulacionResultante == "RETIRADA"),
+            Arg.Any<CancellationToken>());
+
+        await eventos.Received(1).PublicarPostulacionRetiradaVoluntariamenteAsync(
+            Arg.Is<PostulacionRetiradaVoluntariamenteEvento>(e =>
+                e.PostulacionId == postulacion.Id
+                && e.EstadoAnterior == EstadoPostulacion.EnVerificacion),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PostRetirar_EnEvaluacion_Retorna409TransicionInvalida()
+    {
+        var usuarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(usuarioId);
+        var convocatoria = CrearConvocatoria();
+        var postulacion = CrearPostulacionEnVerificacion(postulante.Id, convocatoria, usuarioId);
+        var reqId = convocatoria.DocumentosRequeridos.Single().Id;
+        postulacion.AprobarDocumento(reqId, Guid.NewGuid(), [reqId], _ahora.AddMinutes(-10));
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulanteRepo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>()).Returns(postulante);
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(postulanteRepo: postulanteRepo, postulacionRepo: postulacionRepo);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
+
+        var respuesta = await cliente.PostAsync($"/api/v1/postulaciones/{postulacion.Id}/retirar", content: null);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        await VerificarCodigoErrorAsync(respuesta, "TRANSICION_INVALIDA");
+    }
+
+    [Fact]
+    public async Task PostRetirar_ConVersionEsperadaObsoleta_Retorna409ConcurrencyConflict()
+    {
+        var usuarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(usuarioId);
+        var convocatoria = CrearConvocatoria();
+        var postulacion = CrearPostulacionEnVerificacion(postulante.Id, convocatoria, usuarioId);
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulanteRepo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>()).Returns(postulante);
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(postulanteRepo: postulanteRepo, postulacionRepo: postulacionRepo);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/retirar",
+            new RetirarPostulacionRequest(VersionEsperada: postulacion.Version - 1));
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        await VerificarCodigoErrorAsync(respuesta, "CONCURRENCY_CONFLICT");
+    }
+
+    [Fact]
+    public async Task PostRetirar_PorOtroPostulanteOCoordinador_Retorna403AccesoDenegado()
+    {
+        var titularId = Guid.NewGuid();
+        var otroPostulanteId = Guid.NewGuid();
+        var coordinadorId = Guid.NewGuid();
+        var postulanteTitular = CrearPostulanteCompleto(titularId);
+        var otroPostulante = CrearPostulanteCompleto(otroPostulanteId);
+        var convocatoria = CrearConvocatoria();
+        var postulacion = CrearPostulacionEnVerificacion(postulanteTitular.Id, convocatoria, titularId);
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulanteRepo.ObtenerPorUsuarioIdAsync(otroPostulanteId, Arg.Any<CancellationToken>()).Returns(otroPostulante);
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(postulanteRepo: postulanteRepo, postulacionRepo: postulacionRepo);
+
+        using var clienteOtroPostulante = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, otroPostulanteId);
+        var respOtro = await clienteOtroPostulante.PostAsync($"/api/v1/postulaciones/{postulacion.Id}/retirar", content: null);
+        respOtro.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await VerificarCodigoErrorAsync(respOtro, "ACCESO_RETIRO_POSTULACION_DENEGADO");
+
+        using var clienteCoordinador = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+            fabrica,
+            coordinadorId,
+            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+        var respCoord = await clienteCoordinador.PostAsync($"/api/v1/postulaciones/{postulacion.Id}/retirar", content: null);
+        respCoord.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await VerificarCodigoErrorAsync(respCoord, "ACCESO_RETIRO_POSTULACION_DENEGADO");
+    }
+
     private static Postulacion CrearPostulacionNoElegiblePorRegla(
         Guid usuarioPostulanteId,
         out ConvocatoriaInformacion convocatoria)

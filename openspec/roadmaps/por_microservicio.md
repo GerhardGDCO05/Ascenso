@@ -23,7 +23,7 @@
   - [x] HU 2.2: Visualización de convocatorias vigentes e inicio/retomado de borrador de postulación (`rf2-2-int1-mspos`, 2026-12-02)
 - [ ] **RF-03**: Carga de documentos de soporte
 - [x] **RF-04**: Verificación automática de elegibilidad básica
-- [ ] **RF-05**: Retiro voluntario de postulación
+- [x] **RF-05**: Retiro voluntario de postulación (`rf5-int1-mspos`, 2026-12-15)
 - [x] **RF-06**: Conformación de comités evaluadores
   - [x] HU 6.1: Conformación del comité evaluador por programa y convocatoria (2026-11-22)
   - [x] HU 6.2: Asignación de postulaciones a evaluadores del comité (2026-11-24)

@@ -16,6 +16,7 @@ namespace Ascenso.Postulaciones.Domain.Postulaciones.Agregados;
 public sealed class Postulacion : AggregateRoot
 {
     public const int LongitudMinimaJustificacionReapertura = 10;
+    public const int LongitudMaximaMotivoRetiro = 500;
 
     private static readonly TimeSpan _desfaseUtcMenosCuatro = TimeSpan.FromHours(-4);
     private readonly List<DocumentoPostulacion> _documentos = [];
@@ -378,6 +379,66 @@ public sealed class Postulacion : AggregateRoot
                 ahoraUtc));
 
         return verificacion;
+    }
+
+    /// <summary>
+    /// Cancela oficialmente la participación del postulante antes de iniciar evaluación (RF-05 / Tabla 3.1),
+    /// transicionando la postulación al estado terminal <see cref="EstadoPostulacion.Retirada"/> sin eliminar
+    /// documentos ni dictámenes históricos.
+    /// </summary>
+    public void RetirarVoluntariamente(
+        Guid usuarioPostulanteId,
+        DateTimeOffset ahora,
+        string? motivoOpcional = null)
+    {
+        if (usuarioPostulanteId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del usuario es obligatorio.", nameof(usuarioPostulanteId));
+        }
+
+        if (Estado is not (EstadoPostulacion.Recibida or EstadoPostulacion.EnVerificacion))
+        {
+            throw new TransicionPostulacionInvalidaException(
+                "Solo es posible retirar voluntariamente una postulación en estado RECIBIDA o EN_VERIFICACION.");
+        }
+
+        var motivoLimpio = string.IsNullOrWhiteSpace(motivoOpcional)
+            ? null
+            : motivoOpcional.Trim();
+
+        if (motivoLimpio is not null && motivoLimpio.Length > LongitudMaximaMotivoRetiro)
+        {
+            throw new ArgumentException(
+                $"El motivo opcional de retiro no puede superar los {LongitudMaximaMotivoRetiro} caracteres.",
+                nameof(motivoOpcional));
+        }
+
+        var estadoAnterior = Estado;
+        var ahoraUtc = ahora.ToUniversalTime();
+        var motivoRegistrado = motivoLimpio ?? "Retiro voluntario confirmado por el postulante.";
+
+        Estado = EstadoPostulacion.Retirada;
+
+        _historialEstados.Add(
+            HistorialEstadoPostulacion.Crear(
+                Id,
+                estadoAnterior,
+                EstadoPostulacion.Retirada,
+                motivoRegistrado,
+                usuarioPostulanteId,
+                ahoraUtc));
+
+        ActualizarAuditoria(usuarioPostulanteId, ahoraUtc);
+
+        RegistrarEventoDominio(
+            new PostulacionRetiradaVoluntariamenteEvento(
+                Id,
+                CodigoPostulacion,
+                PostulanteId,
+                ConvocatoriaId,
+                estadoAnterior,
+                Version,
+                ahoraUtc));
     }
 
     public DocumentoPostulacion AprobarDocumento(
