@@ -95,7 +95,8 @@ public sealed record PostulacionDto(
     DateTimeOffset FechaEnvio,
     IReadOnlyList<DocumentoPostulacionDto> Documentos,
     VerificacionElegibilidadDto? VerificacionElegibilidad = null,
-    IReadOnlyList<HistorialEstadoPostulacionDto>? HistorialEstados = null);
+    IReadOnlyList<HistorialEstadoPostulacionDto>? HistorialEstados = null,
+    bool PuedeRetirar = false);
 
 public sealed record DatosClavePostulanteResumenDto(
     Guid PostulanteId,

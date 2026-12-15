@@ -94,4 +94,15 @@ public sealed class PublicadorEventosPostulacionMassTransit : IPublicadorEventos
         await _publishEndpoint.Publish(sobreIntegracion, cancellationToken);
         _logEventoPublicado(_logger, sobreIntegracion.EventId, evento.PostulacionId, nameof(ElegibilidadAnuladaPorExcepcionPayload), null);
     }
+
+    public async Task PublicarPostulacionRetiradaVoluntariamenteAsync(
+        PostulacionRetiradaVoluntariamenteEvento evento,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+
+        var sobreIntegracion = PostulacionRetiradaVoluntariamentePayload.CrearSobreIntegracion(evento);
+        await _publishEndpoint.Publish(sobreIntegracion, cancellationToken);
+        _logEventoPublicado(_logger, sobreIntegracion.EventId, evento.PostulacionId, nameof(PostulacionRetiradaVoluntariamentePayload), null);
+    }
 }

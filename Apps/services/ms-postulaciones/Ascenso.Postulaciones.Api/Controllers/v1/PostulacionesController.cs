@@ -5,6 +5,7 @@ using Ascenso.Postulaciones.Application.Postulaciones.Comandos.AnularElegibilida
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.AprobarDocumentoPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.ReabrirSubsanacionDocumental;
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.RechazarDocumentoPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.RetirarPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.SubsanarDocumentoPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ListarMisPostulaciones;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerMiPostulacion;
@@ -30,6 +31,10 @@ public sealed record AnularElegibilidadRequest(
     string Justificacion,
     int? VersionEsperada = null);
 
+public sealed record RetirarPostulacionRequest(
+    int? VersionEsperada = null,
+    string? Motivo = null);
+
 [ApiController]
 [Authorize]
 [Route("api/v1/postulaciones")]
@@ -51,6 +56,7 @@ public sealed class PostulacionesController : ControllerBase
     private readonly RechazarDocumentoPostulacionCommandHandler _rechazarDocumentoHandler;
     private readonly SubsanarDocumentoPostulacionCommandHandler _subsanarDocumentoHandler;
     private readonly ReabrirSubsanacionDocumentalCommandHandler _reabrirSubsanacionHandler;
+    private readonly RetirarPostulacionCommandHandler _retirarPostulacionHandler;
     private readonly OpcionesSeguridadElegibilidad _opcionesSeguridad;
 
     public PostulacionesController(
@@ -62,6 +68,7 @@ public sealed class PostulacionesController : ControllerBase
         RechazarDocumentoPostulacionCommandHandler rechazarDocumentoHandler,
         SubsanarDocumentoPostulacionCommandHandler subsanarDocumentoHandler,
         ReabrirSubsanacionDocumentalCommandHandler reabrirSubsanacionHandler,
+        RetirarPostulacionCommandHandler retirarPostulacionHandler,
         OpcionesSeguridadElegibilidad opcionesSeguridad)
     {
         _listarMiasHandler = listarMiasHandler
@@ -80,6 +87,8 @@ public sealed class PostulacionesController : ControllerBase
             ?? throw new ArgumentNullException(nameof(subsanarDocumentoHandler));
         _reabrirSubsanacionHandler = reabrirSubsanacionHandler
             ?? throw new ArgumentNullException(nameof(reabrirSubsanacionHandler));
+        _retirarPostulacionHandler = retirarPostulacionHandler
+            ?? throw new ArgumentNullException(nameof(retirarPostulacionHandler));
         _opcionesSeguridad = opcionesSeguridad
             ?? throw new ArgumentNullException(nameof(opcionesSeguridad));
     }
@@ -350,6 +359,28 @@ public sealed class PostulacionesController : ControllerBase
                 postulacionId,
                 request.Justificacion,
                 request.NuevaFechaLimiteCorreccion),
+            cancellationToken);
+
+        return Ok(resultado);
+    }
+
+    [HttpPost("{postulacionId:guid}/retirar")]
+    [ProducesResponseType(typeof(PostulacionDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<PostulacionDto>> Retirar(
+        Guid postulacionId,
+        [FromBody] RetirarPostulacionRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        var resultado = await _retirarPostulacionHandler.HandleAsync(
+            new RetirarPostulacionCommand(
+                postulacionId,
+                request?.VersionEsperada,
+                request?.Motivo),
             cancellationToken);
 
         return Ok(resultado);

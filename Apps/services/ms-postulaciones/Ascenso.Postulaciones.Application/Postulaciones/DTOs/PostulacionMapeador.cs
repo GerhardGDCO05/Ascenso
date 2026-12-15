@@ -66,6 +66,8 @@ public static class PostulacionMapeador
     {
         ArgumentNullException.ThrowIfNull(postulacion);
 
+        var puedeRetirar = postulacion.Estado is EstadoPostulacion.Recibida or EstadoPostulacion.EnVerificacion;
+
         return new PostulacionDto(
             postulacion.Id,
             postulacion.CodigoPostulacion,
@@ -88,7 +90,8 @@ public static class PostulacionMapeador
             postulacion.HistorialEstados
                 .OrderBy(h => h.FechaCambio)
                 .Select(h => h.ADto())
-                .ToArray());
+                .ToArray(),
+            puedeRetirar);
     }
 
     public static HistorialEstadoPostulacionDto ADto(this HistorialEstadoPostulacion historial)

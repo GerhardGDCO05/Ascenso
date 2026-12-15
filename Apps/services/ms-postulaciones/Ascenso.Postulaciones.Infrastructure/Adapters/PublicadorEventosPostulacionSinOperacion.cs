@@ -53,6 +53,12 @@ public sealed class PublicadorEventosPostulacionSinOperacion : IPublicadorEvento
             new EventId(4301, nameof(PublicarElegibilidadAnuladaPorExcepcionAsync)),
             "Evento ElegibilidadAnuladaPorExcepcion ({EventId}) emitido para postulación {PostulacionId} ({CodigoPostulacion}), estado resultante {EstadoResultante}.");
 
+    private static readonly Action<ILogger, Guid, Guid, string, string, Exception?> _logPostulacionRetirada =
+        LoggerMessage.Define<Guid, Guid, string, string>(
+            LogLevel.Information,
+            new EventId(5001, nameof(PublicarPostulacionRetiradaVoluntariamenteAsync)),
+            "Evento PostulacionRetiradaVoluntariamente ({EventId}) emitido para postulación {PostulacionId} ({CodigoPostulacion}), estado anterior {EstadoAnterior}.");
+
     private readonly ILogger<PublicadorEventosPostulacionSinOperacion> _logger;
 
     public PublicadorEventosPostulacionSinOperacion(
@@ -178,6 +184,24 @@ public sealed class PublicadorEventosPostulacionSinOperacion : IPublicadorEvento
             evento.PostulacionId,
             evento.CodigoPostulacion,
             evento.EstadoResultante.ACodigo(),
+            null);
+
+        return Task.CompletedTask;
+    }
+
+    public Task PublicarPostulacionRetiradaVoluntariamenteAsync(
+        PostulacionRetiradaVoluntariamenteEvento evento,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        _logPostulacionRetirada(
+            _logger,
+            evento.EventId,
+            evento.PostulacionId,
+            evento.CodigoPostulacion,
+            evento.EstadoAnterior.ACodigo(),
             null);
 
         return Task.CompletedTask;

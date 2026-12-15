@@ -144,4 +144,66 @@ public sealed class PublicadorEventosPostulacionMassTransitTests
             await harness.Stop();
         }
     }
+
+    [Fact]
+    public async Task PublicarPostulacionRetiradaVoluntariamenteAsync_PublicaSobreConEventIdCierrePlazosYSinPii()
+    {
+        var servicios = new ServiceCollection();
+        servicios.AddLogging();
+        servicios.AddMassTransitTestHarness();
+        servicios.AddScoped<IPublicadorEventosPostulacion, PublicadorEventosPostulacionMassTransit>();
+
+        await using var proveedor = servicios.BuildServiceProvider(true);
+        var harness = proveedor.GetRequiredService<ITestHarness>();
+        await harness.Start();
+
+        try
+        {
+            var postulacionId = Guid.Parse("01900000-0000-7000-8000-000000000821");
+            var postulanteId = Guid.Parse("01900000-0000-7000-8000-000000000822");
+            var convocatoriaId = Guid.Parse("01900000-0000-7000-8000-000000000823");
+
+            var evento = new PostulacionRetiradaVoluntariamenteEvento(
+                postulacionId,
+                "POST-2026-RET82100",
+                postulanteId,
+                convocatoriaId,
+                EstadoPostulacion.EnVerificacion,
+                versionAgregado: 2,
+                _ahoraUtc);
+
+            using var scope = proveedor.CreateScope();
+            var publicador = scope.ServiceProvider.GetRequiredService<IPublicadorEventosPostulacion>();
+
+            await publicador.PublicarPostulacionRetiradaVoluntariamenteAsync(evento);
+
+            var publicados = harness.Published
+                .Select<EventoIntegracion<PostulacionRetiradaVoluntariamentePayload>>()
+                .ToArray();
+
+            publicados.Should().ContainSingle();
+            var mensaje = publicados[0].Context.Message;
+
+            mensaje.EventId.Should().Be(evento.EventId);
+            mensaje.Producer.Should().Be("ms-postulaciones");
+            mensaje.AggregateId.Should().Be(postulacionId);
+            mensaje.AggregateVersion.Should().Be(2);
+            mensaje.AccionEsperada.Should().Be("NOTIFICAR_RETIRO_POSTULACION_Y_CERRAR_PLAZOS");
+            mensaje.Payload.PostulacionId.Should().Be(postulacionId);
+            mensaje.Payload.CodigoPostulacion.Should().Be("POST-2026-RET82100");
+            mensaje.Payload.EstadoAnterior.Should().Be("EN_VERIFICACION");
+            mensaje.Payload.EstadoActual.Should().Be("RETIRADA");
+            mensaje.Payload.CerrarPlazosVigilados.Should().BeTrue();
+
+            var json = JsonSerializer.Serialize(mensaje);
+            json.Should().Contain("\"eventId\"");
+            json.Should().Contain("\"cerrarPlazosVigilados\":true");
+            json.Should().NotContain("ingresoFamiliar");
+            json.Should().NotContain("miembrosFamiliares");
+        }
+        finally
+        {
+            await harness.Stop();
+        }
+    }
 }
