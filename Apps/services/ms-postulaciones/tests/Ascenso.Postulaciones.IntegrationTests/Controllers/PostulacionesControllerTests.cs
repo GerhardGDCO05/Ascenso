@@ -813,7 +813,16 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         var dtoPropietario = await respPropietario.Content.ReadFromJsonAsync<VerificacionElegibilidadDto>();
         dtoPropietario.Should().NotBeNull();
         dtoPropietario!.EsElegible.Should().BeFalse();
+        dtoPropietario.EstadoPostulacion.Should().Be("NO_ELEGIBLE");
+        dtoPropietario.CausaNoElegibilidad.Should().Be("REGLA_ELEGIBILIDAD");
         dtoPropietario.ReglasEvaluadas.Should().HaveCount(7);
+        dtoPropietario.ReglasIncumplidas.Should().ContainSingle(r =>
+            r.Codigo == "PROMEDIO_MINIMO"
+            && r.ValorEsperado == ">= 15.00"
+            && r.ValorObtenido == "14.00");
+        dtoPropietario.PuedeConsultarFundacion.Should().BeTrue();
+        dtoPropietario.UrlCanalConsultas.Should().Be($"/postulaciones/{postulacion.Id}/consultas");
+        dtoPropietario.MensajeEstadoPostulante.Should().Contain("No elegible");
 
         using var clienteCoordinador = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
             fabrica,
@@ -824,7 +833,54 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
     }
 
     [Fact]
-    public async Task GetVerificacionElegibilidad_ComoOtroPostulante_Retorna404NotFound()
+    public async Task GetVerificacionElegibilidad_FavorableEnVerificacion_RetornaVistaSinRechazos()
+    {
+        var propietarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(propietarioId, promedioActual: 17.5m);
+        var convocatoria = CrearConvocatoria(requiereRevisionDocumentalPrevia: true);
+        var borrador = CrearBorrador(postulante.Id, convocatoria, propietarioId, incluirObligatorios: true);
+        var postulacion = Postulacion.CrearDesdeBorrador(borrador, convocatoria.DocumentosRequeridos, propietarioId, _ahora);
+        var universidad = new UniversidadAliadaCatalogo(
+            postulante.UniversidadAliadaId,
+            "Universidad Mayor",
+            EstadoUniversidadAliada.Activa,
+            TieneConvenioVigente: true,
+            [new CarreraCatalogo(postulante.CarreraId, "Ingeniería", Activa: true)]);
+        var verificacion = Domain.Postulaciones.Servicios.MotorElegibilidadBasica.Evaluar(
+            postulacion.Id,
+            postulante,
+            convocatoria,
+            universidad,
+            new ProgramaBecaPolitica(convocatoria.ProgramaBecaId, ModalidadCobertura.Parcial, false),
+            [],
+            Domain.Comun.UsuarioSistema.Id,
+            _ahora);
+        postulacion.AplicarVerificacionElegibilidad(verificacion, true, Domain.Comun.UsuarioSistema.Id, _ahora);
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        postulanteRepo.ObtenerPorUsuarioIdAsync(propietarioId, Arg.Any<CancellationToken>()).Returns(postulante);
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(postulanteRepo: postulanteRepo, postulacionRepo: postulacionRepo);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, propietarioId);
+
+        var respuesta = await cliente.GetAsync($"/api/v1/postulaciones/{postulacion.Id}/verificacion-elegibilidad");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        var dto = await respuesta.Content.ReadFromJsonAsync<VerificacionElegibilidadDto>();
+        dto.Should().NotBeNull();
+        dto!.EsElegible.Should().BeTrue();
+        dto.EstadoPostulacion.Should().Be("EN_VERIFICACION");
+        dto.MotivoNoElegibilidad.Should().BeNull();
+        dto.ReglasIncumplidas.Should().BeEmpty();
+        dto.PuedeConsultarFundacion.Should().BeFalse();
+        dto.UrlCanalConsultas.Should().BeNull();
+        dto.MensajeEstadoPostulante.Should().Contain("revisión documental");
+    }
+
+    [Fact]
+    public async Task GetVerificacionElegibilidad_ComoOtroPostulante_Retorna403Forbidden()
     {
         var propietarioId = Guid.NewGuid();
         var otroUsuarioId = Guid.NewGuid();
@@ -844,7 +900,74 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
 
         var respuesta = await clienteOtro.GetAsync($"/api/v1/postulaciones/{postulacion.Id}/verificacion-elegibilidad");
 
-        respuesta.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await VerificarCodigoErrorAsync(respuesta, "ACCESO_VERIFICACION_ELEGIBILIDAD_DENEGADO");
+    }
+
+    [Fact]
+    public async Task GetVerificacionElegibilidad_ComoMiembroComite_Retorna403Forbidden()
+    {
+        var propietarioId = Guid.NewGuid();
+        var evaluadorId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(propietarioId);
+        var convocatoria = CrearConvocatoria();
+        var borrador = CrearBorrador(postulante.Id, convocatoria, propietarioId, incluirObligatorios: true);
+        var postulacion = Postulacion.CrearDesdeBorrador(borrador, convocatoria.DocumentosRequeridos, propietarioId, _ahora);
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(postulanteRepo: postulanteRepo, postulacionRepo: postulacionRepo);
+        using var clienteEvaluador = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+            fabrica,
+            evaluadorId,
+            [PoliticasAutorizacionRubricas.RolMiembroComite]);
+
+        var respuesta = await clienteEvaluador.GetAsync($"/api/v1/postulaciones/{postulacion.Id}/verificacion-elegibilidad");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await VerificarCodigoErrorAsync(respuesta, "ACCESO_VERIFICACION_ELEGIBILIDAD_DENEGADO");
+    }
+
+    [Fact]
+    public async Task GetVerificacionElegibilidad_ComoDireccion_Retorna200Ok()
+    {
+        var propietarioId = Guid.NewGuid();
+        var direccionId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(propietarioId);
+        var convocatoria = CrearConvocatoria();
+        var borrador = CrearBorrador(postulante.Id, convocatoria, propietarioId, incluirObligatorios: true);
+        var postulacion = Postulacion.CrearDesdeBorrador(borrador, convocatoria.DocumentosRequeridos, propietarioId, _ahora);
+        var universidad = new UniversidadAliadaCatalogo(
+            postulante.UniversidadAliadaId,
+            "Universidad Mayor",
+            EstadoUniversidadAliada.Activa,
+            TieneConvenioVigente: true,
+            [new CarreraCatalogo(postulante.CarreraId, "Ingeniería", Activa: true)]);
+        var verificacion = Domain.Postulaciones.Servicios.MotorElegibilidadBasica.Evaluar(
+            postulacion.Id,
+            postulante,
+            convocatoria,
+            universidad,
+            new ProgramaBecaPolitica(convocatoria.ProgramaBecaId, ModalidadCobertura.Parcial, false),
+            [],
+            Domain.Comun.UsuarioSistema.Id,
+            _ahora);
+        postulacion.AplicarVerificacionElegibilidad(verificacion, true, Domain.Comun.UsuarioSistema.Id, _ahora);
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo);
+        using var clienteDireccion = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+            fabrica,
+            direccionId,
+            ["DIRECCION"]);
+
+        var respuesta = await clienteDireccion.GetAsync($"/api/v1/postulaciones/{postulacion.Id}/verificacion-elegibilidad");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     private WebApplicationFactory<Program> CrearFabrica(

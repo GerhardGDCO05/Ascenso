@@ -27,6 +27,14 @@ public sealed record ReabrirSubsanacionDocumentalRequest(
 [Route("api/v1/postulaciones")]
 public sealed class PostulacionesController : ControllerBase
 {
+    private static readonly string[] _rolesAdministrativosElegibilidad =
+    [
+        PoliticasAutorizacionRubricas.RolCoordinadorPrograma,
+        "DIRECCION",
+        "AUDITOR_INTERNO",
+        "AUDITOR_EXTERNO"
+    ];
+
     private readonly ListarMisPostulacionesQueryHandler _listarMiasHandler;
     private readonly ObtenerMiPostulacionQueryHandler _obtenerMiaHandler;
     private readonly ObtenerVerificacionElegibilidadQueryHandler _obtenerVerificacionHandler;
@@ -93,14 +101,15 @@ public sealed class PostulacionesController : ControllerBase
     [ProducesResponseType(typeof(VerificacionElegibilidadDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<VerificacionElegibilidadDto>> ObtenerVerificacionElegibilidad(
         Guid postulacionId,
         CancellationToken cancellationToken = default)
     {
-        var esCoordinador = User.IsInRole(PoliticasAutorizacionRubricas.RolCoordinadorPrograma);
+        var esRolAdministrativoAutorizado = _rolesAdministrativosElegibilidad.Any(User.IsInRole);
         var resultado = await _obtenerVerificacionHandler.HandleAsync(
-            new ObtenerVerificacionElegibilidadQuery(postulacionId, esCoordinador),
+            new ObtenerVerificacionElegibilidadQuery(postulacionId, esRolAdministrativoAutorizado),
             cancellationToken);
 
         return Ok(resultado);

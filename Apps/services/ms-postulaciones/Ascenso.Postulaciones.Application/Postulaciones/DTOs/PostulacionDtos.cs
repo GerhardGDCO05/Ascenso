@@ -62,7 +62,13 @@ public sealed record VerificacionElegibilidadDto(
     Guid? CoordinadorAnuladorId,
     string? JustificacionAnulacion,
     DateTimeOffset? FechaAnulacion,
-    IReadOnlyList<DetalleReglaEvaluadaDto> ReglasEvaluadas);
+    IReadOnlyList<DetalleReglaEvaluadaDto> ReglasEvaluadas,
+    string EstadoPostulacion,
+    string? CausaNoElegibilidad,
+    IReadOnlyList<DetalleReglaEvaluadaDto> ReglasIncumplidas,
+    string MensajeEstadoPostulante,
+    bool PuedeConsultarFundacion,
+    string? UrlCanalConsultas);
 
 public sealed record PostulacionDto(
     Guid Id,

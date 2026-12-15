@@ -2,4 +2,4 @@ namespace Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerVerif
 
 public sealed record class ObtenerVerificacionElegibilidadQuery(
     Guid PostulacionId,
-    bool PermitirAccesoCoordinador = false);
+    bool PermitirAccesoAdministrativo = false);

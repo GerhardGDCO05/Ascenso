@@ -221,6 +221,15 @@ public sealed class EnviarPostulacionCommandHandler
 
         try
         {
+            var codigosIncumplidos = postulacion.UltimaVerificacionElegibilidad?.ReglasEvaluadas
+                .Where(r => r.EsExcluyente && !r.Cumple)
+                .Select(r => r.Codigo.ACodigo())
+                .ToArray() ?? [];
+
+            var detalleAuditoria = codigosIncumplidos.Length > 0
+                ? $"REGLAS_INCUMPLIDAS:{string.Join(",", codigosIncumplidos)}"
+                : "ELEGIBLE";
+
             await _publicadorAuditoria.PublicarRevisionDocumentalAsync(
                 new EventoAuditoriaRevisionDocumental(
                     EventoAuditoriaRevisionDocumental.AccionElegibilidadDictaminada,
@@ -230,7 +239,7 @@ public sealed class EnviarPostulacionCommandHandler
                     postulacion.ConvocatoriaId,
                     UsuarioSistema.Id,
                     postulacion.Estado.ACodigo(),
-                    postulacion.UltimaVerificacionElegibilidad?.MotivoNoElegibilidad,
+                    detalleAuditoria,
                     FechaLimiteCorreccionUtc: null,
                     ahora.ToUniversalTime()),
                 cancellationToken);

@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Ascenso.Postulaciones.Application.Auditoria.Eventos;
 using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
+using Ascenso.Postulaciones.Application.IntegracionEventos;
 using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.EnviarPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerVerificacionElegibilidad;
@@ -150,16 +152,62 @@ public sealed class ValidacionElegibilidadApplicationTests
             new EnviarPostulacionCommand(escenario.Borrador.Id));
 
         var dictamen = await escenario.HandlerConsulta.HandleAsync(
-            new ObtenerVerificacionElegibilidadQuery(enviada.Id, PermitirAccesoCoordinador: false));
+            new ObtenerVerificacionElegibilidadQuery(enviada.Id, PermitirAccesoAdministrativo: false));
 
         dictamen.PostulacionId.Should().Be(enviada.Id);
         dictamen.EsElegible.Should().BeFalse();
         dictamen.Resultado.Should().Be("NO_ELEGIBLE");
+        dictamen.EstadoPostulacion.Should().Be("NO_ELEGIBLE");
+        dictamen.CausaNoElegibilidad.Should().Be("REGLA_ELEGIBILIDAD");
         dictamen.ReglasEvaluadas.Should().HaveCount(7);
+        dictamen.ReglasIncumplidas.Should().ContainSingle(r =>
+            r.Codigo == "PROMEDIO_MINIMO"
+            && !r.Cumple
+            && r.ValorEsperado == ">= 15.00"
+            && r.ValorObtenido == "14.00");
+        dictamen.PuedeConsultarFundacion.Should().BeTrue();
+        dictamen.UrlCanalConsultas.Should().Be($"/postulaciones/{enviada.Id}/consultas");
+        dictamen.MensajeEstadoPostulante.Should().Contain("No elegible");
     }
 
     [Fact]
-    public async Task ObtenerVerificacionElegibilidad_ComoOtroPostulante_LanzaPostulacionNoEncontrada404()
+    public async Task ObtenerVerificacionElegibilidad_FavorableEnVerificacion_RetornaSinReglasIncumplidasNiRechazo()
+    {
+        var escenario = CrearEscenario(requiereRevisionDocumentalPrevia: true);
+        var enviada = await escenario.HandlerEnviar.HandleAsync(
+            new EnviarPostulacionCommand(escenario.Borrador.Id));
+
+        var dictamen = await escenario.HandlerConsulta.HandleAsync(
+            new ObtenerVerificacionElegibilidadQuery(enviada.Id, PermitirAccesoAdministrativo: false));
+
+        dictamen.EsElegible.Should().BeTrue();
+        dictamen.EstadoPostulacion.Should().Be("EN_VERIFICACION");
+        dictamen.MotivoNoElegibilidad.Should().BeNull();
+        dictamen.ReglasIncumplidas.Should().BeEmpty();
+        dictamen.PuedeConsultarFundacion.Should().BeFalse();
+        dictamen.UrlCanalConsultas.Should().BeNull();
+        dictamen.MensajeEstadoPostulante.Should().Contain("revisión documental");
+    }
+
+    [Fact]
+    public async Task ObtenerVerificacionElegibilidad_FavorableEnEvaluacion_RetornaEstadoEnEvaluacion()
+    {
+        var escenario = CrearEscenario(requiereRevisionDocumentalPrevia: false);
+        var enviada = await escenario.HandlerEnviar.HandleAsync(
+            new EnviarPostulacionCommand(escenario.Borrador.Id));
+
+        var dictamen = await escenario.HandlerConsulta.HandleAsync(
+            new ObtenerVerificacionElegibilidadQuery(enviada.Id, PermitirAccesoAdministrativo: false));
+
+        dictamen.EsElegible.Should().BeTrue();
+        dictamen.EstadoPostulacion.Should().Be("EN_EVALUACION");
+        dictamen.ReglasIncumplidas.Should().BeEmpty();
+        dictamen.PuedeConsultarFundacion.Should().BeFalse();
+        dictamen.MensajeEstadoPostulante.Should().Contain("evaluación");
+    }
+
+    [Fact]
+    public async Task ObtenerVerificacionElegibilidad_ComoOtroPostulante_LanzaAccesoDenegado403()
     {
         var escenario = CrearEscenario();
         var enviada = await escenario.HandlerEnviar.HandleAsync(
@@ -171,11 +219,30 @@ public sealed class ValidacionElegibilidadApplicationTests
             .Returns(otroPostulante);
 
         var accion = () => escenario.HandlerConsulta.HandleAsync(
-            new ObtenerVerificacionElegibilidadQuery(enviada.Id, PermitirAccesoCoordinador: false));
+            new ObtenerVerificacionElegibilidadQuery(enviada.Id, PermitirAccesoAdministrativo: false));
 
         await accion.Should()
-            .ThrowAsync<PostulacionNoEncontradaException>()
-            .Where(ex => ex.Codigo == "POSTULACION_NO_ENCONTRADA" && ex.EstadoHttp == 404);
+            .ThrowAsync<AccesoVerificacionElegibilidadDenegadoException>()
+            .Where(ex => ex.Codigo == "ACCESO_VERIFICACION_ELEGIBILIDAD_DENEGADO" && ex.EstadoHttp == 403);
+    }
+
+    [Fact]
+    public async Task ObtenerVerificacionElegibilidad_UsuarioSinPerfilNiRolAdministrativo_LanzaAccesoDenegado403()
+    {
+        var escenario = CrearEscenario();
+        var enviada = await escenario.HandlerEnviar.HandleAsync(
+            new EnviarPostulacionCommand(escenario.Borrador.Id));
+
+        escenario.UsuarioActual.UsuarioId.Returns(_usuarioOtroId);
+        escenario.PostulanteRepository.ObtenerPorUsuarioIdAsync(_usuarioOtroId, Arg.Any<CancellationToken>())
+            .Returns((Postulante?)null);
+
+        var accion = () => escenario.HandlerConsulta.HandleAsync(
+            new ObtenerVerificacionElegibilidadQuery(enviada.Id, PermitirAccesoAdministrativo: false));
+
+        await accion.Should()
+            .ThrowAsync<AccesoVerificacionElegibilidadDenegadoException>()
+            .Where(ex => ex.EstadoHttp == 403);
     }
 
     [Fact]
@@ -190,11 +257,46 @@ public sealed class ValidacionElegibilidadApplicationTests
             .Returns((Postulante?)null);
 
         var dictamen = await escenario.HandlerConsulta.HandleAsync(
-            new ObtenerVerificacionElegibilidadQuery(enviada.Id, PermitirAccesoCoordinador: true));
+            new ObtenerVerificacionElegibilidadQuery(enviada.Id, PermitirAccesoAdministrativo: true));
 
         dictamen.PostulacionId.Should().Be(enviada.Id);
         dictamen.EsElegible.Should().BeTrue();
         dictamen.Resultado.Should().Be("ELEGIBLE");
+    }
+
+    [Fact]
+    public void CrearSobreIntegracion_PostulacionDictaminadaNoElegible_SerializaSinPiiYConEventId()
+    {
+        var postulacionId = Guid.Parse("01900000-0000-7000-8000-000000000701");
+        var postulanteId = Guid.Parse("01900000-0000-7000-8000-000000000702");
+        var convocatoriaId = Guid.Parse("01900000-0000-7000-8000-000000000703");
+        var evento = new PostulacionDictaminadaNoElegibleEvento(
+            postulacionId,
+            "POST-2026-ABCDEF12",
+            postulanteId,
+            convocatoriaId,
+            CausaNoElegibilidad.ReglaElegibilidad,
+            [CodigoReglaElegibilidad.TopeIngresoFamiliar],
+            "Tu postulación fue dictaminada como No elegible.",
+            $"/postulaciones/{postulacionId}/verificacion-elegibilidad",
+            permiteConsultaMensajeria: true,
+            versionAgregado: 2,
+            _ahoraUtc);
+
+        var sobre = PostulacionDictaminadaNoElegiblePayload.CrearSobreIntegracion(evento);
+        var json = JsonSerializer.Serialize(sobre);
+
+        sobre.EventId.Should().Be(evento.EventId);
+        sobre.Producer.Should().Be("ms-postulaciones");
+        sobre.AggregateId.Should().Be(postulacionId);
+        sobre.AggregateVersion.Should().Be(2);
+        sobre.AccionEsperada.Should().Be("NOTIFICAR_POSTULACION_NO_ELEGIBLE");
+        sobre.Payload.CodigosReglasIncumplidas.Should().Equal("TOPE_INGRESO_FAMILIAR");
+        sobre.Payload.PermiteConsultaMensajeria.Should().BeTrue();
+        sobre.Payload.UrlAccion.Should().Be($"/postulaciones/{postulacionId}/verificacion-elegibilidad");
+        json.Should().Contain("\"eventId\"");
+        json.Should().Contain("\"urlAccion\"");
+        json.Should().NotContain("ingresoFamiliarMensualTotal");
     }
 
     private static EscenarioElegibilidad CrearEscenario(

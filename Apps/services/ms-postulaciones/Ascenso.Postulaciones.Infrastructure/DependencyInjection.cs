@@ -2,11 +2,13 @@ using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Infrastructure.Adapters;
 using Ascenso.Postulaciones.Infrastructure.Adapters.Almacenamiento;
+using Ascenso.Postulaciones.Infrastructure.Adapters.Mensajeria;
 using Ascenso.Postulaciones.Infrastructure.Adapters.Seguridad;
 using Ascenso.Postulaciones.Infrastructure.Persistence;
 using Ascenso.Postulaciones.Infrastructure.Persistence.Repositorios;
 using Google.Apis.Auth.OAuth2;
 using Google.Cloud.Storage.V1;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -43,7 +45,7 @@ public static class DependencyInjection
         services.AddScoped<IPostulanteRepository, PostulanteRepository>();
         services.AddScoped<IBorradorPostulacionRepository, BorradorPostulacionRepository>();
         services.AddScoped<IPostulacionRepository, PostulacionRepository>();
-        services.AddScoped<IPublicadorEventosPostulacion, PublicadorEventosPostulacionSinOperacion>();
+        RegistrarMensajeria(services, configuration);
         services.AddScoped<IRubricaRepository, RubricaRepository>();
         services.AddScoped<IComiteEvaluadorRepository, ComiteEvaluadorRepository>();
         services.AddScoped<IAsignacionEvaluacionRepository, AsignacionEvaluacionRepository>();
@@ -237,6 +239,38 @@ public static class DependencyInjection
         else
         {
             services.AddSingleton<IAlmacenamientoArchivosBorrador, AlmacenamientoLocalArchivosBorrador>();
+        }
+    }
+
+    private static void RegistrarMensajeria(
+        IServiceCollection services,
+        IConfiguration? configuration)
+    {
+        var opciones = configuration is not null
+            ? OpcionesMensajeria.Leer(configuration)
+            : new OpcionesMensajeria();
+
+        services.AddSingleton(opciones);
+
+        if (opciones.Habilitada)
+        {
+            services.AddMassTransit(bus =>
+            {
+                bus.UsingRabbitMq((_, cfg) =>
+                {
+                    cfg.Host(opciones.Host, opciones.Puerto, opciones.VirtualHost, host =>
+                    {
+                        host.Username(opciones.Usuario);
+                        host.Password(opciones.Contrasena);
+                    });
+                });
+            });
+
+            services.AddScoped<IPublicadorEventosPostulacion, PublicadorEventosPostulacionMassTransit>();
+        }
+        else
+        {
+            services.AddScoped<IPublicadorEventosPostulacion, PublicadorEventosPostulacionSinOperacion>();
         }
     }
 

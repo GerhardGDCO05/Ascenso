@@ -1064,7 +1064,7 @@ public sealed class SwaggerApiTests : IClassFixture<WebApplicationFactory<Progra
         VerificarRespuestasConEsquema(
             rutas.GetProperty("/api/v1/postulaciones/{postulacionId}/verificacion-elegibilidad").GetProperty("get"),
             "200",
-            ["200", "400", "401", "404"],
+            ["200", "400", "401", "403", "404"],
             "VerificacionElegibilidadDto");
 
         VerificarRespuestasConEsquema(

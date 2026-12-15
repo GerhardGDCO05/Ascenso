@@ -236,6 +236,12 @@ public sealed class Postulacion : AggregateRoot
             EstadoElegibilidadAutomatica = EstadoElegibilidadAutomatica.Rechazada;
             Estado = EstadoPostulacion.NoElegible;
             CausaNoElegibilidad = Enums.CausaNoElegibilidad.ReglaElegibilidad;
+            ActualizarAuditoria(usuarioSistemaId, ahoraUtc);
+
+            var codigosIncumplidos = verificacion.ReglasEvaluadas
+                .Where(r => r.EsExcluyente && !r.Cumple)
+                .Select(r => r.Codigo)
+                .ToArray();
 
             RegistrarEventoDominio(
                 new PostulacionDictaminadaNoElegibleEvento(
@@ -244,9 +250,14 @@ public sealed class Postulacion : AggregateRoot
                     PostulanteId,
                     ConvocatoriaId,
                     Enums.CausaNoElegibilidad.ReglaElegibilidad,
-                    verificacion.MotivoNoElegibilidad
-                        ?? "La postulación no cumple una o más reglas excluyentes de elegibilidad.",
+                    codigosIncumplidos,
+                    "Tu postulación fue dictaminada como No elegible por incumplimiento de requisitos básicos de la convocatoria. Ingresa al portal para ver el detalle completo o comunicarte con la Fundación.",
+                    $"/postulaciones/{Id}/verificacion-elegibilidad",
+                    permiteConsultaMensajeria: true,
+                    Version,
                     ahoraUtc));
+
+            return verificacion;
         }
         else if (requiereRevisionDocumentalPrevia)
         {

@@ -1,0 +1,85 @@
+using System.Text.Json;
+using Ascenso.Postulaciones.Application.IntegracionEventos;
+using Ascenso.Postulaciones.Domain.Enums;
+using Ascenso.Postulaciones.Domain.Interfaces;
+using Ascenso.Postulaciones.Domain.Postulaciones.Eventos;
+using Ascenso.Postulaciones.Infrastructure.Adapters.Mensajeria;
+using FluentAssertions;
+using MassTransit;
+using MassTransit.Testing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Ascenso.Postulaciones.IntegrationTests.Mensajeria;
+
+public sealed class PublicadorEventosPostulacionMassTransitTests
+{
+    private static readonly DateTimeOffset _ahoraUtc = new(2026, 12, 15, 16, 30, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task PublicarPostulacionDictaminadaNoElegibleAsync_PublicaSobreSinPiiConEventIdYUrlAccion()
+    {
+        var servicios = new ServiceCollection();
+        servicios.AddLogging();
+        servicios.AddMassTransitTestHarness();
+        servicios.AddScoped<IPublicadorEventosPostulacion, PublicadorEventosPostulacionMassTransit>();
+
+        await using var proveedor = servicios.BuildServiceProvider(true);
+        var harness = proveedor.GetRequiredService<ITestHarness>();
+        await harness.Start();
+
+        try
+        {
+            var postulacionId = Guid.Parse("01900000-0000-7000-8000-000000000801");
+            var postulanteId = Guid.Parse("01900000-0000-7000-8000-000000000802");
+            var convocatoriaId = Guid.Parse("01900000-0000-7000-8000-000000000803");
+
+            var evento = new PostulacionDictaminadaNoElegibleEvento(
+                postulacionId,
+                "POST-2026-1234ABCD",
+                postulanteId,
+                convocatoriaId,
+                CausaNoElegibilidad.ReglaElegibilidad,
+                [CodigoReglaElegibilidad.TopeIngresoFamiliar],
+                "Tu postulación fue dictaminada como No elegible por incumplimiento de requisitos básicos de la convocatoria.",
+                $"/postulaciones/{postulacionId}/verificacion-elegibilidad",
+                permiteConsultaMensajeria: true,
+                versionAgregado: 2,
+                _ahoraUtc);
+
+            using var scope = proveedor.CreateScope();
+            var publicador = scope.ServiceProvider.GetRequiredService<IPublicadorEventosPostulacion>();
+
+            await publicador.PublicarPostulacionDictaminadaNoElegibleAsync(evento);
+
+            var publicados = harness.Published
+                .Select<EventoIntegracion<PostulacionDictaminadaNoElegiblePayload>>()
+                .ToArray();
+
+            publicados.Should().ContainSingle();
+            var mensaje = publicados[0].Context.Message;
+
+            mensaje.EventId.Should().Be(evento.EventId);
+            mensaje.Producer.Should().Be("ms-postulaciones");
+            mensaje.AggregateId.Should().Be(postulacionId);
+            mensaje.AggregateVersion.Should().Be(2);
+            mensaje.AccionEsperada.Should().Be("NOTIFICAR_POSTULACION_NO_ELEGIBLE");
+            mensaje.Payload.PostulacionId.Should().Be(postulacionId);
+            mensaje.Payload.CodigoPostulacion.Should().Be("POST-2026-1234ABCD");
+            mensaje.Payload.CausaNoElegibilidad.Should().Be("REGLA_ELEGIBILIDAD");
+            mensaje.Payload.CodigosReglasIncumplidas.Should().Equal("TOPE_INGRESO_FAMILIAR");
+            mensaje.Payload.UrlAccion.Should().Be($"/postulaciones/{postulacionId}/verificacion-elegibilidad");
+            mensaje.Payload.PermiteConsultaMensajeria.Should().BeTrue();
+            mensaje.Payload.UrlCanalConsultas.Should().Be($"/postulaciones/{postulacionId}/consultas");
+
+            var json = JsonSerializer.Serialize(mensaje);
+            json.Should().Contain("\"eventId\"");
+            json.Should().Contain("\"urlAccion\"");
+            json.Should().NotContain("ingresoFamiliar");
+            json.Should().NotContain("miembrosFamiliares");
+        }
+        finally
+        {
+            await harness.Stop();
+        }
+    }
+}
