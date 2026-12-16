@@ -1,5 +1,7 @@
 using Ascenso.Plataforma.Domain.Excepciones;
 using Ascenso.Plataforma.Domain.Interfaces;
+using Ascenso.Plataforma.Domain.Rbac.Agregados;
+using Ascenso.Plataforma.Domain.Rbac.Entidades;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ascenso.Plataforma.Infrastructure.Persistence;
@@ -15,6 +17,12 @@ public sealed class PlataformaDbContext : DbContext, IUnitOfWork
         : base(options)
     {
     }
+
+    public DbSet<Permiso> Permisos => Set<Permiso>();
+
+    public DbSet<Rol> Roles => Set<Rol>();
+
+    public DbSet<RolPermiso> RolesPermisos => Set<RolPermiso>();
 
     public async Task<int> GuardarCambiosAsync(CancellationToken cancellationToken = default)
     {

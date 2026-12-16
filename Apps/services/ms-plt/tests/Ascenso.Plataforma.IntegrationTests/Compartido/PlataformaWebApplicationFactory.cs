@@ -193,6 +193,10 @@ public sealed class PlataformaWebApplicationFactory : WebApplicationFactory<Prog
     {
         ReemplazarServicio(servicios, Substitute.For<IPublicadorAuditoria>());
         ReemplazarServicio(servicios, Substitute.For<IRegistradorFalloAuditoria>());
+        ReemplazarServicio(servicios, Substitute.For<IRolRepository>());
+        ReemplazarServicio(servicios, Substitute.For<IPermisoRepository>());
+        ReemplazarServicio(servicios, Substitute.For<ISincronizadorRolesKeycloak>());
+        ReemplazarServicio(servicios, Substitute.For<IPublicadorEventosPlataforma>());
 
         var unitOfWork = Substitute.For<IUnitOfWork>();
         unitOfWork

@@ -1,8 +1,10 @@
 using Ascenso.Plataforma.Application.Auditoria.Interfaces;
 using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Infrastructure.Adapters.Auditoria;
+using Ascenso.Plataforma.Infrastructure.Adapters.Keycloak;
 using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria;
 using Ascenso.Plataforma.Infrastructure.Persistence;
+using Ascenso.Plataforma.Infrastructure.Persistence.Repositorios;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -39,12 +41,44 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork>(proveedor =>
             proveedor.GetRequiredService<PlataformaDbContext>());
 
+        services.AddScoped<IPermisoRepository, PermisoRepository>();
+        services.AddScoped<IRolRepository, RolRepository>();
+
+        RegistrarKeycloakAdmin(services, configuration);
         RegistrarMensajeria(services, configuration);
 
         services.AddScoped<IPublicadorAuditoria, PublicadorAuditoriaSinOperacion>();
         services.AddScoped<IRegistradorFalloAuditoria, RegistradorFalloAuditoriaLogger>();
 
         return services;
+    }
+
+    private static void RegistrarKeycloakAdmin(
+        IServiceCollection services,
+        IConfiguration? configuration)
+    {
+        var opciones = configuration is not null
+            ? OpcionesKeycloakAdmin.Leer(configuration)
+            : new OpcionesKeycloakAdmin();
+
+        services.AddSingleton(opciones);
+
+        if (opciones.Habilitado)
+        {
+            services.AddHttpClient<ISincronizadorRolesKeycloak, SincronizadorRolesKeycloakHttp>(cliente =>
+            {
+                var urlBase = opciones.UrlBase.EndsWith('/')
+                    ? opciones.UrlBase
+                    : $"{opciones.UrlBase}/";
+
+                cliente.BaseAddress = new Uri(urlBase, UriKind.Absolute);
+                cliente.Timeout = TimeSpan.FromSeconds(opciones.TimeoutSegundos);
+            });
+        }
+        else
+        {
+            services.AddScoped<ISincronizadorRolesKeycloak, SincronizadorRolesKeycloakSinOperacion>();
+        }
     }
 
     private static void RegistrarMensajeria(
@@ -70,6 +104,12 @@ public static class DependencyInjection
                     });
                 });
             });
+
+            services.AddScoped<IPublicadorEventosPlataforma, PublicadorEventosPlataformaMassTransit>();
+        }
+        else
+        {
+            services.AddScoped<IPublicadorEventosPlataforma, PublicadorEventosPlataformaSinOperacion>();
         }
     }
 }
