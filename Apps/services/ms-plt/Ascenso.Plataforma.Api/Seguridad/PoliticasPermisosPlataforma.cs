@@ -1,0 +1,43 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+
+namespace Ascenso.Plataforma.Api.Seguridad;
+
+/// <summary>
+/// Políticas y constantes PBAC (permisos atómicos <c>recurso:accion</c> en claim <c>permissions</c>)
+/// alineadas con <c>docs/est_ndar_de_permisos_y_realm.md</c>.
+/// </summary>
+public static class PoliticasPermisosPlataforma
+{
+    public const string ClaimPermissions = "permissions";
+
+    public const string GestionRoles = "PoliticaGestionRoles";
+    public const string AsignacionRoles = "PoliticaAsignacionRoles";
+
+    public const string PermisoRolesGestionar = "roles:gestionar";
+    public const string PermisoUsuariosAsignarRoles = "usuarios:asignar_roles";
+
+    public static AuthorizationPolicyBuilder RequerirPermiso(
+        this AuthorizationPolicyBuilder builder,
+        string permisoRequerido)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(permisoRequerido);
+
+        return builder
+            .RequireAuthenticatedUser()
+            .RequireAssertion(contexto => TienePermiso(contexto.User, permisoRequerido));
+    }
+
+    public static bool TienePermiso(ClaimsPrincipal usuario, string permisoRequerido)
+    {
+        ArgumentNullException.ThrowIfNull(usuario);
+        ArgumentException.ThrowIfNullOrWhiteSpace(permisoRequerido);
+
+        var esperado = permisoRequerido.Trim().ToLowerInvariant();
+
+        return usuario.FindAll(ClaimPermissions)
+            .SelectMany(c => VerificadorSegundoFactorJwt.ExtraerValores(c.Value))
+            .Any(valor => string.Equals(valor, esperado, StringComparison.Ordinal));
+    }
+}
