@@ -1,3 +1,9 @@
+using Ascenso.Plataforma.Application.Identidad.Comandos.ActivarUsuarioInterno;
+using Ascenso.Plataforma.Application.Identidad.Comandos.ActualizarAsignacionesUsuario;
+using Ascenso.Plataforma.Application.Identidad.Comandos.DesactivarUsuarioInterno;
+using Ascenso.Plataforma.Application.Identidad.Comandos.RegistrarUsuarioInterno;
+using Ascenso.Plataforma.Application.Identidad.Consultas.ListarUsuariosInternos;
+using Ascenso.Plataforma.Application.Identidad.Consultas.ObtenerUsuarioInterno;
 using Ascenso.Plataforma.Application.Rbac.Comandos.ActualizarRol;
 using Ascenso.Plataforma.Application.Rbac.Comandos.CrearRol;
 using Ascenso.Plataforma.Application.Rbac.Comandos.EliminarRol;
@@ -25,6 +31,13 @@ public static class DependencyInjection
         services.AddScoped<CrearRolCommandHandler>();
         services.AddScoped<ActualizarRolCommandHandler>();
         services.AddScoped<EliminarRolCommandHandler>();
+
+        services.AddScoped<ListarUsuariosInternosQueryHandler>();
+        services.AddScoped<ObtenerUsuarioInternoQueryHandler>();
+        services.AddScoped<RegistrarUsuarioInternoCommandHandler>();
+        services.AddScoped<ActualizarAsignacionesUsuarioCommandHandler>();
+        services.AddScoped<DesactivarUsuarioInternoCommandHandler>();
+        services.AddScoped<ActivarUsuarioInternoCommandHandler>();
 
         return services;
     }

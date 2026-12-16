@@ -12,8 +12,9 @@
 - [x] **RF-04**: Verificación automática de elegibilidad básica (Microservicio POS)
 - [x] **RF-05**: Retiro voluntario de postulación (Microservicio POS; `rf5-int1-mspos`, 2026-12-15)
 - [ ] **RF-32**: Mensajería de postulantes hacia la Fundación (Microservicio PLT)
-- [ ] **RF-37**: Gestión de usuarios internos y permisos RBAC (Microservicio PLT)
+- [x] **RF-37**: Gestión de usuarios internos y permisos RBAC (Microservicio PLT; `rf37-1-int1-msplt` + `rf37-2-int1-msplt`, 2026-12-15)
   - [x] HU 37.1: Gestión dinámica de roles y permisos granulares RBAC (`rf37-1-int1-msplt`, 2026-12-15)
+  - [x] HU 37.2: Alta, asignación de alcance, 2FA obligatorio y desactivación de usuarios internos (`rf37-2-int1-msplt`, 2026-12-15)
 - [ ] **RF-38**: Gestión del calendario académico institucional (Microservicio PLT)
 
 ---

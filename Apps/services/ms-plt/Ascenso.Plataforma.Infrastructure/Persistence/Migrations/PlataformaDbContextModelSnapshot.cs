@@ -23,6 +23,213 @@ namespace Ascenso.Plataforma.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Ascenso.Plataforma.Domain.Identidad.Agregados.Usuario", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("EmailLogin")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("email_login");
+
+                    b.Property<string>("EmailNormalizado")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("email_normalizado");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("estado");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateTimeOffset?>("FechaDesactivacionUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_desactivacion_utc");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<string>("KeycloakSubjectId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("keycloak_subject_id");
+
+                    b.Property<string>("MotivoDesactivacion")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("motivo_desactivacion");
+
+                    b.Property<Guid>("PersonaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("persona_id");
+
+                    b.Property<bool>("Requiere2FA")
+                        .HasColumnType("boolean")
+                        .HasColumnName("requiere_2fa");
+
+                    b.Property<string>("TipoUsuario")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("tipo_usuario");
+
+                    b.Property<DateTimeOffset?>("UltimoAcceso")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ultimo_acceso");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmailNormalizado")
+                        .IsUnique()
+                        .HasDatabaseName("ux_usuarios_email_normalizado");
+
+                    b.HasIndex("KeycloakSubjectId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_usuarios_keycloak_subject_id")
+                        .HasFilter("keycloak_subject_id IS NOT NULL");
+
+                    b.HasIndex("PersonaId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_usuarios_persona_id");
+
+                    b.ToTable("usuarios", "plataforma");
+                });
+
+            modelBuilder.Entity("Ascenso.Plataforma.Domain.Identidad.Entidades.AsignacionRol", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Alcance")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("alcance");
+
+                    b.Property<string>("CodigoRol")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("codigo_rol");
+
+                    b.Property<DateTimeOffset>("FechaAsignacionUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_asignacion_utc");
+
+                    b.Property<Guid?>("ProgramaBecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("programa_beca_id");
+
+                    b.Property<Guid>("RolId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rol_id");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProgramaBecaId")
+                        .HasDatabaseName("ix_asignaciones_roles_programa");
+
+                    b.HasIndex("RolId");
+
+                    b.HasIndex("UsuarioId", "RolId")
+                        .HasDatabaseName("ix_asignaciones_roles_usuario_rol");
+
+                    b.ToTable("asignaciones_roles", "plataforma");
+                });
+
+            modelBuilder.Entity("Ascenso.Plataforma.Domain.Identidad.Entidades.Persona", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Apellidos")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("apellidos");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("email");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<string>("Nombres")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("nombres");
+
+                    b.Property<string>("NumeroDocumento")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("numero_documento");
+
+                    b.Property<string>("Telefono")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("telefono");
+
+                    b.Property<string>("TipoDocumento")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("tipo_documento");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("personas", "plataforma");
+                });
+
             modelBuilder.Entity("Ascenso.Plataforma.Domain.Rbac.Agregados.Rol", b =>
                 {
                     b.Property<Guid>("Id")
@@ -190,6 +397,32 @@ namespace Ascenso.Plataforma.Infrastructure.Persistence.Migrations
                     b.ToTable("roles_permisos", "plataforma");
                 });
 
+            modelBuilder.Entity("Ascenso.Plataforma.Domain.Identidad.Agregados.Usuario", b =>
+                {
+                    b.HasOne("Ascenso.Plataforma.Domain.Identidad.Entidades.Persona", "Persona")
+                        .WithOne()
+                        .HasForeignKey("Ascenso.Plataforma.Domain.Identidad.Agregados.Usuario", "PersonaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Persona");
+                });
+
+            modelBuilder.Entity("Ascenso.Plataforma.Domain.Identidad.Entidades.AsignacionRol", b =>
+                {
+                    b.HasOne("Ascenso.Plataforma.Domain.Rbac.Agregados.Rol", null)
+                        .WithMany()
+                        .HasForeignKey("RolId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Ascenso.Plataforma.Domain.Identidad.Agregados.Usuario", null)
+                        .WithMany("Asignaciones")
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Ascenso.Plataforma.Domain.Rbac.Entidades.RolPermiso", b =>
                 {
                     b.HasOne("Ascenso.Plataforma.Domain.Rbac.Entidades.Permiso", null)
@@ -203,6 +436,11 @@ namespace Ascenso.Plataforma.Infrastructure.Persistence.Migrations
                         .HasForeignKey("RolId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Ascenso.Plataforma.Domain.Identidad.Agregados.Usuario", b =>
+                {
+                    b.Navigation("Asignaciones");
                 });
 
             modelBuilder.Entity("Ascenso.Plataforma.Domain.Rbac.Agregados.Rol", b =>

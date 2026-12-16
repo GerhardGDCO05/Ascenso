@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -38,7 +37,7 @@ internal sealed partial class SincronizadorRolesKeycloakHttp : ISincronizadorRol
 
         try
         {
-            var token = await ObtenerTokenAdminAsync(ct);
+            var token = await KeycloakAdminHttpHelper.ObtenerTokenAdminAsync(_httpClient, _opciones, ct);
 
             await CrearOActualizarRolRealmAsync(token, solicitud, ct);
 
@@ -86,7 +85,7 @@ internal sealed partial class SincronizadorRolesKeycloakHttp : ISincronizadorRol
 
         try
         {
-            var token = await ObtenerTokenAdminAsync(ct);
+            var token = await KeycloakAdminHttpHelper.ObtenerTokenAdminAsync(_httpClient, _opciones, ct);
 
             await RevocarSesionesUsuariosConRolAsync(token, codigoRol, ct, ignorarSiNoExiste: true);
 
@@ -144,34 +143,6 @@ internal sealed partial class SincronizadorRolesKeycloakHttp : ISincronizadorRol
         Level = LogLevel.Error,
         Message = "Error al eliminar el rol {CodigoRol} en Keycloak.")]
     private static partial void LogErrorEliminar(ILogger logger, string codigoRol, Exception excepcion);
-
-    private async Task<string> ObtenerTokenAdminAsync(CancellationToken ct)
-    {
-        var formulario = new Dictionary<string, string>
-        {
-            ["grant_type"] = "client_credentials",
-            ["client_id"] = _opciones.ClientId,
-            ["client_secret"] = _opciones.ClientSecret
-        };
-
-        using var peticion = new HttpRequestMessage(
-            HttpMethod.Post,
-            $"realms/{Uri.EscapeDataString(_opciones.Realm)}/protocol/openid-connect/token")
-        {
-            Content = new FormUrlEncodedContent(formulario)
-        };
-
-        using var respuesta = await _httpClient.SendAsync(peticion, ct);
-        AsegurarRespuestaExitosa(respuesta, "obtener token administrativo de Keycloak");
-
-        var cuerpo = await respuesta.Content.ReadFromJsonAsync<TokenAdminRespuesta>(cancellationToken: ct);
-        if (cuerpo is null || string.IsNullOrWhiteSpace(cuerpo.AccessToken))
-        {
-            throw new DependenciaNoDisponibleException("Keycloak Admin devolvió una respuesta de token inválida.");
-        }
-
-        return cuerpo.AccessToken;
-    }
 
     private async Task CrearOActualizarRolRealmAsync(
         string token,
@@ -381,39 +352,17 @@ internal sealed partial class SincronizadorRolesKeycloakHttp : ISincronizadorRol
     }
 
     private static HttpRequestMessage CrearPeticion(HttpMethod metodo, string rutaRelativa, string token)
-    {
-        var peticion = new HttpRequestMessage(metodo, rutaRelativa);
-        peticion.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return peticion;
-    }
+        => KeycloakAdminHttpHelper.CrearPeticion(metodo, rutaRelativa, token);
 
     private static HttpRequestMessage CrearPeticionJson<T>(
         HttpMethod metodo,
         string rutaRelativa,
         string token,
         T cuerpo)
-    {
-        var peticion = CrearPeticion(metodo, rutaRelativa, token);
-        peticion.Content = JsonContent.Create(cuerpo);
-        return peticion;
-    }
+        => KeycloakAdminHttpHelper.CrearPeticionJson(metodo, rutaRelativa, token, cuerpo);
 
     private static void AsegurarRespuestaExitosa(HttpResponseMessage respuesta, string operacion)
-    {
-        if (respuesta.IsSuccessStatusCode)
-        {
-            return;
-        }
-
-        throw new DependenciaNoDisponibleException(
-            $"Keycloak Admin respondió con HTTP {(int)respuesta.StatusCode} al intentar {operacion}.");
-    }
-
-    private sealed class TokenAdminRespuesta
-    {
-        [JsonPropertyName("access_token")]
-        public string AccessToken { get; init; } = string.Empty;
-    }
+        => KeycloakAdminHttpHelper.AsegurarRespuestaExitosa(respuesta, operacion);
 
     private sealed class ClienteKeycloakRepresentacion
     {

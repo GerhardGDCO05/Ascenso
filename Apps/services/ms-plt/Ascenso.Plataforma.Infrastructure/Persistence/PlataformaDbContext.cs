@@ -1,4 +1,6 @@
 using Ascenso.Plataforma.Domain.Excepciones;
+using Ascenso.Plataforma.Domain.Identidad.Agregados;
+using Ascenso.Plataforma.Domain.Identidad.Entidades;
 using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Domain.Rbac.Agregados;
 using Ascenso.Plataforma.Domain.Rbac.Entidades;
@@ -23,6 +25,12 @@ public sealed class PlataformaDbContext : DbContext, IUnitOfWork
     public DbSet<Rol> Roles => Set<Rol>();
 
     public DbSet<RolPermiso> RolesPermisos => Set<RolPermiso>();
+
+    public DbSet<Persona> Personas => Set<Persona>();
+
+    public DbSet<Usuario> Usuarios => Set<Usuario>();
+
+    public DbSet<AsignacionRol> AsignacionesRoles => Set<AsignacionRol>();
 
     public async Task<int> GuardarCambiosAsync(CancellationToken cancellationToken = default)
     {

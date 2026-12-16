@@ -1,3 +1,4 @@
+using Ascenso.Plataforma.Domain.Identidad.Eventos;
 using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Domain.Rbac.Eventos;
 
@@ -10,6 +11,21 @@ internal sealed class PublicadorEventosPlataformaSinOperacion : IPublicadorEvent
 {
     public Task PublicarRolPermisosActualizadoAsync(
         RolPermisosActualizadoEvento evento,
+        CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    public Task PublicarUsuarioInternoCreadoAsync(
+        UsuarioInternoCreadoEvento evento,
+        CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    public Task PublicarUsuarioInternoRolesActualizadosAsync(
+        UsuarioInternoRolesActualizadosEvento evento,
+        CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    public Task PublicarUsuarioInternoDesactivadoAsync(
+        UsuarioInternoDesactivadoEvento evento,
         CancellationToken ct = default)
         => Task.CompletedTask;
 }

@@ -3,6 +3,7 @@ using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Infrastructure.Adapters.Auditoria;
 using Ascenso.Plataforma.Infrastructure.Adapters.Keycloak;
 using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria;
+using Ascenso.Plataforma.Infrastructure.Adapters.Programas;
 using Ascenso.Plataforma.Infrastructure.Persistence;
 using Ascenso.Plataforma.Infrastructure.Persistence.Repositorios;
 using MassTransit;
@@ -43,8 +44,10 @@ public static class DependencyInjection
 
         services.AddScoped<IPermisoRepository, PermisoRepository>();
         services.AddScoped<IRolRepository, RolRepository>();
+        services.AddScoped<IUsuarioRepository, UsuarioRepository>();
 
         RegistrarKeycloakAdmin(services, configuration);
+        RegistrarProgramasExternos(services, configuration);
         RegistrarMensajeria(services, configuration);
 
         services.AddScoped<IPublicadorAuditoria, PublicadorAuditoriaSinOperacion>();
@@ -65,19 +68,50 @@ public static class DependencyInjection
 
         if (opciones.Habilitado)
         {
+            var urlBase = NormalizarUrlBase(opciones.UrlBase);
+
             services.AddHttpClient<ISincronizadorRolesKeycloak, SincronizadorRolesKeycloakHttp>(cliente =>
             {
-                var urlBase = opciones.UrlBase.EndsWith('/')
-                    ? opciones.UrlBase
-                    : $"{opciones.UrlBase}/";
+                cliente.BaseAddress = urlBase;
+                cliente.Timeout = TimeSpan.FromSeconds(opciones.TimeoutSegundos);
+            });
 
-                cliente.BaseAddress = new Uri(urlBase, UriKind.Absolute);
+            services.AddHttpClient<ISincronizadorUsuariosKeycloak, SincronizadorUsuariosKeycloakHttp>(cliente =>
+            {
+                cliente.BaseAddress = urlBase;
                 cliente.Timeout = TimeSpan.FromSeconds(opciones.TimeoutSegundos);
             });
         }
         else
         {
             services.AddScoped<ISincronizadorRolesKeycloak, SincronizadorRolesKeycloakSinOperacion>();
+            services.AddScoped<ISincronizadorUsuariosKeycloak, SincronizadorUsuariosKeycloakSinOperacion>();
+        }
+    }
+
+    private static void RegistrarProgramasExternos(
+        IServiceCollection services,
+        IConfiguration? configuration)
+    {
+        var opciones = configuration is not null
+            ? OpcionesProgramasExternos.Leer(configuration)
+            : new OpcionesProgramasExternos();
+
+        services.AddSingleton(opciones);
+
+        if (opciones.Habilitado)
+        {
+            var urlBase = NormalizarUrlBase(opciones.UrlBase);
+
+            services.AddHttpClient<IValidadorProgramasClient, ValidadorProgramasHttpClient>(cliente =>
+            {
+                cliente.BaseAddress = urlBase;
+                cliente.Timeout = TimeSpan.FromSeconds(opciones.TimeoutSegundos);
+            });
+        }
+        else
+        {
+            services.AddScoped<IValidadorProgramasClient, ValidadorProgramasSinOperacion>();
         }
     }
 
@@ -111,5 +145,11 @@ public static class DependencyInjection
         {
             services.AddScoped<IPublicadorEventosPlataforma, PublicadorEventosPlataformaSinOperacion>();
         }
+    }
+
+    private static Uri NormalizarUrlBase(string urlBase)
+    {
+        var conBarra = urlBase.EndsWith('/') ? urlBase : $"{urlBase}/";
+        return new Uri(conBarra, UriKind.Absolute);
     }
 }

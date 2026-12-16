@@ -16,7 +16,7 @@ public sealed class SwaggerApiTests : IClassFixture<PlataformaWebApplicationFact
     }
 
     [Fact]
-    public async Task GetSwaggerJson_EnDevelopment_Retorna200OkConRutasYEsquemasRbacV1()
+    public async Task GetSwaggerJson_EnDevelopment_Retorna200OkConRutasYEsquemasRbacEUsuariosV1()
     {
         // Arrange
         using var fabrica = _fabricaBase.WithWebHostBuilder(constructor =>
@@ -38,11 +38,20 @@ public sealed class SwaggerApiTests : IClassFixture<PlataformaWebApplicationFact
         paths.TryGetProperty("/api/v1/permisos", out _).Should().BeTrue();
         paths.TryGetProperty("/api/v1/roles", out _).Should().BeTrue();
         paths.TryGetProperty("/api/v1/roles/{rolId}", out _).Should().BeTrue();
+        paths.TryGetProperty("/api/v1/usuarios-internos", out _).Should().BeTrue();
+        paths.TryGetProperty("/api/v1/usuarios-internos/{usuarioId}", out _).Should().BeTrue();
+        paths.TryGetProperty("/api/v1/usuarios-internos/{usuarioId}/asignaciones", out _).Should().BeTrue();
+        paths.TryGetProperty("/api/v1/usuarios-internos/{usuarioId}/desactivar", out _).Should().BeTrue();
+        paths.TryGetProperty("/api/v1/usuarios-internos/{usuarioId}/activar", out _).Should().BeTrue();
 
         var schemas = documento.RootElement.GetProperty("components").GetProperty("schemas");
         schemas.TryGetProperty("CrearRolRequest", out _).Should().BeTrue();
         schemas.TryGetProperty("ActualizarRolRequest", out _).Should().BeTrue();
         schemas.TryGetProperty("RolDto", out _).Should().BeTrue();
         schemas.TryGetProperty("PermisoDto", out _).Should().BeTrue();
+        schemas.TryGetProperty("RegistrarUsuarioInternoRequest", out _).Should().BeTrue();
+        schemas.TryGetProperty("ActualizarAsignacionesUsuarioRequest", out _).Should().BeTrue();
+        schemas.TryGetProperty("DesactivarUsuarioInternoRequest", out _).Should().BeTrue();
+        schemas.TryGetProperty("UsuarioInternoDto", out _).Should().BeTrue();
     }
 }
