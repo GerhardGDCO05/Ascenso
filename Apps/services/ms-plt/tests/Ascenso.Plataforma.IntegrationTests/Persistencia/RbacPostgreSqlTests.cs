@@ -1,0 +1,199 @@
+using Ascenso.Plataforma.Domain.Comun;
+using Ascenso.Plataforma.Domain.Excepciones;
+using Ascenso.Plataforma.Domain.Rbac.Agregados;
+using Ascenso.Plataforma.Domain.Rbac.Servicios;
+using Ascenso.Plataforma.Infrastructure.Persistence.Repositorios;
+using Ascenso.Plataforma.Infrastructure.Persistence.Semilla;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+
+namespace Ascenso.Plataforma.IntegrationTests.Persistencia;
+
+[Collection(ColeccionPostgreSql.Nombre)]
+public sealed class RbacPostgreSqlTests
+{
+    private static readonly DateTimeOffset _ahoraUtc = new(2026, 12, 15, 22, 40, 0, TimeSpan.Zero);
+    private static readonly Guid _actorId = Guid.Parse("01950000-0000-7000-8000-000000009201");
+
+    private readonly PostgreSqlFixture _fixture;
+
+    public RbacPostgreSqlTests(PostgreSqlFixture fixture)
+    {
+        _fixture = fixture;
+    }
+
+    [Fact]
+    public async Task InicializadorSemillaRbac_AlEjecutarseDosVeces_EsIdempotenteYSembra25PermisosY9RolesBase()
+    {
+        // Arrange
+        await using var contexto = _fixture.CrearContexto();
+
+        // Act
+        await InicializadorSemillaRbac.SembrarAsync(contexto);
+        await InicializadorSemillaRbac.SembrarAsync(contexto);
+
+        // Assert
+        var totalPermisos = await contexto.Permisos.CountAsync();
+        var rolesSistema = await contexto.Roles.Where(r => r.EsSistema).ToListAsync();
+
+        totalPermisos.Should().Be(25);
+        rolesSistema.Should().HaveCount(9);
+        rolesSistema.Count(r => r.Exige2FA).Should().Be(6);
+        rolesSistema.Count(r => !r.Exige2FA).Should().Be(3);
+    }
+
+    [Fact]
+    public async Task RolRepository_AgregarYConsultarPorId_PersisteYRecargaRolPersonalizadoConSusPermisos()
+    {
+        // Arrange
+        await using var ctxCreacion = _fixture.CrearContexto();
+        await InicializadorSemillaRbac.SembrarAsync(ctxCreacion);
+
+        var permisoRepo = new PermisoRepository(ctxCreacion);
+        var rolRepo = new RolRepository(ctxCreacion);
+        var permisos = await permisoRepo.ObtenerPorCodigosAsync(
+        [
+            CatalogoRbacSistema.PermisoConvocatoriasLeer,
+            CatalogoRbacSistema.PermisoMensajeriaAtenderBecas
+        ]);
+
+        var rolId = UuidV7.Nuevo(_ahoraUtc);
+        var rol = Rol.CrearPersonalizado(
+            rolId,
+            codigo: "TUTOR_ACADEMICO_PG",
+            nombre: "Tutor Académico PG",
+            descripcion: "Rol persistido en PostgreSQL 17",
+            exige2FA: true,
+            permisos: permisos,
+            actorId: _actorId,
+            ahoraUtc: _ahoraUtc);
+
+        // Act
+        await rolRepo.AgregarAsync(rol);
+        await ctxCreacion.GuardarCambiosAsync();
+
+        await using var ctxLectura = _fixture.CrearContexto();
+        var repoLectura = new RolRepository(ctxLectura);
+        var recargado = await repoLectura.ObtenerPorIdAsync(rolId);
+
+        // Assert
+        recargado.Should().NotBeNull();
+        recargado!.Codigo.Should().Be("TUTOR_ACADEMICO_PG");
+        recargado.Exige2FA.Should().BeTrue();
+        recargado.EsSistema.Should().BeFalse();
+        recargado.Version.Should().Be(1);
+        recargado.Permisos.Select(p => p.CodigoPermiso).Should().BeEquivalentTo(
+            CatalogoRbacSistema.PermisoConvocatoriasLeer,
+            CatalogoRbacSistema.PermisoMensajeriaAtenderBecas);
+    }
+
+    [Fact]
+    public async Task GuardarCambiosAsync_AlInsertarRolConCodigoDuplicadoEnPostgres_LanzaRolDuplicadoException409()
+    {
+        // Arrange
+        await using var ctx1 = _fixture.CrearContexto();
+        await InicializadorSemillaRbac.SembrarAsync(ctx1);
+
+        var permisos = await new PermisoRepository(ctx1)
+            .ObtenerPorCodigosAsync([CatalogoRbacSistema.PermisoConvocatoriasLeer]);
+
+        var primero = Rol.CrearPersonalizado(
+            UuidV7.Nuevo(_ahoraUtc),
+            codigo: "UNICO_PG_TEST",
+            nombre: "Rol Único PG Uno",
+            descripcion: "Primero",
+            exige2FA: false,
+            permisos: permisos,
+            actorId: _actorId,
+            ahoraUtc: _ahoraUtc);
+
+        await ctx1.Roles.AddAsync(primero);
+        await ctx1.GuardarCambiosAsync();
+
+        await using var ctx2 = _fixture.CrearContexto();
+        var permisosCtx2 = await new PermisoRepository(ctx2)
+            .ObtenerPorCodigosAsync([CatalogoRbacSistema.PermisoConvocatoriasLeer]);
+
+        var duplicado = Rol.CrearPersonalizado(
+            UuidV7.Nuevo(_ahoraUtc.AddSeconds(1)),
+            codigo: "UNICO_PG_TEST",
+            nombre: "Rol Único PG Dos",
+            descripcion: "Duplicado por código",
+            exige2FA: false,
+            permisos: permisosCtx2,
+            actorId: _actorId,
+            ahoraUtc: _ahoraUtc);
+
+        await ctx2.Roles.AddAsync(duplicado);
+
+        // Act
+        var accion = () => ctx2.GuardarCambiosAsync();
+
+        // Assert
+        var excepcion = (await accion.Should().ThrowAsync<RolDuplicadoException>()).Which;
+        excepcion.EstadoHttp.Should().Be(409);
+        excepcion.Codigo.Should().Be(RolDuplicadoException.CodigoError);
+    }
+
+    [Fact]
+    public async Task GuardarCambiosAsync_ConEdicionSimultaneaEnDosContextos_LanzaExcepcionConflictoConcurrencia409()
+    {
+        // Arrange
+        await using var ctxInicial = _fixture.CrearContexto();
+        await InicializadorSemillaRbac.SembrarAsync(ctxInicial);
+
+        var permisos = await new PermisoRepository(ctxInicial)
+            .ObtenerPorCodigosAsync([CatalogoRbacSistema.PermisoConvocatoriasLeer, CatalogoRbacSistema.PermisoProgramasLeer]);
+
+        var rolId = UuidV7.Nuevo(_ahoraUtc);
+        var rol = Rol.CrearPersonalizado(
+            rolId,
+            codigo: "CONCURRENTE_PG",
+            nombre: "Rol Concurrente PG",
+            descripcion: "Prueba concurrencia real",
+            exige2FA: false,
+            permisos: permisos,
+            actorId: _actorId,
+            ahoraUtc: _ahoraUtc);
+
+        await ctxInicial.Roles.AddAsync(rol);
+        await ctxInicial.GuardarCambiosAsync();
+
+        await using var ctxA = _fixture.CrearContexto();
+        await using var ctxB = _fixture.CrearContexto();
+
+        var rolA = (await new RolRepository(ctxA).ObtenerPorIdAsync(rolId))!;
+        var rolB = (await new RolRepository(ctxB).ObtenerPorIdAsync(rolId))!;
+
+        var permisosA = await new PermisoRepository(ctxA).ObtenerPorCodigosAsync([CatalogoRbacSistema.PermisoConvocatoriasLeer]);
+        var permisosB = await new PermisoRepository(ctxB).ObtenerPorCodigosAsync([CatalogoRbacSistema.PermisoProgramasLeer]);
+
+        rolA.Actualizar(
+            "Rol Concurrente Ganador",
+            "Primer guardado",
+            exige2FA: false,
+            nuevosPermisos: permisosA,
+            codigosPermisosSensibles: [],
+            actorId: _actorId,
+            ahoraUtc: _ahoraUtc.AddMinutes(1));
+
+        await ctxA.GuardarCambiosAsync();
+
+        rolB.Actualizar(
+            "Rol Concurrente Tardio",
+            "Segundo guardado debe fallar por token version",
+            exige2FA: false,
+            nuevosPermisos: permisosB,
+            codigosPermisosSensibles: [],
+            actorId: _actorId,
+            ahoraUtc: _ahoraUtc.AddMinutes(2));
+
+        // Act
+        var accion = () => ctxB.GuardarCambiosAsync();
+
+        // Assert
+        var excepcion = (await accion.Should().ThrowAsync<ExcepcionConflictoConcurrencia>()).Which;
+        excepcion.EstadoHttp.Should().Be(409);
+        excepcion.Codigo.Should().Be(ExcepcionConflictoConcurrencia.CodigoError);
+    }
+}

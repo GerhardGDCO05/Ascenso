@@ -19,6 +19,12 @@ internal static class TraductorExcepcionesPersistencia
             return null;
         }
 
+        if (string.Equals(pg.ConstraintName, "ux_roles_codigo", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(pg.ConstraintName, "ux_roles_nombre_normalizado", StringComparison.OrdinalIgnoreCase))
+        {
+            return new RolDuplicadoException("Ya existe un rol registrado con el mismo código o nombre.");
+        }
+
         return new ExcepcionConflictoConcurrencia(
             "Ya existe un registro con los mismos datos únicos.",
             ExcepcionConflictoConcurrencia.CodigoRestriccionUnicidad);

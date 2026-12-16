@@ -16,7 +16,7 @@ public sealed class SwaggerApiTests : IClassFixture<PlataformaWebApplicationFact
     }
 
     [Fact]
-    public async Task GetSwaggerJson_EnDevelopment_Retorna200OkConDocumentoV1Valido()
+    public async Task GetSwaggerJson_EnDevelopment_Retorna200OkConRutasYEsquemasRbacV1()
     {
         // Arrange
         using var fabrica = _fabricaBase.WithWebHostBuilder(constructor =>
@@ -33,5 +33,16 @@ public sealed class SwaggerApiTests : IClassFixture<PlataformaWebApplicationFact
         using var documento = JsonDocument.Parse(await respuesta.Content.ReadAsStringAsync());
         documento.RootElement.GetProperty("info").GetProperty("title").GetString()
             .Should().Be("Ascenso Plataforma API");
+
+        var paths = documento.RootElement.GetProperty("paths");
+        paths.TryGetProperty("/api/v1/permisos", out _).Should().BeTrue();
+        paths.TryGetProperty("/api/v1/roles", out _).Should().BeTrue();
+        paths.TryGetProperty("/api/v1/roles/{rolId}", out _).Should().BeTrue();
+
+        var schemas = documento.RootElement.GetProperty("components").GetProperty("schemas");
+        schemas.TryGetProperty("CrearRolRequest", out _).Should().BeTrue();
+        schemas.TryGetProperty("ActualizarRolRequest", out _).Should().BeTrue();
+        schemas.TryGetProperty("RolDto", out _).Should().BeTrue();
+        schemas.TryGetProperty("PermisoDto", out _).Should().BeTrue();
     }
 }
