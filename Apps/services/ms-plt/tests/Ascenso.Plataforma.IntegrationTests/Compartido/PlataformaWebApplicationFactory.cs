@@ -195,7 +195,16 @@ public sealed class PlataformaWebApplicationFactory : WebApplicationFactory<Prog
         ReemplazarServicio(servicios, Substitute.For<IRegistradorFalloAuditoria>());
         ReemplazarServicio(servicios, Substitute.For<IRolRepository>());
         ReemplazarServicio(servicios, Substitute.For<IPermisoRepository>());
+        ReemplazarServicio(servicios, Substitute.For<IUsuarioRepository>());
         ReemplazarServicio(servicios, Substitute.For<ISincronizadorRolesKeycloak>());
+
+        var keycloakUsuarios = Substitute.For<ISincronizadorUsuariosKeycloak>();
+        keycloakUsuarios.CrearUsuarioAsync(Arg.Any<SolicitudCreacionUsuarioKeycloak>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo => new ResultadoUsuarioKeycloak(
+                $"kc-sub-{callInfo.Arg<SolicitudCreacionUsuarioKeycloak>().UsuarioPlataformaId:N}"));
+        ReemplazarServicio(servicios, keycloakUsuarios);
+
+        ReemplazarServicio(servicios, Substitute.For<IValidadorProgramasClient>());
         ReemplazarServicio(servicios, Substitute.For<IPublicadorEventosPlataforma>());
 
         var unitOfWork = Substitute.For<IUnitOfWork>();

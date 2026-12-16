@@ -8,8 +8,9 @@
 - [ ] **RF-30**: Recordatorios preventivos antes de un vencimiento
 - [ ] **RF-31**: Comunicación al comité evaluador
 - [ ] **RF-32**: Mensajería de postulantes hacia la Fundación
-- [ ] **RF-37**: Gestión de usuarios internos y permisos RBAC
+- [x] **RF-37**: Gestión de usuarios internos y permisos RBAC (`rf37-1-int1-msplt` + `rf37-2-int1-msplt`, 2026-12-15)
   - [x] HU 37.1: Gestión dinámica de roles y permisos granulares RBAC (`rf37-1-int1-msplt`, 2026-12-15)
+  - [x] HU 37.2: Alta, asignación de alcance, 2FA obligatorio y desactivación de usuarios internos (`rf37-2-int1-msplt`, 2026-12-15)
 - [ ] **RF-38**: Gestión del calendario académico institucional
 
 ## 📝 MS-POS (Postulaciones y Evaluación)

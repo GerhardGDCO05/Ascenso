@@ -11,6 +11,7 @@ using Ascenso.Plataforma.Application.Rbac.Consultas.ListarRoles;
 using Ascenso.Plataforma.Application.Rbac.Consultas.ObtenerRol;
 using Ascenso.Plataforma.Domain.Comun;
 using Ascenso.Plataforma.Domain.Excepciones;
+using Ascenso.Plataforma.Domain.Identidad.Eventos;
 using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Domain.Rbac.Agregados;
 using Ascenso.Plataforma.Domain.Rbac.Entidades;
@@ -719,6 +720,19 @@ public sealed class GestionRolesApplicationTests
             EventosRol.Add(evento);
             return Task.CompletedTask;
         }
+
+        public Task PublicarUsuarioInternoCreadoAsync(UsuarioInternoCreadoEvento evento, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task PublicarUsuarioInternoRolesActualizadosAsync(
+            UsuarioInternoRolesActualizadosEvento evento,
+            CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task PublicarUsuarioInternoDesactivadoAsync(
+            UsuarioInternoDesactivadoEvento evento,
+            CancellationToken ct = default)
+            => Task.CompletedTask;
     }
 
     private sealed class SpyRegistradorFalloAuditoria : IRegistradorFalloAuditoria

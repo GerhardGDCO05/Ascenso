@@ -64,9 +64,19 @@ public static class CatalogoRbacSistema
         RolAuditorExterno
     };
 
+    private static readonly HashSet<string> _rolesConAlcanceProgramaObligatorio = new(StringComparer.Ordinal)
+    {
+        RolCoordinadorPrograma,
+        RolMiembroComite
+    };
+
     public static bool EsRolCon2FaObligatorio(string codigoRol)
         => !string.IsNullOrWhiteSpace(codigoRol)
             && _rolesCon2FaObligatorio.Contains(codigoRol.Trim().ToUpperInvariant());
+
+    public static bool EsRolConAlcanceProgramaObligatorio(string codigoRol)
+        => !string.IsNullOrWhiteSpace(codigoRol)
+            && _rolesConAlcanceProgramaObligatorio.Contains(codigoRol.Trim().ToUpperInvariant());
 
     public static IReadOnlyList<Permiso> CrearPermisosSemilla()
     {
