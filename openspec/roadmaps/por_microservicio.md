@@ -55,6 +55,7 @@
 - [x] **RF-12**: Gestión de presupuesto y disponibilidad de cupos
 - [x] **RF-13**: Alta y gestión de donantes / aportes
 - [x] **RF-14**: Convenios con universidades aliadas y aranceles
+- [x] **Contratos internos `/internal/v1/...`** (`contratos-internos-int3-msprg`, 2026-12-15): `ProgramasInternosController` (`condiciones`, `disponibilidad`, `reservas`, `confirmar`, `activar`, `liberar` con `Idempotency-Key` real y `C2`) y `UniversidadesInternasController` (`activas`, `validar`) con PBAC (`programas:*`, `universidades:leer`), desbloqueando el consumo síncrono desde `MS-BEC` y `MS-POS`.
 
 ## 🎓 MS-BEC (Becas y Seguimiento)
 

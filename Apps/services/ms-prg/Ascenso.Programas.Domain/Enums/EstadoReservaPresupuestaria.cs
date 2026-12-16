@@ -7,5 +7,6 @@ public enum EstadoReservaPresupuestaria
 {
     Reservada = 1,
     Confirmada = 2,
-    Liberada = 3
+    Liberada = 3,
+    Activada = 4
 }

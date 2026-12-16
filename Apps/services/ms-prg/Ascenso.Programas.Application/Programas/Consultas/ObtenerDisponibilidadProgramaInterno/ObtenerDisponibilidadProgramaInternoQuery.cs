@@ -1,0 +1,3 @@
+namespace Ascenso.Programas.Application.Programas.Consultas.ObtenerDisponibilidadProgramaInterno;
+
+public sealed record ObtenerDisponibilidadProgramaInternoQuery(Guid ProgramaBecaId);

@@ -34,6 +34,19 @@ public interface IProgramaBecaRepository
         Guid usuarioAutorId,
         CancellationToken cancellationToken = default);
 
+    Task<(ProgramaBeca Programa, ReservaPresupuestaria Reserva, MovimientoPresupuestario Movimiento)> ReservarPresupuestoInternoAtomicoAsync(
+        Guid programaId,
+        TipoReservaPresupuestaria tipoReserva,
+        Guid referenciaExternaId,
+        string periodoAcademicoId,
+        decimal monto,
+        int cupos,
+        string descripcion,
+        Guid usuarioAutorId,
+        DateTimeOffset fechaReserva,
+        DateTimeOffset expiraEn,
+        CancellationToken cancellationToken = default);
+
     Task<(IReadOnlyList<MovimientoPresupuestario> Items, int TotalCount)> ConsultarMovimientosPaginadosAsync(
         Guid programaId,
         int pagina,

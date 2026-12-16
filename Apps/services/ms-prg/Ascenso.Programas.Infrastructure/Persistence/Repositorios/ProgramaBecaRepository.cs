@@ -193,7 +193,10 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
             .Where(programa => programa.Id == programaId
                 && (programa.Estado == EstadoProgramaBeca.Activo || programa.Estado == EstadoProgramaBeca.Configurado)
                 && (programa.CuposOcupados + programa.CuposReservados < programa.CupoTotal)
-                && (programa.PresupuestoTotalAsignado - programa.PresupuestoReservado - programa.PresupuestoEjecutado >= montoRedondeado))
+                && (programa.PresupuestoTotalAsignado
+                    - programa.PresupuestoReservado
+                    - programa.ComprometidoBecasActivas
+                    - programa.PresupuestoEjecutado >= montoRedondeado))
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(programa => programa.PresupuestoReservado, programa => programa.PresupuestoReservado + montoRedondeado)
@@ -258,6 +261,140 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
             ?? throw new ProgramaBecaNoEncontradoException(programaId);
 
         return (programaActualizado, reserva, movimiento, false);
+    }
+
+    public async Task<(ProgramaBeca Programa, ReservaPresupuestaria Reserva, MovimientoPresupuestario Movimiento)> ReservarPresupuestoInternoAtomicoAsync(
+        Guid programaId,
+        TipoReservaPresupuestaria tipoReserva,
+        Guid referenciaExternaId,
+        string periodoAcademicoId,
+        decimal monto,
+        int cupos,
+        string descripcion,
+        Guid usuarioAutorId,
+        DateTimeOffset fechaReserva,
+        DateTimeOffset expiraEn,
+        CancellationToken cancellationToken = default)
+    {
+        if (programaId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del programa de becas es obligatorio.", nameof(programaId));
+        }
+
+        if (referenciaExternaId == Guid.Empty)
+        {
+            throw new ArgumentException("La referencia externa de la reserva es obligatoria.", nameof(referenciaExternaId));
+        }
+
+        if (string.IsNullOrWhiteSpace(periodoAcademicoId))
+        {
+            throw new ArgumentException("El período académico es obligatorio.", nameof(periodoAcademicoId));
+        }
+
+        var montoRedondeado = decimal.Round(monto, 2, MidpointRounding.AwayFromZero);
+        if (montoRedondeado <= 0.00m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(monto), "El monto a reservar debe ser mayor que cero.");
+        }
+
+        if (cupos < 0 || (tipoReserva == TipoReservaPresupuestaria.OfertaBeca && cupos < 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(cupos), "La cantidad de cupos solicitada no es válida.");
+        }
+
+        if (string.IsNullOrWhiteSpace(descripcion))
+        {
+            throw new ArgumentException("La descripción de la reserva es obligatoria.", nameof(descripcion));
+        }
+
+        if (usuarioAutorId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del usuario autor es obligatorio.", nameof(usuarioAutorId));
+        }
+
+        var periodoNormalizado = periodoAcademicoId.Trim();
+        var fechaReservaUtc = fechaReserva.ToUniversalTime();
+        var expiraEnUtc = expiraEn.ToUniversalTime();
+
+        await using var transaccion = _contexto.Database.CurrentTransaction is null
+            ? await _contexto.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+
+        var filasAfectadas = await _contexto.ProgramasBeca
+            .Where(programa => programa.Id == programaId
+                && (programa.Estado == EstadoProgramaBeca.Activo || programa.Estado == EstadoProgramaBeca.Configurado)
+                && (programa.CupoTotal - programa.CuposOcupados - programa.CuposReservados >= cupos)
+                && (programa.PresupuestoTotalAsignado
+                    - programa.PresupuestoReservado
+                    - programa.ComprometidoBecasActivas
+                    - programa.PresupuestoEjecutado >= montoRedondeado))
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(programa => programa.PresupuestoReservado, programa => programa.PresupuestoReservado + montoRedondeado)
+                    .SetProperty(programa => programa.CuposReservados, programa => programa.CuposReservados + cupos)
+                    .SetProperty(programa => programa.FechaUltimaModificacion, fechaReservaUtc)
+                    .SetProperty(programa => programa.UsuarioModificacionId, usuarioAutorId)
+                    .SetProperty(programa => programa.Version, programa => programa.Version + 1),
+                cancellationToken);
+
+        if (filasAfectadas == 0)
+        {
+            var programaActual = await _contexto.ProgramasBeca
+                .AsNoTracking()
+                .SingleOrDefaultAsync(programa => programa.Id == programaId, cancellationToken)
+                ?? throw new ProgramaBecaNoEncontradoException(programaId);
+
+            if (programaActual.Estado is not (EstadoProgramaBeca.Activo or EstadoProgramaBeca.Configurado))
+            {
+                throw new EstadoProgramaInvalidoParaOperacionException(
+                    programaId,
+                    programaActual.Estado,
+                    nameof(ReservarPresupuestoInternoAtomicoAsync));
+            }
+
+            throw new SinCupoOPresupuestoException(programaId, montoRedondeado, cupos);
+        }
+
+        var reserva = ReservaPresupuestaria.CrearReservada(
+            programaId,
+            referenciaExternaId,
+            periodoNormalizado,
+            montoRedondeado,
+            descripcion,
+            usuarioAutorId,
+            fechaReservaUtc,
+            tipoReserva,
+            cupos,
+            expiraEnUtc);
+
+        var movimiento = MovimientoPresupuestario.Crear(
+            programaId,
+            TipoMovimientoPresupuestario.ReservaCupo,
+            montoRedondeado,
+            periodoNormalizado,
+            descripcion,
+            usuarioAutorId,
+            referenciaExternaId,
+            fechaReservaUtc);
+
+        await _contexto.ReservasPresupuestarias.AddAsync(reserva, cancellationToken);
+        await _contexto.MovimientosPresupuestarios.AddAsync(movimiento, cancellationToken);
+        await _contexto.GuardarCambiosAsync(cancellationToken);
+
+        if (transaccion is not null)
+        {
+            await transaccion.CommitAsync(cancellationToken);
+        }
+
+        foreach (var entrada in _contexto.ChangeTracker.Entries<ProgramaBeca>().Where(e => e.Entity.Id == programaId).ToArray())
+        {
+            entrada.State = EntityState.Detached;
+        }
+
+        var programaActualizado = await ObtenerPorIdAsync(programaId, cancellationToken)
+            ?? throw new ProgramaBecaNoEncontradoException(programaId);
+
+        return (programaActualizado, reserva, movimiento);
     }
 
     public async Task<(IReadOnlyList<MovimientoPresupuestario> Items, int TotalCount)> ConsultarMovimientosPaginadosAsync(

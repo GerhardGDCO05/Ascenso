@@ -1,0 +1,236 @@
+using System.Security.Claims;
+using System.Text.Json;
+using Ascenso.Programas.Api.Seguridad;
+using Ascenso.Programas.Application.Programas.Comandos.ActivarReservaInterna;
+using Ascenso.Programas.Application.Programas.Comandos.ConfirmarReservaInterna;
+using Ascenso.Programas.Application.Programas.Comandos.LiberarReservaInterna;
+using Ascenso.Programas.Application.Programas.Comandos.ReservarPresupuestoInterno;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerCondicionesProgramaInterno;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerDisponibilidadProgramaInterno;
+using Ascenso.Programas.Application.Programas.DTOs;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Ascenso.Programas.Api.Controllers.internalv1;
+
+/// <summary>
+/// Contratos internos de <c>MS-PRG</c> consumidos por <c>MS-BEC</c> y <c>MS-POS</c>
+/// para condiciones, disponibilidad y ciclo completo de reservas con <c>Idempotency-Key</c>.
+/// </summary>
+[ApiController]
+[Route("internal/v1/programas")]
+public sealed class ProgramasInternosController : ControllerBase
+{
+    public const string EncabezadoIdempotencia = "Idempotency-Key";
+    private static readonly Guid _usuarioSistemaPorDefecto = Guid.Parse("01966000-0000-7000-8000-000000000000");
+    private static readonly JsonSerializerOptions _opcionesJson = new(JsonSerializerDefaults.Web);
+
+    private readonly ObtenerCondicionesProgramaInternoQueryHandler _obtenerCondicionesHandler;
+    private readonly ObtenerDisponibilidadProgramaInternoQueryHandler _obtenerDisponibilidadHandler;
+    private readonly ReservarPresupuestoInternoCommandHandler _reservarHandler;
+    private readonly ConfirmarReservaInternaCommandHandler _confirmarHandler;
+    private readonly ActivarReservaInternaCommandHandler _activarHandler;
+    private readonly LiberarReservaInternaCommandHandler _liberarHandler;
+
+    public ProgramasInternosController(
+        ObtenerCondicionesProgramaInternoQueryHandler obtenerCondicionesHandler,
+        ObtenerDisponibilidadProgramaInternoQueryHandler obtenerDisponibilidadHandler,
+        ReservarPresupuestoInternoCommandHandler reservarHandler,
+        ConfirmarReservaInternaCommandHandler confirmarHandler,
+        ActivarReservaInternaCommandHandler activarHandler,
+        LiberarReservaInternaCommandHandler liberarHandler)
+    {
+        _obtenerCondicionesHandler = obtenerCondicionesHandler ?? throw new ArgumentNullException(nameof(obtenerCondicionesHandler));
+        _obtenerDisponibilidadHandler = obtenerDisponibilidadHandler ?? throw new ArgumentNullException(nameof(obtenerDisponibilidadHandler));
+        _reservarHandler = reservarHandler ?? throw new ArgumentNullException(nameof(reservarHandler));
+        _confirmarHandler = confirmarHandler ?? throw new ArgumentNullException(nameof(confirmarHandler));
+        _activarHandler = activarHandler ?? throw new ArgumentNullException(nameof(activarHandler));
+        _liberarHandler = liberarHandler ?? throw new ArgumentNullException(nameof(liberarHandler));
+    }
+
+    [HttpGet("{programaBecaId:guid}/condiciones")]
+    [Authorize(Policy = PermisosPrograma.Leer)]
+    [ProducesResponseType(typeof(CondicionesProgramaInternoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<CondicionesProgramaInternoDto>> ObtenerCondiciones(
+        Guid programaBecaId,
+        [FromQuery] Guid carreraId,
+        [FromQuery] Guid periodoId,
+        CancellationToken cancellationToken = default)
+    {
+        var resultado = await _obtenerCondicionesHandler.HandleAsync(
+            new ObtenerCondicionesProgramaInternoQuery(programaBecaId, carreraId, periodoId),
+            cancellationToken);
+
+        return Ok(resultado);
+    }
+
+    [HttpGet("{programaBecaId:guid}/disponibilidad")]
+    [Authorize(Policy = PermisosPrograma.Leer)]
+    [ProducesResponseType(typeof(DisponibilidadProgramaInternaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DisponibilidadProgramaInternaDto>> ObtenerDisponibilidad(
+        Guid programaBecaId,
+        CancellationToken cancellationToken = default)
+    {
+        var resultado = await _obtenerDisponibilidadHandler.HandleAsync(
+            new ObtenerDisponibilidadProgramaInternoQuery(programaBecaId),
+            cancellationToken);
+
+        return Ok(resultado);
+    }
+
+    [HttpPost("{programaBecaId:guid}/reservas")]
+    [Authorize(Policy = PermisosPrograma.AsignarCupos)]
+    [ProducesResponseType(typeof(ReservaPresupuestoInternaDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ReservaPresupuestoInternaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ReservaPresupuestoInternaDto>> Reservar(
+        Guid programaBecaId,
+        [FromHeader(Name = EncabezadoIdempotencia)] string? claveIdempotencia,
+        [FromBody] ReservarPresupuestoInternoRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var comando = new ReservarPresupuestoInternoCommand(
+            programaBecaId,
+            claveIdempotencia ?? string.Empty,
+            request.ReferenciaTipo,
+            request.ReferenciaId,
+            request.PeriodoAcademicoId,
+            request.Monto,
+            request.Cupos,
+            ResolverActorId());
+
+        var resultado = await _reservarHandler.HandleAsync(comando, cancellationToken);
+
+        return resultado.EsReintento
+            ? Ok(resultado.Datos)
+            : StatusCode(StatusCodes.Status201Created, resultado.Datos);
+    }
+
+    [HttpPost("{programaBecaId:guid}/reservas/{reservaId:guid}/confirmar")]
+    [Authorize(Policy = PermisosPrograma.AsignarCupos)]
+    [ProducesResponseType(typeof(ReservaPresupuestoInternaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ReservaPresupuestoInternaDto>> ConfirmarReserva(
+        Guid programaBecaId,
+        Guid reservaId,
+        [FromHeader(Name = EncabezadoIdempotencia)] string? claveIdempotencia,
+        CancellationToken cancellationToken = default)
+    {
+        var comando = new ConfirmarReservaInternaCommand(
+            programaBecaId,
+            reservaId,
+            claveIdempotencia ?? string.Empty,
+            ResolverActorId());
+
+        var resultado = await _confirmarHandler.HandleAsync(comando, cancellationToken);
+        return Ok(resultado.Datos);
+    }
+
+    [HttpPost("{programaBecaId:guid}/reservas/{reservaId:guid}/activar")]
+    [Authorize(Policy = PermisosPrograma.AsignarCupos)]
+    [ProducesResponseType(typeof(ReservaPresupuestoInternaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ReservaPresupuestoInternaDto>> ActivarReserva(
+        Guid programaBecaId,
+        Guid reservaId,
+        [FromHeader(Name = EncabezadoIdempotencia)] string? claveIdempotencia,
+        CancellationToken cancellationToken = default)
+    {
+        var comando = new ActivarReservaInternaCommand(
+            programaBecaId,
+            reservaId,
+            claveIdempotencia ?? string.Empty,
+            ResolverActorId());
+
+        var resultado = await _activarHandler.HandleAsync(comando, cancellationToken);
+        return Ok(resultado.Datos);
+    }
+
+    [HttpPost("{programaBecaId:guid}/reservas/{reservaId:guid}/liberar")]
+    [Authorize(Policy = PermisosPrograma.AsignarCupos)]
+    [ProducesResponseType(typeof(ReservaPresupuestoInternaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ReservaPresupuestoInternaDto>> LiberarReserva(
+        Guid programaBecaId,
+        Guid reservaId,
+        [FromHeader(Name = EncabezadoIdempotencia)] string? claveIdempotencia,
+        CancellationToken cancellationToken = default)
+    {
+        var motivo = await LeerMotivoOpcionalAsync(cancellationToken);
+
+        var comando = new LiberarReservaInternaCommand(
+            programaBecaId,
+            reservaId,
+            claveIdempotencia ?? string.Empty,
+            motivo,
+            ResolverActorId());
+
+        var resultado = await _liberarHandler.HandleAsync(comando, cancellationToken);
+        return Ok(resultado.Datos);
+    }
+
+    private async Task<string?> LeerMotivoOpcionalAsync(CancellationToken cancellationToken)
+    {
+        if (Request.ContentLength is null or 0 || !Request.HasJsonContentType())
+        {
+            return null;
+        }
+
+        try
+        {
+            var payload = await JsonSerializer.DeserializeAsync<LiberarReservaInternaRequest>(
+                Request.Body,
+                _opcionesJson,
+                cancellationToken);
+            return payload?.Motivo;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private Guid ResolverActorId()
+    {
+        var sub = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        return Guid.TryParse(sub, out var parsed) && parsed != Guid.Empty
+            ? parsed
+            : _usuarioSistemaPorDefecto;
+    }
+}
+
+public sealed record ReservarPresupuestoInternoRequest(
+    string ReferenciaTipo,
+    Guid ReferenciaId,
+    Guid PeriodoAcademicoId,
+    decimal Monto,
+    int Cupos);
+
+public sealed record LiberarReservaInternaRequest(string? Motivo = null);

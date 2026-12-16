@@ -49,6 +49,22 @@ public sealed class ConfiguracionSeguridadTests
             politicaConvocatorias.Requirements,
             requisito => requisito is RequisitoPermiso permiso
                 && permiso.Permiso == PermisosConvocatoria.Publicar);
+
+        var politicaProgramas = await proveedorPoliticas.GetPolicyAsync(PermisosPrograma.AsignarCupos);
+        Assert.NotNull(politicaProgramas);
+        Assert.Contains(politicaProgramas.Requirements, requisito => requisito is DenyAnonymousAuthorizationRequirement);
+        Assert.Contains(
+            politicaProgramas.Requirements,
+            requisito => requisito is RequisitoPermiso permiso
+                && permiso.Permiso == PermisosPrograma.AsignarCupos);
+
+        var politicaUniversidades = await proveedorPoliticas.GetPolicyAsync(PermisosUniversidad.Leer);
+        Assert.NotNull(politicaUniversidades);
+        Assert.Contains(politicaUniversidades.Requirements, requisito => requisito is DenyAnonymousAuthorizationRequirement);
+        Assert.Contains(
+            politicaUniversidades.Requirements,
+            requisito => requisito is RequisitoPermiso permiso
+                && permiso.Permiso == PermisosUniversidad.Leer);
     }
 
     [Fact]

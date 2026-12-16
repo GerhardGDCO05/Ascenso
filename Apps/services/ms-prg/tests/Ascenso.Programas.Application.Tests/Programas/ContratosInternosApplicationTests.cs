@@ -1,0 +1,419 @@
+using Ascenso.Programas.Application.Convocatorias.Abstracciones;
+using Ascenso.Programas.Application.Donantes.Abstracciones;
+using Ascenso.Programas.Application.Programas.Abstracciones;
+using Ascenso.Programas.Application.Programas.Comandos.ActivarReservaInterna;
+using Ascenso.Programas.Application.Programas.Comandos.ConfirmarReservaInterna;
+using Ascenso.Programas.Application.Programas.Comandos.LiberarReservaInterna;
+using Ascenso.Programas.Application.Programas.Comandos.ReservarPresupuestoInterno;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerCondicionesProgramaInterno;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerDisponibilidadProgramaInterno;
+using Ascenso.Programas.Application.Universidades.Abstracciones;
+using Ascenso.Programas.Application.Universidades.Consultas.ConsultarUniversidadesActivasInterno;
+using Ascenso.Programas.Application.Universidades.Consultas.ValidarUniversidadInterno;
+using Ascenso.Programas.Domain.Enums;
+using Ascenso.Programas.Domain.Excepciones;
+using Ascenso.Programas.Domain.Interfaces;
+using Ascenso.Programas.Domain.Programas.Agregados;
+using Ascenso.Programas.Domain.Programas.Entidades;
+using Ascenso.Programas.Domain.Programas.ObjetosValor;
+using Ascenso.Programas.Domain.Universidades.Agregados;
+using Ascenso.Programas.Domain.Universidades.ObjetosValor;
+using FluentAssertions;
+using NSubstitute;
+
+namespace Ascenso.Programas.Application.Tests.Programas;
+
+public sealed class ContratosInternosApplicationTests
+{
+    private static readonly Guid _actorId = Guid.Parse("01966000-0000-7000-8000-000000000591");
+    private static readonly DateTimeOffset _ahoraFijo = new(2026, 6, 15, 12, 0, 0, TimeSpan.Zero);
+
+    private readonly IProgramaInternoReader _programaReader = Substitute.For<IProgramaInternoReader>();
+    private readonly IUniversidadInternaReader _universidadReader = Substitute.For<IUniversidadInternaReader>();
+    private readonly IProgramaBecaRepository _programaRepository = Substitute.For<IProgramaBecaRepository>();
+    private readonly IUnitOfWork _unitOfWork = Substitute.For<IUnitOfWork>();
+    private readonly IIntegrationEventPublisher _eventPublisher = Substitute.For<IIntegrationEventPublisher>();
+    private readonly RelojFijo _reloj = new(_ahoraFijo);
+
+    private static (ProgramaBeca Programa, UniversidadAliada Universidad, Guid CarreraId, Guid PeriodoId) CrearEscenarioCondiciones(
+        bool convenioVigente = true,
+        bool universidadActiva = true)
+    {
+        var periodoId = Guid.Parse("01966000-0000-7000-8000-000000000592");
+        var fechaFinConvenio = convenioVigente
+            ? new DateOnly(2027, 12, 31)
+            : new DateOnly(2025, 12, 31);
+
+        var universidad = UniversidadAliada.CrearConConvenioInicial(
+            "UCAB",
+            "Universidad Católica Andrés Bello",
+            "Montalbán, Caracas",
+            new ContactoEnlace("Laura Ríos", "lrios@ucab.edu.ve", "+58 212 4074111"),
+            null,
+            null,
+            "CONV-UCAB-01",
+            "Convenio vigente",
+            new DateOnly(2024, 1, 1),
+            fechaFinConvenio,
+            "/universidades/ucab/convenio.pdf",
+            permiteIntercambioAutomaticoDatos: true,
+            _actorId,
+            _ahoraFijo);
+
+        if (!convenioVigente)
+        {
+            universidad.MarcarConvenioVencido(universidad.Convenios.Single().Id, _actorId, _ahoraFijo);
+        }
+
+        var carrera = universidad.AgregarCarreraElegible("ING-INF", "Ingeniería Informática", 10, _actorId, _ahoraFijo);
+        universidad.ActualizarCostoMatricula(carrera.Id, periodoId.ToString("D"), 1800.00m, "USD", _actorId, _ahoraFijo);
+
+        if (!universidadActiva)
+        {
+            typeof(UniversidadAliada)
+                .GetProperty(nameof(UniversidadAliada.Estado))!
+                .SetValue(universidad, EstadoUniversidad.Inactiva);
+        }
+
+        var programa = ProgramaBeca.Crear(
+            "BECA-UCAB",
+            "Beca Excelencia UCAB",
+            "Beca completa",
+            new PoliticaCobertura(ModalidadCobertura.Total, 100.00m, 0.00m, "USD"),
+            10,
+            8,
+            periodoId.ToString("D"),
+            new DateOnly(2026, 1, 1),
+            new DateOnly(2026, 12, 31),
+            permiteAcumulacion: false,
+            requiereCompromisoFirmado: true,
+            null,
+            _actorId,
+            _ahoraFijo);
+
+        programa.AsignarFondoDonante(Guid.NewGuid(), periodoId.ToString("D"), 30000.00m, _actorId, _ahoraFijo);
+        programa.ConfigurarElegibilidadYPermanencia(
+            new CriteriosElegibilidadPrograma(15.00m, 17, 25, 1200.00m, [universidad.Id], [carrera.Id]),
+            new CondicionesPermanencia(14.50m, 4, 1, 12, FrecuenciaReporteAcademico.Semestral, ConsecuenciaIncumplimiento.Suspension, 0.50m, 2, true),
+            todasLasUniversidadesTienenConvenioVigente: true,
+            todasLasCarrerasSonElegibles: true,
+            _actorId,
+            _ahoraFijo);
+        programa.Activar(_actorId, _ahoraFijo);
+
+        return (programa, universidad, carrera.Id, periodoId);
+    }
+
+    [Fact]
+    public async Task Debe_DevolverCondicionesCompletasConFechasDateOnly_Cuando_ConvenioYArancelEstanVigentes()
+    {
+        var (programa, universidad, carreraId, periodoId) = CrearEscenarioCondiciones(convenioVigente: true);
+        var carrera = universidad.Carreras.Single();
+        var costo = carrera.CostosMatricula.Single();
+
+        _programaReader.ObtenerDatosCondicionesAsync(programa.Id, carreraId, periodoId, Arg.Any<CancellationToken>())
+            .Returns(new DatosCondicionesProgramaInterno(programa, universidad, carrera, costo));
+
+        var handler = new ObtenerCondicionesProgramaInternoQueryHandler(_programaReader, _reloj);
+        var resultado = await handler.HandleAsync(new ObtenerCondicionesProgramaInternoQuery(programa.Id, carreraId, periodoId));
+
+        resultado.ProgramaBecaId.Should().Be(programa.Id);
+        resultado.Codigo.Should().Be("BECA-UCAB");
+        resultado.CarreraId.Should().Be(carreraId);
+        resultado.PeriodoAcademicoId.Should().Be(periodoId);
+        resultado.UniversidadAliadaId.Should().Be(universidad.Id);
+        resultado.PoliticaCobertura.Modalidad.Should().Be("TOTAL");
+        resultado.CondicionesPermanencia.ConsecuenciaIncumplimiento.Should().Be("SUSPENSION");
+        resultado.CostoMatricula.MontoReferenciaMatricula.Should().Be(1800.00m);
+        resultado.CostoMatricula.FechaVigenciaDesde.Should().Be(new DateOnly(2026, 6, 15));
+        resultado.CostoMatricula.FechaVigenciaHasta.Should().BeNull();
+        resultado.Convenio.Estado.Should().Be("VIGENTE");
+        resultado.Convenio.FechaFin.Should().Be(new DateOnly(2027, 12, 31));
+    }
+
+    [Fact]
+    public async Task Debe_RechazarCondicionesCon422ConvenioVencido_Cuando_UniversidadNoTieneConvenioVigente()
+    {
+        var (programa, universidad, carreraId, periodoId) = CrearEscenarioCondiciones(convenioVigente: false);
+        var carrera = universidad.Carreras.Single();
+        var costo = carrera.CostosMatricula.Single();
+
+        _programaReader.ObtenerDatosCondicionesAsync(programa.Id, carreraId, periodoId, Arg.Any<CancellationToken>())
+            .Returns(new DatosCondicionesProgramaInterno(programa, universidad, carrera, costo));
+
+        var handler = new ObtenerCondicionesProgramaInternoQueryHandler(_programaReader, _reloj);
+
+        var accion = async () => await handler.HandleAsync(
+            new ObtenerCondicionesProgramaInternoQuery(programa.Id, carreraId, periodoId));
+
+        var excepcion = (await accion.Should().ThrowAsync<ConvenioUniversidadVencidoException>()).Which;
+        excepcion.EstadoHttp.Should().Be(422);
+        excepcion.Codigo.Should().Be("CONVENIO_VENCIDO");
+    }
+
+    [Fact]
+    public async Task Debe_CalcularDisponibilidadBrutaSinDobleDescuentoConRenovacionesPendientes()
+    {
+        var (programa, _, _, periodoId) = CrearEscenarioCondiciones();
+        // Programa inicia con 30,000.00. Reservamos 2,500.00 de renovación (PresupuestoDisponible pasa a 27,500.00).
+        programa.ReservarPresupuesto(
+            Guid.NewGuid(),
+            periodoId.ToString("D"),
+            2500.00m,
+            "Renovación pendiente",
+            _actorId,
+            _ahoraFijo);
+
+        _programaReader.ObtenerDatosDisponibilidadAsync(programa.Id, Arg.Any<CancellationToken>())
+            .Returns(new DatosDisponibilidadProgramaInterna(programa, 2500.00m));
+
+        var handler = new ObtenerDisponibilidadProgramaInternoQueryHandler(_programaReader);
+        var resultado = await handler.HandleAsync(new ObtenerDisponibilidadProgramaInternoQuery(programa.Id));
+
+        resultado.ProgramaBecaId.Should().Be(programa.Id);
+        resultado.Moneda.Should().Be("USD");
+        resultado.PresupuestoDisponible.Should().Be(30000.00m);
+        resultado.ComprometidoRenovacionesPendientes.Should().Be(2500.00m);
+        resultado.CuposDisponibles.Should().Be(9);
+
+        // Simula cálculo exacto de DisponibilidadProgramaRanking en MS-POS: no produce doble descuento.
+        var efectivoEnMsPos = Math.Max(0.00m, resultado.PresupuestoDisponible - resultado.ComprometidoRenovacionesPendientes);
+        efectivoEnMsPos.Should().Be(programa.PresupuestoDisponible);
+    }
+
+    [Fact]
+    public async Task Debe_ConsultarUniversidadesActivasConConvenioVigente_YValidarPorId()
+    {
+        var (_, activa, _, _) = CrearEscenarioCondiciones(convenioVigente: true, universidadActiva: true);
+        var (_, vencida, _, _) = CrearEscenarioCondiciones(convenioVigente: false, universidadActiva: true);
+        var (_, inactiva, _, _) = CrearEscenarioCondiciones(convenioVigente: true, universidadActiva: false);
+
+        _universidadReader.ObtenerActivasConConveniosYCarrerasAsync(Arg.Any<CancellationToken>())
+            .Returns([activa, vencida, inactiva]);
+        _universidadReader.ObtenerPorIdConConveniosYCarrerasAsync(vencida.Id, Arg.Any<CancellationToken>())
+            .Returns(vencida);
+
+        var handlerActivas = new ConsultarUniversidadesActivasInternoQueryHandler(_universidadReader, _reloj);
+        var activas = await handlerActivas.HandleAsync(new ConsultarUniversidadesActivasInternoQuery());
+
+        activas.Should().ContainSingle(item => item.Id == activa.Id && item.TieneConvenioVigente);
+
+        var handlerValidar = new ValidarUniversidadInternoQueryHandler(_universidadReader, _reloj);
+        var validacionVencida = await handlerValidar.HandleAsync(new ValidarUniversidadInternoQuery(vencida.Id));
+
+        validacionVencida.Id.Should().Be(vencida.Id);
+        validacionVencida.Estado.Should().Be("ACTIVA");
+        validacionVencida.TieneConvenioVigente.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Debe_GarantizarIdempotenciaRealEnReservarConfirmarActivar_YDetectarConflictos()
+    {
+        var (programa, _, _, periodoId) = CrearEscenarioCondiciones();
+        var ofertaId = Guid.Parse("01966000-0000-7000-8000-000000000599");
+        var store = new IdempotenciaStoreEnMemoria();
+
+        ReservaPresupuestaria? reservaCreada = null;
+        var llamadasRepositorioReserva = 0;
+
+        _programaRepository.ReservarPresupuestoInternoAtomicoAsync(
+                programa.Id,
+                TipoReservaPresupuestaria.OfertaBeca,
+                ofertaId,
+                periodoId.ToString("D"),
+                2000.00m,
+                1,
+                Arg.Any<string>(),
+                _actorId,
+                _ahoraFijo,
+                _ahoraFijo.AddMinutes(5),
+                Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                llamadasRepositorioReserva++;
+                var (reserva, mov, _) = programa.ReservarPresupuesto(
+                    ofertaId,
+                    periodoId.ToString("D"),
+                    2000.00m,
+                    "Reserva interna OFERTA_BECA",
+                    _actorId,
+                    _ahoraFijo);
+                reservaCreada = reserva;
+                return (programa, reserva, mov);
+            });
+
+        _programaRepository.ObtenerPorIdAsync(programa.Id, Arg.Any<CancellationToken>())
+            .Returns(programa);
+
+        var reservarHandler = new ReservarPresupuestoInternoCommandHandler(
+            _programaRepository,
+            store,
+            _unitOfWork,
+            _eventPublisher,
+            _reloj,
+            new ReservarPresupuestoInternoCommandValidator());
+
+        var comandoReservar = new ReservarPresupuestoInternoCommand(
+            programa.Id,
+            $"oferta-{ofertaId}",
+            "OFERTA_BECA",
+            ofertaId,
+            periodoId,
+            2000.00m,
+            1,
+            _actorId);
+
+        var res1 = await reservarHandler.HandleAsync(comandoReservar);
+        res1.EsReintento.Should().BeFalse();
+        res1.Datos.Estado.Should().Be("PENDIENTE");
+        res1.Datos.ExpiraEn.Should().Be(_ahoraFijo.AddMinutes(5));
+
+        // Confirmar y Activar la reserva
+        var confirmarHandler = new ConfirmarReservaInternaCommandHandler(
+            _programaRepository,
+            store,
+            _unitOfWork,
+            _reloj,
+            new ConfirmarReservaInternaCommandValidator());
+        var activarHandler = new ActivarReservaInternaCommandHandler(
+            _programaRepository,
+            store,
+            _unitOfWork,
+            _eventPublisher,
+            _reloj,
+            new ActivarReservaInternaCommandValidator());
+
+        var resConfirmar = await confirmarHandler.HandleAsync(
+            new ConfirmarReservaInternaCommand(programa.Id, reservaCreada!.Id, $"confirmar-{ofertaId}", _actorId));
+        resConfirmar.EsReintento.Should().BeFalse();
+        resConfirmar.Datos.Estado.Should().Be("CONFIRMADA");
+
+        var resActivar = await activarHandler.HandleAsync(
+            new ActivarReservaInternaCommand(programa.Id, reservaCreada.Id, $"activar-{ofertaId}", _actorId));
+        resActivar.EsReintento.Should().BeFalse();
+        resActivar.Datos.Estado.Should().Be("ACTIVADA");
+
+        // Reintento tardío del POST /reservas original aun cuando la reserva ya está ACTIVADA.
+        var reintentoReservar = await reservarHandler.HandleAsync(comandoReservar);
+        reintentoReservar.EsReintento.Should().BeTrue();
+        reintentoReservar.Datos.ReservaId.Should().Be(res1.Datos.ReservaId);
+        reintentoReservar.Datos.Estado.Should().Be("PENDIENTE");
+        llamadasRepositorioReserva.Should().Be(1);
+
+        // Reintento con misma Idempotency-Key pero distinto monto -> 409 IDEMPOTENCY_KEY_CONFLICTO.
+        var conflicto = async () => await reservarHandler.HandleAsync(
+            comandoReservar with { Monto = 3500.00m });
+        (await conflicto.Should().ThrowAsync<IdempotencyKeyConflictoException>()).Which.EstadoHttp.Should().Be(409);
+
+        // Clave vacía -> 400 IDEMPOTENCY_KEY_REQUERIDA.
+        var sinClave = async () => await reservarHandler.HandleAsync(
+            comandoReservar with { ClaveIdempotencia = " " });
+        (await sinClave.Should().ThrowAsync<IdempotencyKeyRequeridaException>()).Which.EstadoHttp.Should().Be(400);
+    }
+
+    [Fact]
+    public async Task Debe_RechazarSinCupoOPresupuestoYLiberarConIdempotencia()
+    {
+        var (programa, _, _, periodoId) = CrearEscenarioCondiciones();
+        var store = new IdempotenciaStoreEnMemoria();
+
+        _programaRepository.ReservarPresupuestoInternoAtomicoAsync(
+                Arg.Any<Guid>(),
+                Arg.Any<TipoReservaPresupuestaria>(),
+                Arg.Any<Guid>(),
+                Arg.Any<string>(),
+                Arg.Any<decimal>(),
+                Arg.Any<int>(),
+                Arg.Any<string>(),
+                Arg.Any<Guid>(),
+                Arg.Any<DateTimeOffset>(),
+                Arg.Any<DateTimeOffset>(),
+                Arg.Any<CancellationToken>())
+            .Returns<ValueTuple<ProgramaBeca, ReservaPresupuestaria, MovimientoPresupuestario>>(
+                _ => throw new SinCupoOPresupuestoException(programa.Id, 50000.00m, 1));
+
+        var reservarHandler = new ReservarPresupuestoInternoCommandHandler(
+            _programaRepository,
+            store,
+            _unitOfWork,
+            _eventPublisher,
+            _reloj,
+            new ReservarPresupuestoInternoCommandValidator());
+
+        var ofertaId = Guid.NewGuid();
+        var fallo = async () => await reservarHandler.HandleAsync(new ReservarPresupuestoInternoCommand(
+            programa.Id,
+            $"oferta-{ofertaId}",
+            "OFERTA_BECA",
+            ofertaId,
+            periodoId,
+            50000.00m,
+            1,
+            _actorId));
+
+        (await fallo.Should().ThrowAsync<SinCupoOPresupuestoException>())
+            .Which.Codigo.Should().Be("SIN_CUPO_O_PRESUPUESTO");
+
+        // Liberar con idempotencia
+        var (reserva, _, _) = programa.ReservarPresupuesto(
+            ofertaId,
+            periodoId.ToString("D"),
+            1500.00m,
+            "Reserva a liberar",
+            _actorId,
+            _ahoraFijo);
+        _programaRepository.ObtenerPorIdAsync(programa.Id, Arg.Any<CancellationToken>()).Returns(programa);
+
+        var liberarHandler = new LiberarReservaInternaCommandHandler(
+            _programaRepository,
+            store,
+            _unitOfWork,
+            _eventPublisher,
+            _reloj,
+            new LiberarReservaInternaCommandValidator());
+
+        var resLiberar = await liberarHandler.HandleAsync(
+            new LiberarReservaInternaCommand(programa.Id, reserva.Id, $"liberar-{ofertaId}", null, _actorId));
+        resLiberar.EsReintento.Should().BeFalse();
+        resLiberar.Datos.Estado.Should().Be("LIBERADA");
+
+        var reintentoLiberar = await liberarHandler.HandleAsync(
+            new LiberarReservaInternaCommand(programa.Id, reserva.Id, $"liberar-{ofertaId}", null, _actorId));
+        reintentoLiberar.EsReintento.Should().BeTrue();
+        reintentoLiberar.Datos.Estado.Should().Be("LIBERADA");
+    }
+
+    private sealed class RelojFijo(DateTimeOffset ahora) : IRelojConvocatorias
+    {
+        public DateTimeOffset Ahora { get; } = ahora;
+    }
+
+    private sealed class IdempotenciaStoreEnMemoria : IIdempotenciaOperacionStore
+    {
+        private readonly Dictionary<(string Clave, string Operacion), (string Huella, object Respuesta)> _registros = [];
+
+        public async Task<ResultadoIdempotente<TResponse>> EjecutarAsync<TResponse>(
+            string claveIdempotencia,
+            string operacion,
+            string huellaPayload,
+            int estadoHttpExito,
+            Func<CancellationToken, Task<TResponse>> ejecutarOperacionAsync,
+            CancellationToken cancellationToken = default)
+            where TResponse : class
+        {
+            if (_registros.TryGetValue((claveIdempotencia, operacion), out var existente))
+            {
+                if (!string.Equals(existente.Huella, huellaPayload, StringComparison.Ordinal))
+                {
+                    throw new IdempotencyKeyConflictoException(claveIdempotencia, operacion);
+                }
+
+                return new ResultadoIdempotente<TResponse>((TResponse)existente.Respuesta, 200, EsReintento: true);
+            }
+
+            var respuesta = await ejecutarOperacionAsync(cancellationToken);
+            _registros[(claveIdempotencia, operacion)] = (huellaPayload, respuesta);
+            return new ResultadoIdempotente<TResponse>(respuesta, estadoHttpExito, EsReintento: false);
+        }
+    }
+}
