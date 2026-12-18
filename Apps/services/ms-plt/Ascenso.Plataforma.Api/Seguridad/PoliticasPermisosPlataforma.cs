@@ -13,9 +13,11 @@ public static class PoliticasPermisosPlataforma
 
     public const string GestionRoles = "PoliticaGestionRoles";
     public const string AsignacionRoles = "PoliticaAsignacionRoles";
+    public const string AtencionPostulaciones = "PoliticaAtencionPostulaciones";
 
     public const string PermisoRolesGestionar = "roles:gestionar";
     public const string PermisoUsuariosAsignarRoles = "usuarios:asignar_roles";
+    public const string PermisoMensajeriaAtenderPostulaciones = "mensajeria:atender_postulaciones";
 
     public static AuthorizationPolicyBuilder RequerirPermiso(
         this AuthorizationPolicyBuilder builder,

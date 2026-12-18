@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Ascenso.Plataforma.Application.Auditoria.Interfaces;
+using Ascenso.Plataforma.Application.Comunicaciones.Interfaces;
 using Ascenso.Plataforma.Domain.Interfaces;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
@@ -161,6 +162,10 @@ public sealed class PlataformaWebApplicationFactory : WebApplicationFactory<Prog
     {
         ArgumentNullException.ThrowIfNull(builder);
 
+        builder.UseSetting("Hangfire:Habilitado", "false");
+        builder.UseSetting("Smtp:Habilitado", "false");
+        builder.UseSetting("Mensajeria:Habilitada", "false");
+
         if (!string.IsNullOrWhiteSpace(_cadenaConexionPostgreSql))
         {
             builder.UseSetting("ConnectionStrings:Plataforma", _cadenaConexionPostgreSql);
@@ -206,6 +211,12 @@ public sealed class PlataformaWebApplicationFactory : WebApplicationFactory<Prog
 
         ReemplazarServicio(servicios, Substitute.For<IValidadorProgramasClient>());
         ReemplazarServicio(servicios, Substitute.For<IPublicadorEventosPlataforma>());
+        ReemplazarServicio(servicios, Substitute.For<INotificacionRepository>());
+        ReemplazarServicio(servicios, Substitute.For<IConfiguracionRecordatorioRepository>());
+        ReemplazarServicio(servicios, Substitute.For<IPlazoVigiladoRepository>());
+        ReemplazarServicio(servicios, Substitute.For<IRegistroRecordatorioRepository>());
+        ReemplazarServicio(servicios, Substitute.For<IResolvedorDestinatarioCorreo>());
+        ReemplazarServicio(servicios, Substitute.For<IServicioCorreoElectronico>());
 
         var unitOfWork = Substitute.For<IUnitOfWork>();
         unitOfWork

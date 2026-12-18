@@ -1,3 +1,12 @@
+using Ascenso.Plataforma.Application.Comunicaciones.Comandos.ConfigurarRecordatoriosComite;
+using Ascenso.Plataforma.Application.Comunicaciones.Comandos.EnviarRecordatoriosPreventivos;
+using Ascenso.Plataforma.Application.Comunicaciones.Comandos.MarcarNotificacionLeida;
+using Ascenso.Plataforma.Application.Comunicaciones.Comandos.MarcarPlazoComiteCumplido;
+using Ascenso.Plataforma.Application.Comunicaciones.Comandos.NotificarAsignacionEvaluadores;
+using Ascenso.Plataforma.Application.Comunicaciones.Consultas.ListarMisNotificaciones;
+using Ascenso.Plataforma.Application.Comunicaciones.Consultas.ObtenerConfiguracionRecordatoriosComite;
+using Ascenso.Plataforma.Application.Comunicaciones.Opciones;
+using Ascenso.Plataforma.Application.Comunicaciones.Servicios;
 using Ascenso.Plataforma.Application.Identidad.Comandos.ActivarUsuarioInterno;
 using Ascenso.Plataforma.Application.Identidad.Comandos.ActualizarAsignacionesUsuario;
 using Ascenso.Plataforma.Application.Identidad.Comandos.DesactivarUsuarioInterno;
@@ -38,6 +47,16 @@ public static class DependencyInjection
         services.AddScoped<ActualizarAsignacionesUsuarioCommandHandler>();
         services.AddScoped<DesactivarUsuarioInternoCommandHandler>();
         services.AddScoped<ActivarUsuarioInternoCommandHandler>();
+
+        services.TryAddSingleton(new OpcionesComunicaciones());
+        services.TryAddSingleton<ConstructorMensajeComite>();
+        services.AddScoped<NotificarAsignacionEvaluadoresCommandHandler>();
+        services.AddScoped<MarcarPlazoComiteCumplidoCommandHandler>();
+        services.AddScoped<EnviarRecordatoriosPreventivosCommandHandler>();
+        services.AddScoped<ConfigurarRecordatoriosComiteCommandHandler>();
+        services.AddScoped<ObtenerConfiguracionRecordatoriosComiteQueryHandler>();
+        services.AddScoped<ListarMisNotificacionesQueryHandler>();
+        services.AddScoped<MarcarNotificacionLeidaCommandHandler>();
 
         return services;
     }

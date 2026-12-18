@@ -1,0 +1,181 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Text;
+using Ascenso.Plataforma.Application.Comunicaciones.Comandos.EnviarRecordatoriosPreventivos;
+using Ascenso.Plataforma.Application.Comunicaciones.Interfaces;
+using Ascenso.Plataforma.Application.Comunicaciones.Opciones;
+using Ascenso.Plataforma.Application.Comunicaciones.Servicios;
+using Ascenso.Plataforma.Domain.Comunicaciones.Entidades;
+using Ascenso.Plataforma.Domain.Comunicaciones.Enums;
+using Ascenso.Plataforma.Domain.Interfaces;
+using Ascenso.Plataforma.Infrastructure.Adapters.Correo;
+using Ascenso.Plataforma.Infrastructure.Trabajos;
+using FluentAssertions;
+using Hangfire;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
+
+namespace Ascenso.Plataforma.IntegrationTests.RF31_ComunicacionComite;
+
+// RF-31 (HU 31.1 / HU 31.2): Adaptador SMTP sobre servidor falso en proceso, fallback no-op y job Hangfire.
+public sealed class SmtpYTrabajoRecordatoriosTests
+{
+    // HU 31.1 (RF-31): ConstruirMensaje arma remitente, destinatario, asunto y cuerpo UTF-8 y rechaza correo vacío.
+    [Fact]
+    public void ServicioCorreoSmtp_ConstruirMensaje_ConfiguraCabecerasYRechazaDestinatarioVacio()
+    {
+        // Arrange
+        var opciones = new OpcionesSmtp
+        {
+            RemitenteDireccion = "alertas@ascenso.edu",
+            RemitenteNombre = "Comité ASCENSO"
+        };
+
+        // Act
+        using var mensaje = ServicioCorreoSmtp.ConstruirMensaje(
+            opciones,
+            "evaluador@ascenso.edu",
+            "Nuevas postulaciones asignadas",
+            "Expedientes: EXP-001.");
+        var accionVacio = () => ServicioCorreoSmtp.ConstruirMensaje(opciones, " ", "Asunto", "Cuerpo");
+
+        // Assert
+        mensaje.From!.Address.Should().Be("alertas@ascenso.edu");
+        mensaje.From.DisplayName.Should().Be("Comité ASCENSO");
+        mensaje.To.Should().ContainSingle(t => t.Address == "evaluador@ascenso.edu");
+        mensaje.Subject.Should().Be("Nuevas postulaciones asignadas");
+        mensaje.Body.Should().Be("Expedientes: EXP-001.");
+        mensaje.IsBodyHtml.Should().BeFalse();
+        accionVacio.Should().Throw<ArgumentException>();
+    }
+
+    // HU 31.1 (RF-31): ServicioCorreoSmtp envía correctamente un correo a un servidor SMTP TCP mínimo en loopback.
+    [Fact]
+    public async Task ServicioCorreoSmtp_EnviarAsync_CompletaTransaccionConServidorSmtpEnProceso()
+    {
+        // Arrange (servidor SMTP mínimo en loopback sin puertos fijos)
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var puerto = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var comandosRecibidos = new List<string>();
+
+        var tareaServidor = Task.Run(async () =>
+        {
+            using var cliente = await listener.AcceptTcpClientAsync();
+            await using var stream = cliente.GetStream();
+            using var lector = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+            await using var escritor = new StreamWriter(stream, Encoding.ASCII, leaveOpen: true) { NewLine = "\r\n", AutoFlush = true };
+
+            await escritor.WriteLineAsync("220 localhost SMTP fake");
+            while (await lector.ReadLineAsync() is { } linea)
+            {
+                comandosRecibidos.Add(linea);
+                if (linea.StartsWith("EHLO", StringComparison.OrdinalIgnoreCase)
+                    || linea.StartsWith("HELO", StringComparison.OrdinalIgnoreCase)
+                    || linea.StartsWith("MAIL FROM", StringComparison.OrdinalIgnoreCase)
+                    || linea.StartsWith("RCPT TO", StringComparison.OrdinalIgnoreCase))
+                {
+                    await escritor.WriteLineAsync("250 OK");
+                }
+                else if (linea.Equals("DATA", StringComparison.OrdinalIgnoreCase))
+                {
+                    await escritor.WriteLineAsync("354 End data with <CR><LF>.<CR><LF>");
+                    while (await lector.ReadLineAsync() is { } cuerpo && cuerpo != ".")
+                    {
+                    }
+
+                    await escritor.WriteLineAsync("250 Queued");
+                }
+                else if (linea.Equals("QUIT", StringComparison.OrdinalIgnoreCase))
+                {
+                    await escritor.WriteLineAsync("221 Bye");
+                    break;
+                }
+            }
+        });
+
+        var configuracion = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Smtp:Habilitado"] = "true",
+                ["Smtp:Host"] = "127.0.0.1",
+                ["Smtp:Puerto"] = puerto.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["Smtp:UsarSsl"] = "false",
+                ["Smtp:RemitenteDireccion"] = "no-reply@ascenso.edu",
+                ["Smtp:RemitenteNombre"] = "ASCENSO"
+            })
+            .Build();
+        var opciones = OpcionesSmtp.Leer(configuracion);
+        var sut = new ServicioCorreoSmtp(opciones, NullLogger<ServicioCorreoSmtp>.Instance);
+
+        // Act
+        await sut.EnviarAsync("evaluador@ascenso.edu", "Recordatorio comité", "Tiene 2 pendientes.");
+        await tareaServidor.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Assert
+        comandosRecibidos.Should().Contain(c => c.Contains("MAIL FROM:<no-reply@ascenso.edu>", StringComparison.OrdinalIgnoreCase));
+        comandosRecibidos.Should().Contain(c => c.Contains("RCPT TO:<evaluador@ascenso.edu>", StringComparison.OrdinalIgnoreCase));
+        comandosRecibidos.Should().Contain("DATA");
+    }
+
+    // HU 31.1 (RF-31): ServicioCorreoSinOperacion completa sin fallar cuando Smtp:Habilitado=false.
+    [Fact]
+    public async Task ServicioCorreoSinOperacion_EnviarAsync_CompletaSinError()
+    {
+        // Arrange
+        var sut = new ServicioCorreoSinOperacion(NullLogger<ServicioCorreoSinOperacion>.Instance);
+
+        // Act
+        var accion = () => sut.EnviarAsync("evaluador@ascenso.edu", "Asunto", "Cuerpo");
+
+        // Assert
+        await accion.Should().NotThrowAsync();
+    }
+
+    // HU 31.2 (RF-31): EnviarRecordatoriosPreventivosJob usa la cola background-low y delega una vez al handler.
+    [Fact]
+    public async Task EnviarRecordatoriosPreventivosJob_EjecutarAsync_DelegaAlHandlerEnColaBackgroundLow()
+    {
+        // Arrange
+        var plazoRepo = Substitute.For<IPlazoVigiladoRepository>();
+        plazoRepo.ListarPendientesVigentesAsync(TipoPlazoVencimiento.EvaluacionComite, Arg.Any<DateOnly>(), Arg.Any<CancellationToken>())
+            .Returns((IReadOnlyList<PlazoVigilado>)[]);
+
+        var servicios = new ServiceCollection();
+        servicios.AddScoped(_ => plazoRepo);
+        servicios.AddScoped(_ => Substitute.For<IConfiguracionRecordatorioRepository>());
+        servicios.AddScoped(_ => Substitute.For<IRegistroRecordatorioRepository>());
+        servicios.AddScoped(_ => Substitute.For<INotificacionRepository>());
+        servicios.AddScoped(_ => Substitute.For<IUnitOfWork>());
+        servicios.AddScoped(_ => Substitute.For<IResolvedorDestinatarioCorreo>());
+        servicios.AddScoped(_ => Substitute.For<IServicioCorreoElectronico>());
+        servicios.AddSingleton(new OpcionesComunicaciones());
+        servicios.AddSingleton<ConstructorMensajeComite>();
+        servicios.AddSingleton<TimeProvider>(new RelojFijoPruebas(new DateTimeOffset(2026, 11, 10, 12, 0, 0, TimeSpan.Zero)));
+        servicios.AddScoped<EnviarRecordatoriosPreventivosCommandHandler>();
+        servicios.AddScoped<EnviarRecordatoriosPreventivosJob>();
+
+        await using var provider = servicios.BuildServiceProvider();
+        var job = provider.GetRequiredService<EnviarRecordatoriosPreventivosJob>();
+        var queueAttr = typeof(EnviarRecordatoriosPreventivosJob)
+            .GetMethod(nameof(EnviarRecordatoriosPreventivosJob.EjecutarAsync))!
+            .GetCustomAttribute<QueueAttribute>();
+
+        // Act
+        var resumen = await job.EjecutarAsync(CancellationToken.None);
+
+        // Assert
+        queueAttr.Should().NotBeNull();
+        queueAttr!.Queue.Should().Be("background-low");
+        resumen.Enviados.Should().Be(0);
+        resumen.OmitidosPorIdempotencia.Should().Be(0);
+    }
+
+    private sealed class RelojFijoPruebas(DateTimeOffset ahoraUtc) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => ahoraUtc;
+    }
+}

@@ -1,0 +1,3 @@
+namespace Ascenso.Plataforma.Application.Comunicaciones.Consultas.ObtenerConfiguracionRecordatoriosComite;
+
+public sealed record ObtenerConfiguracionRecordatoriosComiteQuery(Guid ProgramaBecaId);

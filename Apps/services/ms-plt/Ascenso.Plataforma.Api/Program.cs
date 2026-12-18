@@ -1,3 +1,4 @@
+using Ascenso.Plataforma.Api.Configuracion;
 using Ascenso.Plataforma.Api.Middlewares;
 using Ascenso.Plataforma.Api.Seguridad;
 using Ascenso.Plataforma.Application;
@@ -85,6 +86,10 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(
         PoliticasPermisosPlataforma.AsignacionRoles,
         policy => policy.RequerirPermiso(PoliticasPermisosPlataforma.PermisoUsuariosAsignarRoles));
+
+    options.AddPolicy(
+        PoliticasPermisosPlataforma.AtencionPostulaciones,
+        policy => policy.RequerirPermiso(PoliticasPermisosPlataforma.PermisoMensajeriaAtenderPostulaciones));
 });
 
 builder.Services.AgregarAplicacionPlataforma();
@@ -96,6 +101,8 @@ if (!string.IsNullOrWhiteSpace(cadenaConexionPlataforma))
         cadenaConexionPlataforma,
         builder.Configuration);
 }
+
+builder.Services.AgregarHangfirePlataforma(cadenaConexionPlataforma, builder.Configuration);
 
 var allowedOrigins = builder.Configuration
     .GetSection("Cors:AllowedOrigins")
@@ -134,6 +141,7 @@ app.MapGet("/health", () => Results.Ok(new { estado = "saludable", servicio = "m
     .AllowAnonymous();
 
 app.MapControllers();
+app.UsarHangfirePlataforma();
 
 app.Run();
 

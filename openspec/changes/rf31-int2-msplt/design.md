@@ -75,9 +75,9 @@ Los eventos 2 y 3 no están en el catálogo §6.1 y **deben acordarse con el int
 - Comandos: `NotificarAsignacionEvaluadoresCommand` (+Handler), `MarcarPlazoComiteCumplidoCommand` (+Handler; sirve a los eventos 2 y 3), `EnviarRecordatoriosPreventivosCommand` (+Handler), `ConfigurarRecordatoriosComiteCommand` (+Handler/Validator), `MarcarNotificacionLeidaCommand` (+Handler).
 - Consultas: `ObtenerConfiguracionRecordatoriosComiteQuery`, `ListarMisNotificacionesQuery` (paginada, `soloNoLeidas`, `tamanoPagina` máx. 50).
 - `NotificarAsignacionEvaluadoresCommandHandler`: por evaluador → registra `PlazoVigilado` (idempotente por clave única) + crea `Notificacion` agrupada → persiste en una transacción → **después del commit** resuelve el correo y envía; actualiza `estado_envio`. Un fallo SMTP deja `Fallida` y **no** lanza (no se reentrega el mensaje); se registra en log.
-- `EnviarRecordatoriosPreventivosCommandHandler`: con `hoy = DateOnly(TimeProvider.GetUtcNow())`, por cada `PlazoVigilado` pendiente (`cumplido == false`, `fechaLimite >= hoy`, evaluador activo) calcula `dias = fechaLimite - hoy`; si `dias ∈ diasAnticipacion` del programa (configuración activa o **valor por defecto `[5, 2]` si no existe configuración**), agrupa por `(usuarioDestinatarioId, programaBecaId, convocatoriaId, fechaLimite)`, omite grupos con `RegistroRecordatorio` ya existente `(EVALUACION_COMITE, convocatoriaId, usuarioDestinatarioId, dias)`, crea `Notificacion` + `RegistroRecordatorio` en una transacción y envía el correo tras el commit. La carrera entre dos ejecuciones concurrentes se resuelve con el índice único (la perdedora traduce `ExcepcionConflictoConcurrencia`/violación única a no-op). Devuelve un resumen (`enviados`, `omitidosPorIdempotencia`).
+- `EnviarRecordatoriosPreventivosCommandHandler`: con `hoy = DateOnly.FromDateTime(ahoraUtc.ToOffset(TimeSpan.FromHours(-4)).DateTime)` (zona horaria `America/Caracas`, UTC−4 — guardrail DDD V7), por cada `PlazoVigilado` pendiente (`cumplido == false`, `fechaLimite >= hoy`, evaluador activo) calcula `dias = fechaLimite - hoy`; si `dias ∈ diasAnticipacion` del programa (configuración activa o **valor por defecto `[5, 2]` si no existe configuración**), agrupa por `(usuarioDestinatarioId, programaBecaId, convocatoriaId, fechaLimite)`, omite grupos con `RegistroRecordatorio` ya existente `(EVALUACION_COMITE, convocatoriaId, usuarioDestinatarioId, dias)`, crea `Notificacion` + `RegistroRecordatorio` en una transacción y envía el correo tras el commit. La carrera entre dos ejecuciones concurrentes se resuelve con el índice único (la perdedora traduce `ExcepcionConflictoConcurrencia`/violación única a no-op). Devuelve un resumen (`enviados`, `omitidosPorIdempotencia`).
 - Mensajes: solo `codigoExpediente`, `nombrePrograma`, `fechaLimite`, conteo y URLs. Un `ConstructorMensajeComite` puro (Application) arma título/mensaje y es el **único** punto de composición, cubierto por una prueba que verifica ausencia de PII.
-- URLs: `Comunicaciones:UrlBaseFrontend` + rutas configurables (`RutaRubrica`, `RutaFormularioCalificacion`) con marcadores `{convocatoriaId}`/`{programaBecaId}`. Las rutas definitivas del frontend están por confirmar (ver Preguntas abiertas).
+- URLs: `Comunicaciones:UrlBaseFrontend` + rutas configurables `RutaRubrica` (`/evaluaciones/convocatorias/{convocatoriaId}/rubrica`) y `RutaFormularioCalificacion` (`/evaluaciones/convocatorias/{convocatoriaId}`), con marcadores `{convocatoriaId}`/`{programaBecaId}`.
 - Correo del evaluador: se resuelve por `Usuario.KeycloakSubjectId == sub` (respaldo: `Usuario.Id == sub`) con `Persona.Email`, solo si `Estado == Activo`. Si no se encuentra, la `Notificacion` interna se conserva y el envío queda `Fallida` con detalle `DESTINATARIO_SIN_CORREO`.
 
 ### D5. Mensajería (Infraestructura)
@@ -89,7 +89,7 @@ Los eventos 2 y 3 no están en el catálogo §6.1 y **deben acordarse con el int
 ### D6. Hangfire (patrón `ms-prg`, `DEC-08` / DDD §6.3)
 
 - Paquetes `Hangfire`, `Hangfire.AspNetCore`, `Hangfire.PostgreSql` en `Directory.Packages.props` (versiones de `ms-prg`).
-- `Api/Configuracion/ConfiguracionHangfire.cs` (`AgregarHangfirePlataforma`, `UsarHangfirePlataforma`), `Hangfire:Habilitado` (por defecto `true`, `false` en tests), `AddHangfireServer` con `Queues = ["background-low"]`, `WorkerCount = 1`.
+- `Api/Configuracion/ConfiguracionHangfire.cs` (`AgregarHangfirePlataforma`, `UsarHangfirePlataforma`), `Hangfire:Habilitado` (`false` por defecto en `appsettings.json`, consistente con `Mensajeria:Habilitada`, `Smtp:Habilitado` y `KeycloakAdmin:Habilitado`, activable por configuración), `AddHangfireServer` con `Queues = ["background-low"]`, `WorkerCount = 1`.
 - `Infrastructure/Trabajos/EnviarRecordatoriosPreventivosJob.cs`: crea un *scope*, invoca `EnviarRecordatoriosPreventivosCommandHandler` y no contiene lógica de negocio. Job recurrente `enviar-recordatorios-preventivos` con `[Queue("background-low")]`, cron `Hangfire:CronRecordatoriosPreventivos` (por defecto `0 12 * * *`, UTC = 08:00 en UTC−4) y `RecurringJobOptions { TimeZone = TimeZoneInfo.Utc }`.
 - Hangfire comparte la cadena `ConnectionStrings:Plataforma`; el esquema de Hangfire se crea por la librería (`hangfire`), fuera de las migraciones EF.
 
@@ -104,7 +104,7 @@ Controladores en `Api/Controllers/v1/`:
 | Método y ruta | Autorización | Resultado |
 |---|---|---|
 | `GET /api/v1/programas/{programaBecaId}/configuracion-recordatorios/evaluacion-comite` | Política `mensajeria:atender_postulaciones` + 2FA | `200` con días (configuración efectiva: persistida o por defecto `[5,2]`) |
-| `PUT /api/v1/programas/{programaBecaId}/configuracion-recordatorios/evaluacion-comite` | Ídem | `200` upsert; `400 DIAS_ANTICIPACION_INVALIDOS`; `404 PROGRAMA_NO_ENCONTRADO` (vía `IValidadorProgramasClient`) |
+| `PUT /api/v1/programas/{programaBecaId}/configuracion-recordatorios/evaluacion-comite` | Ídem | `200` upsert; `400 DIAS_ANTICIPACION_INVALIDOS`; `404 PROGRAMA_NO_ENCONTRADO` (vía `IValidadorProgramasClient`, sin filtrar aún por `programa_ids`) |
 | `GET /api/v1/notificaciones/mias?soloNoLeidas=&pagina=&tamanoPagina=` | Autenticado + 2FA (`FiltroSegundoFactorRequerido`); **sin permiso** y filtrado estricto por `IUsuarioActual.UsuarioId` | `200` paginado |
 | `POST /api/v1/notificaciones/{notificacionId}/lectura` | Ídem | `204`; `404 NOTIFICACION_NO_ENCONTRADA` si no existe o es de otro usuario (sin filtrar existencia) |
 
@@ -120,7 +120,7 @@ Carpeta `RF31_ComunicacionComite/` en `Domain.Tests`, `Application.Tests` e `Int
 - [`Usuario.Id` ≠ `sub` de Keycloak] → Resolución por `KeycloakSubjectId` con respaldo por `Id`. Si un usuario no tiene `KeycloakSubjectId` vinculado (p. ej. Keycloak deshabilitado en desarrollo), no hay correo y la notificación queda `Fallida`.
 - [Orden de eventos invertido: `EvaluacionCompletada` antes que la asignación] → No-op con log; riesgo bajo por causalidad en origen.
 - [Coincidencia exacta de días (`dias ∈ diasAnticipacion`)] → Si el servicio estuvo caído el día exacto, ese recordatorio no se envía a posteriori. Aceptado; Hangfire reintenta fallos del job el mismo día y el cron diario es idempotente.
-- [Husos horarios] → "Hoy" se calcula en UTC; el cron por defecto (12:00 UTC) equivale a 08:00 en UTC−4. `fechaLimite` es `date` sin hora.
+- [Husos horarios] → "Hoy" se calcula en zona `America/Caracas` (UTC−4, guardrail DDD V7: `DateOnly.FromDateTime(ahoraUtc.ToOffset(TimeSpan.FromHours(-4)).DateTime)`); el cron por defecto (`0 12 * * *` UTC) equivale a 08:00 en UTC−4. `fechaLimite` es `date` sin hora.
 - [Reintentos de correos `Fallida`] → Fuera de alcance; quedan visibles en la bandeja interna y con `estado_envio` consultable.
 - [Hangfire y MassTransit añaden tablas fuera del modelo de dominio] → Se aíslan por esquema (`hangfire`) o se registran en la migración propia del cambio (`inbox_state`).
 - [Concurrencia de recordatorios] → Índice único en `registros_recordatorio` como mecanismo de exclusión; el handler trata la violación como no-op.
@@ -133,4 +133,11 @@ Carpeta `RF31_ComunicacionComite/` en `Domain.Tests`, `Application.Tests` e `Int
 
 ## Open Questions
 
-Ver sección de hallazgos entregada al solicitante: eventos 2 y 3 de `MS-POS`, rutas del frontend, alcance por programa del Coordinador, valor por defecto `[5,2]` y huso horario del cron.
+Decisiones confirmadas por el solicitante:
+- Anticipación por defecto: `[5, 2]` cuando el programa no tiene configuración guardada.
+- Rutas frontend configurables en `Comunicaciones`: `RutaRubrica = /evaluaciones/convocatorias/{convocatoriaId}/rubrica` y `RutaFormularioCalificacion = /evaluaciones/convocatorias/{convocatoriaId}`.
+- Alcance del Coordinador en `PUT`: basta validar existencia del programa mediante `IValidadorProgramasClient` (sin filtrar por `programa_ids` todavía).
+- Coincidencia exacta de días con cron diario (`0 12 * * *` UTC) y cálculo de `"hoy"` en `America/Caracas` (UTC−4).
+- `Hangfire:Habilitado = false` por defecto en `appsettings.json` (activable por configuración).
+
+Pendiente de coordinación externa (fuera del alcance de `ms-plt`): publicación de los eventos 2 y 3 desde `MS-POS`.

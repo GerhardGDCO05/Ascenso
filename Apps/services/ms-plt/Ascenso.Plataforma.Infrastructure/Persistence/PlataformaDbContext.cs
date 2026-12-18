@@ -1,9 +1,12 @@
+using Ascenso.Plataforma.Domain.Comunicaciones.Agregados;
+using Ascenso.Plataforma.Domain.Comunicaciones.Entidades;
 using Ascenso.Plataforma.Domain.Excepciones;
 using Ascenso.Plataforma.Domain.Identidad.Agregados;
 using Ascenso.Plataforma.Domain.Identidad.Entidades;
 using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Domain.Rbac.Agregados;
 using Ascenso.Plataforma.Domain.Rbac.Entidades;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ascenso.Plataforma.Infrastructure.Persistence;
@@ -31,6 +34,14 @@ public sealed class PlataformaDbContext : DbContext, IUnitOfWork
     public DbSet<Usuario> Usuarios => Set<Usuario>();
 
     public DbSet<AsignacionRol> AsignacionesRoles => Set<AsignacionRol>();
+
+    public DbSet<Notificacion> Notificaciones => Set<Notificacion>();
+
+    public DbSet<ConfiguracionRecordatorio> ConfiguracionesRecordatorio => Set<ConfiguracionRecordatorio>();
+
+    public DbSet<PlazoVigilado> PlazosVigilados => Set<PlazoVigilado>();
+
+    public DbSet<RegistroRecordatorio> RegistrosRecordatorio => Set<RegistroRecordatorio>();
 
     public async Task<int> GuardarCambiosAsync(CancellationToken cancellationToken = default)
     {
@@ -79,5 +90,9 @@ public sealed class PlataformaDbContext : DbContext, IUnitOfWork
 
         modelBuilder.HasDefaultSchema(Esquema);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(PlataformaDbContext).Assembly);
+
+        modelBuilder.AddInboxStateEntity(e => e.ToTable("inbox_state", Esquema));
+        modelBuilder.AddOutboxMessageEntity(e => e.ToTable("outbox_message", Esquema));
+        modelBuilder.AddOutboxStateEntity(e => e.ToTable("outbox_state", Esquema));
     }
 }
