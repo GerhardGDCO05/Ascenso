@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Ascenso.Plataforma.Application.Auditoria.Interfaces;
 using Ascenso.Plataforma.Application.Comunicaciones.Interfaces;
+using Ascenso.Plataforma.Application.Mensajeria.Interfaces;
 using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Domain.Mensajeria.Enums;
 using Microsoft.AspNetCore.Authentication;
@@ -219,6 +220,7 @@ public sealed class PlataformaWebApplicationFactory : WebApplicationFactory<Prog
         ReemplazarServicio(servicios, Substitute.For<IResolvedorDestinatarioCorreo>());
         ReemplazarServicio(servicios, Substitute.For<IServicioCorreoElectronico>());
         ReemplazarServicio(servicios, Substitute.For<IConsultaRepository>());
+        ReemplazarServicio(servicios, Substitute.For<IDespachadorAvisoRespuestaOffline>());
 
         var verificadorTitularidad = Substitute.For<IVerificadorTitularidadReferenciaClient>();
         verificadorTitularidad

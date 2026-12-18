@@ -1,6 +1,7 @@
 using Ascenso.Plataforma.Application.Auditoria.Interfaces;
 using Ascenso.Plataforma.Application.Comunicaciones.Interfaces;
 using Ascenso.Plataforma.Application.Comunicaciones.Opciones;
+using Ascenso.Plataforma.Application.Mensajeria.Interfaces;
 using Ascenso.Plataforma.Application.Mensajeria.Opciones;
 using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Infrastructure.Adapters.Auditoria;
@@ -61,6 +62,7 @@ public static class DependencyInjection
         services.AddScoped<IResolvedorDestinatarioCorreo, ResolvedorDestinatarioCorreoEf>();
         services.AddScoped<EnviarRecordatoriosPreventivosJob>();
         services.AddScoped<IConsultaRepository, ConsultaRepository>();
+        services.AddScoped<IDespachadorAvisoRespuestaOffline, DespachadorAvisoRespuestaOffline>();
 
         RegistrarComunicaciones(services, configuration);
         RegistrarMensajeriaConsultas(services, configuration);

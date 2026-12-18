@@ -11,5 +11,9 @@ public interface IUsuarioActual
 
     IReadOnlyCollection<string> Roles { get; }
 
+    IReadOnlyCollection<string> Permisos { get; }
+
+    IReadOnlyCollection<Guid> ProgramaIds { get; }
+
     Guid? PostulanteId { get; }
 }

@@ -63,6 +63,16 @@ internal sealed class ConsultaConfiguracion : IEntityTypeConfiguration<Consulta>
             .HasColumnName("fecha_ultimo_mensaje")
             .IsRequired();
 
+        builder.Property(c => c.UsuarioCierreId)
+            .HasColumnName("usuario_cierre_id");
+
+        builder.Property(c => c.FechaCierreUtc)
+            .HasColumnName("fecha_cierre_utc");
+
+        builder.Property(c => c.NotaInternaCierre)
+            .HasColumnName("nota_interna_cierre")
+            .HasMaxLength(Consulta.LongitudMaximaNotaInternaCierre);
+
         builder.Property(c => c.FechaCreacion)
             .HasColumnName("fecha_creacion")
             .IsRequired();

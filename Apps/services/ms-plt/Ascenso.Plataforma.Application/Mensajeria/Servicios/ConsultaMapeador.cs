@@ -135,4 +135,98 @@ public static class ConsultaMapeador
             consulta.Version,
             mensajesOrdenados);
     }
+
+    public static string ConstruirUrlEntidadAsociada(
+        string urlBaseFrontend,
+        TipoReferenciaConsulta tipoReferencia,
+        Guid referenciaId)
+    {
+        var baseNormalizada = NormalizarUrlBase(urlBaseFrontend);
+        var segmento = tipoReferencia switch
+        {
+            TipoReferenciaConsulta.Postulacion => "postulaciones",
+            TipoReferenciaConsulta.Beca => "becas",
+            _ => throw new ArgumentOutOfRangeException(nameof(tipoReferencia), tipoReferencia, "Tipo de referencia no soportado.")
+        };
+
+        return $"{baseNormalizada}/{segmento}/{referenciaId:D}";
+    }
+
+    public static string ConstruirUrlConsulta(string urlBaseFrontend, Guid consultaId)
+    {
+        var baseNormalizada = NormalizarUrlBase(urlBaseFrontend);
+        return $"{baseNormalizada}/consultas/{consultaId:D}";
+    }
+
+    public static ConsultaBandejaEquipoDto MapearBandejaEquipo(
+        Consulta consulta,
+        string? nombreSolicitante,
+        string urlBaseFrontend)
+    {
+        ArgumentNullException.ThrowIfNull(consulta);
+
+        return new ConsultaBandejaEquipoDto(
+            consulta.Id,
+            consulta.UsuarioSolicitanteId,
+            string.IsNullOrWhiteSpace(nombreSolicitante) ? null : nombreSolicitante.Trim(),
+            FormatearTipoReferencia(consulta.TipoReferencia),
+            consulta.ReferenciaId,
+            consulta.PostulacionId,
+            consulta.BecaId,
+            consulta.ProgramaId,
+            consulta.Asunto,
+            FormatearEstado(consulta.Estado),
+            consulta.CoordinadorAsignadoId,
+            consulta.FechaUltimoMensaje,
+            consulta.FechaCreacion,
+            consulta.UsuarioCierreId,
+            consulta.FechaCierreUtc,
+            !string.IsNullOrWhiteSpace(consulta.NotaInternaCierre),
+            ConstruirUrlEntidadAsociada(urlBaseFrontend, consulta.TipoReferencia, consulta.ReferenciaId),
+            consulta.Version);
+    }
+
+    public static ConsultaDetalleEquipoDto MapearDetalleEquipo(
+        Consulta consulta,
+        string? nombreSolicitante,
+        string urlBaseFrontend)
+    {
+        ArgumentNullException.ThrowIfNull(consulta);
+
+        var mensajesOrdenados = consulta.Mensajes
+            .OrderBy(m => m.FechaEnvio)
+            .ThenBy(m => m.Id)
+            .Select(MapearMensaje)
+            .ToArray();
+
+        return new ConsultaDetalleEquipoDto(
+            consulta.Id,
+            consulta.UsuarioSolicitanteId,
+            string.IsNullOrWhiteSpace(nombreSolicitante) ? null : nombreSolicitante.Trim(),
+            FormatearTipoReferencia(consulta.TipoReferencia),
+            consulta.ReferenciaId,
+            consulta.PostulacionId,
+            consulta.BecaId,
+            consulta.ProgramaId,
+            consulta.Asunto,
+            FormatearEstado(consulta.Estado),
+            consulta.CoordinadorAsignadoId,
+            consulta.FechaUltimoMensaje,
+            consulta.FechaCreacion,
+            consulta.UsuarioCierreId,
+            consulta.FechaCierreUtc,
+            consulta.NotaInternaCierre,
+            ConstruirUrlEntidadAsociada(urlBaseFrontend, consulta.TipoReferencia, consulta.ReferenciaId),
+            consulta.Version,
+            mensajesOrdenados);
+    }
+
+    private static string NormalizarUrlBase(string urlBaseFrontend)
+    {
+        var baseLimpia = string.IsNullOrWhiteSpace(urlBaseFrontend)
+            ? "https://plataforma.ascenso.edu"
+            : urlBaseFrontend.Trim();
+
+        return baseLimpia.TrimEnd('/');
+    }
 }

@@ -217,4 +217,64 @@ public sealed class PublicadorEventosPlataformaMassTransitTests
             await harness.Stop();
         }
     }
+
+    [Fact]
+    public async Task PublicarConsultaCerradaAsync_ConHarnessEnMemoria_PublicaSobreSinPiiNiNotaInterna()
+    {
+        // Arrange
+        await using var proveedor = new ServiceCollection()
+            .AddMassTransitTestHarness()
+            .AddScoped<IPublicadorEventosPlataforma, PublicadorEventosPlataformaMassTransit>()
+            .BuildServiceProvider(true);
+
+        var harness = proveedor.GetRequiredService<ITestHarness>();
+        await harness.Start();
+
+        try
+        {
+            using var alcance = proveedor.CreateScope();
+            var publicador = alcance.ServiceProvider.GetRequiredService<IPublicadorEventosPlataforma>();
+
+            var consultaId = UuidV7.Nuevo(_ahoraUtc);
+            var solicitanteId = UuidV7.Nuevo(_ahoraUtc);
+            var referenciaId = UuidV7.Nuevo(_ahoraUtc);
+
+            var evento = new ConsultaCerradaEvento(
+                consultaId,
+                solicitanteId,
+                _actorId,
+                TipoReferenciaConsulta.Beca,
+                referenciaId,
+                _programaId,
+                EstadoConsulta.Respondida,
+                tieneNotaInterna: true,
+                versionConsulta: 3,
+                fechaCierreUtc: _ahoraUtc);
+
+            // Act
+            await publicador.PublicarConsultaCerradaAsync(evento);
+
+            // Assert
+            (await harness.Published.Any<EventoIntegracion<ConsultaCerradaPayload>>()).Should().BeTrue();
+            var sobre = harness.Published.Select<EventoIntegracion<ConsultaCerradaPayload>>()
+                .Single().Context.Message;
+
+            sobre.EventId.Should().Be(evento.EventId);
+            sobre.Producer.Should().Be("ms-plt");
+            sobre.AggregateId.Should().Be(consultaId);
+            sobre.AggregateVersion.Should().Be(3);
+            sobre.AccionEsperada.Should().Be("REGISTRAR_CIERRE_CONSULTA");
+            sobre.Payload.UsuarioSolicitanteId.Should().Be(solicitanteId);
+            sobre.Payload.UsuarioCierreId.Should().Be(_actorId);
+            sobre.Payload.TipoReferencia.Should().Be("BECA");
+            sobre.Payload.EstadoAnterior.Should().Be("RESPONDIDA");
+            sobre.Payload.EstadoActual.Should().Be("CERRADA");
+            sobre.Payload.TieneNotaInterna.Should().BeTrue();
+            sobre.Payload.FechaCierreUtc.Should().Be(new DateTimeOffset(2026, 12, 15, 22, 45, 0, TimeSpan.Zero));
+        }
+        finally
+        {
+            await harness.Stop();
+        }
+    }
 }

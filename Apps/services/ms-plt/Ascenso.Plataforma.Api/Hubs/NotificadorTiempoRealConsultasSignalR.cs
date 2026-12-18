@@ -47,4 +47,22 @@ public sealed class NotificadorTiempoRealConsultasSignalR : INotificadorTiempoRe
 
         await grupo.SendAsync(ConsultasHub.EventoMensajeRecibido, mensaje, ct);
     }
+
+    public async Task NotificarConsultaCerradaAsync(
+        Guid consultaId,
+        EstadoConsulta estadoAnterior,
+        int versionConsulta,
+        DateTimeOffset fechaCierreUtc,
+        CancellationToken ct = default)
+    {
+        var grupo = _hubContext.Clients.Group(ConsultasHub.NombreGrupo(consultaId));
+        var cambioEstado = new EstadoConsultaActualizadoDto(
+            consultaId,
+            ConsultaMapeador.FormatearEstado(estadoAnterior),
+            ConsultaMapeador.EstadoCerrada,
+            fechaCierreUtc,
+            versionConsulta);
+
+        await grupo.SendAsync(ConsultasHub.EventoEstadoConsultaActualizado, cambioEstado, ct);
+    }
 }

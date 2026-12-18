@@ -103,6 +103,18 @@ internal sealed partial class PublicadorEventosPlataformaMassTransit : IPublicad
         LogConsultaEventoPublicado(_logger, nameof(MensajeConsultaEnviadoPayload), sobre.EventId, evento.ConsultaId);
     }
 
+    public async Task PublicarConsultaCerradaAsync(
+        ConsultaCerradaEvento evento,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+
+        var sobre = ConsultaCerradaPayload.CrearSobreIntegracion(evento);
+        await _publishEndpoint.Publish(sobre, ct);
+
+        LogConsultaEventoPublicado(_logger, nameof(ConsultaCerradaPayload), sobre.EventId, evento.ConsultaId);
+    }
+
     [LoggerMessage(
         EventId = 3721,
         Level = LogLevel.Information,

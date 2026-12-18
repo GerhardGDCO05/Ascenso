@@ -112,6 +112,12 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(
         PoliticasPermisosPlataforma.AtencionPostulaciones,
         policy => policy.RequerirPermiso(PoliticasPermisosPlataforma.PermisoMensajeriaAtenderPostulaciones));
+
+    options.AddPolicy(
+        PoliticasPermisosPlataforma.AtencionMensajeria,
+        policy => policy.RequerirAlgunoDePermisos(
+            PoliticasPermisosPlataforma.PermisoMensajeriaAtenderPostulaciones,
+            PoliticasPermisosPlataforma.PermisoMensajeriaAtenderBecas));
 });
 
 builder.Services.AgregarAplicacionPlataforma();

@@ -22,4 +22,6 @@ public interface IPublicadorEventosPlataforma
     Task PublicarConsultaCreadaAsync(ConsultaCreadaEvento evento, CancellationToken ct = default);
 
     Task PublicarMensajeConsultaEnviadoAsync(MensajeConsultaEnviadoEvento evento, CancellationToken ct = default);
+
+    Task PublicarConsultaCerradaAsync(ConsultaCerradaEvento evento, CancellationToken ct = default);
 }
