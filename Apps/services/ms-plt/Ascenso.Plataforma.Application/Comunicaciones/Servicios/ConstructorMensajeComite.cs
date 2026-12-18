@@ -1,6 +1,8 @@
 using System.Globalization;
+using System.Text;
 using Ascenso.Plataforma.Application.Comunicaciones.Opciones;
 using Ascenso.Plataforma.Application.IntegracionEventos;
+using Ascenso.Plataforma.Domain.Comunicaciones.Agregados;
 
 namespace Ascenso.Plataforma.Application.Comunicaciones.Servicios;
 
@@ -43,6 +45,7 @@ public sealed class ConstructorMensajeComite
             .OrderBy(c => c, StringComparer.Ordinal)
             .ToArray();
 
+        var programaLimpio = nombrePrograma.Trim();
         var urlRubrica = ConstruirUrl(_opciones.RutaRubrica, programaBecaId, convocatoriaId);
         var fechaTexto = fechaLimite.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var esReasignacion = string.Equals(
@@ -50,17 +53,20 @@ public sealed class ConstructorMensajeComite
             EvaluadoresAsignadosAPostulacionPayload.MotivoReasignacionConflicto,
             StringComparison.OrdinalIgnoreCase);
 
-        var titulo = esReasignacion
-            ? $"Reasignación de evaluación — {nombrePrograma.Trim()}"
-            : $"Nuevas postulaciones asignadas — {nombrePrograma.Trim()}";
+        var prefijoTitulo = esReasignacion
+            ? "Reasignación de evaluación — "
+            : "Nuevas postulaciones asignadas — ";
+        var titulo = AcotarConElipsis(prefijoTitulo + programaLimpio, Notificacion.LongitudMaximaTitulo);
 
         var encabezado = esReasignacion
-            ? $"Se le han reasignado {codigosOrdenados.Length} expediente(s) en el programa \"{nombrePrograma.Trim()}\"."
-            : $"Se le han asignado {codigosOrdenados.Length} expediente(s) para evaluación en el programa \"{nombrePrograma.Trim()}\".";
+            ? $"Se le han reasignado {codigosOrdenados.Length} expediente(s) en el programa \"{programaLimpio}\"."
+            : $"Se le han asignado {codigosOrdenados.Length} expediente(s) para evaluación en el programa \"{programaLimpio}\".";
 
-        var mensaje = $"{encabezado} Expedientes: {string.Join(", ", codigosOrdenados)}. "
-            + $"Fecha límite de evaluación: {fechaTexto}. "
-            + $"Rúbrica de evaluación: {urlRubrica}";
+        var pie = $" Fecha límite de evaluación: {fechaTexto}. Rúbrica de evaluación: {urlRubrica}";
+        var prefijoExpedientes = $"{encabezado} Expedientes: ";
+        var presupuestoExpedientes = Math.Max(0, Notificacion.LongitudMaximaMensaje - prefijoExpedientes.Length - pie.Length - 1);
+        var listadoExpedientes = FormatearExpedientesAcotados(codigosOrdenados, presupuestoExpedientes);
+        var mensaje = AcotarConElipsis($"{prefijoExpedientes}{listadoExpedientes}.{pie}", Notificacion.LongitudMaximaMensaje);
 
         return new MensajeComiteConstruido(
             titulo,
@@ -77,20 +83,74 @@ public sealed class ConstructorMensajeComite
         int cantidadPendientes,
         int diasRestantes)
     {
+        var programaLimpio = nombrePrograma.Trim();
         var urlFormulario = ConstruirUrl(_opciones.RutaFormularioCalificacion, programaBecaId, convocatoriaId);
         var fechaTexto = fechaLimite.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var sufijoDias = diasRestantes == 1 ? "1 día" : $"{diasRestantes} días";
 
-        var titulo = $"Recordatorio de evaluación ({sufijoDias}) — {nombrePrograma.Trim()}";
-        var mensaje = $"Tiene {cantidadPendientes} postulación(es) pendiente(s) por evaluar en el programa \"{nombrePrograma.Trim()}\". "
-            + $"El periodo de evaluación cierra el {fechaTexto} (faltan {sufijoDias}). "
-            + $"Formulario de calificación: {urlFormulario}";
+        var titulo = AcotarConElipsis(
+            $"Recordatorio de evaluación ({sufijoDias}) — {programaLimpio}",
+            Notificacion.LongitudMaximaTitulo);
+
+        var mensaje = AcotarConElipsis(
+            $"Tiene {cantidadPendientes} postulación(es) pendiente(s) por evaluar en el programa \"{programaLimpio}\". "
+                + $"El periodo de evaluación cierra el {fechaTexto} (faltan {sufijoDias}). "
+                + $"Formulario de calificación: {urlFormulario}",
+            Notificacion.LongitudMaximaMensaje);
 
         return new MensajeComiteConstruido(
             titulo,
             mensaje,
             "Completar calificaciones pendientes antes del cierre",
             urlFormulario);
+    }
+
+    private static string AcotarConElipsis(string texto, int longitudMaxima)
+    {
+        if (texto.Length <= longitudMaxima)
+        {
+            return texto;
+        }
+
+        const string elipsis = "...";
+        return texto[..(longitudMaxima - elipsis.Length)] + elipsis;
+    }
+
+    private static string FormatearExpedientesAcotados(string[] codigosOrdenados, int presupuestoCaracteres)
+    {
+        var completo = string.Join(", ", codigosOrdenados);
+        if (completo.Length <= presupuestoCaracteres)
+        {
+            return completo;
+        }
+
+        var constructor = new StringBuilder();
+        var incluidos = 0;
+
+        for (var i = 0; i < codigosOrdenados.Length; i++)
+        {
+            var restantes = codigosOrdenados.Length - (i + 1);
+            var sufijoRestantes = restantes > 0 ? $"... (+{restantes} más)" : string.Empty;
+            var separador = incluidos > 0 ? ", " : string.Empty;
+            var longitudProyectada = constructor.Length + separador.Length + codigosOrdenados[i].Length + sufijoRestantes.Length;
+
+            if (longitudProyectada > presupuestoCaracteres)
+            {
+                break;
+            }
+
+            constructor.Append(separador).Append(codigosOrdenados[i]);
+            incluidos++;
+        }
+
+        var omitidos = codigosOrdenados.Length - incluidos;
+        if (omitidos > 0)
+        {
+            var sufijo = incluidos > 0 ? $"... (+{omitidos} más)" : $"+{omitidos} expedientes";
+            constructor.Append(sufijo);
+        }
+
+        return constructor.ToString();
     }
 
     private string ConstruirUrl(string plantillaRuta, Guid programaBecaId, Guid convocatoriaId)

@@ -6,7 +6,7 @@
 
 - [ ] **RF-29**: Notificaciones automáticas de hitos clave
 - [ ] **RF-30**: Recordatorios preventivos antes de un vencimiento
-- [ ] **RF-31**: Comunicación al comité evaluador
+- [x] **RF-31**: Comunicación al comité evaluador (HU 31.1 y HU 31.2, `rf31-int2-msplt`, 2026-12-17)
 - [ ] **RF-32**: Mensajería de postulantes hacia la Fundación
 - [x] **RF-37**: Gestión de usuarios internos y permisos RBAC (`rf37-1-int1-msplt` + `rf37-2-int1-msplt`, 2026-12-15)
   - [x] HU 37.1: Gestión dinámica de roles y permisos granulares RBAC (`rf37-1-int1-msplt`, 2026-12-15)

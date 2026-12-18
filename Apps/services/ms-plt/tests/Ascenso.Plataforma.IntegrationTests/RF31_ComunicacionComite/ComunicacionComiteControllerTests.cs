@@ -34,7 +34,7 @@ public sealed class ComunicacionComiteControllerTests(PostgreSqlFixture pgFixtur
     private static readonly DateTimeOffset _fechaBaseUtc = new(2026, 11, 10, 12, 0, 0, TimeSpan.Zero);
     private static readonly Guid _coordinadorId = Guid.Parse("01950000-0000-7000-8000-000000008101");
     private static readonly Guid _evaluadorId = Guid.Parse("01950000-0000-7000-8000-000000008102");
-    private static readonly Guid _otro_evaluadorId = Guid.Parse("01950000-0000-7000-8000-000000008103");
+    private static readonly Guid _otroEvaluadorId = Guid.Parse("01950000-0000-7000-8000-000000008103");
 
     private PlataformaWebApplicationFactory CrearFabricaConPostgres(
         IValidadorProgramasClient? validadorProgramas = null) =>
@@ -179,7 +179,7 @@ public sealed class ComunicacionComiteControllerTests(PostgreSqlFixture pgFixtur
             "Asignación propia", "Expedientes: EXP-HTTP-01.", "Evaluar", "https://ascenso.edu/rubrica",
             Notificacion.EntidadTipoConvocatoria, convocatoriaId, UsuarioSistema.Id, _fechaBaseUtc);
         var notifAjena = Notificacion.CrearParaComite(
-            Guid.CreateVersion7(), _otro_evaluadorId, TipoHitoNotificacion.AsignacionComite, PrioridadNotificacion.Normal,
+            Guid.CreateVersion7(), _otroEvaluadorId, TipoHitoNotificacion.AsignacionComite, PrioridadNotificacion.Normal,
             "Asignación ajena", "Expedientes: EXP-HTTP-02.", "Evaluar", "https://ascenso.edu/rubrica",
             Notificacion.EntidadTipoConvocatoria, convocatoriaId, UsuarioSistema.Id, _fechaBaseUtc.AddMinutes(5));
 
@@ -204,6 +204,8 @@ public sealed class ComunicacionComiteControllerTests(PostgreSqlFixture pgFixtur
 
         // Assert
         respSin2Fa.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        using var jsonSin2Fa = JsonDocument.Parse(await respSin2Fa.Content.ReadAsStringAsync());
+        jsonSin2Fa.RootElement.GetProperty("codigo").GetString().Should().Be(SegundoFactorRequeridoException.CodigoError);
 
         respListado.StatusCode.Should().Be(HttpStatusCode.OK);
         var listaAntes = (await respListado.Content.ReadFromJsonAsync<ListaPaginadaDto<NotificacionDto>>())!;

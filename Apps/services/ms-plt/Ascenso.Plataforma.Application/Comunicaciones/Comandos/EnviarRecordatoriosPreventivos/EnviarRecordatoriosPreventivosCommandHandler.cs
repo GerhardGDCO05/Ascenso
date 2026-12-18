@@ -95,23 +95,12 @@ public sealed class EnviarRecordatoriosPreventivosCommandHandler
 
         foreach (var grupo in grupos)
         {
-            IReadOnlyList<int> diasConfigurados;
-            if (configuracionesPorPrograma.TryGetValue(grupo.Key.ProgramaBecaId, out var configuracion))
-            {
-                if (!configuracion.Activo)
-                {
-                    continue;
-                }
-
-                diasConfigurados = configuracion.DiasAnticipacion;
-            }
-            else
-            {
-                diasConfigurados = ConfiguracionRecordatorio.DiasAnticipacionPorDefecto;
-            }
-
             var diasRestantes = grupo.Key.FechaLimite.DayNumber - hoyCaracas.DayNumber;
-            if (!diasConfigurados.Contains(diasRestantes))
+            var correspondeEnviar = configuracionesPorPrograma.TryGetValue(grupo.Key.ProgramaBecaId, out var configuracion)
+                ? configuracion.CorrespondeEnviarRecordatorio(diasRestantes)
+                : ConfiguracionRecordatorio.DiasAnticipacionPorDefecto.Contains(diasRestantes);
+
+            if (!correspondeEnviar)
             {
                 continue;
             }
@@ -148,9 +137,7 @@ public sealed class EnviarRecordatoriosPreventivosCommandHandler
                 cantidadPendientes,
                 diasRestantes);
 
-            var prioridad = diasRestantes <= 2
-                ? PrioridadNotificacion.Alta
-                : PrioridadNotificacion.Normal;
+            var prioridad = Notificacion.CalcularPrioridadRecordatorio(diasRestantes);
 
             var momentoCreacion = _timeProvider.GetUtcNow();
             var notificacionId = UuidV7.Nuevo(momentoCreacion);

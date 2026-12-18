@@ -37,7 +37,7 @@
 - [x] **RF-10**: Resolución de empates y casos límite / Lista de espera (Microservicio POS)
   - [x] HU 10.1: Resolución de empates y casos límite con justificación obligatoria (2026-11-26)
   - [x] HU 10.2: Gestión de lista de espera y reasignación por vacante (2026-11-27)
-- [ ] **RF-31**: Comunicación al comité evaluador (Microservicio PLT)
+- [x] **RF-31**: Comunicación al comité evaluador (Microservicio PLT; HU 31.1 y HU 31.2, `rf31-int2-msplt`, 2026-12-17)
 - [x] **RF-39**: Registro de conflictos de interés (Microservicio POS)
   - [x] HU 39.1: Declaración de conflicto de interés por parte del evaluador (2026-11-29)
   - [x] HU 39.2: Declaración de conflicto de interés por parte del coordinador de programa (2026-11-29)

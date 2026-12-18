@@ -210,7 +210,7 @@ public sealed class NotificarAsignacionEvaluadoresCommandHandlerTests
 
         var notifA = notificacionesGuardadas.Single(n => n.UsuarioDestinatarioId == ComunicacionAplicacionMother.EvaluadorAId);
         notifA.EstadoEnvio.Should().Be(EstadoEnvioNotificacion.Fallida);
-        notifA.DetalleErrorEnvio.Should().Be(EntregaCorreoHelper.DetalleDestinatarioSinCorreo);
+        notifA.DetalleErrorEnvio.Should().Be(Notificacion.DetalleDestinatarioSinCorreo);
 
         var notifB = notificacionesGuardadas.Single(n => n.UsuarioDestinatarioId == ComunicacionAplicacionMother.EvaluadorBId);
         notifB.EstadoEnvio.Should().Be(EstadoEnvioNotificacion.Fallida);

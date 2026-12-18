@@ -52,7 +52,14 @@ public sealed class ConfigurarYObtenerRecordatoriosComiteTests
         dto.DiasAnticipacion.Should().Equal(7, 2);
         dto.Activo.Should().BeTrue();
         dto.EsPorDefecto.Should().BeFalse();
-        await configRepo.Received(1).AgregarAsync(Arg.Any<ConfiguracionRecordatorio>(), Arg.Any<CancellationToken>());
+        await configRepo.Received(1).AgregarAsync(
+            Arg.Is<ConfiguracionRecordatorio>(c =>
+                c.ProgramaBecaId == ComunicacionAplicacionMother.ProgramaId
+                && c.DiasAnticipacion.Count == 2
+                && c.DiasAnticipacion[0] == 7
+                && c.DiasAnticipacion[1] == 2
+                && c.Activo),
+            Arg.Any<CancellationToken>());
         await uow.Received(1).GuardarCambiosAsync(Arg.Any<CancellationToken>());
     }
 
@@ -133,7 +140,7 @@ public sealed class ConfigurarYObtenerRecordatoriosComiteTests
     {
         // Arrange
         var configRepo = Substitute.For<IConfiguracionRecordatorioRepository>();
-        configRepo.ObtenerPorProgramaYTipoAsync(ComunicacionAplicacionMother.ProgramaId, TipoPlazoVencimiento.EvaluacionComite, Arg.Any<CancellationToken>())
+        configRepo.ObtenerSoloLecturaPorProgramaYTipoAsync(ComunicacionAplicacionMother.ProgramaId, TipoPlazoVencimiento.EvaluacionComite, Arg.Any<CancellationToken>())
             .Returns((ConfiguracionRecordatorio?)null);
         var sut = CrearObtenerSut(configRepo);
 
@@ -156,7 +163,7 @@ public sealed class ConfigurarYObtenerRecordatoriosComiteTests
         // Arrange
         var existente = ComunicacionAplicacionMother.CrearConfiguracion(dias: [7, 3, 1], activo: false);
         var configRepo = Substitute.For<IConfiguracionRecordatorioRepository>();
-        configRepo.ObtenerPorProgramaYTipoAsync(ComunicacionAplicacionMother.ProgramaId, TipoPlazoVencimiento.EvaluacionComite, Arg.Any<CancellationToken>())
+        configRepo.ObtenerSoloLecturaPorProgramaYTipoAsync(ComunicacionAplicacionMother.ProgramaId, TipoPlazoVencimiento.EvaluacionComite, Arg.Any<CancellationToken>())
             .Returns(existente);
         var sut = CrearObtenerSut(configRepo);
 

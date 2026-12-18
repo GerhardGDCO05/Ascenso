@@ -25,7 +25,7 @@ public sealed class ObtenerConfiguracionRecordatoriosComiteQueryHandler
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        var configuracion = await _configuracionRepository.ObtenerPorProgramaYTipoAsync(
+        var configuracion = await _configuracionRepository.ObtenerSoloLecturaPorProgramaYTipoAsync(
             query.ProgramaBecaId,
             TipoPlazoVencimiento.EvaluacionComite,
             ct);

@@ -98,27 +98,46 @@ public sealed class BandejaNotificacionesTests
         await uow.Received(1).GuardarCambiosAsync(Arg.Any<CancellationToken>());
     }
 
-    // HU 31.1 (RF-31): Intentar marcar una notificación ajena o inexistente responde 404 sin guardar.
+    // HU 31.1 (RF-31): Intentar marcar una notificación perteneciente a otro usuario responde 404 sin guardar.
     [Fact]
-    public async Task MarcarNotificacionLeida_CuandoEsAjenaOInexistente_Lanza404YNoPersiste()
+    public async Task MarcarNotificacionLeida_CuandoPerteneceAOtroUsuario_Lanza404YNoPersiste()
     {
         // Arrange
         var notifAjena = ComunicacionAplicacionMother.CrearNotificacion(ComunicacionAplicacionMother.EvaluadorBId);
-        var idInexistente = Guid.Parse("01950000-0000-7000-8000-000000009999");
         var repo = Substitute.For<INotificacionRepository>();
         repo.ObtenerPorIdAsync(notifAjena.Id, Arg.Any<CancellationToken>()).Returns(notifAjena);
+        var uow = Substitute.For<IUnitOfWork>();
+        var sut = CrearMarcarLeidaSut(repo, uow, ComunicacionAplicacionMother.EvaluadorAId);
+
+        // Act
+        var accion = () => sut.EjecutarAsync(new MarcarNotificacionLeidaCommand(notifAjena.Id), CancellationToken.None);
+
+        // Assert
+        var ex = (await accion.Should().ThrowAsync<NotificacionNoEncontradaException>()).Which;
+        ex.Codigo.Should().Be(NotificacionNoEncontradaException.CodigoError);
+        ex.EstadoHttp.Should().Be(404);
+        notifAjena.Leida.Should().BeFalse();
+        await uow.DidNotReceiveWithAnyArgs().GuardarCambiosAsync(default);
+    }
+
+    // HU 31.1 (RF-31): Intentar marcar una notificación inexistente responde 404 sin guardar.
+    [Fact]
+    public async Task MarcarNotificacionLeida_CuandoNoExiste_Lanza404YNoPersiste()
+    {
+        // Arrange
+        var idInexistente = Guid.Parse("01950000-0000-7000-8000-000000009999");
+        var repo = Substitute.For<INotificacionRepository>();
         repo.ObtenerPorIdAsync(idInexistente, Arg.Any<CancellationToken>()).Returns((Notificacion?)null);
         var uow = Substitute.For<IUnitOfWork>();
         var sut = CrearMarcarLeidaSut(repo, uow, ComunicacionAplicacionMother.EvaluadorAId);
 
         // Act
-        var accionAjena = () => sut.EjecutarAsync(new MarcarNotificacionLeidaCommand(notifAjena.Id), CancellationToken.None);
-        var accionInexistente = () => sut.EjecutarAsync(new MarcarNotificacionLeidaCommand(idInexistente), CancellationToken.None);
+        var accion = () => sut.EjecutarAsync(new MarcarNotificacionLeidaCommand(idInexistente), CancellationToken.None);
 
         // Assert
-        (await accionAjena.Should().ThrowAsync<NotificacionNoEncontradaException>()).Which.EstadoHttp.Should().Be(404);
-        (await accionInexistente.Should().ThrowAsync<NotificacionNoEncontradaException>()).Which.EstadoHttp.Should().Be(404);
-        notifAjena.Leida.Should().BeFalse();
+        var ex = (await accion.Should().ThrowAsync<NotificacionNoEncontradaException>()).Which;
+        ex.Codigo.Should().Be(NotificacionNoEncontradaException.CodigoError);
+        ex.EstadoHttp.Should().Be(404);
         await uow.DidNotReceiveWithAnyArgs().GuardarCambiosAsync(default);
     }
 }

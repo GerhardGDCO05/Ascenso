@@ -24,6 +24,16 @@ internal sealed class ConfiguracionRecordatorioRepository : IConfiguracionRecord
                 c => c.ProgramaBecaId == programaBecaId && c.TipoPlazo == tipoPlazo,
                 ct);
 
+    public Task<ConfiguracionRecordatorio?> ObtenerSoloLecturaPorProgramaYTipoAsync(
+        Guid programaBecaId,
+        TipoPlazoVencimiento tipoPlazo,
+        CancellationToken ct = default)
+        => _dbContext.ConfiguracionesRecordatorio
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                c => c.ProgramaBecaId == programaBecaId && c.TipoPlazo == tipoPlazo,
+                ct);
+
     public async Task<IReadOnlyList<ConfiguracionRecordatorio>> ListarPorTipoAsync(
         TipoPlazoVencimiento tipoPlazo,
         CancellationToken ct = default)

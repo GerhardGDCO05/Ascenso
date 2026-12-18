@@ -103,4 +103,25 @@ public sealed class ConfiguracionRecordatorioTests
         configuracion.ExcluirSiCumplido.Should().BeTrue();
         configuracion.Version.Should().Be(2);
     }
+
+    // HU 31.2 (RF-31): CorrespondeEnviarRecordatorio exige configuración activa y coincidencia exacta de días.
+    [Theory]
+    [InlineData(true, 5, true)]
+    [InlineData(true, 4, false)]
+    [InlineData(false, 5, false)]
+    public void CorrespondeEnviarRecordatorio_EvaluaEstadoActivoYCoincidenciaDeDias(
+        bool activo,
+        int diasRestantes,
+        bool esperado)
+    {
+        // Arrange
+        var reloj = new FakeTimeProvider(ComunicacionComiteMother.FechaBaseUtc);
+        var configuracion = ComunicacionComiteMother.CrearConfiguracion(dias: [5, 2], activo: activo, ahoraUtc: reloj.GetUtcNow());
+
+        // Act
+        var corresponde = configuracion.CorrespondeEnviarRecordatorio(diasRestantes);
+
+        // Assert
+        corresponde.Should().Be(esperado);
+    }
 }

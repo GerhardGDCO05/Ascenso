@@ -1,3 +1,7 @@
+using Ascenso.Plataforma.Application.Comunicaciones.Comandos.EnviarRecordatoriosPreventivos;
+using Ascenso.Plataforma.Application.Comunicaciones.Interfaces;
+using Ascenso.Plataforma.Application.Comunicaciones.Opciones;
+using Ascenso.Plataforma.Application.Comunicaciones.Servicios;
 using Ascenso.Plataforma.Domain.Comun;
 using Ascenso.Plataforma.Domain.Comunicaciones.Agregados;
 using Ascenso.Plataforma.Domain.Comunicaciones.Entidades;
@@ -6,12 +10,15 @@ using Ascenso.Plataforma.Domain.Excepciones;
 using Ascenso.Plataforma.Domain.Identidad.Agregados;
 using Ascenso.Plataforma.Domain.Identidad.Entidades;
 using Ascenso.Plataforma.Domain.Identidad.Enums;
+using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Domain.Rbac.Servicios;
 using Ascenso.Plataforma.Infrastructure.Persistence.Repositorios;
 using Ascenso.Plataforma.Infrastructure.Persistence.Semilla;
+using Ascenso.Plataforma.IntegrationTests.Compartido;
 using Ascenso.Plataforma.IntegrationTests.Persistencia;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using NSubstitute;
 
 namespace Ascenso.Plataforma.IntegrationTests.RF31_ComunicacionComite;
 
@@ -120,7 +127,7 @@ public sealed class RepositoriosComunicacionPostgreSqlTests(PostgreSqlFixture fi
 
         await using var ctxVerificar = fixture.CrearContexto();
         var repoVerificar = new ConfiguracionRecordatorioRepository(ctxVerificar);
-        var final = await repoVerificar.ObtenerPorProgramaYTipoAsync(programaId, TipoPlazoVencimiento.EvaluacionComite);
+        var final = await repoVerificar.ObtenerSoloLecturaPorProgramaYTipoAsync(programaId, TipoPlazoVencimiento.EvaluacionComite);
         var listado = await repoVerificar.ListarPorTipoAsync(TipoPlazoVencimiento.EvaluacionComite);
         final!.DiasAnticipacion.Should().Equal(10, 5, 1);
         final.Activo.Should().BeFalse();
@@ -180,35 +187,10 @@ public sealed class RepositoriosComunicacionPostgreSqlTests(PostgreSqlFixture fi
         var convocatoriaId = Guid.CreateVersion7();
         var evaluadorId = Guid.CreateVersion7();
 
-        async Task<bool> IntentarInsertarAsync()
-        {
-            await using var ctx = fixture.CrearContexto();
-            var repo = new RegistroRecordatorioRepository(ctx);
-            var registro = RegistroRecordatorio.Crear(
-                Guid.CreateVersion7(),
-                TipoPlazoVencimiento.EvaluacionComite,
-                convocatoriaId,
-                evaluadorId,
-                diasAnticipacion: 5,
-                notificacionId: Guid.CreateVersion7(),
-                usuarioAutorId: UsuarioSistema.Id,
-                correlacionId: Guid.CreateVersion7(),
-                fechaCreacionUtc: _fechaBaseUtc);
-
-            await repo.AgregarAsync(registro);
-            try
-            {
-                await ctx.GuardarCambiosAsync();
-                return true;
-            }
-            catch (ExcepcionConflictoConcurrencia)
-            {
-                return false;
-            }
-        }
-
         // Act (dos transacciones simultáneas en PostgreSQL real)
-        var resultados = await Task.WhenAll(IntentarInsertarAsync(), IntentarInsertarAsync());
+        var resultados = await Task.WhenAll(
+            IntentarInsertarRegistroConcurrenteAsync(convocatoriaId, evaluadorId, diasAnticipacion: 5),
+            IntentarInsertarRegistroConcurrenteAsync(convocatoriaId, evaluadorId, diasAnticipacion: 5));
 
         // Assert
         resultados.Count(r => r).Should().Be(1);
@@ -224,6 +206,127 @@ public sealed class RepositoriosComunicacionPostgreSqlTests(PostgreSqlFixture fi
         existe.Should().BeTrue();
         filas.Should().ContainSingle();
         filas[0].UsuarioAutorId.Should().Be(UsuarioSistema.Id);
+    }
+
+    // HU 31.2 (RF-31 / RN-PLT-06): Tras un conflicto de unicidad en el primer grupo, el ChangeTracker se limpia y el segundo grupo se envía.
+    [Fact]
+    public async Task EnviarRecordatorios_TrasConflictoUnicidadEnPrimerGrupo_ContinuaYEnviaSegundoGrupo()
+    {
+        // Arrange (dos evaluadores pendientes a 5 días; el primero ya tiene registro en BD y el stub simula carrera TOCTOU)
+        var programaId = Guid.CreateVersion7();
+        var convocatoriaId = Guid.CreateVersion7();
+        var evaluadorEnCarrera = Guid.CreateVersion7();
+        var evaluadorPendiente = Guid.CreateVersion7();
+        var fechaLimite = new DateOnly(2026, 11, 15);
+
+        await using (var ctxSemilla = fixture.CrearContexto())
+        {
+            var plazoRepoSemilla = new PlazoVigiladoRepository(ctxSemilla);
+            var registroRepoSemilla = new RegistroRecordatorioRepository(ctxSemilla);
+
+            await plazoRepoSemilla.AgregarAsync(PlazoVigilado.Registrar(
+                Guid.CreateVersion7(), TipoPlazoVencimiento.EvaluacionComite, Guid.CreateVersion7(),
+                evaluadorEnCarrera, programaId, convocatoriaId, "EXP-CARRERA-01", "Beca Carrera",
+                fechaLimite, UsuarioSistema.Id, _fechaBaseUtc));
+            await plazoRepoSemilla.AgregarAsync(PlazoVigilado.Registrar(
+                Guid.CreateVersion7(), TipoPlazoVencimiento.EvaluacionComite, Guid.CreateVersion7(),
+                evaluadorPendiente, programaId, convocatoriaId, "EXP-SIGUIENTE-02", "Beca Carrera",
+                fechaLimite, UsuarioSistema.Id, _fechaBaseUtc));
+
+            await registroRepoSemilla.AgregarAsync(RegistroRecordatorio.Crear(
+                Guid.CreateVersion7(), TipoPlazoVencimiento.EvaluacionComite, convocatoriaId,
+                evaluadorEnCarrera, 5, Guid.CreateVersion7(), UsuarioSistema.Id, Guid.CreateVersion7(), _fechaBaseUtc));
+
+            await ctxSemilla.GuardarCambiosAsync();
+        }
+
+        await using var ctxEjecucion = fixture.CrearContexto();
+        var plazosLote = await ctxEjecucion.PlazosVigilados
+            .AsNoTracking()
+            .Where(p => p.ConvocatoriaId == convocatoriaId)
+            .OrderBy(p => p.CodigoExpediente)
+            .ToListAsync();
+        var plazoRepo = Substitute.For<IPlazoVigiladoRepository>();
+        plazoRepo.ListarPendientesVigentesAsync(TipoPlazoVencimiento.EvaluacionComite, new DateOnly(2026, 11, 10), Arg.Any<CancellationToken>())
+            .Returns(plazosLote);
+
+        var registroRepoReal = new RegistroRecordatorioRepository(ctxEjecucion);
+        var registroRepoCarrera = Substitute.For<IRegistroRecordatorioRepository>();
+        registroRepoCarrera.ExisteAsync(Arg.Any<TipoPlazoVencimiento>(), Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(false);
+        registroRepoCarrera.AgregarAsync(Arg.Any<RegistroRecordatorio>(), Arg.Any<CancellationToken>())
+            .Returns(call => registroRepoReal.AgregarAsync(call.Arg<RegistroRecordatorio>(), call.Arg<CancellationToken>()));
+
+        var resolvedor = Substitute.For<IResolvedorDestinatarioCorreo>();
+        resolvedor.ResolverPorUsuarioIdAsync(evaluadorEnCarrera, Arg.Any<CancellationToken>())
+            .Returns(new DestinatarioCorreo(evaluadorEnCarrera, "carrera@ascenso.edu", Activo: true));
+        resolvedor.ResolverPorUsuarioIdAsync(evaluadorPendiente, Arg.Any<CancellationToken>())
+            .Returns(new DestinatarioCorreo(evaluadorPendiente, "siguiente@ascenso.edu", Activo: true));
+
+        var correosEnviados = new List<string>();
+        var servicioCorreo = Substitute.For<IServicioCorreoElectronico>();
+        servicioCorreo.EnviarAsync(
+                Arg.Do<string>(dest => correosEnviados.Add(dest)),
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        var handler = new EnviarRecordatoriosPreventivosCommandHandler(
+            plazoRepo,
+            new ConfiguracionRecordatorioRepository(ctxEjecucion),
+            registroRepoCarrera,
+            new NotificacionRepository(ctxEjecucion),
+            ctxEjecucion,
+            resolvedor,
+            servicioCorreo,
+            new ConstructorMensajeComite(new OpcionesComunicaciones()),
+            new FakeTimeProvider(_fechaBaseUtc));
+
+        // Act
+        var resumen = await handler.EjecutarAsync(new EnviarRecordatoriosPreventivosCommand(), CancellationToken.None);
+
+        // Assert
+        resumen.OmitidosPorIdempotencia.Should().Be(1);
+        resumen.Enviados.Should().Be(1);
+        correosEnviados.Should().ContainSingle(c => c == "siguiente@ascenso.edu");
+
+        await using var ctxVerificar = fixture.CrearContexto();
+        var notifsPendiente = await ctxVerificar.Notificaciones
+            .AsNoTracking()
+            .Where(n => n.UsuarioDestinatarioId == evaluadorPendiente && n.EntidadId == convocatoriaId)
+            .ToListAsync();
+        notifsPendiente.Should().ContainSingle(n => n.EstadoEnvio == EstadoEnvioNotificacion.Enviada);
+    }
+
+    private async Task<bool> IntentarInsertarRegistroConcurrenteAsync(
+        Guid convocatoriaId,
+        Guid evaluadorId,
+        int diasAnticipacion)
+    {
+        await using var ctx = fixture.CrearContexto();
+        var repo = new RegistroRecordatorioRepository(ctx);
+        var registro = RegistroRecordatorio.Crear(
+            Guid.CreateVersion7(),
+            TipoPlazoVencimiento.EvaluacionComite,
+            convocatoriaId,
+            evaluadorId,
+            diasAnticipacion: diasAnticipacion,
+            notificacionId: Guid.CreateVersion7(),
+            usuarioAutorId: UsuarioSistema.Id,
+            correlacionId: Guid.CreateVersion7(),
+            fechaCreacionUtc: _fechaBaseUtc);
+
+        await repo.AgregarAsync(registro);
+        try
+        {
+            await ctx.GuardarCambiosAsync();
+            return true;
+        }
+        catch (ExcepcionConflictoConcurrencia)
+        {
+            return false;
+        }
     }
 
     // HU 31.1 / HU 31.2 (RF-31): ResolvedorDestinatarioCorreoEf resuelve por KeycloakSubjectId, respaldo por Usuario.Id e identifica inactivos.

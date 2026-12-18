@@ -91,13 +91,13 @@ internal sealed class ConfiguracionRecordatorioConfiguracion : IEntityTypeConfig
         _ => throw new InvalidOperationException($"Valor tipo_plazo inválido en BD: '{texto}'.")
     };
 
-    private static string FormatearCanal(CanalNotificacion valor) => valor switch
+    internal static string FormatearCanal(CanalNotificacion valor) => valor switch
     {
         CanalNotificacion.CorreoEInterna => "CORREO_E_INTERNA",
         _ => throw new InvalidOperationException($"Canal no soportado: {valor}.")
     };
 
-    private static CanalNotificacion ParsearCanal(string texto) => texto switch
+    internal static CanalNotificacion ParsearCanal(string texto) => texto switch
     {
         "CORREO_E_INTERNA" => CanalNotificacion.CorreoEInterna,
         _ => throw new InvalidOperationException($"Valor canal inválido en BD: '{texto}'.")

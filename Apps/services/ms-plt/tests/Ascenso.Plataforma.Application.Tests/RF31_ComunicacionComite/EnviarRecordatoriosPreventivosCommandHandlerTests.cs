@@ -164,29 +164,77 @@ public sealed class EnviarRecordatoriosPreventivosCommandHandlerTests
         notificaciones.Should().ContainSingle().Which.Prioridad.Should().Be(PrioridadNotificacion.Alta);
     }
 
-    // HU 31.2 (RF-31): Si no hay pendientes, el día no coincide, la configuración está inactiva o el evaluador está inactivo, no envía nada.
+    // HU 31.2 (RF-31): Si los días restantes no coinciden con la anticipación configurada, no envía recordatorio.
     [Fact]
-    public async Task EnviarRecordatorios_SinPendientesODiaNoConfiguradoOConfiguracionInactiva_NoEnviaNada()
+    public async Task EnviarRecordatorios_CuandoDiaNoCoincideConConfigurados_NoEnviaNada()
     {
-        // Arrange (plazos: uno en día 4 no configurado, otro en programa inactivo, otro de evaluador inactivo)
-        var programaInactivo = Guid.Parse("01950000-0000-7000-8000-000000004999");
+        // Arrange (cierre a 4 días; programa configurado en [5, 2])
         var plazoRepo = Substitute.For<IPlazoVigiladoRepository>();
         plazoRepo.ListarPendientesVigentesAsync(TipoPlazoVencimiento.EvaluacionComite, new DateOnly(2026, 11, 10), Arg.Any<CancellationToken>())
             .Returns([
-                ComunicacionAplicacionMother.CrearPlazo(ComunicacionAplicacionMother.Asignacion1Id, ComunicacionAplicacionMother.EvaluadorAId, "EXP-DIA4", new DateOnly(2026, 11, 14)),
-                ComunicacionAplicacionMother.CrearPlazo(ComunicacionAplicacionMother.Asignacion2Id, ComunicacionAplicacionMother.EvaluadorAId, "EXP-INAC", new DateOnly(2026, 11, 15), programaId: programaInactivo),
-                ComunicacionAplicacionMother.CrearPlazo(ComunicacionAplicacionMother.Asignacion3Id, ComunicacionAplicacionMother.EvaluadorBId, "EXP-EVAL-INAC", new DateOnly(2026, 11, 15))
+                ComunicacionAplicacionMother.CrearPlazo(ComunicacionAplicacionMother.Asignacion1Id, ComunicacionAplicacionMother.EvaluadorAId, "EXP-DIA4", new DateOnly(2026, 11, 14))
             ]);
         var configRepo = Substitute.For<IConfiguracionRecordatorioRepository>();
         configRepo.ListarPorTipoAsync(TipoPlazoVencimiento.EvaluacionComite, Arg.Any<CancellationToken>())
             .Returns([
-                ComunicacionAplicacionMother.CrearConfiguracion(programaId: ComunicacionAplicacionMother.ProgramaId, dias: [5, 2], activo: true),
+                ComunicacionAplicacionMother.CrearConfiguracion(programaId: ComunicacionAplicacionMother.ProgramaId, dias: [5, 2], activo: true)
+            ]);
+        var correoEspia = new ServicioCorreoEspia();
+        var sut = CrearSut(plazoRepo: plazoRepo, configRepo: configRepo, correo: correoEspia);
+
+        // Act
+        var resumen = await sut.EjecutarAsync(new EnviarRecordatoriosPreventivosCommand(), CancellationToken.None);
+
+        // Assert
+        resumen.Enviados.Should().Be(0);
+        resumen.OmitidosPorIdempotencia.Should().Be(0);
+        correoEspia.Enviados.Should().BeEmpty();
+    }
+
+    // HU 31.2 (RF-31): Si la configuración del programa está inactiva, no envía recordatorio.
+    [Fact]
+    public async Task EnviarRecordatorios_CuandoConfiguracionEstaInactiva_NoEnviaNada()
+    {
+        // Arrange
+        var programaInactivo = Guid.Parse("01950000-0000-7000-8000-000000004999");
+        var plazoRepo = Substitute.For<IPlazoVigiladoRepository>();
+        plazoRepo.ListarPendientesVigentesAsync(TipoPlazoVencimiento.EvaluacionComite, new DateOnly(2026, 11, 10), Arg.Any<CancellationToken>())
+            .Returns([
+                ComunicacionAplicacionMother.CrearPlazo(ComunicacionAplicacionMother.Asignacion2Id, ComunicacionAplicacionMother.EvaluadorAId, "EXP-INAC", new DateOnly(2026, 11, 15), programaId: programaInactivo)
+            ]);
+        var configRepo = Substitute.For<IConfiguracionRecordatorioRepository>();
+        configRepo.ListarPorTipoAsync(TipoPlazoVencimiento.EvaluacionComite, Arg.Any<CancellationToken>())
+            .Returns([
                 ComunicacionAplicacionMother.CrearConfiguracion(programaId: programaInactivo, dias: [5, 2], activo: false)
             ]);
+        var correoEspia = new ServicioCorreoEspia();
+        var sut = CrearSut(plazoRepo: plazoRepo, configRepo: configRepo, correo: correoEspia);
+
+        // Act
+        var resumen = await sut.EjecutarAsync(new EnviarRecordatoriosPreventivosCommand(), CancellationToken.None);
+
+        // Assert
+        resumen.Enviados.Should().Be(0);
+        resumen.OmitidosPorIdempotencia.Should().Be(0);
+        correoEspia.Enviados.Should().BeEmpty();
+    }
+
+    // HU 31.2 (RF-31): Si el evaluador está inactivo, omite el envío de recordatorio.
+    [Fact]
+    public async Task EnviarRecordatorios_CuandoEvaluadorEstaInactivo_NoEnviaNada()
+    {
+        // Arrange
+        var plazoRepo = Substitute.For<IPlazoVigiladoRepository>();
+        plazoRepo.ListarPendientesVigentesAsync(TipoPlazoVencimiento.EvaluacionComite, new DateOnly(2026, 11, 10), Arg.Any<CancellationToken>())
+            .Returns([
+                ComunicacionAplicacionMother.CrearPlazo(ComunicacionAplicacionMother.Asignacion3Id, ComunicacionAplicacionMother.EvaluadorBId, "EXP-EVAL-INAC", new DateOnly(2026, 11, 15))
+            ]);
+        var configRepo = Substitute.For<IConfiguracionRecordatorioRepository>();
+        configRepo.ListarPorTipoAsync(TipoPlazoVencimiento.EvaluacionComite, Arg.Any<CancellationToken>())
+            .Returns([]);
         var resolvedor = Substitute.For<IResolvedorDestinatarioCorreo>();
         resolvedor.ResolverPorUsuarioIdAsync(ComunicacionAplicacionMother.EvaluadorBId, Arg.Any<CancellationToken>())
             .Returns(ComunicacionAplicacionMother.DestinatarioInactivo(ComunicacionAplicacionMother.EvaluadorBId));
-
         var correoEspia = new ServicioCorreoEspia();
         var sut = CrearSut(plazoRepo: plazoRepo, configRepo: configRepo, resolvedor: resolvedor, correo: correoEspia);
 

@@ -2,6 +2,7 @@ using Ascenso.Plataforma.Application.Comunicaciones.Opciones;
 using Ascenso.Plataforma.Application.Comunicaciones.Servicios;
 using Ascenso.Plataforma.Application.IntegracionEventos;
 using Ascenso.Plataforma.Application.Tests.RF31_ComunicacionComite.ObjectMothers;
+using Ascenso.Plataforma.Domain.Comunicaciones.Agregados;
 using FluentAssertions;
 
 namespace Ascenso.Plataforma.Application.Tests.RF31_ComunicacionComite;
@@ -90,5 +91,55 @@ public sealed class ConstructorMensajeComiteTests
         resultado.Mensaje.Should().Contain("2026-11-15");
         resultado.UrlAccion.Should().Be(
             $"https://plataforma.ascenso.edu/evaluaciones/convocatorias/{ComunicacionAplicacionMother.ConvocatoriaId}");
+    }
+
+    // HU 31.1 (RF-31): Ante nombre de programa de 200 caracteres y lote extenso, acota título/mensaje conservando fecha límite y URL.
+    [Fact]
+    public void ConstruirAsignacion_ConNombreProgramaYLoteExtensos_RespetaLimitesYConservaFechaYUrl()
+    {
+        // Arrange
+        var sut = CrearSut();
+        var nombreLargo = new string('P', 200);
+        var expedientes = Enumerable.Range(1, 150)
+            .Select(i => $"EXP-2026-{i:000000}")
+            .ToArray();
+
+        // Act
+        var resultado = sut.ConstruirAsignacion(
+            nombreLargo,
+            ComunicacionAplicacionMother.ProgramaId,
+            ComunicacionAplicacionMother.ConvocatoriaId,
+            ComunicacionAplicacionMother.FechaLimiteCincoDias,
+            EvaluadoresAsignadosAPostulacionPayload.MotivoAsignacionInicial,
+            expedientes);
+
+        // Assert
+        resultado.Titulo.Length.Should().BeLessOrEqualTo(Notificacion.LongitudMaximaTitulo);
+        resultado.Mensaje.Length.Should().BeLessOrEqualTo(Notificacion.LongitudMaximaMensaje);
+        resultado.Mensaje.Should().Contain("2026-11-15");
+        resultado.Mensaje.Should().Contain(resultado.UrlAccion);
+        resultado.Mensaje.Should().Contain("más)");
+    }
+
+    // HU 31.2 (RF-31): Ante nombre de programa de 200 caracteres en recordatorio, acota título sin exceder 200 caracteres.
+    [Fact]
+    public void ConstruirRecordatorio_ConNombreProgramaExtenso_RespetaLimiteDeTitulo()
+    {
+        // Arrange
+        var sut = CrearSut();
+        var nombreLargo = new string('R', 200);
+
+        // Act
+        var resultado = sut.ConstruirRecordatorio(
+            nombreLargo,
+            ComunicacionAplicacionMother.ProgramaId,
+            ComunicacionAplicacionMother.ConvocatoriaId,
+            ComunicacionAplicacionMother.FechaLimiteCincoDias,
+            cantidadPendientes: 4,
+            diasRestantes: 2);
+
+        // Assert
+        resultado.Titulo.Length.Should().BeLessOrEqualTo(Notificacion.LongitudMaximaTitulo);
+        resultado.Mensaje.Length.Should().BeLessOrEqualTo(Notificacion.LongitudMaximaMensaje);
     }
 }

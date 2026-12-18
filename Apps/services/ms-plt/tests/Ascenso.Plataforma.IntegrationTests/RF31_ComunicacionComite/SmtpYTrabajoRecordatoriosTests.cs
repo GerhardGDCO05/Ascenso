@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
@@ -11,6 +12,7 @@ using Ascenso.Plataforma.Domain.Comunicaciones.Enums;
 using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Infrastructure.Adapters.Correo;
 using Ascenso.Plataforma.Infrastructure.Trabajos;
+using Ascenso.Plataforma.IntegrationTests.Compartido;
 using FluentAssertions;
 using Hangfire;
 using Microsoft.Extensions.Configuration;
@@ -57,52 +59,14 @@ public sealed class SmtpYTrabajoRecordatoriosTests
     public async Task ServicioCorreoSmtp_EnviarAsync_CompletaTransaccionConServidorSmtpEnProceso()
     {
         // Arrange (servidor SMTP mínimo en loopback sin puertos fijos)
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var puerto = ((IPEndPoint)listener.LocalEndpoint).Port;
-        var comandosRecibidos = new List<string>();
-
-        var tareaServidor = Task.Run(async () =>
-        {
-            using var cliente = await listener.AcceptTcpClientAsync();
-            await using var stream = cliente.GetStream();
-            using var lector = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
-            await using var escritor = new StreamWriter(stream, Encoding.ASCII, leaveOpen: true) { NewLine = "\r\n", AutoFlush = true };
-
-            await escritor.WriteLineAsync("220 localhost SMTP fake");
-            while (await lector.ReadLineAsync() is { } linea)
-            {
-                comandosRecibidos.Add(linea);
-                if (linea.StartsWith("EHLO", StringComparison.OrdinalIgnoreCase)
-                    || linea.StartsWith("HELO", StringComparison.OrdinalIgnoreCase)
-                    || linea.StartsWith("MAIL FROM", StringComparison.OrdinalIgnoreCase)
-                    || linea.StartsWith("RCPT TO", StringComparison.OrdinalIgnoreCase))
-                {
-                    await escritor.WriteLineAsync("250 OK");
-                }
-                else if (linea.Equals("DATA", StringComparison.OrdinalIgnoreCase))
-                {
-                    await escritor.WriteLineAsync("354 End data with <CR><LF>.<CR><LF>");
-                    while (await lector.ReadLineAsync() is { } cuerpo && cuerpo != ".")
-                    {
-                    }
-
-                    await escritor.WriteLineAsync("250 Queued");
-                }
-                else if (linea.Equals("QUIT", StringComparison.OrdinalIgnoreCase))
-                {
-                    await escritor.WriteLineAsync("221 Bye");
-                    break;
-                }
-            }
-        });
+        using var servidorSmtp = ServidorSmtpFalso.Iniciar();
 
         var configuracion = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Smtp:Habilitado"] = "true",
                 ["Smtp:Host"] = "127.0.0.1",
-                ["Smtp:Puerto"] = puerto.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["Smtp:Puerto"] = servidorSmtp.Puerto.ToString(CultureInfo.InvariantCulture),
                 ["Smtp:UsarSsl"] = "false",
                 ["Smtp:RemitenteDireccion"] = "no-reply@ascenso.edu",
                 ["Smtp:RemitenteNombre"] = "ASCENSO"
@@ -113,12 +77,12 @@ public sealed class SmtpYTrabajoRecordatoriosTests
 
         // Act
         await sut.EnviarAsync("evaluador@ascenso.edu", "Recordatorio comité", "Tiene 2 pendientes.");
-        await tareaServidor.WaitAsync(TimeSpan.FromSeconds(5));
+        await servidorSmtp.EsperarFinalizacionAsync(TimeSpan.FromSeconds(5));
 
         // Assert
-        comandosRecibidos.Should().Contain(c => c.Contains("MAIL FROM:<no-reply@ascenso.edu>", StringComparison.OrdinalIgnoreCase));
-        comandosRecibidos.Should().Contain(c => c.Contains("RCPT TO:<evaluador@ascenso.edu>", StringComparison.OrdinalIgnoreCase));
-        comandosRecibidos.Should().Contain("DATA");
+        servidorSmtp.ComandosRecibidos.Should().Contain(c => c.Contains("MAIL FROM:<no-reply@ascenso.edu>", StringComparison.OrdinalIgnoreCase));
+        servidorSmtp.ComandosRecibidos.Should().Contain(c => c.Contains("RCPT TO:<evaluador@ascenso.edu>", StringComparison.OrdinalIgnoreCase));
+        servidorSmtp.ComandosRecibidos.Should().Contain("DATA");
     }
 
     // HU 31.1 (RF-31): ServicioCorreoSinOperacion completa sin fallar cuando Smtp:Habilitado=false.
@@ -154,7 +118,7 @@ public sealed class SmtpYTrabajoRecordatoriosTests
         servicios.AddScoped(_ => Substitute.For<IServicioCorreoElectronico>());
         servicios.AddSingleton(new OpcionesComunicaciones());
         servicios.AddSingleton<ConstructorMensajeComite>();
-        servicios.AddSingleton<TimeProvider>(new RelojFijoPruebas(new DateTimeOffset(2026, 11, 10, 12, 0, 0, TimeSpan.Zero)));
+        servicios.AddSingleton<TimeProvider>(new FakeTimeProvider(new DateTimeOffset(2026, 11, 10, 12, 0, 0, TimeSpan.Zero)));
         servicios.AddScoped<EnviarRecordatoriosPreventivosCommandHandler>();
         servicios.AddScoped<EnviarRecordatoriosPreventivosJob>();
 
@@ -174,8 +138,73 @@ public sealed class SmtpYTrabajoRecordatoriosTests
         resumen.OmitidosPorIdempotencia.Should().Be(0);
     }
 
-    private sealed class RelojFijoPruebas(DateTimeOffset ahoraUtc) : TimeProvider
+    private sealed class ServidorSmtpFalso : IDisposable
     {
-        public override DateTimeOffset GetUtcNow() => ahoraUtc;
+        private readonly TcpListener _listener;
+        private readonly Task _tareaServidor;
+
+        private ServidorSmtpFalso(TcpListener listener, List<string> comandosRecibidos, Task tareaServidor)
+        {
+            _listener = listener;
+            ComandosRecibidos = comandosRecibidos;
+            _tareaServidor = tareaServidor;
+            Puerto = ((IPEndPoint)listener.LocalEndpoint).Port;
+        }
+
+        public int Puerto { get; }
+
+        public IReadOnlyList<string> ComandosRecibidos { get; }
+
+        public static ServidorSmtpFalso Iniciar()
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var comandos = new List<string>();
+            var tarea = Task.Run(() => AtenderSesionAsync(listener, comandos));
+            return new ServidorSmtpFalso(listener, comandos, tarea);
+        }
+
+        public Task EsperarFinalizacionAsync(TimeSpan timeout) => _tareaServidor.WaitAsync(timeout);
+
+        public void Dispose() => _listener.Dispose();
+
+        private static async Task AtenderSesionAsync(TcpListener listener, List<string> comandosRecibidos)
+        {
+            using var cliente = await listener.AcceptTcpClientAsync();
+            await using var stream = cliente.GetStream();
+            using var lector = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+            await using var escritor = new StreamWriter(stream, Encoding.ASCII, leaveOpen: true)
+            {
+                NewLine = "\r\n",
+                AutoFlush = true
+            };
+
+            await escritor.WriteLineAsync("220 localhost SMTP fake");
+            while (await lector.ReadLineAsync() is { } linea)
+            {
+                comandosRecibidos.Add(linea);
+                if (linea.StartsWith("EHLO", StringComparison.OrdinalIgnoreCase)
+                    || linea.StartsWith("HELO", StringComparison.OrdinalIgnoreCase)
+                    || linea.StartsWith("MAIL FROM", StringComparison.OrdinalIgnoreCase)
+                    || linea.StartsWith("RCPT TO", StringComparison.OrdinalIgnoreCase))
+                {
+                    await escritor.WriteLineAsync("250 OK");
+                }
+                else if (linea.Equals("DATA", StringComparison.OrdinalIgnoreCase))
+                {
+                    await escritor.WriteLineAsync("354 End data with <CR><LF>.<CR><LF>");
+                    while (await lector.ReadLineAsync() is { } cuerpo && cuerpo != ".")
+                    {
+                    }
+
+                    await escritor.WriteLineAsync("250 Queued");
+                }
+                else if (linea.Equals("QUIT", StringComparison.OrdinalIgnoreCase))
+                {
+                    await escritor.WriteLineAsync("221 Bye");
+                    break;
+                }
+            }
+        }
     }
 }

@@ -6,8 +6,6 @@ namespace Ascenso.Plataforma.Application.Comunicaciones.Servicios;
 
 internal static class EntregaCorreoHelper
 {
-    public const string DetalleDestinatarioSinCorreo = "DESTINATARIO_SIN_CORREO";
-
     public static async Task<bool> IntentarEntregarCorreoAsync(
         Notificacion notificacion,
         DestinatarioCorreo? destinatario,
@@ -20,7 +18,7 @@ internal static class EntregaCorreoHelper
             || !destinatario.Activo
             || string.IsNullOrWhiteSpace(destinatario.CorreoElectronico))
         {
-            notificacion.MarcarFallida(DetalleDestinatarioSinCorreo, timeProvider.GetUtcNow());
+            notificacion.MarcarFallidaPorDestinatarioSinCorreo(timeProvider.GetUtcNow());
             await unitOfWork.GuardarCambiosAsync(ct);
             return false;
         }

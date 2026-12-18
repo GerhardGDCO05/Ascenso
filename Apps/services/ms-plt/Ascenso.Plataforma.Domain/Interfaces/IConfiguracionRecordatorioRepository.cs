@@ -13,6 +13,11 @@ public interface IConfiguracionRecordatorioRepository
         TipoPlazoVencimiento tipoPlazo,
         CancellationToken ct = default);
 
+    Task<ConfiguracionRecordatorio?> ObtenerSoloLecturaPorProgramaYTipoAsync(
+        Guid programaBecaId,
+        TipoPlazoVencimiento tipoPlazo,
+        CancellationToken ct = default);
+
     Task<IReadOnlyList<ConfiguracionRecordatorio>> ListarPorTipoAsync(
         TipoPlazoVencimiento tipoPlazo,
         CancellationToken ct = default);

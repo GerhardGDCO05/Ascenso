@@ -77,6 +77,9 @@ public sealed class ConfiguracionRecordatorio : AggregateRoot
             ahoraUtc);
     }
 
+    public bool CorrespondeEnviarRecordatorio(int diasRestantes) =>
+        Activo && _diasAnticipacion.Contains(diasRestantes);
+
     public void ActualizarDias(
         IReadOnlyCollection<int> diasAnticipacion,
         bool activo,

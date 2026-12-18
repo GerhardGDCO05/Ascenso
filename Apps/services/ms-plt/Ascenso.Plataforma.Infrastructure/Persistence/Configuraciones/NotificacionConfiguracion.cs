@@ -32,8 +32,8 @@ internal sealed class NotificacionConfiguracion : IEntityTypeConfiguration<Notif
             .HasColumnName("canal")
             .HasMaxLength(40)
             .HasConversion(
-                valor => FormatearCanal(valor),
-                texto => ParsearCanal(texto))
+                valor => ConfiguracionRecordatorioConfiguracion.FormatearCanal(valor),
+                texto => ConfiguracionRecordatorioConfiguracion.ParsearCanal(texto))
             .IsRequired();
 
         builder.Property(n => n.Prioridad)
@@ -137,18 +137,6 @@ internal sealed class NotificacionConfiguracion : IEntityTypeConfiguration<Notif
         "ASIGNACION_COMITE" => TipoHitoNotificacion.AsignacionComite,
         "RECORDATORIO_EVALUACION_COMITE" => TipoHitoNotificacion.RecordatorioEvaluacionComite,
         _ => throw new InvalidOperationException($"Valor tipo_hito inválido en BD: '{texto}'.")
-    };
-
-    private static string FormatearCanal(CanalNotificacion valor) => valor switch
-    {
-        CanalNotificacion.CorreoEInterna => "CORREO_E_INTERNA",
-        _ => throw new InvalidOperationException($"Canal no soportado: {valor}.")
-    };
-
-    private static CanalNotificacion ParsearCanal(string texto) => texto switch
-    {
-        "CORREO_E_INTERNA" => CanalNotificacion.CorreoEInterna,
-        _ => throw new InvalidOperationException($"Valor canal inválido en BD: '{texto}'.")
     };
 
     private static string FormatearPrioridad(PrioridadNotificacion valor) => valor switch

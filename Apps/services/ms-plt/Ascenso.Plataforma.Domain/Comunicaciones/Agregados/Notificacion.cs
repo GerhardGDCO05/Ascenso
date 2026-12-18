@@ -17,6 +17,7 @@ public sealed class Notificacion : AggregateRoot
     public const int LongitudMaximaEntidadTipo = 40;
     public const int LongitudMaximaDetalleError = 500;
     public const string EntidadTipoConvocatoria = "CONVOCATORIA";
+    public const string DetalleDestinatarioSinCorreo = "DESTINATARIO_SIN_CORREO";
 
     private Notificacion()
     {
@@ -131,6 +132,11 @@ public sealed class Notificacion : AggregateRoot
             ahoraUtc);
     }
 
+    public static PrioridadNotificacion CalcularPrioridadRecordatorio(int diasRestantes) =>
+        diasRestantes <= 2
+            ? PrioridadNotificacion.Alta
+            : PrioridadNotificacion.Normal;
+
     public void MarcarEnviada(DateTimeOffset ahoraUtc, Guid? actorId = null)
     {
         EstadoEnvio = EstadoEnvioNotificacion.Enviada;
@@ -139,6 +145,9 @@ public sealed class Notificacion : AggregateRoot
         FechaEnvio = ahoraUtc.ToUniversalTime();
         ActualizarAuditoria(actorId ?? UsuarioSistema.Id, ahoraUtc);
     }
+
+    public void MarcarFallidaPorDestinatarioSinCorreo(DateTimeOffset ahoraUtc, Guid? actorId = null) =>
+        MarcarFallida(DetalleDestinatarioSinCorreo, ahoraUtc, actorId);
 
     public void MarcarFallida(string detalleError, DateTimeOffset ahoraUtc, Guid? actorId = null)
     {

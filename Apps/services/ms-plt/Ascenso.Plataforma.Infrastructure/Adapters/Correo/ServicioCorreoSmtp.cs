@@ -43,8 +43,20 @@ internal sealed partial class ServicioCorreoSmtp : IServicioCorreoElectronico
             cliente.Credentials = new NetworkCredential(_opciones.Usuario, _opciones.Contrasena ?? string.Empty);
         }
 
-        await cliente.SendMailAsync(mensaje, ct);
-        LogCorreoEnviado(_logger, destinatarioCorreo, _opciones.Host, _opciones.Puerto);
+        try
+        {
+            await cliente.SendMailAsync(mensaje, ct);
+            LogCorreoEnviado(_logger, destinatarioCorreo, _opciones.Host, _opciones.Puerto);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            LogErrorEnvioCorreo(_logger, _opciones.Host, _opciones.Puerto, ex);
+            throw;
+        }
     }
 
     internal static MailMessage ConstruirMensaje(
@@ -78,4 +90,10 @@ internal sealed partial class ServicioCorreoSmtp : IServicioCorreoElectronico
         Level = LogLevel.Information,
         Message = "Correo enviado a {Destinatario} mediante {Host}:{Puerto}.")]
     private static partial void LogCorreoEnviado(ILogger logger, string destinatario, string host, int puerto);
+
+    [LoggerMessage(
+        EventId = 3103,
+        Level = LogLevel.Warning,
+        Message = "Error al enviar correo mediante servidor SMTP {Host}:{Puerto}. La notificación quedará marcada como fallida.")]
+    private static partial void LogErrorEnvioCorreo(ILogger logger, string host, int puerto, Exception excepcion);
 }

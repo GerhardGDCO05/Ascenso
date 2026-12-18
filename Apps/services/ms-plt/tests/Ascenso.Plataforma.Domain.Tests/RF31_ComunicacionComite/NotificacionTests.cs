@@ -99,46 +99,52 @@ public sealed class NotificacionTests
     }
 
     // HU 31.1 (RF-31): Rechaza textos que excedan los límites máximos de columna.
-    [Fact]
-    public void CrearParaComite_ConTextosQueExcedenLongitudMaxima_LanzaNotificacionComiteInvalida()
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void CrearParaComite_ConTextoQueExcedeLongitudMaxima_LanzaNotificacionComiteInvalida(
+        bool tituloExcedido,
+        bool urlExcedida)
     {
         // Arrange
         var reloj = new FakeTimeProvider(ComunicacionComiteMother.FechaBaseUtc);
-        var urlExcedida = new string('a', Notificacion.LongitudMaximaUrlAccion + 1);
-        var tituloExcedido = new string('t', Notificacion.LongitudMaximaTitulo + 1);
+        var titulo = tituloExcedido ? new string('t', Notificacion.LongitudMaximaTitulo + 1) : "Título";
+        var url = urlExcedida ? new string('a', Notificacion.LongitudMaximaUrlAccion + 1) : null;
 
         // Act
-        var accionTitulo = () => Notificacion.CrearParaComite(
+        var accion = () => Notificacion.CrearParaComite(
             UuidV7.Nuevo(reloj.GetUtcNow()),
             ComunicacionComiteMother.EvaluadorId,
             TipoHitoNotificacion.AsignacionComite,
             PrioridadNotificacion.Normal,
-            tituloExcedido,
+            titulo,
             "Mensaje",
             null,
-            null,
-            Notificacion.EntidadTipoConvocatoria,
-            ComunicacionComiteMother.ConvocatoriaId,
-            UsuarioSistema.Id,
-            reloj.GetUtcNow());
-
-        var accionUrl = () => Notificacion.CrearParaComite(
-            UuidV7.Nuevo(reloj.GetUtcNow()),
-            ComunicacionComiteMother.EvaluadorId,
-            TipoHitoNotificacion.AsignacionComite,
-            PrioridadNotificacion.Normal,
-            "Título",
-            "Mensaje",
-            null,
-            urlExcedida,
+            url,
             Notificacion.EntidadTipoConvocatoria,
             ComunicacionComiteMother.ConvocatoriaId,
             UsuarioSistema.Id,
             reloj.GetUtcNow());
 
         // Assert
-        accionTitulo.Should().Throw<NotificacionComiteInvalidaException>();
-        accionUrl.Should().Throw<NotificacionComiteInvalidaException>();
+        accion.Should().Throw<NotificacionComiteInvalidaException>();
+    }
+
+    // HU 31.2 (RF-31): Recordatorios con 2 días o menos tienen prioridad Alta; mayores a 2 días, Normal.
+    [Theory]
+    [InlineData(1, PrioridadNotificacion.Alta)]
+    [InlineData(2, PrioridadNotificacion.Alta)]
+    [InlineData(3, PrioridadNotificacion.Normal)]
+    [InlineData(5, PrioridadNotificacion.Normal)]
+    public void CalcularPrioridadRecordatorio_SegunDiasRestantes_RetornaPrioridadEsperada(
+        int diasRestantes,
+        PrioridadNotificacion prioridadEsperada)
+    {
+        // Arrange & Act
+        var prioridad = Notificacion.CalcularPrioridadRecordatorio(diasRestantes);
+
+        // Assert
+        prioridad.Should().Be(prioridadEsperada);
     }
 
     // HU 31.1 (RF-31): MarcarEnviada actualiza estado, intentos, fecha de envío y limpia error previo.
@@ -161,25 +167,54 @@ public sealed class NotificacionTests
         notificacion.DetalleErrorEnvio.Should().BeNull();
     }
 
-    // HU 31.1 (RF-31): MarcarFallida conserva el detalle truncado a 500 caracteres y usa código por defecto si viene vacío.
+    // HU 31.1 (RF-31): MarcarFallida trunca el detalle a 500 caracteres e incrementa intentos.
     [Fact]
-    public void MarcarFallida_ConErrorExtensoOVacio_RegistraFallidaConDetalleAcotado()
+    public void MarcarFallida_ConErrorExtenso_TruncaDetalleALongitudMaxima()
     {
         // Arrange
         var reloj = new FakeTimeProvider(ComunicacionComiteMother.FechaBaseUtc);
-        var notificacionA = ComunicacionComiteMother.CrearNotificacion(ahoraUtc: reloj.GetUtcNow());
-        var notificacionB = ComunicacionComiteMother.CrearNotificacion(ahoraUtc: reloj.GetUtcNow());
+        var notificacion = ComunicacionComiteMother.CrearNotificacion(ahoraUtc: reloj.GetUtcNow());
         var errorExtenso = new string('x', Notificacion.LongitudMaximaDetalleError + 40);
 
         // Act
-        notificacionA.MarcarFallida(errorExtenso, reloj.GetUtcNow());
-        notificacionB.MarcarFallida("   ", reloj.GetUtcNow());
+        notificacion.MarcarFallida(errorExtenso, reloj.GetUtcNow());
 
         // Assert
-        notificacionA.EstadoEnvio.Should().Be(EstadoEnvioNotificacion.Fallida);
-        notificacionA.IntentosEnvio.Should().Be(1);
-        notificacionA.DetalleErrorEnvio.Should().HaveLength(Notificacion.LongitudMaximaDetalleError);
-        notificacionB.DetalleErrorEnvio.Should().Be("ERROR_ENVIO_CORREO");
+        notificacion.EstadoEnvio.Should().Be(EstadoEnvioNotificacion.Fallida);
+        notificacion.IntentosEnvio.Should().Be(1);
+        notificacion.DetalleErrorEnvio.Should().HaveLength(Notificacion.LongitudMaximaDetalleError);
+    }
+
+    // HU 31.1 (RF-31): MarcarFallida con detalle vacío registra el código genérico por defecto.
+    [Fact]
+    public void MarcarFallida_ConDetalleVacio_RegistraCodigoErrorPorDefecto()
+    {
+        // Arrange
+        var reloj = new FakeTimeProvider(ComunicacionComiteMother.FechaBaseUtc);
+        var notificacion = ComunicacionComiteMother.CrearNotificacion(ahoraUtc: reloj.GetUtcNow());
+
+        // Act
+        notificacion.MarcarFallida("   ", reloj.GetUtcNow());
+
+        // Assert
+        notificacion.EstadoEnvio.Should().Be(EstadoEnvioNotificacion.Fallida);
+        notificacion.DetalleErrorEnvio.Should().Be("ERROR_ENVIO_CORREO");
+    }
+
+    // HU 31.1 (RF-31): MarcarFallidaPorDestinatarioSinCorreo deja la notificación con el detalle contractual.
+    [Fact]
+    public void MarcarFallidaPorDestinatarioSinCorreo_RegistraEstadoFallidaYDetalleContractual()
+    {
+        // Arrange
+        var reloj = new FakeTimeProvider(ComunicacionComiteMother.FechaBaseUtc);
+        var notificacion = ComunicacionComiteMother.CrearNotificacion(ahoraUtc: reloj.GetUtcNow());
+
+        // Act
+        notificacion.MarcarFallidaPorDestinatarioSinCorreo(reloj.GetUtcNow());
+
+        // Assert
+        notificacion.EstadoEnvio.Should().Be(EstadoEnvioNotificacion.Fallida);
+        notificacion.DetalleErrorEnvio.Should().Be(Notificacion.DetalleDestinatarioSinCorreo);
     }
 
     // HU 31.1 (RF-31): El propietario puede marcar su notificación como leída de forma idempotente.

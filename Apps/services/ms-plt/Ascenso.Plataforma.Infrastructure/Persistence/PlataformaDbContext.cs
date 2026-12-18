@@ -78,8 +78,17 @@ public sealed class PlataformaDbContext : DbContext, IUnitOfWork
         }
 
         await using var transaccion = await Database.BeginTransactionAsync(cancellationToken);
-        await operacion(cancellationToken);
-        await transaccion.CommitAsync(cancellationToken);
+        try
+        {
+            await operacion(cancellationToken);
+            await transaccion.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            await transaccion.RollbackAsync(CancellationToken.None);
+            ChangeTracker.Clear();
+            throw;
+        }
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
