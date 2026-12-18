@@ -1,8 +1,10 @@
 using Ascenso.Plataforma.Api.Configuracion;
+using Ascenso.Plataforma.Api.Hubs;
 using Ascenso.Plataforma.Api.Middlewares;
 using Ascenso.Plataforma.Api.Seguridad;
 using Ascenso.Plataforma.Application;
 using Ascenso.Plataforma.Application.Interfaces;
+using Ascenso.Plataforma.Application.Mensajeria.Interfaces;
 using Ascenso.Plataforma.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -45,6 +47,9 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IUsuarioActual, UsuarioActualJwt>();
 builder.Services.AddSingleton(OpcionesSeguridadPlataforma.Leer(builder.Configuration));
 builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<IRegistroPresenciaConsultas, RegistroPresenciaConsultasEnMemoria>();
+builder.Services.AddScoped<INotificadorTiempoRealConsulta, NotificadorTiempoRealConsultasSignalR>();
 
 var keycloakAuthority = builder.Configuration["Keycloak:Authority"];
 var keycloakAudience = builder.Configuration["Keycloak:Audience"];
@@ -74,6 +79,23 @@ builder.Services
             RoleClaimType = "roles",
             ValidateIssuer = !string.IsNullOrWhiteSpace(keycloakAuthority),
             ValidateAudience = !string.IsNullOrWhiteSpace(keycloakAudience)
+        };
+
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var ruta = context.HttpContext.Request.Path;
+
+                if (!string.IsNullOrEmpty(accessToken)
+                    && ruta.StartsWithSegments(ConsultasHub.Ruta, StringComparison.OrdinalIgnoreCase))
+                {
+                    context.Token = accessToken;
+                }
+
+                return Task.CompletedTask;
+            }
         };
     });
 
@@ -115,6 +137,11 @@ builder.Services.AddCors(options =>
         policy.WithOrigins(allowedOrigins)
             .AllowAnyHeader()
             .AllowAnyMethod();
+
+        if (allowedOrigins.Length > 0)
+        {
+            policy.AllowCredentials();
+        }
     });
 });
 
@@ -141,6 +168,7 @@ app.MapGet("/health", () => Results.Ok(new { estado = "saludable", servicio = "m
     .AllowAnonymous();
 
 app.MapControllers();
+app.MapHub<ConsultasHub>(ConsultasHub.Ruta);
 app.UsarHangfirePlataforma();
 
 app.Run();

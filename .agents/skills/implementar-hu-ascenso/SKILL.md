@@ -81,6 +81,11 @@ Revisar `git status`, `git diff` y todos los archivos nuevos/modificados contras
   - Diff incremental en colecciones EF Core (evitar `Clear()` + recrear instancias rastreadas con la misma PK).
   - Preservación de atributos y roles técnicos nativos en Keycloak (`default-roles-*`, `offline_access`, `uma_authorization`).
   - Seguridad PBAC (sin roles quemados en `[Authorize]`) y verificación 2FA cuando aplique.
+- **Auditoría contra el estándar de pruebas (`docs/est_ndar_de_testing_net_ddd_hexagonal .md`):**
+  - Respeto estricto a la pirámide (Dominio puro en memoria por la raíz del agregado, Aplicación con Fakes/Stubs entrantes sin `Verify` en consultas y Spies solo en comandos salientes, Infraestructura/API contra BD real/WireMock/bus).
+  - Una sola regla por prueba con nomenclatura descriptiva (`Metodo_Escenario_ResultadoEsperado` o `Debe_..._Cuando_...`), sin `if`/`for`/`try/catch` ni estado `static` mutable compartido.
+  - Cobertura explícita de valores límite exactos (antes del borde, **en el borde exacto** y pasando el borde) y de **prioridad entre reglas** cuando se violan varias a la vez.
+  - Aserciones con valores literales fijos (sin recalcular fórmulas como `.AddMinutes(...)` en el `Assert`) y validación de excepciones por tipo/código HTTP o de dominio (nunca por texto literal del mensaje).
 
 ### 2. Resolución de hallazgos
 - Si se encuentran discrepancias o bugs de robustez:

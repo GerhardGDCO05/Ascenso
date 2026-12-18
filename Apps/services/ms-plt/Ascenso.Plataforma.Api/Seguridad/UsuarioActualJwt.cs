@@ -16,14 +16,14 @@ public sealed class UsuarioActualJwt : IUsuarioActual
     }
 
     public bool EstaAutenticado
-        => (_httpContextAccessor.HttpContext?.User?.Identity?.IsAuthenticated ?? false)
+        => (ObtenerPrincipal()?.Identity?.IsAuthenticated ?? false)
             && UsuarioId != Guid.Empty;
 
     public Guid UsuarioId
     {
         get
         {
-            var usuario = _httpContextAccessor.HttpContext?.User;
+            var usuario = ObtenerPrincipal();
             if (usuario?.Identity?.IsAuthenticated != true)
             {
                 return Guid.Empty;
@@ -37,4 +37,44 @@ public sealed class UsuarioActualJwt : IUsuarioActual
                 : Guid.Empty;
         }
     }
+
+    public IReadOnlyCollection<string> Roles
+    {
+        get
+        {
+            var usuario = ObtenerPrincipal();
+            if (usuario?.Identity?.IsAuthenticated != true)
+            {
+                return [];
+            }
+
+            return usuario.FindAll("roles")
+                .Concat(usuario.FindAll(ClaimTypes.Role))
+                .SelectMany(claim => VerificadorSegundoFactorJwt.ExtraerValores(claim.Value))
+                .Select(valor => valor.Trim().ToUpperInvariant())
+                .Where(valor => !string.IsNullOrWhiteSpace(valor))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+        }
+    }
+
+    public Guid? PostulanteId
+    {
+        get
+        {
+            var usuario = ObtenerPrincipal();
+            if (usuario?.Identity?.IsAuthenticated != true)
+            {
+                return null;
+            }
+
+            var valor = usuario.FindFirst("postulante_id")?.Value;
+            return Guid.TryParse(valor, out var postulanteId) && postulanteId != Guid.Empty
+                ? postulanteId
+                : null;
+        }
+    }
+
+    private ClaimsPrincipal? ObtenerPrincipal()
+        => ContextoPrincipalSignalR.Actual ?? _httpContextAccessor.HttpContext?.User;
 }

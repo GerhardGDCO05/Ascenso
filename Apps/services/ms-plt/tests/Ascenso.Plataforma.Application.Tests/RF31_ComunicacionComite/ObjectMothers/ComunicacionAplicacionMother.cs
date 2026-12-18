@@ -31,6 +31,10 @@ internal sealed class UsuarioActualFijo(Guid usuarioId, bool estaAutenticado = t
     public bool EstaAutenticado => estaAutenticado;
 
     public Guid UsuarioId => usuarioId;
+
+    public IReadOnlyCollection<string> Roles => [];
+
+    public Guid? PostulanteId => null;
 }
 
 /// <summary>

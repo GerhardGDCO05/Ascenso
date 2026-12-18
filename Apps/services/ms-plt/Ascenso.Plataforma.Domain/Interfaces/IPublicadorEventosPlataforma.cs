@@ -1,4 +1,5 @@
 using Ascenso.Plataforma.Domain.Identidad.Eventos;
+using Ascenso.Plataforma.Domain.Mensajeria.Eventos;
 using Ascenso.Plataforma.Domain.Rbac.Eventos;
 
 namespace Ascenso.Plataforma.Domain.Interfaces;
@@ -17,4 +18,8 @@ public interface IPublicadorEventosPlataforma
         CancellationToken ct = default);
 
     Task PublicarUsuarioInternoDesactivadoAsync(UsuarioInternoDesactivadoEvento evento, CancellationToken ct = default);
+
+    Task PublicarConsultaCreadaAsync(ConsultaCreadaEvento evento, CancellationToken ct = default);
+
+    Task PublicarMensajeConsultaEnviadoAsync(MensajeConsultaEnviadoEvento evento, CancellationToken ct = default);
 }

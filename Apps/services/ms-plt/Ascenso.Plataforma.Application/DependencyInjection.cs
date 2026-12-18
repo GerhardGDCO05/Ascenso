@@ -13,6 +13,12 @@ using Ascenso.Plataforma.Application.Identidad.Comandos.DesactivarUsuarioInterno
 using Ascenso.Plataforma.Application.Identidad.Comandos.RegistrarUsuarioInterno;
 using Ascenso.Plataforma.Application.Identidad.Consultas.ListarUsuariosInternos;
 using Ascenso.Plataforma.Application.Identidad.Consultas.ObtenerUsuarioInterno;
+using Ascenso.Plataforma.Application.Mensajeria.Comandos.CrearConsulta;
+using Ascenso.Plataforma.Application.Mensajeria.Comandos.EnviarMensajeConsulta;
+using Ascenso.Plataforma.Application.Mensajeria.Consultas.ListarMisConsultas;
+using Ascenso.Plataforma.Application.Mensajeria.Consultas.ObtenerConsulta;
+using Ascenso.Plataforma.Application.Mensajeria.Consultas.SincronizarMensajesConsulta;
+using Ascenso.Plataforma.Application.Mensajeria.Opciones;
 using Ascenso.Plataforma.Application.Rbac.Comandos.ActualizarRol;
 using Ascenso.Plataforma.Application.Rbac.Comandos.CrearRol;
 using Ascenso.Plataforma.Application.Rbac.Comandos.EliminarRol;
@@ -57,6 +63,13 @@ public static class DependencyInjection
         services.AddScoped<ObtenerConfiguracionRecordatoriosComiteQueryHandler>();
         services.AddScoped<ListarMisNotificacionesQueryHandler>();
         services.AddScoped<MarcarNotificacionLeidaCommandHandler>();
+
+        services.TryAddSingleton(new OpcionesMensajeriaConsultas());
+        services.AddScoped<CrearConsultaCommandHandler>();
+        services.AddScoped<EnviarMensajeConsultaCommandHandler>();
+        services.AddScoped<ListarMisConsultasQueryHandler>();
+        services.AddScoped<ObtenerConsultaQueryHandler>();
+        services.AddScoped<SincronizarMensajesConsultaQueryHandler>();
 
         return services;
     }

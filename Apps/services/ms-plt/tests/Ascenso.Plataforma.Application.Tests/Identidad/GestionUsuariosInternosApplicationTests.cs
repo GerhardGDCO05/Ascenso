@@ -17,6 +17,7 @@ using Ascenso.Plataforma.Domain.Identidad.Entidades;
 using Ascenso.Plataforma.Domain.Identidad.Enums;
 using Ascenso.Plataforma.Domain.Identidad.Eventos;
 using Ascenso.Plataforma.Domain.Interfaces;
+using Ascenso.Plataforma.Domain.Mensajeria.Eventos;
 using Ascenso.Plataforma.Domain.Rbac.Agregados;
 using Ascenso.Plataforma.Domain.Rbac.Entidades;
 using Ascenso.Plataforma.Domain.Rbac.Eventos;
@@ -520,6 +521,10 @@ public sealed class GestionUsuariosInternosApplicationTests
         public bool EstaAutenticado => usuarioId != Guid.Empty;
 
         public Guid UsuarioId => usuarioId;
+
+        public IReadOnlyCollection<string> Roles => [];
+
+        public Guid? PostulanteId => null;
     }
 
     private sealed class FakePermisoRepository(IReadOnlyList<Permiso> permisos) : IPermisoRepository
@@ -763,6 +768,12 @@ public sealed class GestionUsuariosInternosApplicationTests
             UsuariosDesactivados.Add(evento);
             return Task.CompletedTask;
         }
+
+        public Task PublicarConsultaCreadaAsync(ConsultaCreadaEvento evento, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task PublicarMensajeConsultaEnviadoAsync(MensajeConsultaEnviadoEvento evento, CancellationToken ct = default)
+            => Task.CompletedTask;
     }
 
     private sealed class SpyRegistradorFalloAuditoria : IRegistradorFalloAuditoria
