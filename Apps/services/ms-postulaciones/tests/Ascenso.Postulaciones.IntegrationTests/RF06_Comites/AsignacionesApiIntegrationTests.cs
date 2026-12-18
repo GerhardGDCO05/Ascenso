@@ -12,6 +12,7 @@ using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Excepciones;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Domain.Interfaces.Contratos;
+using Ascenso.Postulaciones.Domain.Postulaciones.Agregados;
 using Ascenso.Postulaciones.IntegrationTests.Compartido;
 using FluentAssertions;
 using NSubstitute;
@@ -53,7 +54,6 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
     {
         // Arrange (Stubs de repositorios + Mock de unidad de trabajo + reloj fijo)
         var coordinadorId = UuidV7.Nuevo();
-        var postulacionId = UuidV7.Nuevo();
         var evaluador1Id = UuidV7.Nuevo();
         var evaluador2Id = UuidV7.Nuevo();
         var comite = ComiteEvaluador.Crear(
@@ -64,9 +64,13 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
             _fechaBaseUtc.AddHours(-1),
             coordinadorId);
         var miembro2 = comite.AgregarMiembro(evaluador2Id, TipoEvaluador.Externo, _fechaBaseUtc.AddMinutes(-30), coordinadorId);
+        var postulacion = SemillaPostulacionEvaluacionHelper.CrearEnMemoria(comite.ConvocatoriaId, comite.ProgramaBecaId);
+        var postulacionId = postulacion.Id;
 
         var repoComites = Substitute.For<IComiteEvaluadorRepository>();
         repoComites.ObtenerPorIdAsync(comite.Id, Arg.Any<CancellationToken>()).Returns(comite);
+
+        var repoPostulaciones = CrearRepoPostulaciones(postulacion);
 
         var repoAsignaciones = Substitute.For<IAsignacionEvaluacionRepository>();
         repoAsignaciones.ListarVigentesPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>()).Returns([]);
@@ -77,6 +81,7 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
             servicios =>
             {
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoComites);
+                PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoPostulaciones);
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoAsignaciones);
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
             },
@@ -130,7 +135,6 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
     {
         // Arrange (Stubs con comité de 3 miembros y cargas 4, 1 y 0 + Mock de unidad de trabajo)
         var coordinadorId = UuidV7.Nuevo();
-        var postulacionId = UuidV7.Nuevo();
         var comite = ComiteEvaluador.Crear(
             UuidV7.Nuevo(),
             UuidV7.Nuevo(),
@@ -141,9 +145,13 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
         var miembro1 = comite.Miembros.Single();
         var miembro2 = comite.AgregarMiembro(UuidV7.Nuevo(), TipoEvaluador.Interno, _fechaBaseUtc.AddMinutes(-30), coordinadorId);
         var miembro3 = comite.AgregarMiembro(UuidV7.Nuevo(), TipoEvaluador.Externo, _fechaBaseUtc.AddMinutes(-20), coordinadorId);
+        var postulacion = SemillaPostulacionEvaluacionHelper.CrearEnMemoria(comite.ConvocatoriaId, comite.ProgramaBecaId);
+        var postulacionId = postulacion.Id;
 
         var repoComites = Substitute.For<IComiteEvaluadorRepository>();
         repoComites.ObtenerPorIdAsync(comite.Id, Arg.Any<CancellationToken>()).Returns(comite);
+
+        var repoPostulaciones = CrearRepoPostulaciones(postulacion);
 
         var repoAsignaciones = Substitute.For<IAsignacionEvaluacionRepository>();
         repoAsignaciones.ListarVigentesPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>()).Returns([]);
@@ -160,6 +168,7 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
             servicios =>
             {
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoComites);
+                PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoPostulaciones);
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoAsignaciones);
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
             },
@@ -335,7 +344,9 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
     {
         // Arrange (Stubs sin excepción previa + Mocks de persistencia + reloj fijo)
         var coordinadorId = UuidV7.Nuevo();
-        var postulacionId = UuidV7.Nuevo();
+        var postulacion = SemillaPostulacionEvaluacionHelper.CrearEnMemoria(UuidV7.Nuevo());
+        var postulacionId = postulacion.Id;
+        var repoPostulaciones = CrearRepoPostulaciones(postulacion);
         var repoExcepciones = Substitute.For<IExcepcionEvaluadorUnicoRepository>();
         var repoAsignaciones = Substitute.For<IAsignacionEvaluacionRepository>();
         var uow = Substitute.For<IUnitOfWork>();
@@ -348,6 +359,7 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
         using var fabrica = _fabricaBase.ConConfiguracion(
             servicios =>
             {
+                PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoPostulaciones);
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoExcepciones);
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoAsignaciones);
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
@@ -422,9 +434,8 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
     [Fact]
     public async Task FlujoExcepcionEvaluadorUnicoHttp_SinExcepcionRechaza422YLuegoAutorizaYAsignaUnEvaluador()
     {
-        // Arrange (Fake en memoria para excepción + Stubs de comité y asignaciones + reloj fijo)
+        // Arrange (Fake en memoria para excepción + Stubs de comité, postulación y asignaciones + reloj fijo)
         var coordinadorId = UuidV7.Nuevo();
-        var postulacionId = UuidV7.Nuevo();
         var evaluadorUnicoId = UuidV7.Nuevo();
         var comite = ComiteEvaluador.Crear(
             UuidV7.Nuevo(),
@@ -433,11 +444,15 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
             evaluadorUnicoId,
             _fechaBaseUtc.AddHours(-1),
             coordinadorId);
+        var postulacion = SemillaPostulacionEvaluacionHelper.CrearEnMemoria(comite.ConvocatoriaId, comite.ProgramaBecaId);
+        var postulacionId = postulacion.Id;
 
         AutorizacionExcepcionEvaluadorUnico? excepcionPersistida = null;
 
         var repoComites = Substitute.For<IComiteEvaluadorRepository>();
         repoComites.ObtenerPorIdAsync(comite.Id, Arg.Any<CancellationToken>()).Returns(comite);
+
+        var repoPostulaciones = CrearRepoPostulaciones(postulacion);
 
         var repoAsignaciones = Substitute.For<IAsignacionEvaluacionRepository>();
         repoAsignaciones.ListarVigentesPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>()).Returns([]);
@@ -454,6 +469,7 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
             servicios =>
             {
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoComites);
+                PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoPostulaciones);
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoAsignaciones);
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoExcepciones);
             },
@@ -506,7 +522,9 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
     {
         // Arrange (Stubs sin excepción previa + Mock de unidad de trabajo)
         var direccionId = UuidV7.Nuevo();
-        var postulacionId = UuidV7.Nuevo();
+        var postulacion = SemillaPostulacionEvaluacionHelper.CrearEnMemoria(UuidV7.Nuevo());
+        var postulacionId = postulacion.Id;
+        var repoPostulaciones = CrearRepoPostulaciones(postulacion);
         var repoExcepciones = Substitute.For<IExcepcionEvaluadorUnicoRepository>();
         var repoAsignaciones = Substitute.For<IAsignacionEvaluacionRepository>();
         var uow = Substitute.For<IUnitOfWork>();
@@ -519,6 +537,7 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
         using var fabrica = _fabricaBase.ConConfiguracion(
             servicios =>
             {
+                PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoPostulaciones);
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoExcepciones);
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoAsignaciones);
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
@@ -545,8 +564,11 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
     {
         // Arrange (Stubs indicando conflicto de interés del decisor + Mock de unidad de trabajo)
         var coordinadorId = UuidV7.Nuevo();
-        var postulacionId = UuidV7.Nuevo();
         var convocatoriaId = UuidV7.Nuevo();
+        var postulacion = SemillaPostulacionEvaluacionHelper.CrearEnMemoria(convocatoriaId);
+        var postulacionId = postulacion.Id;
+
+        var repoPostulaciones = CrearRepoPostulaciones(postulacion);
 
         var repoExcepciones = Substitute.For<IExcepcionEvaluadorUnicoRepository>();
         repoExcepciones.ObtenerPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
@@ -555,10 +577,6 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
         var repoAsignaciones = Substitute.For<IAsignacionEvaluacionRepository>();
         repoAsignaciones.ListarVigentesPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
             .Returns([]);
-
-        var consultaContexto = Substitute.For<IConsultaContextoConflictoInteresRepository>();
-        consultaContexto.ObtenerConvocatoriaIdPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
-            .Returns(convocatoriaId);
 
         var verificadorConflicto = Substitute.For<IVerificadorConflictoInteresDecisor>();
         verificadorConflicto.TieneConflictoEnPostulacionesAsync(
@@ -572,9 +590,9 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
 
         using var fabrica = _fabricaBase.ConConfiguracion(servicios =>
         {
+            PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoPostulaciones);
             PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoExcepciones);
             PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoAsignaciones);
-            PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, consultaContexto);
             PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, verificadorConflicto);
             PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
         });
@@ -617,7 +635,7 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
         await uow.DidNotReceiveWithAnyArgs().GuardarCambiosAsync(default);
     }
 
-    // HU 6.2 y HU 6.3 (RF-06): Los errores de negocio de asignaciones y excepciones se traducen a 404, 409 y 422 sin persistir.
+    // HU 6.2 y HU 6.3 (RF-06 / INT-12): Los errores de negocio de asignaciones y excepciones se traducen a 404, 409 y 422 sin persistir.
     [Theory]
     [MemberData(nameof(EscenariosTraduccionErroresDominio))]
     public async Task ErroresDominioHttp_AlFallarOperacionDeAsignaciones_TraduceACodigoHttpYNegocioEsperados(
@@ -632,10 +650,6 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
         var evaluador1Id = UuidV7.Nuevo();
         var evaluador2Id = UuidV7.Nuevo();
         var evaluadorConflictoId = UuidV7.Nuevo();
-        var postulacionVaciaId = UuidV7.Nuevo();
-        var postulacionConDosVigentesId = UuidV7.Nuevo();
-        var postulacionConExcepcionId = UuidV7.Nuevo();
-        var postulacionConConflictoId = UuidV7.Nuevo();
 
         var comiteActivo = ComiteEvaluador.Crear(
             UuidV7.Nuevo(),
@@ -648,25 +662,50 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
         var miembro2 = comiteActivo.AgregarMiembro(evaluador2Id, TipoEvaluador.Externo, _fechaBaseUtc.AddMinutes(-30), coordinadorId);
         comiteActivo.AgregarMiembro(evaluadorConflictoId, TipoEvaluador.Externo, _fechaBaseUtc.AddMinutes(-20), coordinadorId);
 
-        var comiteInactivo = CrearComiteInactivo(coordinadorId, evaluador1Id, evaluador2Id);
+        var comiteInactivo = CrearComiteInactivo(
+            comiteActivo.ConvocatoriaId,
+            coordinadorId,
+            evaluador1Id,
+            evaluador2Id);
+
+        var postulacionVacia = SemillaPostulacionEvaluacionHelper.CrearEnMemoria(
+            comiteActivo.ConvocatoriaId,
+            comiteActivo.ProgramaBecaId);
+        var postulacionConDosVigentes = SemillaPostulacionEvaluacionHelper.CrearEnMemoria(
+            comiteActivo.ConvocatoriaId,
+            comiteActivo.ProgramaBecaId);
+        var postulacionConExcepcion = SemillaPostulacionEvaluacionHelper.CrearEnMemoria(
+            comiteActivo.ConvocatoriaId,
+            comiteActivo.ProgramaBecaId);
+        var postulacionConConflicto = SemillaPostulacionEvaluacionHelper.CrearEnMemoria(
+            comiteActivo.ConvocatoriaId,
+            comiteActivo.ProgramaBecaId);
+        var postulacionOtraConvocatoria = SemillaPostulacionEvaluacionHelper.CrearEnMemoria(
+            UuidV7.Nuevo(),
+            comiteActivo.ProgramaBecaId);
+        var postulacionNoEnEvaluacion = SemillaPostulacionEvaluacionHelper.CrearEnMemoria(
+            comiteActivo.ConvocatoriaId,
+            comiteActivo.ProgramaBecaId,
+            EstadoPostulacion.EnVerificacion);
+        var postulacionInexistenteId = UuidV7.Nuevo();
 
         var asignacionPrevia1 = AsignacionEvaluacion.Crear(
             comiteActivo,
             miembro1.Id,
-            postulacionConDosVigentesId,
+            postulacionConDosVigentes.Id,
             _fechaBaseUtc.AddMinutes(-10),
             _fechaLimiteValidaUtc,
             coordinadorId);
         var asignacionPrevia2 = AsignacionEvaluacion.Crear(
             comiteActivo,
             miembro2.Id,
-            postulacionConDosVigentesId,
+            postulacionConDosVigentes.Id,
             _fechaBaseUtc.AddMinutes(-9),
             _fechaLimiteValidaUtc,
             coordinadorId);
 
         var excepcionExistente = AutorizacionExcepcionEvaluadorUnico.Crear(
-            postulacionConExcepcionId,
+            postulacionConExcepcion.Id,
             "Justificación previa registrada para la postulación.",
             _fechaBaseUtc.AddMinutes(-5),
             coordinadorId,
@@ -677,21 +716,31 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
         repoComites.ObtenerPorIdAsync(comiteInactivo.Id, Arg.Any<CancellationToken>()).Returns(comiteInactivo);
         repoComites.ObtenerPorIdAsync(_idComiteRuta, Arg.Any<CancellationToken>()).Returns((ComiteEvaluador?)null);
 
+        var repoPostulaciones = CrearRepoPostulaciones(
+            postulacionVacia,
+            postulacionConDosVigentes,
+            postulacionConExcepcion,
+            postulacionConConflicto,
+            postulacionOtraConvocatoria,
+            postulacionNoEnEvaluacion);
+        repoPostulaciones.ObtenerPorIdAsync(postulacionInexistenteId, Arg.Any<CancellationToken>())
+            .Returns((Postulacion?)null);
+
         var repoAsignaciones = Substitute.For<IAsignacionEvaluacionRepository>();
-        repoAsignaciones.ListarVigentesPorPostulacionAsync(postulacionVaciaId, Arg.Any<CancellationToken>()).Returns([]);
-        repoAsignaciones.ListarVigentesPorPostulacionAsync(postulacionConExcepcionId, Arg.Any<CancellationToken>()).Returns([]);
-        repoAsignaciones.ListarVigentesPorPostulacionAsync(postulacionConConflictoId, Arg.Any<CancellationToken>()).Returns([]);
-        repoAsignaciones.ListarVigentesPorPostulacionAsync(postulacionConDosVigentesId, Arg.Any<CancellationToken>())
+        repoAsignaciones.ListarVigentesPorPostulacionAsync(postulacionVacia.Id, Arg.Any<CancellationToken>()).Returns([]);
+        repoAsignaciones.ListarVigentesPorPostulacionAsync(postulacionConExcepcion.Id, Arg.Any<CancellationToken>()).Returns([]);
+        repoAsignaciones.ListarVigentesPorPostulacionAsync(postulacionConConflicto.Id, Arg.Any<CancellationToken>()).Returns([]);
+        repoAsignaciones.ListarVigentesPorPostulacionAsync(postulacionConDosVigentes.Id, Arg.Any<CancellationToken>())
             .Returns([asignacionPrevia1, asignacionPrevia2]);
 
         var repoExcepciones = Substitute.For<IExcepcionEvaluadorUnicoRepository>();
-        repoExcepciones.ObtenerPorPostulacionAsync(postulacionConExcepcionId, Arg.Any<CancellationToken>())
+        repoExcepciones.ObtenerPorPostulacionAsync(postulacionConExcepcion.Id, Arg.Any<CancellationToken>())
             .Returns(excepcionExistente);
         repoExcepciones.ObtenerPorPostulacionAsync(_idPostulacionRuta, Arg.Any<CancellationToken>())
             .Returns((AutorizacionExcepcionEvaluadorUnico?)null);
 
         var repoConflictos = Substitute.For<IConflictoInteresRepository>();
-        repoConflictos.ListarUsuariosConConflictoPorPostulacionAsync(postulacionConConflictoId, Arg.Any<CancellationToken>())
+        repoConflictos.ListarUsuariosConConflictoPorPostulacionAsync(postulacionConConflicto.Id, Arg.Any<CancellationToken>())
             .Returns([evaluadorConflictoId]);
 
         var uow = Substitute.For<IUnitOfWork>();
@@ -700,6 +749,7 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
             servicios =>
             {
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoComites);
+                PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoPostulaciones);
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoAsignaciones);
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoExcepciones);
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoConflictos);
@@ -715,10 +765,13 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
             ["{evaluador1Id}"] = evaluador1Id.ToString(),
             ["{evaluador2Id}"] = evaluador2Id.ToString(),
             ["{evaluadorConflictoId}"] = evaluadorConflictoId.ToString(),
-            ["{postulacionVaciaId}"] = postulacionVaciaId.ToString(),
-            ["{postulacionConDosVigentesId}"] = postulacionConDosVigentesId.ToString(),
-            ["{postulacionConExcepcionId}"] = postulacionConExcepcionId.ToString(),
-            ["{postulacionConConflictoId}"] = postulacionConConflictoId.ToString()
+            ["{postulacionVaciaId}"] = postulacionVacia.Id.ToString(),
+            ["{postulacionConDosVigentesId}"] = postulacionConDosVigentes.Id.ToString(),
+            ["{postulacionConExcepcionId}"] = postulacionConExcepcion.Id.ToString(),
+            ["{postulacionConConflictoId}"] = postulacionConConflicto.Id.ToString(),
+            ["{postulacionInexistenteId}"] = postulacionInexistenteId.ToString(),
+            ["{postulacionOtraConvocatoriaId}"] = postulacionOtraConvocatoria.Id.ToString(),
+            ["{postulacionNoEnEvaluacionId}"] = postulacionNoEnEvaluacion.Id.ToString()
         };
 
         var ruta = ResolverMarcadores(plantillaRuta, marcadores);
@@ -808,7 +861,12 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
             { "POST", "/api/v1/asignaciones-evaluacion", """{"comiteId":"{comiteActivoId}","postulacionId":"{postulacionVaciaId}","fechaLimiteEvaluacion":"2026-11-24T14:45:00Z","usuariosEvaluadoresIds":["{evaluador1Id}","{evaluador2Id}"]}""", HttpStatusCode.UnprocessableEntity, AsignacionEvaluacionInvalidaException.CodigoError },
             { "POST", "/api/v1/asignaciones-evaluacion", """{"comiteId":"{comiteInactivoId}","postulacionId":"{postulacionVaciaId}","fechaLimiteEvaluacion":"2026-12-04T15:00:00Z","usuariosEvaluadoresIds":["{evaluador1Id}","{evaluador2Id}"]}""", HttpStatusCode.UnprocessableEntity, ComiteInactivoException.CodigoError },
             { "POST", "/api/v1/asignaciones-evaluacion", """{"comiteId":"{comiteActivoId}","postulacionId":"{postulacionConConflictoId}","fechaLimiteEvaluacion":"2026-12-04T15:00:00Z","usuariosEvaluadoresIds":["{evaluador1Id}","{evaluadorConflictoId}"]}""", HttpStatusCode.UnprocessableEntity, EvaluadorConConflictoInteresException.CodigoError },
-            { "POST", "/api/v1/asignaciones-evaluacion/postulaciones/{postulacionConDosVigentesId}/excepcion-evaluador-unico", PayloadExcepcionValidoJson, HttpStatusCode.UnprocessableEntity, ExcepcionEvaluadorUnicoNoAplicableException.CodigoError }
+            { "POST", "/api/v1/asignaciones-evaluacion/postulaciones/{postulacionConDosVigentesId}/excepcion-evaluador-unico", PayloadExcepcionValidoJson, HttpStatusCode.UnprocessableEntity, ExcepcionEvaluadorUnicoNoAplicableException.CodigoError },
+            { "POST", "/api/v1/asignaciones-evaluacion", """{"comiteId":"{comiteActivoId}","postulacionId":"{postulacionInexistenteId}","fechaLimiteEvaluacion":"2026-12-04T15:00:00Z","usuariosEvaluadoresIds":["{evaluador1Id}","{evaluador2Id}"]}""", HttpStatusCode.NotFound, PostulacionNoEncontradaException.CodigoError },
+            { "POST", "/api/v1/asignaciones-evaluacion", """{"comiteId":"{comiteActivoId}","postulacionId":"{postulacionOtraConvocatoriaId}","fechaLimiteEvaluacion":"2026-12-04T15:00:00Z","usuariosEvaluadoresIds":["{evaluador1Id}","{evaluador2Id}"]}""", HttpStatusCode.UnprocessableEntity, AsignacionEvaluacionInvalidaException.CodigoError },
+            { "POST", "/api/v1/asignaciones-evaluacion", """{"comiteId":"{comiteActivoId}","postulacionId":"{postulacionNoEnEvaluacionId}","fechaLimiteEvaluacion":"2026-12-04T15:00:00Z","usuariosEvaluadoresIds":["{evaluador1Id}","{evaluador2Id}"]}""", HttpStatusCode.Conflict, PostulacionNoEnEvaluacionException.CodigoError },
+            { "POST", "/api/v1/asignaciones-evaluacion/postulaciones/{postulacionInexistenteId}/excepcion-evaluador-unico", PayloadExcepcionValidoJson, HttpStatusCode.NotFound, PostulacionNoEncontradaException.CodigoError },
+            { "POST", "/api/v1/asignaciones-evaluacion/postulaciones/{postulacionNoEnEvaluacionId}/excepcion-evaluador-unico", PayloadExcepcionValidoJson, HttpStatusCode.Conflict, PostulacionNoEnEvaluacionException.CodigoError }
         };
 
     public static TheoryData<string, string, string?> TodasLasRutasDeAsignaciones()
@@ -844,14 +902,26 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
             { RolDireccion, "GET", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", null }
         };
 
+    private static IPostulacionRepository CrearRepoPostulaciones(params Postulacion[] postulaciones)
+    {
+        var repo = Substitute.For<IPostulacionRepository>();
+        foreach (var postulacion in postulaciones)
+        {
+            repo.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        }
+
+        return repo;
+    }
+
     private static ComiteEvaluador CrearComiteInactivo(
+        Guid convocatoriaId,
         Guid coordinadorId,
         Guid evaluador1Id,
         Guid evaluador2Id)
     {
         var comite = ComiteEvaluador.Crear(
             UuidV7.Nuevo(),
-            UuidV7.Nuevo(),
+            convocatoriaId,
             "Comité Inactivo",
             evaluador1Id,
             _fechaBaseUtc.AddHours(-1),

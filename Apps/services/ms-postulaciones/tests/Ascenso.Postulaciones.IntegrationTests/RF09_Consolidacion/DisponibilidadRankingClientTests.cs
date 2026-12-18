@@ -47,7 +47,7 @@ public sealed class DisponibilidadRankingClientTests
         // Assert
         urisCapturadas.Select(u => u.ToString()).Should().Equal(
             $"http://ms-prg.local/internal/v1/convocatorias/{convocatoriaId:D}",
-            $"http://ms-prg.local/api/v1/programas/{programaId:D}/balance");
+            $"http://ms-prg.local/internal/v1/programas/{programaId:D}/disponibilidad");
         resultado.Should().NotBeNull();
         resultado!.ConvocatoriaId.Should().Be(convocatoriaId);
         resultado.ProgramaBecaId.Should().Be(programaId);
@@ -81,7 +81,7 @@ public sealed class DisponibilidadRankingClientTests
 
         var sut = CrearSut(
             CrearEnrutadorRespuestas(urisCapturadas, jsonConvocatoria, HttpStatusCode.OK, jsonDisponibilidad),
-            rutaDisponibilidad: "/internal/v1/programas/{programaId}/disponibilidad");
+            rutaDisponibilidad: "/internal/v2/programas/{programaId}/disponibilidad-personalizada");
 
         // Act
         var resultado = await sut.ObtenerDisponibilidadPorConvocatoriaAsync(convocatoriaId);
@@ -89,7 +89,7 @@ public sealed class DisponibilidadRankingClientTests
         // Assert
         urisCapturadas.Select(u => u.ToString()).Should().Equal(
             $"http://ms-prg.local/internal/v1/convocatorias/{convocatoriaId:D}",
-            $"http://ms-prg.local/internal/v1/programas/{programaId:D}/disponibilidad");
+            $"http://ms-prg.local/internal/v2/programas/{programaId:D}/disponibilidad-personalizada");
         resultado.Should().NotBeNull();
         resultado!.CuposDisponiblesEfectivos.Should().Be(3);
         resultado.PresupuestoDisponibleBruto.Should().Be(10000.00m);

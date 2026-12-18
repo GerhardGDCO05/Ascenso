@@ -21,6 +21,7 @@ using Ascenso.Postulaciones.Domain.Rubricas.Agregados;
 using Ascenso.Postulaciones.Domain.Rubricas.Entidades;
 using Ascenso.Postulaciones.Infrastructure;
 using Ascenso.Postulaciones.Infrastructure.Adapters;
+using Ascenso.Postulaciones.Infrastructure.Adapters.Mensajeria;
 using Ascenso.Postulaciones.Infrastructure.Persistence;
 using Ascenso.Postulaciones.Infrastructure.Persistence.Repositorios;
 using Ascenso.Postulaciones.IntegrationTests.Compartido;
@@ -241,8 +242,6 @@ public sealed class ConsolidacionPostgreSqlTests
         var convocatoriaId = UuidV7.Nuevo();
         var coordinadorId = UuidV7.Nuevo();
         var evaluadorId = UuidV7.Nuevo();
-        var postulacionAntesId = UuidV7.Nuevo();
-        var postulacionDespuesId = UuidV7.Nuevo();
         var fechaInicio = _fechaBaseUtc.AddHours(3);
 
         var rubrica = RubricaEvaluacion.Crear(programaBecaId, convocatoriaId, "Rúbrica Excepción", fechaInicio, coordinadorId);
@@ -251,11 +250,33 @@ public sealed class ConsolidacionPostgreSqlTests
 
         var comite = ComiteEvaluador.Crear(programaBecaId, convocatoriaId, "Comité Excepción", evaluadorId, fechaInicio.AddMinutes(3), coordinadorId);
         var miembro = comite.Miembros.Single();
-        var asignacionAntes = AsignacionEvaluacion.Crear(comite, miembro.Id, postulacionAntesId, fechaInicio.AddMinutes(4), fechaInicio.AddDays(7), coordinadorId);
-        var asignacionDespues = AsignacionEvaluacion.Crear(comite, miembro.Id, postulacionDespuesId, fechaInicio.AddMinutes(5), fechaInicio.AddDays(7), coordinadorId);
+
+        Guid postulacionAntesId;
+        Guid postulacionDespuesId;
+        AsignacionEvaluacion asignacionAntes;
+        AsignacionEvaluacion asignacionDespues;
 
         await using (var contextoSemilla = _fixture.CrearContexto())
         {
+            var postulacionAntes = await SemillaPostulacionEvaluacionHelper.SembrarAsync(
+                contextoSemilla,
+                convocatoriaId,
+                programaBecaId,
+                EstadoPostulacion.EnEvaluacion,
+                fechaInicio.AddMinutes(-20));
+            var postulacionDespues = await SemillaPostulacionEvaluacionHelper.SembrarAsync(
+                contextoSemilla,
+                convocatoriaId,
+                programaBecaId,
+                EstadoPostulacion.EnEvaluacion,
+                fechaInicio.AddMinutes(-15));
+
+            postulacionAntesId = postulacionAntes.Id;
+            postulacionDespuesId = postulacionDespues.Id;
+
+            asignacionAntes = AsignacionEvaluacion.Crear(comite, miembro.Id, postulacionAntesId, fechaInicio.AddMinutes(4), fechaInicio.AddDays(7), coordinadorId);
+            asignacionDespues = AsignacionEvaluacion.Crear(comite, miembro.Id, postulacionDespuesId, fechaInicio.AddMinutes(5), fechaInicio.AddDays(7), coordinadorId);
+
             contextoSemilla.Rubricas.Add(rubrica);
             contextoSemilla.ComitesEvaluadores.Add(comite);
             contextoSemilla.AsignacionesEvaluacion.AddRange(asignacionAntes, asignacionDespues);
@@ -808,6 +829,7 @@ public sealed class ConsolidacionPostgreSqlTests
             new ConsultaRubricaParaEvaluacionRepository(contexto),
             new BloqueadorRubricaEvaluacionAdapter(new RubricaRepository(contexto), timeProvider),
             consolidadorConBarrera,
+            new PublicadorEventosComiteSinOperacion(),
             contexto,
             new EnviarEvaluacionDefinitivaCommandValidator(),
             timeProvider);
@@ -883,6 +905,7 @@ public sealed class ConsolidacionPostgreSqlTests
             new ConsultaRubricaParaEvaluacionRepository(contexto),
             new BloqueadorRubricaEvaluacionAdapter(new RubricaRepository(contexto), timeProvider),
             new ConsolidadorPostulacionEvaluacionAdapter(consolidarHandler),
+            new PublicadorEventosComiteSinOperacion(),
             contexto,
             new EnviarEvaluacionDefinitivaCommandValidator(),
             timeProvider);
@@ -904,11 +927,11 @@ public sealed class ConsolidacionPostgreSqlTests
 
         return new AutorizarExcepcionEvaluadorUnicoCommandHandler(
             new UsuarioActualFijo(coordinadorId),
+            new PostulacionRepository(contexto),
             new ExcepcionEvaluadorUnicoRepository(contexto),
             new AsignacionEvaluacionRepository(contexto),
             new ConsolidadorPostulacionEvaluacionAdapter(consolidarHandler),
             new VerificadorConflictoInteresDecisor(contexto),
-            new ConsultaContextoConflictoInteresRepository(contexto),
             contexto,
             new AutorizarExcepcionEvaluadorUnicoCommandValidator(),
             timeProvider);

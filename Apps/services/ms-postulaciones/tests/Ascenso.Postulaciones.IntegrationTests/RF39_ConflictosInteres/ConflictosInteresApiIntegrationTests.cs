@@ -971,15 +971,27 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
     public async Task RegistrarConflictoHttp_ConAsignacionManualPosteriorEnRf06_ExcluyeConflictuadoYCierraReemplazoPendiente()
     {
         // Arrange
+        var programaId = UuidV7.Nuevo();
         var convocatoriaId = UuidV7.Nuevo();
-        var postulacionId = UuidV7.Nuevo();
         var coordinadorId = UuidV7.Nuevo();
         var evaluadorA = UuidV7.Nuevo();
         var evaluadorB = UuidV7.Nuevo();
         var evaluadorNuevoD = UuidV7.Nuevo();
 
+        Guid postulacionId;
+        await using (var contextoPostulacion = _fixture.CrearContexto())
+        {
+            var postulacion = await SemillaPostulacionEvaluacionHelper.SembrarAsync(
+                contextoPostulacion,
+                convocatoriaId,
+                programaId,
+                EstadoPostulacion.EnEvaluacion,
+                _fechaBaseUtc.AddHours(-4));
+            postulacionId = postulacion.Id;
+        }
+
         var (_, _, comite, _) = await SembrarBaseEvaluacionAsync(
-            UuidV7.Nuevo(),
+            programaId,
             convocatoriaId,
             postulacionId,
             coordinadorId,
@@ -1250,8 +1262,6 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
         var programaId = UuidV7.Nuevo();
         var convocatoriaExcepcionId = UuidV7.Nuevo();
         var convocatoriaCasoLimiteId = UuidV7.Nuevo();
-        var postulacionP = UuidV7.Nuevo();
-        var postulacionQ = UuidV7.Nuevo();
         var postulacionCasoLimiteP = UuidV7.Nuevo();
         var postulacionEmpateR = UuidV7.Nuevo();
         var coordinadorId = UuidV7.Nuevo();
@@ -1266,8 +1276,27 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
             coordinadorId);
         var miembro1 = comite.Miembros.Single();
 
+        Guid postulacionP;
+        Guid postulacionQ;
+
         await using (var contextoSemilla = _fixture.CrearContexto())
         {
+            var entidadP = await SemillaPostulacionEvaluacionHelper.SembrarAsync(
+                contextoSemilla,
+                convocatoriaExcepcionId,
+                programaId,
+                EstadoPostulacion.EnEvaluacion,
+                _fechaBaseUtc.AddHours(-4));
+            var entidadQ = await SemillaPostulacionEvaluacionHelper.SembrarAsync(
+                contextoSemilla,
+                convocatoriaExcepcionId,
+                programaId,
+                EstadoPostulacion.EnEvaluacion,
+                _fechaBaseUtc.AddHours(-3));
+
+            postulacionP = entidadP.Id;
+            postulacionQ = entidadQ.Id;
+
             contextoSemilla.ComitesEvaluadores.Add(comite);
             contextoSemilla.AsignacionesEvaluacion.AddRange(
                 AsignacionEvaluacion.Crear(comite, miembro1.Id, postulacionP, _fechaBaseUtc.AddHours(-1), _fechaBaseUtc.AddDays(5), coordinadorId),

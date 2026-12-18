@@ -1,5 +1,5 @@
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.MarcarPlazoComiteCumplido;
-using Ascenso.Plataforma.Application.IntegracionEventos;
+using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Contratos;
 using MassTransit;
 using Microsoft.Extensions.Logging;
 
@@ -9,7 +9,7 @@ namespace Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Consumidores;
 /// Consumidor MassTransit del evento <c>AsignacionEvaluacionDesasignadaPorConflicto</c> publicado por <c>MS-POS</c> (RF-39 / HU 31.2).
 /// </summary>
 public sealed partial class AsignacionEvaluacionDesasignadaPorConflictoConsumidor
-    : IConsumer<EventoIntegracion<AsignacionEvaluacionDesasignadaPorConflictoPayload>>
+    : IConsumer<AsignacionEvaluacionDesasignadaPorConflictoMensaje>
 {
     private readonly MarcarPlazoComiteCumplidoCommandHandler _handler;
     private readonly ILogger<AsignacionEvaluacionDesasignadaPorConflictoConsumidor> _logger;
@@ -25,7 +25,7 @@ public sealed partial class AsignacionEvaluacionDesasignadaPorConflictoConsumido
     }
 
     public async Task Consume(
-        ConsumeContext<EventoIntegracion<AsignacionEvaluacionDesasignadaPorConflictoPayload>> context)
+        ConsumeContext<AsignacionEvaluacionDesasignadaPorConflictoMensaje> context)
     {
         ArgumentNullException.ThrowIfNull(context);
 

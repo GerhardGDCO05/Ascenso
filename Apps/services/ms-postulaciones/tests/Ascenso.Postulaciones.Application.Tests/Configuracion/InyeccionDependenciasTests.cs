@@ -41,6 +41,7 @@ using Ascenso.Postulaciones.Application.Evaluaciones.Consultas.ObtenerMiEvaluaci
 using Ascenso.Postulaciones.Application.Evaluaciones.Consultas.ObtenerMisEvaluaciones;
 using Ascenso.Postulaciones.Application.Evaluaciones.Interfaces;
 using Ascenso.Postulaciones.Application.Evaluaciones.Servicios;
+using Ascenso.Postulaciones.Application.IntegracionEventos;
 using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Application.ListaEspera.Comandos.PromoverCandidatoListaEspera;
 using Ascenso.Postulaciones.Application.ListaEspera.Comandos.RegistrarVacanteLiberada;
@@ -111,6 +112,8 @@ public sealed class InyeccionDependenciasTests
         servicios.AddSingleton(Substitute.For<IBorradorPostulacionRepository>());
         servicios.AddSingleton(Substitute.For<IPostulacionRepository>());
         servicios.AddSingleton(Substitute.For<IPublicadorEventosPostulacion>());
+        servicios.AddSingleton(Substitute.For<IConsultaCodigoExpedientePostulacion>());
+        servicios.AddSingleton(Substitute.For<IPublicadorEventosComite>());
         servicios.AddSingleton(Substitute.For<IAlmacenamientoArchivosBorrador>());
         servicios.AddSingleton(Substitute.For<IProgramasClient>());
         servicios.AddSingleton(Substitute.For<IBecasActivasClient>());

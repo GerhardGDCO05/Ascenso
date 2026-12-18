@@ -1,4 +1,5 @@
 using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
+using Ascenso.Postulaciones.Application.IntegracionEventos;
 using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -55,6 +56,8 @@ public sealed class EnsambladoApiTests : IClassFixture<WebApplicationFactory<Pro
                 servicios.AddSingleton(Substitute.For<IAlmacenamientoArchivosBorrador>());
                 servicios.AddSingleton(Substitute.For<IPostulacionRepository>());
                 servicios.AddSingleton(Substitute.For<IPublicadorEventosPostulacion>());
+                servicios.AddSingleton(Substitute.For<IConsultaCodigoExpedientePostulacion>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosComite>());
                 servicios.AddSingleton(Substitute.For<IBorradorPostulacionRepository>());
                 servicios.AddSingleton(Substitute.For<IProgramasClient>());
                 servicios.AddSingleton(Substitute.For<IBecasActivasClient>());

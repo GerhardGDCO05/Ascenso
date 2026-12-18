@@ -3,6 +3,7 @@ using Ascenso.Postulaciones.Application.ConflictosInteres.Comandos.AsignarDelega
 using Ascenso.Postulaciones.Application.ConflictosInteres.Comandos.RegistrarConflictoInteres;
 using Ascenso.Postulaciones.Application.ConflictosInteres.DTOs;
 using Ascenso.Postulaciones.Application.Consolidacion.Interfaces;
+using Ascenso.Postulaciones.Application.IntegracionEventos;
 using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Domain.Asignaciones.Agregados;
 using Ascenso.Postulaciones.Domain.Borradores.Agregados;
@@ -22,6 +23,7 @@ using Ascenso.Postulaciones.Domain.Postulantes.Agregados;
 using Ascenso.Postulaciones.Domain.Postulantes.ObjetosValor;
 using Ascenso.Postulaciones.Domain.Rubricas.Agregados;
 using Ascenso.Postulaciones.Infrastructure.Adapters;
+using Ascenso.Postulaciones.Infrastructure.Adapters.Mensajeria;
 using Ascenso.Postulaciones.Infrastructure.Persistence;
 using Ascenso.Postulaciones.Infrastructure.Persistence.Repositorios;
 using Ascenso.Postulaciones.IntegrationTests.Compartido;
@@ -847,6 +849,32 @@ public sealed class ConflictoInteresPostgreSqlTests
         persistido.IpOrigen.Should().Be("203.0.113.77");
     }
 
+    // INT-05 / INT-16 (RF-06, RF-39 -> RF-31): ConsultaCodigoExpedientePostulacionRepository lee CodigoPostulacion con AsNoTracking y retorna el GUID canónico si la fila no existe.
+    [Fact]
+    public async Task ConsultaCodigoExpediente_ConPostulacionSembradaEInexistente_RetornaCodigoOFallbackCanonico()
+    {
+        // Arrange
+        var convocatoriaId = UuidV7.Nuevo();
+        var postulacionSembradaId = await SembrarPostulacionRealAsync(convocatoriaId);
+        var postulacionInexistenteId = UuidV7.Nuevo();
+
+        await using var contexto = _fixture.CrearContexto();
+        var sut = new ConsultaCodigoExpedientePostulacionRepository(contexto);
+
+        // Act
+        var codigoExistente = await sut.ObtenerCodigoOAlternativoAsync(postulacionSembradaId);
+        var codigoFallback = await sut.ObtenerCodigoOAlternativoAsync(postulacionInexistenteId);
+        var accionVacio = () => sut.ObtenerCodigoOAlternativoAsync(Guid.Empty);
+
+        // Assert
+        codigoExistente.Should().StartWith("POST-");
+        codigoExistente.Length.Should().BeLessThanOrEqualTo(40);
+        codigoFallback.Should().Be(postulacionInexistenteId.ToString("D"));
+        codigoFallback.Length.Should().Be(36);
+        await accionVacio.Should().ThrowAsync<ArgumentException>();
+        contexto.ChangeTracker.Entries().Should().BeEmpty();
+    }
+
     private static Task InvocarGuardaIdentificadorVacioAsync(ConflictoInteresRepository repo, string caso)
         => caso switch
         {
@@ -1120,6 +1148,8 @@ public sealed class ConflictoInteresPostgreSqlTests
         servicios.AddScoped<IVerificadorConflictoInteresDecisor, VerificadorConflictoInteresDecisor>();
         servicios.AddScoped<IPublicadorAuditoria, PublicadorAuditoriaSinOperacion>();
         servicios.AddScoped<IRegistradorFalloAuditoria, RegistradorFalloAuditoriaLogger>();
+        servicios.AddScoped<IConsultaCodigoExpedientePostulacion, ConsultaCodigoExpedientePostulacionRepository>();
+        servicios.AddScoped<IPublicadorEventosComite, PublicadorEventosComiteSinOperacion>();
         servicios.AddSingleton(Substitute.For<IConsolidadorPostulacionEvaluacion>());
         servicios.AddSingleton<TimeProvider>(new FakeTimeProvider(instanteUtc));
         return servicios.BuildServiceProvider();
@@ -1148,6 +1178,8 @@ public sealed class ConflictoInteresPostgreSqlTests
             sp.GetRequiredService<IConsolidadorPostulacionEvaluacion>(),
             sp.GetRequiredService<IPublicadorAuditoria>(),
             sp.GetRequiredService<IRegistradorFalloAuditoria>(),
+            sp.GetRequiredService<IConsultaCodigoExpedientePostulacion>(),
+            sp.GetRequiredService<IPublicadorEventosComite>(),
             sp.GetRequiredService<IUnitOfWork>(),
             new RegistrarConflictoInteresCommandValidator(),
             sp.GetRequiredService<TimeProvider>());
@@ -1217,6 +1249,8 @@ public sealed class ConflictoInteresPostgreSqlTests
             Substitute.For<IConsolidadorPostulacionEvaluacion>(),
             new PublicadorAuditoriaSinOperacion(),
             Substitute.For<IRegistradorFalloAuditoria>(),
+            new ConsultaCodigoExpedientePostulacionRepository(contexto),
+            new PublicadorEventosComiteSinOperacion(),
             contexto,
             new RegistrarConflictoInteresCommandValidator(),
             new FakeTimeProvider(instanteUtc));

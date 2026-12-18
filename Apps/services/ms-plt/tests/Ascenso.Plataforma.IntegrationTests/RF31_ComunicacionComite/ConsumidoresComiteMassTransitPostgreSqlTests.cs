@@ -4,6 +4,7 @@ using Ascenso.Plataforma.Application.IntegracionEventos;
 using Ascenso.Plataforma.Domain.Comunicaciones.Enums;
 using Ascenso.Plataforma.Infrastructure;
 using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Consumidores;
+using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Contratos;
 using Ascenso.Plataforma.Infrastructure.Persistence;
 using Ascenso.Plataforma.IntegrationTests.Persistencia;
 using FluentAssertions;
@@ -69,13 +70,14 @@ public sealed class ConsumidoresComiteMassTransitPostgreSqlTests(PostgreSqlFixtu
         var harness = provider.GetRequiredService<ITestHarness>();
         await harness.Start();
 
-        var mensajeAsignacion = new EventoIntegracion<EvaluadoresAsignadosAPostulacionPayload>
+        var mensajeAsignacion = new EvaluadoresAsignadosAPostulacionMensaje
         {
             EventId = eventoAsignacionId,
             OccurredAt = _fechaBaseUtc,
             CorrelationId = Guid.CreateVersion7(),
             Producer = "ms-postulaciones",
             AggregateId = convocatoriaId,
+            AggregateVersion = 1,
             Payload = new EvaluadoresAsignadosAPostulacionPayload
             {
                 ConvocatoriaId = convocatoriaId,
@@ -93,7 +95,7 @@ public sealed class ConsumidoresComiteMassTransitPostgreSqlTests(PostgreSqlFixtu
 
         // Act: publicar evento asignación dos veces con el mismo MessageId = eventId
         await harness.Bus.Publish(mensajeAsignacion, ctx => ctx.MessageId = eventoAsignacionId);
-        (await harness.Consumed.Any<EventoIntegracion<EvaluadoresAsignadosAPostulacionPayload>>(
+        (await harness.Consumed.Any<EvaluadoresAsignadosAPostulacionMensaje>(
             m => m.Context.MessageId == eventoAsignacionId)).Should().BeTrue();
 
         await harness.Bus.Publish(mensajeAsignacion, ctx => ctx.MessageId = eventoAsignacionId);
@@ -102,13 +104,14 @@ public sealed class ConsumidoresComiteMassTransitPostgreSqlTests(PostgreSqlFixtu
         // Act: publicar EvaluacionCompletada sobre asignacion1 y DesasignacionPorConflicto sobre asignacion2
         var eventoCompletadaId = Guid.CreateVersion7();
         await harness.Bus.Publish(
-            new EventoIntegracion<EvaluacionCompletadaPayload>
+            new EvaluacionCompletadaMensaje
             {
                 EventId = eventoCompletadaId,
                 OccurredAt = _fechaBaseUtc.AddHours(1),
                 CorrelationId = Guid.CreateVersion7(),
                 Producer = "ms-postulaciones",
                 AggregateId = asignacion1Id,
+                AggregateVersion = 1,
                 Payload = new EvaluacionCompletadaPayload
                 {
                     AsignacionEvaluacionId = asignacion1Id,
@@ -119,13 +122,14 @@ public sealed class ConsumidoresComiteMassTransitPostgreSqlTests(PostgreSqlFixtu
 
         var eventoDesasignadaId = Guid.CreateVersion7();
         await harness.Bus.Publish(
-            new EventoIntegracion<AsignacionEvaluacionDesasignadaPorConflictoPayload>
+            new AsignacionEvaluacionDesasignadaPorConflictoMensaje
             {
                 EventId = eventoDesasignadaId,
                 OccurredAt = _fechaBaseUtc.AddHours(2),
                 CorrelationId = Guid.CreateVersion7(),
                 Producer = "ms-postulaciones",
                 AggregateId = asignacion2Id,
+                AggregateVersion = 1,
                 Payload = new AsignacionEvaluacionDesasignadaPorConflictoPayload
                 {
                     AsignacionEvaluacionId = asignacion2Id,
@@ -134,9 +138,9 @@ public sealed class ConsumidoresComiteMassTransitPostgreSqlTests(PostgreSqlFixtu
             },
             ctx => ctx.MessageId = eventoDesasignadaId);
 
-        (await harness.Consumed.Any<EventoIntegracion<EvaluacionCompletadaPayload>>(
+        (await harness.Consumed.Any<EvaluacionCompletadaMensaje>(
             m => m.Context.MessageId == eventoCompletadaId)).Should().BeTrue();
-        (await harness.Consumed.Any<EventoIntegracion<AsignacionEvaluacionDesasignadaPorConflictoPayload>>(
+        (await harness.Consumed.Any<AsignacionEvaluacionDesasignadaPorConflictoMensaje>(
             m => m.Context.MessageId == eventoDesasignadaId)).Should().BeTrue();
 
         // Assert
@@ -156,5 +160,26 @@ public sealed class ConsumidoresComiteMassTransitPostgreSqlTests(PostgreSqlFixtu
 
         plazos.Should().HaveCount(2);
         plazos.Should().OnlyContain(p => p.Cumplido && p.FechaCumplimiento != null);
+    }
+
+    // HU 31.1 / HU 31.2 (RF-31 / INT-05, INT-13, INT-16): Verifica que los 3 sobres declaren los MessageUrn compartidos independientes del namespace C#.
+    [Fact]
+    public void SobresComite_AlResolverMessageUrn_RetornanUrnsCompartidosSinNamespace()
+    {
+        // Act
+        var urnAsignados = MessageUrn.ForTypeString<EvaluadoresAsignadosAPostulacionMensaje>();
+        var urnCompletada = MessageUrn.ForTypeString<EvaluacionCompletadaMensaje>();
+        var urnDesasignada = MessageUrn.ForTypeString<AsignacionEvaluacionDesasignadaPorConflictoMensaje>();
+
+        // Assert
+        urnAsignados.Should().Be("urn:message:ascenso:comite:evaluadores-asignados");
+        urnCompletada.Should().Be("urn:message:ascenso:comite:evaluacion-completada");
+        urnDesasignada.Should().Be("urn:message:ascenso:comite:asignacion-desasignada-conflicto");
+        MessageTypeCache<EvaluadoresAsignadosAPostulacionMensaje>.MessageTypeNames
+            .Should().ContainSingle().Which.Should().Be("urn:message:ascenso:comite:evaluadores-asignados");
+        MessageTypeCache<EvaluacionCompletadaMensaje>.MessageTypeNames
+            .Should().ContainSingle().Which.Should().Be("urn:message:ascenso:comite:evaluacion-completada");
+        MessageTypeCache<AsignacionEvaluacionDesasignadaPorConflictoMensaje>.MessageTypeNames
+            .Should().ContainSingle().Which.Should().Be("urn:message:ascenso:comite:asignacion-desasignada-conflicto");
     }
 }

@@ -1,5 +1,5 @@
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.MarcarPlazoComiteCumplido;
-using Ascenso.Plataforma.Application.IntegracionEventos;
+using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Contratos;
 using MassTransit;
 using Microsoft.Extensions.Logging;
 
@@ -9,7 +9,7 @@ namespace Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Consumidores;
 /// Consumidor MassTransit del evento <c>EvaluacionCompletada</c> publicado por <c>MS-POS</c> (HU 31.2).
 /// </summary>
 public sealed partial class EvaluacionCompletadaConsumidor
-    : IConsumer<EventoIntegracion<EvaluacionCompletadaPayload>>
+    : IConsumer<EvaluacionCompletadaMensaje>
 {
     private readonly MarcarPlazoComiteCumplidoCommandHandler _handler;
     private readonly ILogger<EvaluacionCompletadaConsumidor> _logger;
@@ -24,7 +24,7 @@ public sealed partial class EvaluacionCompletadaConsumidor
         _logger = logger;
     }
 
-    public async Task Consume(ConsumeContext<EventoIntegracion<EvaluacionCompletadaPayload>> context)
+    public async Task Consume(ConsumeContext<EvaluacionCompletadaMensaje> context)
     {
         ArgumentNullException.ThrowIfNull(context);
 

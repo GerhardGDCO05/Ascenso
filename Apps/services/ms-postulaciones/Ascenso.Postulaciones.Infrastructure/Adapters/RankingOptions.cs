@@ -7,7 +7,7 @@ public sealed class RankingOptions
 {
     public const string Seccion = "Ranking";
 
-    public const string RutaDisponibilidadProgramaPorDefecto = "api/v1/programas/{programaId}/balance";
+    public const string RutaDisponibilidadProgramaPorDefecto = "internal/v1/programas/{programaId}/disponibilidad";
 
     public const string RutaDetalleProgramaPorDefecto = "api/v1/programas/{programaId}";
 

@@ -2,6 +2,7 @@ using Ascenso.Postulaciones.Application.Common;
 using Ascenso.Postulaciones.Application.Consolidacion.Interfaces;
 using Ascenso.Postulaciones.Application.Evaluaciones.DTOs;
 using Ascenso.Postulaciones.Application.Evaluaciones.Interfaces;
+using Ascenso.Postulaciones.Application.IntegracionEventos;
 using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Excepciones;
@@ -20,6 +21,7 @@ public sealed class EnviarEvaluacionDefinitivaCommandHandler
     private readonly IConsultaRubricaParaEvaluacionRepository _rubricaRepository;
     private readonly IBloqueadorRubricaEvaluacion _bloqueadorRubrica;
     private readonly IConsolidadorPostulacionEvaluacion _consolidadorPostulacion;
+    private readonly IPublicadorEventosComite _publicadorEventosComite;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IValidator<EnviarEvaluacionDefinitivaCommand> _validator;
     private readonly TimeProvider _timeProvider;
@@ -33,6 +35,7 @@ public sealed class EnviarEvaluacionDefinitivaCommandHandler
         IConsultaRubricaParaEvaluacionRepository rubricaRepository,
         IBloqueadorRubricaEvaluacion bloqueadorRubrica,
         IConsolidadorPostulacionEvaluacion consolidadorPostulacion,
+        IPublicadorEventosComite publicadorEventosComite,
         IUnitOfWork unitOfWork,
         IValidator<EnviarEvaluacionDefinitivaCommand> validator,
         TimeProvider timeProvider)
@@ -45,6 +48,8 @@ public sealed class EnviarEvaluacionDefinitivaCommandHandler
         _rubricaRepository = rubricaRepository ?? throw new ArgumentNullException(nameof(rubricaRepository));
         _bloqueadorRubrica = bloqueadorRubrica ?? throw new ArgumentNullException(nameof(bloqueadorRubrica));
         _consolidadorPostulacion = consolidadorPostulacion ?? throw new ArgumentNullException(nameof(consolidadorPostulacion));
+        _publicadorEventosComite = publicadorEventosComite
+            ?? throw new ArgumentNullException(nameof(publicadorEventosComite));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _validator = validator ?? throw new ArgumentNullException(nameof(validator));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
@@ -110,6 +115,14 @@ public sealed class EnviarEvaluacionDefinitivaCommandHandler
                         rubrica.Id,
                         ct);
                 }
+            },
+            cancellationToken);
+
+        await _publicadorEventosComite.PublicarEvaluacionCompletadaAsync(
+            new EvaluacionCompletadaPayload
+            {
+                AsignacionEvaluacionId = asignacion.Id,
+                EvaluadorId = asignacion.UsuarioEvaluadorId
             },
             cancellationToken);
 

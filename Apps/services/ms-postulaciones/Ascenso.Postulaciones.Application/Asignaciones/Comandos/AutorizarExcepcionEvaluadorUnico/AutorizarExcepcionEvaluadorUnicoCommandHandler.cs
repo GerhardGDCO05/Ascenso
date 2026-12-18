@@ -4,6 +4,7 @@ using Ascenso.Postulaciones.Application.Consolidacion.Interfaces;
 using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Domain.Asignaciones.Servicios;
 using Ascenso.Postulaciones.Domain.Comun;
+using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Excepciones;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using FluentValidation;
@@ -13,34 +14,33 @@ namespace Ascenso.Postulaciones.Application.Asignaciones.Comandos.AutorizarExcep
 public sealed class AutorizarExcepcionEvaluadorUnicoCommandHandler
 {
     private readonly IUsuarioActual _usuarioActual;
+    private readonly IPostulacionRepository _postulacionRepository;
     private readonly IExcepcionEvaluadorUnicoRepository _excepcionRepository;
     private readonly IAsignacionEvaluacionRepository _asignacionRepository;
     private readonly IConsolidadorPostulacionEvaluacion _consolidadorPostulacion;
     private readonly IVerificadorConflictoInteresDecisor _verificadorConflictoInteres;
-    private readonly IConsultaContextoConflictoInteresRepository _consultaContextoRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IValidator<AutorizarExcepcionEvaluadorUnicoCommand> _validator;
     private readonly TimeProvider _timeProvider;
 
     public AutorizarExcepcionEvaluadorUnicoCommandHandler(
         IUsuarioActual usuarioActual,
+        IPostulacionRepository postulacionRepository,
         IExcepcionEvaluadorUnicoRepository excepcionRepository,
         IAsignacionEvaluacionRepository asignacionRepository,
         IConsolidadorPostulacionEvaluacion consolidadorPostulacion,
         IVerificadorConflictoInteresDecisor verificadorConflictoInteres,
-        IConsultaContextoConflictoInteresRepository consultaContextoRepository,
         IUnitOfWork unitOfWork,
         IValidator<AutorizarExcepcionEvaluadorUnicoCommand> validator,
         TimeProvider timeProvider)
     {
         _usuarioActual = usuarioActual ?? throw new ArgumentNullException(nameof(usuarioActual));
+        _postulacionRepository = postulacionRepository ?? throw new ArgumentNullException(nameof(postulacionRepository));
         _excepcionRepository = excepcionRepository ?? throw new ArgumentNullException(nameof(excepcionRepository));
         _asignacionRepository = asignacionRepository ?? throw new ArgumentNullException(nameof(asignacionRepository));
         _consolidadorPostulacion = consolidadorPostulacion ?? throw new ArgumentNullException(nameof(consolidadorPostulacion));
         _verificadorConflictoInteres = verificadorConflictoInteres
             ?? throw new ArgumentNullException(nameof(verificadorConflictoInteres));
-        _consultaContextoRepository = consultaContextoRepository
-            ?? throw new ArgumentNullException(nameof(consultaContextoRepository));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _validator = validator ?? throw new ArgumentNullException(nameof(validator));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
@@ -56,29 +56,32 @@ public sealed class AutorizarExcepcionEvaluadorUnicoCommandHandler
 
         var usuarioId = _usuarioActual.ObtenerUsuarioIdRequerido();
 
+        var postulacion = await _postulacionRepository
+            .ObtenerPorIdAsync(command.PostulacionId, cancellationToken)
+            ?? throw new PostulacionNoEncontradaException(
+                $"No existe la postulación '{command.PostulacionId}'.");
+
+        if (postulacion.Estado != EstadoPostulacion.EnEvaluacion)
+        {
+            throw new PostulacionNoEnEvaluacionException(
+                $"La postulación '{command.PostulacionId}' debe encontrarse en estado EN_EVALUACION para autorizar la excepción de evaluador único.");
+        }
+
         var existente = await _excepcionRepository
             .ObtenerPorPostulacionAsync(command.PostulacionId, cancellationToken);
 
         var vigentes = await _asignacionRepository
             .ListarVigentesPorPostulacionAsync(command.PostulacionId, cancellationToken);
 
-        var convocatoriaId = vigentes.Count > 0
-            ? vigentes[0].ConvocatoriaId
-            : await _consultaContextoRepository
-                .ObtenerConvocatoriaIdPorPostulacionAsync(command.PostulacionId, cancellationToken);
+        var tieneConflicto = await _verificadorConflictoInteres.TieneConflictoEnPostulacionesAsync(
+            postulacion.ConvocatoriaId,
+            usuarioId,
+            [command.PostulacionId],
+            cancellationToken);
 
-        if (convocatoriaId.HasValue)
+        if (tieneConflicto)
         {
-            var tieneConflicto = await _verificadorConflictoInteres.TieneConflictoEnPostulacionesAsync(
-                convocatoriaId.Value,
-                usuarioId,
-                [command.PostulacionId],
-                cancellationToken);
-
-            if (tieneConflicto)
-            {
-                throw new ConflictoInteresDecisorExcepcionEvaluadorUnicoException();
-            }
+            throw new ConflictoInteresDecisorExcepcionEvaluadorUnicoException();
         }
 
         var autorizacion = ServicioExcepcionEvaluadorUnico.Autorizar(
