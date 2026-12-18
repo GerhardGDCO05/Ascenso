@@ -1,5 +1,6 @@
 using Ascenso.Postulaciones.Application.Asignaciones.DTOs;
 using Ascenso.Postulaciones.Application.Common;
+using Ascenso.Postulaciones.Application.IntegracionEventos;
 using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Domain.Asignaciones.Servicios;
 using Ascenso.Postulaciones.Domain.Excepciones;
@@ -18,6 +19,8 @@ public sealed class AsignarEvaluadoresPostulacionCommandHandler
     private readonly IAsignacionEvaluacionRepository _asignacionRepository;
     private readonly IExcepcionEvaluadorUnicoRepository _excepcionRepository;
     private readonly IConflictoInteresRepository _conflictoRepository;
+    private readonly IConsultaCodigoExpedientePostulacion _consultaCodigoExpediente;
+    private readonly IPublicadorEventosComite _publicadorEventosComite;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IValidator<AsignarEvaluadoresPostulacionCommand> _validator;
     private readonly TimeProvider _timeProvider;
@@ -28,6 +31,8 @@ public sealed class AsignarEvaluadoresPostulacionCommandHandler
         IAsignacionEvaluacionRepository asignacionRepository,
         IExcepcionEvaluadorUnicoRepository excepcionRepository,
         IConflictoInteresRepository conflictoRepository,
+        IConsultaCodigoExpedientePostulacion consultaCodigoExpediente,
+        IPublicadorEventosComite publicadorEventosComite,
         IUnitOfWork unitOfWork,
         IValidator<AsignarEvaluadoresPostulacionCommand> validator,
         TimeProvider timeProvider)
@@ -37,6 +42,10 @@ public sealed class AsignarEvaluadoresPostulacionCommandHandler
         _asignacionRepository = asignacionRepository ?? throw new ArgumentNullException(nameof(asignacionRepository));
         _excepcionRepository = excepcionRepository ?? throw new ArgumentNullException(nameof(excepcionRepository));
         _conflictoRepository = conflictoRepository ?? throw new ArgumentNullException(nameof(conflictoRepository));
+        _consultaCodigoExpediente = consultaCodigoExpediente
+            ?? throw new ArgumentNullException(nameof(consultaCodigoExpediente));
+        _publicadorEventosComite = publicadorEventosComite
+            ?? throw new ArgumentNullException(nameof(publicadorEventosComite));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _validator = validator ?? throw new ArgumentNullException(nameof(validator));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
@@ -110,6 +119,32 @@ public sealed class AsignarEvaluadoresPostulacionCommandHandler
         }
 
         await _unitOfWork.GuardarCambiosAsync(cancellationToken);
+
+        var codigoExpediente = EvaluadoresAsignadosAPostulacionPayload.NormalizarCodigoExpediente(
+            await _consultaCodigoExpediente.ObtenerCodigoOAlternativoAsync(command.PostulacionId, cancellationToken),
+            command.PostulacionId);
+
+        var payload = new EvaluadoresAsignadosAPostulacionPayload
+        {
+            ConvocatoriaId = comite.ConvocatoriaId,
+            ProgramaBecaId = comite.ProgramaBecaId,
+            NombrePrograma = comite.Nombre,
+            FechaLimiteEvaluacion = EvaluadoresAsignadosAPostulacionPayload.ConvertirFechaLimiteCaracas(
+                command.FechaLimiteEvaluacion),
+            Motivo = conflictosPendientes.Count > 0
+                ? EvaluadoresAsignadosAPostulacionPayload.MotivoReasignacionConflicto
+                : EvaluadoresAsignadosAPostulacionPayload.MotivoAsignacionInicial,
+            Asignaciones = nuevasAsignaciones
+                .Select(asignacion => new AsignacionEvaluadorPayload
+                {
+                    AsignacionEvaluacionId = asignacion.Id,
+                    EvaluadorId = asignacion.UsuarioEvaluadorId,
+                    CodigoExpediente = codigoExpediente
+                })
+                .ToArray()
+        };
+
+        await _publicadorEventosComite.PublicarEvaluadoresAsignadosAsync(payload, cancellationToken);
 
         return new AsignacionesPostulacionDto(
             command.PostulacionId,

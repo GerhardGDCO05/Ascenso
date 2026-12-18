@@ -5,6 +5,7 @@ using Ascenso.Postulaciones.Application.Evaluaciones.Comandos.EnviarEvaluacionDe
 using Ascenso.Postulaciones.Application.Evaluaciones.Comandos.GuardarBorradorEvaluacion;
 using Ascenso.Postulaciones.Application.Evaluaciones.Interfaces;
 using Ascenso.Postulaciones.Application.Evaluaciones.Servicios;
+using Ascenso.Postulaciones.Application.IntegracionEventos;
 using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Domain.Asignaciones.Agregados;
 using Ascenso.Postulaciones.Domain.Comites.Agregados;
@@ -1078,6 +1079,7 @@ public sealed class EvaluacionPostgreSqlTests
             new ConsultaRubricaParaEvaluacionRepository(contexto),
             bloqueador,
             consolidador,
+            Substitute.For<IPublicadorEventosComite>(),
             contexto,
             new EnviarEvaluacionDefinitivaCommandValidator(),
             timeProvider);

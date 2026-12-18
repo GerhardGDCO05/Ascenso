@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Ascenso.Postulaciones.Application.Asignaciones.Comandos.AsignarEvaluadoresPostulacion;
+using Ascenso.Postulaciones.Application.IntegracionEventos;
 using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Application.Tests.Dobles;
 using Ascenso.Postulaciones.Application.Tests.ObjectMothers;
@@ -45,6 +47,8 @@ public sealed class AsignarEvaluadoresPostulacionCommandHandlerTests
         IAsignacionEvaluacionRepository? repoAsignaciones = null,
         IExcepcionEvaluadorUnicoRepository? repoExcepciones = null,
         IConflictoInteresRepository? repoConflictos = null,
+        IConsultaCodigoExpedientePostulacion? consultaCodigoExpediente = null,
+        IPublicadorEventosComite? publicadorEventosComite = null,
         IUnitOfWork? uow = null) =>
         new(
             usuario ?? CrearUsuarioAutenticado(),
@@ -52,6 +56,8 @@ public sealed class AsignarEvaluadoresPostulacionCommandHandlerTests
             repoAsignaciones ?? Substitute.For<IAsignacionEvaluacionRepository>(),
             repoExcepciones ?? Substitute.For<IExcepcionEvaluadorUnicoRepository>(),
             repoConflictos ?? CrearRepoConflictosVacio(),
+            consultaCodigoExpediente ?? Substitute.For<IConsultaCodigoExpedientePostulacion>(),
+            publicadorEventosComite ?? Substitute.For<IPublicadorEventosComite>(),
             uow ?? Substitute.For<IUnitOfWork>(),
             new AsignarEvaluadoresPostulacionCommandValidator(),
             new FakeTimeProvider(_ahora));
@@ -400,5 +406,182 @@ public sealed class AsignarEvaluadoresPostulacionCommandHandlerTests
         await accion.Should().ThrowAsync<NoAutenticadoException>();
         comitesDummy.ReceivedCalls().Should().BeEmpty();
         await uow.DidNotReceiveWithAnyArgs().GuardarCambiosAsync(default);
+    }
+
+    // INT-05 (RF-06 / RF-31 / RN-PLT-05): Tras confirmar el commit publica un único evento agrupado con motivo ASIGNACION_INICIAL, DateOnly en UTC-4 y cero PII.
+    [Fact]
+    public async Task AsignarEvaluadores_AlConfirmarSinConflictosPendientes_PublicaEventoAgrupadoConFechaCaracasYSinPii()
+    {
+        // Arrange (Stubs de entrada + Spy/Mock del publicador de eventos del comité)
+        var eval1 = UuidV7.Nuevo();
+        var eval2 = UuidV7.Nuevo();
+        var postulacionId = UuidV7.Nuevo();
+        var fechaLimiteBordeCaracas = new DateTimeOffset(2026, 12, 20, 23, 59, 59, TimeSpan.FromHours(-4));
+        var comite = ComiteEvaluadorMother.ActivoConMiembros(
+            jefaturaUsuarioId: eval1,
+            evaluadoresAdicionalesIds: [eval2]);
+
+        var repoComites = Substitute.For<IComiteEvaluadorRepository>();
+        repoComites.ObtenerPorIdAsync(comite.Id, Arg.Any<CancellationToken>()).Returns(comite);
+        var repoAsignaciones = Substitute.For<IAsignacionEvaluacionRepository>();
+        repoAsignaciones.ListarVigentesPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
+            .Returns([]);
+        var repoExcepciones = Substitute.For<IExcepcionEvaluadorUnicoRepository>();
+        repoExcepciones.ObtenerPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
+            .Returns((AutorizacionExcepcionEvaluadorUnico?)null);
+        var consultaCodigo = Substitute.For<IConsultaCodigoExpedientePostulacion>();
+        consultaCodigo.ObtenerCodigoOAlternativoAsync(postulacionId, Arg.Any<CancellationToken>())
+            .Returns("POST-2026-EXP001");
+
+        EvaluadoresAsignadosAPostulacionPayload? payloadCapturado = null;
+        var publicadorComite = Substitute.For<IPublicadorEventosComite>();
+        publicadorComite.PublicarEvaluadoresAsignadosAsync(
+                Arg.Do<EvaluadoresAsignadosAPostulacionPayload>(p => payloadCapturado = p),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        var uow = Substitute.For<IUnitOfWork>();
+        uow.GuardarCambiosAsync(Arg.Any<CancellationToken>()).Returns(2);
+
+        var sut = CrearSut(
+            repoComites: repoComites,
+            repoAsignaciones: repoAsignaciones,
+            repoExcepciones: repoExcepciones,
+            consultaCodigoExpediente: consultaCodigo,
+            publicadorEventosComite: publicadorComite,
+            uow: uow);
+
+        var comando = new AsignarEvaluadoresPostulacionCommand(
+            comite.Id,
+            postulacionId,
+            fechaLimiteBordeCaracas,
+            UsuariosEvaluadoresIds: [eval1, eval2]);
+
+        // Act
+        var dto = await sut.HandleAsync(comando, CancellationToken.None);
+
+        // Assert
+        await uow.Received(1).GuardarCambiosAsync(Arg.Any<CancellationToken>());
+        await publicadorComite.Received(1).PublicarEvaluadoresAsignadosAsync(
+            Arg.Any<EvaluadoresAsignadosAPostulacionPayload>(),
+            Arg.Any<CancellationToken>());
+        payloadCapturado.Should().NotBeNull();
+        payloadCapturado!.ConvocatoriaId.Should().Be(comite.ConvocatoriaId);
+        payloadCapturado.ProgramaBecaId.Should().Be(comite.ProgramaBecaId);
+        payloadCapturado.NombrePrograma.Should().Be(comite.Nombre);
+        payloadCapturado.FechaLimiteEvaluacion.Should().Be(new DateOnly(2026, 12, 20));
+        payloadCapturado.Motivo.Should().Be(EvaluadoresAsignadosAPostulacionPayload.MotivoAsignacionInicial);
+        payloadCapturado.Asignaciones.Should().HaveCount(2);
+        payloadCapturado.Asignaciones.Select(a => a.AsignacionEvaluacionId)
+            .Should().Equal(dto.Asignaciones.Select(a => a.Id));
+        payloadCapturado.Asignaciones.Select(a => a.EvaluadorId)
+            .Should().Equal(eval1, eval2);
+        payloadCapturado.Asignaciones.Should().OnlyContain(a => a.CodigoExpediente == "POST-2026-EXP001");
+
+        var json = JsonSerializer.Serialize(payloadCapturado);
+        json.Should().NotContain("ingresoFamiliar");
+        json.Should().NotContain("cedula");
+        json.Should().NotContain("nombrePostulante");
+    }
+
+    // INT-05 (RF-06 / RF-31): Cuando la consulta de expediente no encuentra fila sembrada usa postulacionId en formato canónico (36 caracteres ≤ 40).
+    [Fact]
+    public async Task AsignarEvaluadores_SinFilaDePostulacionSembrada_UsaFallbackPostulacionIdComoCodigoExpediente()
+    {
+        // Arrange (Stub sin código sembrado + Spy del publicador)
+        var eval1 = UuidV7.Nuevo();
+        var eval2 = UuidV7.Nuevo();
+        var postulacionId = UuidV7.Nuevo();
+        var comite = ComiteEvaluadorMother.ActivoConMiembros(
+            jefaturaUsuarioId: eval1,
+            evaluadoresAdicionalesIds: [eval2]);
+
+        var repoComites = Substitute.For<IComiteEvaluadorRepository>();
+        repoComites.ObtenerPorIdAsync(comite.Id, Arg.Any<CancellationToken>()).Returns(comite);
+        var repoAsignaciones = Substitute.For<IAsignacionEvaluacionRepository>();
+        repoAsignaciones.ListarVigentesPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
+            .Returns([]);
+        var repoExcepciones = Substitute.For<IExcepcionEvaluadorUnicoRepository>();
+        repoExcepciones.ObtenerPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
+            .Returns((AutorizacionExcepcionEvaluadorUnico?)null);
+        var consultaCodigo = Substitute.For<IConsultaCodigoExpedientePostulacion>();
+        consultaCodigo.ObtenerCodigoOAlternativoAsync(postulacionId, Arg.Any<CancellationToken>())
+            .Returns(string.Empty);
+
+        EvaluadoresAsignadosAPostulacionPayload? payloadCapturado = null;
+        var publicadorComite = Substitute.For<IPublicadorEventosComite>();
+        publicadorComite.PublicarEvaluadoresAsignadosAsync(
+                Arg.Do<EvaluadoresAsignadosAPostulacionPayload>(p => payloadCapturado = p),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        var sut = CrearSut(
+            repoComites: repoComites,
+            repoAsignaciones: repoAsignaciones,
+            repoExcepciones: repoExcepciones,
+            consultaCodigoExpediente: consultaCodigo,
+            publicadorEventosComite: publicadorComite);
+
+        var comando = new AsignarEvaluadoresPostulacionCommand(
+            comite.Id,
+            postulacionId,
+            _fechaLimite,
+            UsuariosEvaluadoresIds: [eval1, eval2]);
+
+        // Act
+        await sut.HandleAsync(comando, CancellationToken.None);
+
+        // Assert
+        payloadCapturado.Should().NotBeNull();
+        var esperado = postulacionId.ToString("D");
+        esperado.Length.Should().Be(36);
+        payloadCapturado!.Asignaciones.Should().OnlyContain(a => a.CodigoExpediente == esperado);
+    }
+
+    // INT-05 (RF-06 / DEC-08): Si falla la persistencia antes del commit, nunca se publica el evento de asignación.
+    [Fact]
+    public async Task AsignarEvaluadores_CuandoFallaCommit_NoPublicaEventoComite()
+    {
+        // Arrange (Stub de UoW que falla + Mock del publicador para verificar no-publicación)
+        var eval1 = UuidV7.Nuevo();
+        var eval2 = UuidV7.Nuevo();
+        var postulacionId = UuidV7.Nuevo();
+        var comite = ComiteEvaluadorMother.ActivoConMiembros(
+            jefaturaUsuarioId: eval1,
+            evaluadoresAdicionalesIds: [eval2]);
+
+        var repoComites = Substitute.For<IComiteEvaluadorRepository>();
+        repoComites.ObtenerPorIdAsync(comite.Id, Arg.Any<CancellationToken>()).Returns(comite);
+        var repoAsignaciones = Substitute.For<IAsignacionEvaluacionRepository>();
+        repoAsignaciones.ListarVigentesPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
+            .Returns([]);
+        var repoExcepciones = Substitute.For<IExcepcionEvaluadorUnicoRepository>();
+        repoExcepciones.ObtenerPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
+            .Returns((AutorizacionExcepcionEvaluadorUnico?)null);
+
+        var uow = Substitute.For<IUnitOfWork>();
+        uow.GuardarCambiosAsync(Arg.Any<CancellationToken>())
+            .Returns<Task<int>>(_ => throw new ExcepcionConflictoConcurrencia("Conflicto en BD."));
+        var publicadorComite = Substitute.For<IPublicadorEventosComite>();
+
+        var sut = CrearSut(
+            repoComites: repoComites,
+            repoAsignaciones: repoAsignaciones,
+            repoExcepciones: repoExcepciones,
+            publicadorEventosComite: publicadorComite,
+            uow: uow);
+
+        var comando = new AsignarEvaluadoresPostulacionCommand(
+            comite.Id,
+            postulacionId,
+            _fechaLimite,
+            UsuariosEvaluadoresIds: [eval1, eval2]);
+
+        // Act
+        var accion = () => sut.HandleAsync(comando, CancellationToken.None);
+
+        // Assert
+        await accion.Should().ThrowAsync<ExcepcionConflictoConcurrencia>();
+        await publicadorComite.DidNotReceiveWithAnyArgs().PublicarEvaluadoresAsignadosAsync(default!, default);
     }
 }

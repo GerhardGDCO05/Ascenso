@@ -1,9 +1,11 @@
+using System.Text.Json;
 using Ascenso.Postulaciones.Application.Auditoria.Eventos;
 using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
 using Ascenso.Postulaciones.Application.ConflictosInteres.Comandos.RegistrarConflictoInteres;
 using Ascenso.Postulaciones.Application.Consolidacion.Comandos.ConsolidarPostulacion;
 using Ascenso.Postulaciones.Application.Consolidacion.Interfaces;
 using Ascenso.Postulaciones.Application.Consolidacion.Servicios;
+using Ascenso.Postulaciones.Application.IntegracionEventos;
 using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Application.Tests.Dobles;
 using Ascenso.Postulaciones.Application.Tests.ObjectMothers;
@@ -44,6 +46,8 @@ public sealed class RegistrarConflictoInteresCommandHandlerTests
         IConsolidadorPostulacionEvaluacion? consolidador = null,
         IPublicadorAuditoria? publicadorAuditoria = null,
         IRegistradorFalloAuditoria? registradorFallo = null,
+        IConsultaCodigoExpedientePostulacion? consultaCodigoExpediente = null,
+        IPublicadorEventosComite? publicadorEventosComite = null,
         IUnitOfWork? uow = null)
         => new(
             usuario ?? ResultadoConsolidadoMother.UsuarioAutenticado(),
@@ -58,6 +62,8 @@ public sealed class RegistrarConflictoInteresCommandHandlerTests
             consolidador ?? Substitute.For<IConsolidadorPostulacionEvaluacion>(),
             publicadorAuditoria ?? Substitute.For<IPublicadorAuditoria>(),
             registradorFallo ?? Substitute.For<IRegistradorFalloAuditoria>(),
+            consultaCodigoExpediente ?? Substitute.For<IConsultaCodigoExpedientePostulacion>(),
+            publicadorEventosComite ?? Substitute.For<IPublicadorEventosComite>(),
             uow ?? Substitute.For<IUnitOfWork>(),
             new RegistrarConflictoInteresCommandValidator(),
             new FakeTimeProvider(_ahoraUtc));
@@ -1128,5 +1134,214 @@ public sealed class RegistrarConflictoInteresCommandHandlerTests
             EventoConflictoInteresRegistrado.NombreAccion,
             dto.Id,
             errorBroker);
+    }
+
+    // INT-16 (RF-39 / RF-31 / RN-PLT-05): Evaluador con reemplazo automático publica desasignación y reasignación post-commit con fecha UTC-4 y cero PII.
+    [Fact]
+    public async Task RegistrarConflictoEvaluador_ConReemplazoAutomatico_PublicaDesasignacionYReasignacionPostCommit()
+    {
+        // Arrange (Stubs con suplente elegible + fecha límite en borde UTC-4 + Spies del publicador de comité)
+        var convocatoriaId = UuidV7.Nuevo();
+        var postulacionId = UuidV7.Nuevo();
+        var evaluadorA = UuidV7.Nuevo();
+        var evaluadorB = UuidV7.Nuevo();
+        var evaluadorC = UuidV7.Nuevo();
+        var fechaLimiteBordeCaracas = new DateTimeOffset(2026, 12, 20, 23, 59, 59, TimeSpan.FromHours(-4));
+        var comite = ComiteEvaluadorMother.ActivoConMiembros(
+            convocatoriaId: convocatoriaId,
+            jefaturaUsuarioId: evaluadorA,
+            evaluadoresAdicionalesIds: [evaluadorB, evaluadorC]);
+        var asignacionA = AsignacionEvaluacionMother.Pendiente(comite, evaluadorA, postulacionId, fechaLimite: fechaLimiteBordeCaracas);
+        var asignacionB = AsignacionEvaluacionMother.Pendiente(comite, evaluadorB, postulacionId, fechaLimite: fechaLimiteBordeCaracas);
+
+        var asignacionRepo = CrearAsignacionRepoConCargaVacia();
+        asignacionRepo.ListarVigentesPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
+            .Returns([asignacionA, asignacionB]);
+        var consultaAsignacionRepo = Substitute.For<IConsultaAsignacionParaEvaluacionRepository>();
+        consultaAsignacionRepo.ObtenerParaActualizarPorIdAsync(asignacionA.Id, Arg.Any<CancellationToken>())
+            .Returns(asignacionA);
+        var comiteRepo = Substitute.For<IComiteEvaluadorRepository>();
+        comiteRepo.ObtenerPorIdAsync(comite.Id, Arg.Any<CancellationToken>()).Returns(comite);
+        var consultaCodigo = Substitute.For<IConsultaCodigoExpedientePostulacion>();
+        consultaCodigo.ObtenerCodigoOAlternativoAsync(postulacionId, Arg.Any<CancellationToken>())
+            .Returns("POST-2026-CONF01");
+
+        AsignacionEvaluacionDesasignadaPorConflictoPayload? desasignacionCapturada = null;
+        EvaluadoresAsignadosAPostulacionPayload? reasignacionCapturada = null;
+        var publicadorComite = Substitute.For<IPublicadorEventosComite>();
+        publicadorComite.PublicarAsignacionDesasignadaPorConflictoAsync(
+                Arg.Do<AsignacionEvaluacionDesasignadaPorConflictoPayload>(p => desasignacionCapturada = p),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+        publicadorComite.PublicarEvaluadoresAsignadosAsync(
+                Arg.Do<EvaluadoresAsignadosAPostulacionPayload>(p => reasignacionCapturada = p),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        var sut = CrearSut(
+            usuario: ResultadoConsolidadoMother.UsuarioAutenticado(evaluadorA),
+            consultaContextoRepo: CrearContextoRepo(postulacionId, convocatoriaId),
+            asignacionRepo: asignacionRepo,
+            consultaAsignacionRepo: consultaAsignacionRepo,
+            comiteRepo: comiteRepo,
+            consultaCodigoExpediente: consultaCodigo,
+            publicadorEventosComite: publicadorComite);
+
+        // Act
+        var dto = await sut.HandleAsync(
+            new RegistrarConflictoInteresCommand(postulacionId, ConflictoInteresMother.MotivoValidoPorDefecto),
+            CancellationToken.None);
+
+        // Assert
+        await publicadorComite.Received(1).PublicarAsignacionDesasignadaPorConflictoAsync(
+            Arg.Any<AsignacionEvaluacionDesasignadaPorConflictoPayload>(),
+            Arg.Any<CancellationToken>());
+        await publicadorComite.Received(1).PublicarEvaluadoresAsignadosAsync(
+            Arg.Any<EvaluadoresAsignadosAPostulacionPayload>(),
+            Arg.Any<CancellationToken>());
+
+        desasignacionCapturada.Should().NotBeNull();
+        desasignacionCapturada!.AsignacionEvaluacionId.Should().Be(asignacionA.Id);
+        desasignacionCapturada.EvaluadorId.Should().Be(evaluadorA);
+
+        reasignacionCapturada.Should().NotBeNull();
+        reasignacionCapturada!.ConvocatoriaId.Should().Be(comite.ConvocatoriaId);
+        reasignacionCapturada.ProgramaBecaId.Should().Be(comite.ProgramaBecaId);
+        reasignacionCapturada.NombrePrograma.Should().Be(comite.Nombre);
+        reasignacionCapturada.FechaLimiteEvaluacion.Should().Be(new DateOnly(2026, 12, 20));
+        reasignacionCapturada.Motivo.Should().Be(EvaluadoresAsignadosAPostulacionPayload.MotivoReasignacionConflicto);
+        reasignacionCapturada.Asignaciones.Should().ContainSingle();
+        reasignacionCapturada.Asignaciones[0].AsignacionEvaluacionId.Should().Be(dto.AsignacionReemplazoId!.Value);
+        reasignacionCapturada.Asignaciones[0].EvaluadorId.Should().Be(evaluadorC);
+        reasignacionCapturada.Asignaciones[0].CodigoExpediente.Should().Be("POST-2026-CONF01");
+
+        var json = JsonSerializer.Serialize(reasignacionCapturada);
+        json.Should().NotContain("ingresoFamiliar");
+        json.Should().NotContain("cedula");
+        json.Should().NotContain("motivoJustificado");
+    }
+
+    // INT-16 (RF-39 / RF-31): Evaluador sin suplente disponible publica solo la desasignación por conflicto y no emite reasignación.
+    [Fact]
+    public async Task RegistrarConflictoEvaluador_SinSuplenteDisponible_PublicaSoloDesasignacionPorConflicto()
+    {
+        // Arrange (Comité sin tercer evaluador disponible + Mock del publicador de comité)
+        var convocatoriaId = UuidV7.Nuevo();
+        var postulacionId = UuidV7.Nuevo();
+        var evaluadorA = UuidV7.Nuevo();
+        var evaluadorB = UuidV7.Nuevo();
+        var comite = ComiteEvaluadorMother.ActivoConMiembros(
+            convocatoriaId: convocatoriaId,
+            jefaturaUsuarioId: evaluadorA,
+            evaluadoresAdicionalesIds: [evaluadorB]);
+        var asignacionA = AsignacionEvaluacionMother.Pendiente(comite, evaluadorA, postulacionId, fechaLimite: _fechaLimiteVigente);
+        var asignacionB = AsignacionEvaluacionMother.Pendiente(comite, evaluadorB, postulacionId, fechaLimite: _fechaLimiteVigente);
+
+        var asignacionRepo = CrearAsignacionRepoConCargaVacia();
+        asignacionRepo.ListarVigentesPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
+            .Returns([asignacionA, asignacionB]);
+        var consultaAsignacionRepo = Substitute.For<IConsultaAsignacionParaEvaluacionRepository>();
+        consultaAsignacionRepo.ObtenerParaActualizarPorIdAsync(asignacionA.Id, Arg.Any<CancellationToken>())
+            .Returns(asignacionA);
+        var comiteRepo = Substitute.For<IComiteEvaluadorRepository>();
+        comiteRepo.ObtenerPorIdAsync(comite.Id, Arg.Any<CancellationToken>()).Returns(comite);
+        var publicadorComite = Substitute.For<IPublicadorEventosComite>();
+
+        var sut = CrearSut(
+            usuario: ResultadoConsolidadoMother.UsuarioAutenticado(evaluadorA),
+            consultaContextoRepo: CrearContextoRepo(postulacionId, convocatoriaId),
+            asignacionRepo: asignacionRepo,
+            consultaAsignacionRepo: consultaAsignacionRepo,
+            comiteRepo: comiteRepo,
+            publicadorEventosComite: publicadorComite);
+
+        // Act
+        await sut.HandleAsync(
+            new RegistrarConflictoInteresCommand(postulacionId, ConflictoInteresMother.MotivoValidoPorDefecto),
+            CancellationToken.None);
+
+        // Assert
+        await publicadorComite.Received(1).PublicarAsignacionDesasignadaPorConflictoAsync(
+            Arg.Is<AsignacionEvaluacionDesasignadaPorConflictoPayload>(p =>
+                p.AsignacionEvaluacionId == asignacionA.Id && p.EvaluadorId == evaluadorA),
+            Arg.Any<CancellationToken>());
+        await publicadorComite.DidNotReceiveWithAnyArgs().PublicarEvaluadoresAsignadosAsync(default!, default);
+    }
+
+    // INT-16 (RF-39): Rama de Coordinador no publica eventos de desasignación ni reasignación del comité.
+    [Fact]
+    public async Task RegistrarConflictoCoordinador_AlConfirmar_NoPublicaEventosDeComite()
+    {
+        // Arrange (Rol Coordinador + Mock del publicador de comité para verificar cero llamadas)
+        var convocatoriaId = UuidV7.Nuevo();
+        var postulacionId = UuidV7.Nuevo();
+        var coordinadorId = UuidV7.Nuevo();
+        var publicadorComite = Substitute.For<IPublicadorEventosComite>();
+
+        var sut = CrearSut(
+            usuario: ResultadoConsolidadoMother.UsuarioAutenticado(coordinadorId),
+            roles: CrearRoles(RegistrarConflictoInteresCommandHandler.RolCoordinadorPrograma),
+            consultaContextoRepo: CrearContextoRepo(postulacionId, convocatoriaId),
+            publicadorEventosComite: publicadorComite);
+
+        // Act
+        await sut.HandleAsync(
+            new RegistrarConflictoInteresCommand(postulacionId, ConflictoInteresMother.MotivoValidoPorDefecto),
+            CancellationToken.None);
+
+        // Assert
+        await publicadorComite.DidNotReceiveWithAnyArgs().PublicarAsignacionDesasignadaPorConflictoAsync(default!, default);
+        await publicadorComite.DidNotReceiveWithAnyArgs().PublicarEvaluadoresAsignadosAsync(default!, default);
+    }
+
+    // INT-16 (RF-39 / DEC-08): Si GuardarCambiosAsync falla por concurrencia no publica eventos de comité.
+    [Fact]
+    public async Task RegistrarConflictoEvaluador_CuandoFallaCommit_NoPublicaEventosDeComite()
+    {
+        // Arrange (UoW falla en commit + Mock del publicador para verificar no-publicación)
+        var convocatoriaId = UuidV7.Nuevo();
+        var postulacionId = UuidV7.Nuevo();
+        var evaluadorA = UuidV7.Nuevo();
+        var evaluadorB = UuidV7.Nuevo();
+        var evaluadorC = UuidV7.Nuevo();
+        var comite = ComiteEvaluadorMother.ActivoConMiembros(
+            convocatoriaId: convocatoriaId,
+            jefaturaUsuarioId: evaluadorA,
+            evaluadoresAdicionalesIds: [evaluadorB, evaluadorC]);
+        var asignacionA = AsignacionEvaluacionMother.Pendiente(comite, evaluadorA, postulacionId, fechaLimite: _fechaLimiteVigente);
+        var asignacionB = AsignacionEvaluacionMother.Pendiente(comite, evaluadorB, postulacionId, fechaLimite: _fechaLimiteVigente);
+
+        var asignacionRepo = CrearAsignacionRepoConCargaVacia();
+        asignacionRepo.ListarVigentesPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
+            .Returns([asignacionA, asignacionB]);
+        var consultaAsignacionRepo = Substitute.For<IConsultaAsignacionParaEvaluacionRepository>();
+        consultaAsignacionRepo.ObtenerParaActualizarPorIdAsync(asignacionA.Id, Arg.Any<CancellationToken>())
+            .Returns(asignacionA);
+        var comiteRepo = Substitute.For<IComiteEvaluadorRepository>();
+        comiteRepo.ObtenerPorIdAsync(comite.Id, Arg.Any<CancellationToken>()).Returns(comite);
+
+        var uow = Substitute.For<IUnitOfWork>();
+        uow.GuardarCambiosAsync(Arg.Any<CancellationToken>())
+            .ThrowsAsync(new AsignacionDuplicadaException());
+        var publicadorComite = Substitute.For<IPublicadorEventosComite>();
+
+        var sut = CrearSut(
+            usuario: ResultadoConsolidadoMother.UsuarioAutenticado(evaluadorA),
+            consultaContextoRepo: CrearContextoRepo(postulacionId, convocatoriaId),
+            asignacionRepo: asignacionRepo,
+            consultaAsignacionRepo: consultaAsignacionRepo,
+            comiteRepo: comiteRepo,
+            publicadorEventosComite: publicadorComite,
+            uow: uow);
+
+        // Act
+        var accion = () => sut.HandleAsync(
+            new RegistrarConflictoInteresCommand(postulacionId, ConflictoInteresMother.MotivoValidoPorDefecto),
+            CancellationToken.None);
+
+        // Assert
+        await accion.Should().ThrowAsync<ExcepcionConflictoConcurrencia>();
+        await publicadorComite.DidNotReceiveWithAnyArgs().PublicarAsignacionDesasignadaPorConflictoAsync(default!, default);
+        await publicadorComite.DidNotReceiveWithAnyArgs().PublicarEvaluadoresAsignadosAsync(default!, default);
     }
 }

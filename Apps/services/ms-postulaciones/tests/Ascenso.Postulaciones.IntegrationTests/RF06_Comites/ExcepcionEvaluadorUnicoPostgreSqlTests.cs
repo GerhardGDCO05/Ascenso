@@ -1,6 +1,7 @@
 using Ascenso.Postulaciones.Application.Asignaciones.Comandos.AsignarEvaluadoresPostulacion;
 using Ascenso.Postulaciones.Application.Asignaciones.Comandos.AutorizarExcepcionEvaluadorUnico;
 using Ascenso.Postulaciones.Application.Consolidacion.Interfaces;
+using Ascenso.Postulaciones.Application.IntegracionEventos;
 using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Domain.Asignaciones.Entidades;
 using Ascenso.Postulaciones.Domain.Comites.Agregados;
@@ -294,6 +295,8 @@ public sealed class ExcepcionEvaluadorUnicoPostgreSqlTests
                 new AsignacionEvaluacionRepository(contextoSinExcepcion),
                 new ExcepcionEvaluadorUnicoRepository(contextoSinExcepcion),
                 new ConflictoInteresRepository(contextoSinExcepcion),
+                new ConsultaCodigoExpedientePostulacionRepository(contextoSinExcepcion),
+                Substitute.For<IPublicadorEventosComite>(),
                 contextoSinExcepcion,
                 new AsignarEvaluadoresPostulacionCommandValidator(),
                 reloj);
@@ -338,6 +341,8 @@ public sealed class ExcepcionEvaluadorUnicoPostgreSqlTests
                 new AsignacionEvaluacionRepository(contextoConExcepcion),
                 new ExcepcionEvaluadorUnicoRepository(contextoConExcepcion),
                 new ConflictoInteresRepository(contextoConExcepcion),
+                new ConsultaCodigoExpedientePostulacionRepository(contextoConExcepcion),
+                Substitute.For<IPublicadorEventosComite>(),
                 contextoConExcepcion,
                 new AsignarEvaluadoresPostulacionCommandValidator(),
                 reloj);

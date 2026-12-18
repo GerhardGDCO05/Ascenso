@@ -1,8 +1,10 @@
 using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
+using Ascenso.Postulaciones.Application.IntegracionEventos;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Infrastructure.Adapters;
 using Ascenso.Postulaciones.Infrastructure.Adapters.Almacenamiento;
 using Ascenso.Postulaciones.Infrastructure.Adapters.Mensajeria;
+using Ascenso.Postulaciones.Infrastructure.Adapters.Mensajeria.Contratos;
 using Ascenso.Postulaciones.Infrastructure.Adapters.Seguridad;
 using Ascenso.Postulaciones.Infrastructure.Persistence;
 using Ascenso.Postulaciones.Infrastructure.Persistence.Repositorios;
@@ -12,6 +14,7 @@ using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace Ascenso.Postulaciones.Infrastructure;
@@ -32,6 +35,8 @@ public static class DependencyInjection
                 nameof(cadenaConexion));
         }
 
+        services.TryAddSingleton(TimeProvider.System);
+
         services.AddDbContext<PostulacionesDbContext>(opciones =>
             opciones.UseNpgsql(
                 cadenaConexion,
@@ -45,6 +50,7 @@ public static class DependencyInjection
         services.AddScoped<IPostulanteRepository, PostulanteRepository>();
         services.AddScoped<IBorradorPostulacionRepository, BorradorPostulacionRepository>();
         services.AddScoped<IPostulacionRepository, PostulacionRepository>();
+        services.AddScoped<IConsultaCodigoExpedientePostulacion, ConsultaCodigoExpedientePostulacionRepository>();
         RegistrarMensajeria(services, configuration);
         services.AddScoped<IRubricaRepository, RubricaRepository>();
         services.AddScoped<IComiteEvaluadorRepository, ComiteEvaluadorRepository>();
@@ -263,14 +269,23 @@ public static class DependencyInjection
                         host.Username(opciones.Usuario);
                         host.Password(opciones.Contrasena);
                     });
+
+                    cfg.Message<EvaluadoresAsignadosAPostulacionMensaje>(m =>
+                        m.SetEntityName(RutasMensajeriaComite.ExchangeEvaluadoresAsignados));
+                    cfg.Message<EvaluacionCompletadaMensaje>(m =>
+                        m.SetEntityName(RutasMensajeriaComite.ExchangeEvaluacionCompletada));
+                    cfg.Message<AsignacionEvaluacionDesasignadaPorConflictoMensaje>(m =>
+                        m.SetEntityName(RutasMensajeriaComite.ExchangeAsignacionDesasignadaPorConflicto));
                 });
             });
 
             services.AddScoped<IPublicadorEventosPostulacion, PublicadorEventosPostulacionMassTransit>();
+            services.AddScoped<IPublicadorEventosComite, PublicadorEventosComiteMassTransit>();
         }
         else
         {
             services.AddScoped<IPublicadorEventosPostulacion, PublicadorEventosPostulacionSinOperacion>();
+            services.AddScoped<IPublicadorEventosComite, PublicadorEventosComiteSinOperacion>();
         }
     }
 

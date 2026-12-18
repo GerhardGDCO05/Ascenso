@@ -3,6 +3,7 @@ using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
 using Ascenso.Postulaciones.Application.Common;
 using Ascenso.Postulaciones.Application.ConflictosInteres.DTOs;
 using Ascenso.Postulaciones.Application.Consolidacion.Interfaces;
+using Ascenso.Postulaciones.Application.IntegracionEventos;
 using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Domain.ConflictosInteres.Agregados;
 using Ascenso.Postulaciones.Domain.ConflictosInteres.Servicios;
@@ -34,6 +35,8 @@ public sealed class RegistrarConflictoInteresCommandHandler
     private readonly IConsolidadorPostulacionEvaluacion _consolidadorPostulacion;
     private readonly IPublicadorAuditoria _publicadorAuditoria;
     private readonly IRegistradorFalloAuditoria _registradorFalloAuditoria;
+    private readonly IConsultaCodigoExpedientePostulacion _consultaCodigoExpediente;
+    private readonly IPublicadorEventosComite _publicadorEventosComite;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IValidator<RegistrarConflictoInteresCommand> _validator;
     private readonly TimeProvider _timeProvider;
@@ -51,6 +54,8 @@ public sealed class RegistrarConflictoInteresCommandHandler
         IConsolidadorPostulacionEvaluacion consolidadorPostulacion,
         IPublicadorAuditoria publicadorAuditoria,
         IRegistradorFalloAuditoria registradorFalloAuditoria,
+        IConsultaCodigoExpedientePostulacion consultaCodigoExpediente,
+        IPublicadorEventosComite publicadorEventosComite,
         IUnitOfWork unitOfWork,
         IValidator<RegistrarConflictoInteresCommand> validator,
         TimeProvider timeProvider)
@@ -72,6 +77,10 @@ public sealed class RegistrarConflictoInteresCommandHandler
         _publicadorAuditoria = publicadorAuditoria ?? throw new ArgumentNullException(nameof(publicadorAuditoria));
         _registradorFalloAuditoria = registradorFalloAuditoria
             ?? throw new ArgumentNullException(nameof(registradorFalloAuditoria));
+        _consultaCodigoExpediente = consultaCodigoExpediente
+            ?? throw new ArgumentNullException(nameof(consultaCodigoExpediente));
+        _publicadorEventosComite = publicadorEventosComite
+            ?? throw new ArgumentNullException(nameof(publicadorEventosComite));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _validator = validator ?? throw new ArgumentNullException(nameof(validator));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
@@ -193,6 +202,42 @@ public sealed class RegistrarConflictoInteresCommandHandler
         {
             throw new ExcepcionConflictoConcurrencia(
                 "El evaluador seleccionado como reemplazo fue asignado concurrentemente a la postulación. Reintente la operación.");
+        }
+
+        await _publicadorEventosComite.PublicarAsignacionDesasignadaPorConflictoAsync(
+            new AsignacionEvaluacionDesasignadaPorConflictoPayload
+            {
+                AsignacionEvaluacionId = asignacionDeclarante.Id,
+                EvaluadorId = asignacionDeclarante.UsuarioEvaluadorId
+            },
+            cancellationToken);
+
+        if (resultado.AsignacionReemplazo is not null && comite is not null)
+        {
+            var codigoExpediente = EvaluadoresAsignadosAPostulacionPayload.NormalizarCodigoExpediente(
+                await _consultaCodigoExpediente.ObtenerCodigoOAlternativoAsync(command.PostulacionId, cancellationToken),
+                command.PostulacionId);
+
+            await _publicadorEventosComite.PublicarEvaluadoresAsignadosAsync(
+                new EvaluadoresAsignadosAPostulacionPayload
+                {
+                    ConvocatoriaId = comite.ConvocatoriaId,
+                    ProgramaBecaId = comite.ProgramaBecaId,
+                    NombrePrograma = comite.Nombre,
+                    FechaLimiteEvaluacion = EvaluadoresAsignadosAPostulacionPayload.ConvertirFechaLimiteCaracas(
+                        resultado.AsignacionReemplazo.FechaLimiteEvaluacion),
+                    Motivo = EvaluadoresAsignadosAPostulacionPayload.MotivoReasignacionConflicto,
+                    Asignaciones =
+                    [
+                        new AsignacionEvaluadorPayload
+                        {
+                            AsignacionEvaluacionId = resultado.AsignacionReemplazo.Id,
+                            EvaluadorId = resultado.AsignacionReemplazo.UsuarioEvaluadorId,
+                            CodigoExpediente = codigoExpediente
+                        }
+                    ]
+                },
+                cancellationToken);
         }
 
         if (resultadoConsolidado is not null)

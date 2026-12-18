@@ -1,6 +1,8 @@
+using System.Text.Json;
 using Ascenso.Postulaciones.Application.Consolidacion.Interfaces;
 using Ascenso.Postulaciones.Application.Evaluaciones.Comandos.EnviarEvaluacionDefinitiva;
 using Ascenso.Postulaciones.Application.Evaluaciones.Interfaces;
+using Ascenso.Postulaciones.Application.IntegracionEventos;
 using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Application.Tests.Dobles;
 using Ascenso.Postulaciones.Application.Tests.ObjectMothers;
@@ -34,6 +36,7 @@ public sealed class EnviarEvaluacionDefinitivaCommandHandlerTests
         IConsultaRubricaParaEvaluacionRepository? rubricaRepo = null,
         IBloqueadorRubricaEvaluacion? bloqueadorRubrica = null,
         IConsolidadorPostulacionEvaluacion? consolidador = null,
+        IPublicadorEventosComite? publicadorEventosComite = null,
         IUnitOfWork? uow = null,
         DateTimeOffset? ahora = null)
         => new(
@@ -45,6 +48,7 @@ public sealed class EnviarEvaluacionDefinitivaCommandHandlerTests
             rubricaRepo ?? Substitute.For<IConsultaRubricaParaEvaluacionRepository>(),
             bloqueadorRubrica ?? Substitute.For<IBloqueadorRubricaEvaluacion>(),
             consolidador ?? Substitute.For<IConsolidadorPostulacionEvaluacion>(),
+            publicadorEventosComite ?? Substitute.For<IPublicadorEventosComite>(),
             uow ?? EvaluacionMother.UnitOfWorkTransaccional(),
             new EnviarEvaluacionDefinitivaCommandValidator(),
             new FakeTimeProvider(ahora ?? _ahora));
@@ -649,5 +653,97 @@ public sealed class EnviarEvaluacionDefinitivaCommandHandlerTests
 
         // Assert
         await accion.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    // INT-13 (RF-08 / RF-31 / RN-PLT-05): Tras confirmar la transacción publica EvaluacionCompletada con asignacionId y evaluadorId y sin PII.
+    [Fact]
+    public async Task EnviarDefinitiva_TrasConfirmarTransaccion_PublicaEvaluacionCompletadaPostCommitYSinPii()
+    {
+        // Arrange (Stubs + Spy/Mock del publicador de eventos del comité)
+        var (comite, asignacion, rubrica, evaluacion, evaluadorId) =
+            EvaluacionMother.EscenarioConBorrador(completo: true, rubricaBloqueada: true);
+        var (asignacionRepo, convocatoriaClient, evaluacionRepo, comiteRepo, rubricaRepo) =
+            CrearStubsEscenario(comite, asignacion, rubrica, evaluacion);
+
+        var secuencia = new List<string>();
+        var uow = Substitute.For<IUnitOfWork>();
+        uow.EjecutarEnTransaccionAsync(Arg.Any<Func<CancellationToken, Task>>(), Arg.Any<CancellationToken>())
+            .Returns(async callInfo =>
+            {
+                await callInfo.Arg<Func<CancellationToken, Task>>()(callInfo.Arg<CancellationToken>());
+                secuencia.Add("COMMIT_TX");
+            });
+
+        EvaluacionCompletadaPayload? payloadCapturado = null;
+        var publicadorComite = Substitute.For<IPublicadorEventosComite>();
+        publicadorComite.PublicarEvaluacionCompletadaAsync(
+                Arg.Do<EvaluacionCompletadaPayload>(p =>
+                {
+                    secuencia.Add("PUBLICAR_EVALUACION_COMPLETADA");
+                    payloadCapturado = p;
+                }),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        var sut = CrearSut(
+            usuario: EvaluacionMother.UsuarioAutenticado(evaluadorId),
+            asignacionRepo: asignacionRepo,
+            convocatoriaClient: convocatoriaClient,
+            evaluacionRepo: evaluacionRepo,
+            comiteRepo: comiteRepo,
+            rubricaRepo: rubricaRepo,
+            publicadorEventosComite: publicadorComite,
+            uow: uow);
+
+        // Act
+        await sut.HandleAsync(new EnviarEvaluacionDefinitivaCommand(asignacion.Id), CancellationToken.None);
+
+        // Assert
+        secuencia.Should().Equal("COMMIT_TX", "PUBLICAR_EVALUACION_COMPLETADA");
+        await publicadorComite.Received(1).PublicarEvaluacionCompletadaAsync(
+            Arg.Any<EvaluacionCompletadaPayload>(),
+            Arg.Any<CancellationToken>());
+        payloadCapturado.Should().NotBeNull();
+        payloadCapturado!.AsignacionEvaluacionId.Should().Be(asignacion.Id);
+        payloadCapturado.EvaluadorId.Should().Be(evaluadorId);
+
+        var json = JsonSerializer.Serialize(payloadCapturado);
+        json.Should().Contain("\"asignacionEvaluacionId\"");
+        json.Should().Contain("\"evaluadorId\"");
+        json.Should().NotContain("ingresoFamiliar");
+        json.Should().NotContain("cedula");
+    }
+
+    // INT-13 (RF-08 / DEC-08): Si la transacción falla antes del commit, no publica EvaluacionCompletada.
+    [Fact]
+    public async Task EnviarDefinitiva_CuandoFallaTransaccion_NoPublicaEvaluacionCompletada()
+    {
+        // Arrange (Stub de UoW que falla + Mock del publicador para verificar no-publicación)
+        var (comite, asignacion, rubrica, evaluacion, evaluadorId) =
+            EvaluacionMother.EscenarioConBorrador(completo: true, rubricaBloqueada: true);
+        var (asignacionRepo, convocatoriaClient, evaluacionRepo, comiteRepo, rubricaRepo) =
+            CrearStubsEscenario(comite, asignacion, rubrica, evaluacion);
+
+        var uow = Substitute.For<IUnitOfWork>();
+        uow.EjecutarEnTransaccionAsync(Arg.Any<Func<CancellationToken, Task>>(), Arg.Any<CancellationToken>())
+            .Returns<Task>(_ => throw new ExcepcionConflictoConcurrencia("Conflicto de concurrencia."));
+        var publicadorComite = Substitute.For<IPublicadorEventosComite>();
+
+        var sut = CrearSut(
+            usuario: EvaluacionMother.UsuarioAutenticado(evaluadorId),
+            asignacionRepo: asignacionRepo,
+            convocatoriaClient: convocatoriaClient,
+            evaluacionRepo: evaluacionRepo,
+            comiteRepo: comiteRepo,
+            rubricaRepo: rubricaRepo,
+            publicadorEventosComite: publicadorComite,
+            uow: uow);
+
+        // Act
+        var accion = () => sut.HandleAsync(new EnviarEvaluacionDefinitivaCommand(asignacion.Id), CancellationToken.None);
+
+        // Assert
+        await accion.Should().ThrowAsync<ExcepcionConflictoConcurrencia>();
+        await publicadorComite.DidNotReceiveWithAnyArgs().PublicarEvaluacionCompletadaAsync(default!, default);
     }
 }

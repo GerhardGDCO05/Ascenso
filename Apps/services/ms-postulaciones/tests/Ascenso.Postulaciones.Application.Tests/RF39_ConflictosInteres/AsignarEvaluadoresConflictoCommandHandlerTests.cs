@@ -1,4 +1,5 @@
 using Ascenso.Postulaciones.Application.Asignaciones.Comandos.AsignarEvaluadoresPostulacion;
+using Ascenso.Postulaciones.Application.IntegracionEventos;
 using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Application.Tests.Dobles;
 using Ascenso.Postulaciones.Application.Tests.ObjectMothers;
@@ -24,6 +25,8 @@ public sealed class AsignarEvaluadoresConflictoCommandHandlerTests
         IAsignacionEvaluacionRepository? asignacionRepo = null,
         IExcepcionEvaluadorUnicoRepository? excepcionRepo = null,
         IConflictoInteresRepository? conflictoRepo = null,
+        IConsultaCodigoExpedientePostulacion? consultaCodigoExpediente = null,
+        IPublicadorEventosComite? publicadorEventosComite = null,
         IUnitOfWork? uow = null)
         => new(
             usuario ?? ResultadoConsolidadoMother.UsuarioAutenticado(),
@@ -31,6 +34,8 @@ public sealed class AsignarEvaluadoresConflictoCommandHandlerTests
             asignacionRepo ?? CrearAsignacionRepoConCargaVacia(),
             excepcionRepo ?? CrearExcepcionRepoNula(),
             conflictoRepo ?? Substitute.For<IConflictoInteresRepository>(),
+            consultaCodigoExpediente ?? Substitute.For<IConsultaCodigoExpedientePostulacion>(),
+            publicadorEventosComite ?? Substitute.For<IPublicadorEventosComite>(),
             uow ?? Substitute.For<IUnitOfWork>(),
             new AsignarEvaluadoresPostulacionCommandValidator(),
             new FakeTimeProvider(_ahoraUtc));
@@ -257,5 +262,71 @@ public sealed class AsignarEvaluadoresConflictoCommandHandlerTests
         unicoPendiente.EstadoSeguimiento.Should().Be(EstadoSeguimientoConflictoInteres.Reemplazado);
         unicoPendiente.AsignacionReemplazoId.Should().Be(dto.Asignaciones[0].Id);
         await uow.Received(1).GuardarCambiosAsync(Arg.Any<CancellationToken>());
+    }
+
+    // INT-05 / INT-16 (RF-06 / RF-39): Cuando existen conflictos pendientes de reemplazo, el evento agrupado se publica con motivo REASIGNACION_CONFLICTO.
+    [Fact]
+    public async Task AsignarEvaluadores_ConConflictosPendientesReemplazo_PublicaEventoConMotivoReasignacionConflicto()
+    {
+        // Arrange (Stubs con conflicto pendiente + Spy del publicador de comité)
+        var postulacionId = UuidV7.Nuevo();
+        var evaluadorNuevo1 = UuidV7.Nuevo();
+        var evaluadorNuevo2 = UuidV7.Nuevo();
+        var comite = ComiteEvaluadorMother.ActivoConMiembros(
+            jefaturaUsuarioId: evaluadorNuevo1,
+            evaluadoresAdicionalesIds: [evaluadorNuevo2]);
+        var conflictoPendiente = ConflictoInteresMother.ReemplazoPendiente(
+            postulacionId: postulacionId,
+            convocatoriaId: comite.ConvocatoriaId,
+            fechaDeclaracion: _ahoraUtc.AddHours(-2));
+
+        var comiteRepo = Substitute.For<IComiteEvaluadorRepository>();
+        comiteRepo.ObtenerPorIdAsync(comite.Id, Arg.Any<CancellationToken>()).Returns(comite);
+        var asignacionRepo = CrearAsignacionRepoConCargaVacia();
+        asignacionRepo.ListarVigentesPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
+            .Returns([]);
+        var conflictoRepo = Substitute.For<IConflictoInteresRepository>();
+        conflictoRepo.ListarUsuariosConConflictoPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
+            .Returns([]);
+        conflictoRepo.ListarPendientesReemplazoPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
+            .Returns([conflictoPendiente]);
+        var consultaCodigo = Substitute.For<IConsultaCodigoExpedientePostulacion>();
+        consultaCodigo.ObtenerCodigoOAlternativoAsync(postulacionId, Arg.Any<CancellationToken>())
+            .Returns("POST-2026-REASIG");
+
+        EvaluadoresAsignadosAPostulacionPayload? payloadCapturado = null;
+        var publicadorComite = Substitute.For<IPublicadorEventosComite>();
+        publicadorComite.PublicarEvaluadoresAsignadosAsync(
+                Arg.Do<EvaluadoresAsignadosAPostulacionPayload>(p => payloadCapturado = p),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        var sut = CrearSut(
+            comiteRepo: comiteRepo,
+            asignacionRepo: asignacionRepo,
+            conflictoRepo: conflictoRepo,
+            consultaCodigoExpediente: consultaCodigo,
+            publicadorEventosComite: publicadorComite);
+
+        var comando = new AsignarEvaluadoresPostulacionCommand(
+            comite.Id,
+            postulacionId,
+            _fechaLimiteVigente,
+            [evaluadorNuevo1, evaluadorNuevo2],
+            CantidadEvaluadores: null);
+
+        // Act
+        var dto = await sut.HandleAsync(comando, CancellationToken.None);
+
+        // Assert
+        await publicadorComite.Received(1).PublicarEvaluadoresAsignadosAsync(
+            Arg.Any<EvaluadoresAsignadosAPostulacionPayload>(),
+            Arg.Any<CancellationToken>());
+        payloadCapturado.Should().NotBeNull();
+        payloadCapturado!.Motivo.Should().Be(EvaluadoresAsignadosAPostulacionPayload.MotivoReasignacionConflicto);
+        payloadCapturado.Asignaciones.Should().HaveCount(2);
+        payloadCapturado.Asignaciones.Select(a => a.AsignacionEvaluacionId)
+            .Should().Equal(dto.Asignaciones.Select(a => a.Id));
+        payloadCapturado.Asignaciones.Should().OnlyContain(a => a.CodigoExpediente == "POST-2026-REASIG");
     }
 }

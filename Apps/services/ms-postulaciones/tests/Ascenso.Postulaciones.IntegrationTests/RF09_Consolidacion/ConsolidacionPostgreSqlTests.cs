@@ -21,6 +21,7 @@ using Ascenso.Postulaciones.Domain.Rubricas.Agregados;
 using Ascenso.Postulaciones.Domain.Rubricas.Entidades;
 using Ascenso.Postulaciones.Infrastructure;
 using Ascenso.Postulaciones.Infrastructure.Adapters;
+using Ascenso.Postulaciones.Infrastructure.Adapters.Mensajeria;
 using Ascenso.Postulaciones.Infrastructure.Persistence;
 using Ascenso.Postulaciones.Infrastructure.Persistence.Repositorios;
 using Ascenso.Postulaciones.IntegrationTests.Compartido;
@@ -808,6 +809,7 @@ public sealed class ConsolidacionPostgreSqlTests
             new ConsultaRubricaParaEvaluacionRepository(contexto),
             new BloqueadorRubricaEvaluacionAdapter(new RubricaRepository(contexto), timeProvider),
             consolidadorConBarrera,
+            new PublicadorEventosComiteSinOperacion(),
             contexto,
             new EnviarEvaluacionDefinitivaCommandValidator(),
             timeProvider);
@@ -883,6 +885,7 @@ public sealed class ConsolidacionPostgreSqlTests
             new ConsultaRubricaParaEvaluacionRepository(contexto),
             new BloqueadorRubricaEvaluacionAdapter(new RubricaRepository(contexto), timeProvider),
             new ConsolidadorPostulacionEvaluacionAdapter(consolidarHandler),
+            new PublicadorEventosComiteSinOperacion(),
             contexto,
             new EnviarEvaluacionDefinitivaCommandValidator(),
             timeProvider);

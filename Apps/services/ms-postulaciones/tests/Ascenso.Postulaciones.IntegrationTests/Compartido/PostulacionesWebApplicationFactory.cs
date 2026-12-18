@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
+using Ascenso.Postulaciones.Application.IntegracionEventos;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
@@ -264,6 +265,8 @@ public sealed class PostulacionesWebApplicationFactory : WebApplicationFactory<P
         ReemplazarServicio(servicios, Substitute.For<IBorradorPostulacionRepository>());
         ReemplazarServicio(servicios, Substitute.For<IPostulacionRepository>());
         ReemplazarServicio(servicios, Substitute.For<IPublicadorEventosPostulacion>());
+        ReemplazarServicio(servicios, Substitute.For<IConsultaCodigoExpedientePostulacion>());
+        ReemplazarServicio(servicios, Substitute.For<IPublicadorEventosComite>());
         ReemplazarServicio(servicios, Substitute.For<IAlmacenamientoArchivosBorrador>());
         ReemplazarServicio(servicios, Substitute.For<IRubricaRepository>());
         ReemplazarServicio(servicios, Substitute.For<IComiteEvaluadorRepository>());

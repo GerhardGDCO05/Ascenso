@@ -7,6 +7,7 @@ using Ascenso.Plataforma.Infrastructure.Adapters.Correo;
 using Ascenso.Plataforma.Infrastructure.Adapters.Keycloak;
 using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria;
 using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Consumidores;
+using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Contratos;
 using Ascenso.Plataforma.Infrastructure.Adapters.Programas;
 using Ascenso.Plataforma.Infrastructure.Persistence;
 using Ascenso.Plataforma.Infrastructure.Persistence.Repositorios;
@@ -185,6 +186,13 @@ public static class DependencyInjection
                         host.Username(opciones.Usuario);
                         host.Password(opciones.Contrasena);
                     });
+
+                    cfg.Message<EvaluadoresAsignadosAPostulacionMensaje>(m =>
+                        m.SetEntityName(RutasMensajeriaComite.ExchangeEvaluadoresAsignados));
+                    cfg.Message<EvaluacionCompletadaMensaje>(m =>
+                        m.SetEntityName(RutasMensajeriaComite.ExchangeEvaluacionCompletada));
+                    cfg.Message<AsignacionEvaluacionDesasignadaPorConflictoMensaje>(m =>
+                        m.SetEntityName(RutasMensajeriaComite.ExchangeAsignacionDesasignadaPorConflicto));
 
                     cfg.ReceiveEndpoint("ms-plt-evaluadores-asignados", endpoint =>
                     {
