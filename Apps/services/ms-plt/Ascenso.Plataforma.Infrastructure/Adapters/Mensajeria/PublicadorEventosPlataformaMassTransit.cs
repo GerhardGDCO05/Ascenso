@@ -1,6 +1,7 @@
 using Ascenso.Plataforma.Application.IntegracionEventos;
 using Ascenso.Plataforma.Domain.Identidad.Eventos;
 using Ascenso.Plataforma.Domain.Interfaces;
+using Ascenso.Plataforma.Domain.Mensajeria.Eventos;
 using Ascenso.Plataforma.Domain.Rbac.Eventos;
 using MassTransit;
 using Microsoft.Extensions.Logging;
@@ -78,6 +79,30 @@ internal sealed partial class PublicadorEventosPlataformaMassTransit : IPublicad
         LogUsuarioEventoPublicado(_logger, nameof(UsuarioInternoDesactivadoPayload), sobre.EventId, evento.UsuarioId);
     }
 
+    public async Task PublicarConsultaCreadaAsync(
+        ConsultaCreadaEvento evento,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+
+        var sobre = ConsultaCreadaPayload.CrearSobreIntegracion(evento);
+        await _publishEndpoint.Publish(sobre, ct);
+
+        LogConsultaEventoPublicado(_logger, nameof(ConsultaCreadaPayload), sobre.EventId, evento.ConsultaId);
+    }
+
+    public async Task PublicarMensajeConsultaEnviadoAsync(
+        MensajeConsultaEnviadoEvento evento,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+
+        var sobre = MensajeConsultaEnviadoPayload.CrearSobreIntegracion(evento);
+        await _publishEndpoint.Publish(sobre, ct);
+
+        LogConsultaEventoPublicado(_logger, nameof(MensajeConsultaEnviadoPayload), sobre.EventId, evento.ConsultaId);
+    }
+
     [LoggerMessage(
         EventId = 3721,
         Level = LogLevel.Information,
@@ -97,4 +122,14 @@ internal sealed partial class PublicadorEventosPlataformaMassTransit : IPublicad
         string eventType,
         Guid eventId,
         Guid usuarioId);
+
+    [LoggerMessage(
+        EventId = 3221,
+        Level = LogLevel.Information,
+        Message = "Evento de integración {EventType} ({EventId}) publicado para la consulta {ConsultaId}.")]
+    private static partial void LogConsultaEventoPublicado(
+        ILogger logger,
+        string eventType,
+        Guid eventId,
+        Guid consultaId);
 }

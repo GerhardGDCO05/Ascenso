@@ -8,4 +8,8 @@ public interface IUsuarioActual
     bool EstaAutenticado { get; }
 
     Guid UsuarioId { get; }
+
+    IReadOnlyCollection<string> Roles { get; }
+
+    Guid? PostulanteId { get; }
 }

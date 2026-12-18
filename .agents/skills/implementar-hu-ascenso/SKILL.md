@@ -29,8 +29,13 @@ description: >-
    - `docs/est_ndar_de_permisos_y_realm.md`
    - `docs/est_ndar_de_testing_net_ddd_hexagonal .md`
    - `openspec/roadmaps/por_integrante.md` y `openspec/roadmaps/por_microservicio.md`
-3. Contrastar la HU contra PRD, DDD y el estado real del microservicio:
-   - Reportar cualquier incongruencia, ambigüedad o punto de alineación con recomendación clara.
+3. Contrastar la HU contra PRD, DDD y el estado real del repositorio (revisión crítica proactiva):
+   - **Cuestionar el enfoque antes de construir:** no asumir a ciegas el microservicio, agregado ni diseño sugerido en la HU. Evaluar explícitamente si existe una alternativa mejor o más limpia en términos de:
+     - **Dueño de agregado / ubicación de microservicio** (cohesión DDD, menor acoplamiento entre servicios y lo que ya existe en `origin/develop`).
+     - **Simplicidad y mantenibilidad** (evitar duplicar datos, sobre-ingeniería o contratos innecesarios; comparar REST síncrono vs. eventos asíncronos o reutilización de piezas existentes).
+     - **Impacto en HUs futuras** (si una decisión hoy complica o facilita la siguiente HU del roadmap).
+   - Si existe una mejor alternativa o un riesgo arquitectónico, **advertirlo claramente aquí con pros/contras y recomendación** — nunca dejarlo para después de implementar.
+   - Reportar también cualquier incongruencia, ambigüedad o punto de alineación con PRD/DDD.
    - Proponer nombre de rama (`feature/hu-<num>-<ms>-<slug>` desde `origin/develop`), ID del cambio OpenSpec (`rf<num>-int1-<ms>`) y plan en 4 grupos (Dominio, Aplicación, Infraestructura, API+CI).
 4. **Detenerse y esperar aprobación del usuario.**
 5. Tras aprobación:
@@ -81,6 +86,11 @@ Revisar `git status`, `git diff` y todos los archivos nuevos/modificados contras
   - Diff incremental en colecciones EF Core (evitar `Clear()` + recrear instancias rastreadas con la misma PK).
   - Preservación de atributos y roles técnicos nativos en Keycloak (`default-roles-*`, `offline_access`, `uma_authorization`).
   - Seguridad PBAC (sin roles quemados en `[Authorize]`) y verificación 2FA cuando aplique.
+- **Auditoría contra el estándar de pruebas (`docs/est_ndar_de_testing_net_ddd_hexagonal .md`):**
+  - Respeto estricto a la pirámide (Dominio puro en memoria por la raíz del agregado, Aplicación con Fakes/Stubs entrantes sin `Verify` en consultas y Spies solo en comandos salientes, Infraestructura/API contra BD real/WireMock/bus).
+  - Una sola regla por prueba con nomenclatura descriptiva (`Metodo_Escenario_ResultadoEsperado` o `Debe_..._Cuando_...`), sin `if`/`for`/`try/catch` ni estado `static` mutable compartido.
+  - Cobertura explícita de valores límite exactos (antes del borde, **en el borde exacto** y pasando el borde) y de **prioridad entre reglas** cuando se violan varias a la vez.
+  - Aserciones con valores literales fijos (sin recalcular fórmulas como `.AddMinutes(...)` en el `Assert`) y validación de excepciones por tipo/código HTTP o de dominio (nunca por texto literal del mensaje).
 
 ### 2. Resolución de hallazgos
 - Si se encuentran discrepancias o bugs de robustez:

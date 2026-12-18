@@ -546,6 +546,141 @@ namespace Ascenso.Plataforma.Infrastructure.Persistence.Migrations
                     b.ToTable("personas", "plataforma");
                 });
 
+            modelBuilder.Entity("Ascenso.Plataforma.Domain.Mensajeria.Agregados.Consulta", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Asunto")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("asunto");
+
+                    b.Property<Guid?>("BecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("beca_id");
+
+                    b.Property<Guid?>("CoordinadorAsignadoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("coordinador_asignado_id");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("estado");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<DateTimeOffset>("FechaUltimoMensaje")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_ultimo_mensaje");
+
+                    b.Property<Guid?>("PostulacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("postulacion_id");
+
+                    b.Property<Guid>("ProgramaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("programa_id");
+
+                    b.Property<Guid>("ReferenciaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("referencia_id");
+
+                    b.Property<string>("TipoReferencia")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("tipo_referencia");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<Guid>("UsuarioSolicitanteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_solicitante_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProgramaId", "Estado")
+                        .HasDatabaseName("ix_consultas_programa_estado");
+
+                    b.HasIndex("TipoReferencia", "ReferenciaId")
+                        .HasDatabaseName("ix_consultas_tipo_referencia_referencia");
+
+                    b.HasIndex("UsuarioSolicitanteId", "FechaUltimoMensaje")
+                        .HasDatabaseName("ix_consultas_usuario_solicitante_fecha");
+
+                    b.ToTable("consultas", "plataforma");
+                });
+
+            modelBuilder.Entity("Ascenso.Plataforma.Domain.Mensajeria.Entidades.MensajeConsulta", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ConsultaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("consulta_id");
+
+                    b.Property<string>("Contenido")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("contenido");
+
+                    b.Property<DateTimeOffset>("FechaEnvio")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_envio");
+
+                    b.Property<DateTimeOffset?>("FechaLectura")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_lectura");
+
+                    b.Property<bool>("Leido")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("leido");
+
+                    b.Property<string>("RolRemitente")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("rol_remitente");
+
+                    b.Property<Guid>("UsuarioRemitenteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_remitente_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConsultaId", "FechaEnvio", "Id")
+                        .HasDatabaseName("ix_mensajes_consulta_consulta_fecha_id");
+
+                    b.ToTable("mensajes_consulta", "plataforma");
+                });
+
             modelBuilder.Entity("Ascenso.Plataforma.Domain.Rbac.Agregados.Rol", b =>
                 {
                     b.Property<Guid>("Id")
@@ -907,6 +1042,15 @@ namespace Ascenso.Plataforma.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Ascenso.Plataforma.Domain.Mensajeria.Entidades.MensajeConsulta", b =>
+                {
+                    b.HasOne("Ascenso.Plataforma.Domain.Mensajeria.Agregados.Consulta", null)
+                        .WithMany("Mensajes")
+                        .HasForeignKey("ConsultaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Ascenso.Plataforma.Domain.Rbac.Entidades.RolPermiso", b =>
                 {
                     b.HasOne("Ascenso.Plataforma.Domain.Rbac.Entidades.Permiso", null)
@@ -937,6 +1081,11 @@ namespace Ascenso.Plataforma.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Ascenso.Plataforma.Domain.Identidad.Agregados.Usuario", b =>
                 {
                     b.Navigation("Asignaciones");
+                });
+
+            modelBuilder.Entity("Ascenso.Plataforma.Domain.Mensajeria.Agregados.Consulta", b =>
+                {
+                    b.Navigation("Mensajes");
                 });
 
             modelBuilder.Entity("Ascenso.Plataforma.Domain.Rbac.Agregados.Rol", b =>

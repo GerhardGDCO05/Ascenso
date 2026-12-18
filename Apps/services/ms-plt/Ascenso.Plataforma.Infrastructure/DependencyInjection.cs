@@ -1,6 +1,7 @@
 using Ascenso.Plataforma.Application.Auditoria.Interfaces;
 using Ascenso.Plataforma.Application.Comunicaciones.Interfaces;
 using Ascenso.Plataforma.Application.Comunicaciones.Opciones;
+using Ascenso.Plataforma.Application.Mensajeria.Opciones;
 using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Infrastructure.Adapters.Auditoria;
 using Ascenso.Plataforma.Infrastructure.Adapters.Correo;
@@ -9,6 +10,7 @@ using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria;
 using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Consumidores;
 using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Contratos;
 using Ascenso.Plataforma.Infrastructure.Adapters.Programas;
+using Ascenso.Plataforma.Infrastructure.Adapters.Referencias;
 using Ascenso.Plataforma.Infrastructure.Persistence;
 using Ascenso.Plataforma.Infrastructure.Persistence.Repositorios;
 using Ascenso.Plataforma.Infrastructure.Trabajos;
@@ -58,11 +60,14 @@ public static class DependencyInjection
         services.AddScoped<IRegistroRecordatorioRepository, RegistroRecordatorioRepository>();
         services.AddScoped<IResolvedorDestinatarioCorreo, ResolvedorDestinatarioCorreoEf>();
         services.AddScoped<EnviarRecordatoriosPreventivosJob>();
+        services.AddScoped<IConsultaRepository, ConsultaRepository>();
 
         RegistrarComunicaciones(services, configuration);
+        RegistrarMensajeriaConsultas(services, configuration);
         RegistrarCorreo(services, configuration);
         RegistrarKeycloakAdmin(services, configuration);
         RegistrarProgramasExternos(services, configuration);
+        RegistrarReferenciasExternas(services, configuration);
         RegistrarMensajeria(services, configuration);
 
         services.AddScoped<IPublicadorAuditoria, PublicadorAuditoriaSinOperacion>();
@@ -78,6 +83,56 @@ public static class DependencyInjection
         var opciones = new OpcionesComunicaciones();
         configuration?.GetSection(OpcionesComunicaciones.Seccion).Bind(opciones);
         services.Replace(ServiceDescriptor.Singleton(opciones));
+    }
+
+    private static void RegistrarMensajeriaConsultas(
+        IServiceCollection services,
+        IConfiguration? configuration)
+    {
+        var opciones = new OpcionesMensajeriaConsultas();
+        configuration?.GetSection(OpcionesMensajeriaConsultas.SeccionConfiguracion).Bind(opciones);
+        opciones.Validar();
+        services.Replace(ServiceDescriptor.Singleton(opciones));
+    }
+
+    private static void RegistrarReferenciasExternas(
+        IServiceCollection services,
+        IConfiguration? configuration)
+    {
+        var opciones = configuration is not null
+            ? OpcionesReferenciasExternas.Leer(configuration)
+            : new OpcionesReferenciasExternas();
+
+        services.AddSingleton(opciones);
+
+        if (opciones.Postulaciones.Habilitado || opciones.Becas.Habilitado)
+        {
+            if (opciones.Postulaciones.Habilitado)
+            {
+                var urlPostulaciones = NormalizarUrlBase(opciones.Postulaciones.UrlBase);
+                services.AddHttpClient(VerificadorTitularidadReferenciaHttpClient.ClientePostulaciones, cliente =>
+                {
+                    cliente.BaseAddress = urlPostulaciones;
+                    cliente.Timeout = TimeSpan.FromSeconds(opciones.Postulaciones.TimeoutSegundos);
+                });
+            }
+
+            if (opciones.Becas.Habilitado)
+            {
+                var urlBecas = NormalizarUrlBase(opciones.Becas.UrlBase);
+                services.AddHttpClient(VerificadorTitularidadReferenciaHttpClient.ClienteBecas, cliente =>
+                {
+                    cliente.BaseAddress = urlBecas;
+                    cliente.Timeout = TimeSpan.FromSeconds(opciones.Becas.TimeoutSegundos);
+                });
+            }
+
+            services.AddScoped<IVerificadorTitularidadReferenciaClient, VerificadorTitularidadReferenciaHttpClient>();
+        }
+        else
+        {
+            services.AddScoped<IVerificadorTitularidadReferenciaClient, VerificadorTitularidadReferenciaSinOperacion>();
+        }
     }
 
     private static void RegistrarCorreo(

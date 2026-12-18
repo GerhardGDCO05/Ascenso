@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using Ascenso.Plataforma.Application.Auditoria.Interfaces;
 using Ascenso.Plataforma.Application.Comunicaciones.Interfaces;
 using Ascenso.Plataforma.Domain.Interfaces;
+using Ascenso.Plataforma.Domain.Mensajeria.Enums;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -217,6 +218,18 @@ public sealed class PlataformaWebApplicationFactory : WebApplicationFactory<Prog
         ReemplazarServicio(servicios, Substitute.For<IRegistroRecordatorioRepository>());
         ReemplazarServicio(servicios, Substitute.For<IResolvedorDestinatarioCorreo>());
         ReemplazarServicio(servicios, Substitute.For<IServicioCorreoElectronico>());
+        ReemplazarServicio(servicios, Substitute.For<IConsultaRepository>());
+
+        var verificadorTitularidad = Substitute.For<IVerificadorTitularidadReferenciaClient>();
+        verificadorTitularidad
+            .VerificarTitularidadAsync(
+                Arg.Any<TipoReferenciaConsulta>(),
+                Arg.Any<Guid>(),
+                Arg.Any<Guid>(),
+                Arg.Any<Guid?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new ResultadoVerificacionTitularidad(Existe: true, EsTitular: true, ProgramaId: Guid.Empty));
+        ReemplazarServicio(servicios, verificadorTitularidad);
 
         var unitOfWork = Substitute.For<IUnitOfWork>();
         unitOfWork

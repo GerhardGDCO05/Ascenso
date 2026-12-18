@@ -43,6 +43,10 @@ public sealed class SwaggerApiTests : IClassFixture<PlataformaWebApplicationFact
         paths.TryGetProperty("/api/v1/usuarios-internos/{usuarioId}/asignaciones", out _).Should().BeTrue();
         paths.TryGetProperty("/api/v1/usuarios-internos/{usuarioId}/desactivar", out _).Should().BeTrue();
         paths.TryGetProperty("/api/v1/usuarios-internos/{usuarioId}/activar", out _).Should().BeTrue();
+        paths.TryGetProperty("/api/v1/consultas", out _).Should().BeTrue();
+        paths.TryGetProperty("/api/v1/consultas/mias", out _).Should().BeTrue();
+        paths.TryGetProperty("/api/v1/consultas/{consultaId}", out _).Should().BeTrue();
+        paths.TryGetProperty("/api/v1/consultas/{consultaId}/mensajes", out _).Should().BeTrue();
 
         var schemas = documento.RootElement.GetProperty("components").GetProperty("schemas");
         schemas.TryGetProperty("CrearRolRequest", out _).Should().BeTrue();

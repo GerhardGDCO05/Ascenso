@@ -3,6 +3,8 @@ using Ascenso.Plataforma.Domain.Comun;
 using Ascenso.Plataforma.Domain.Identidad.Enums;
 using Ascenso.Plataforma.Domain.Identidad.Eventos;
 using Ascenso.Plataforma.Domain.Interfaces;
+using Ascenso.Plataforma.Domain.Mensajeria.Enums;
+using Ascenso.Plataforma.Domain.Mensajeria.Eventos;
 using Ascenso.Plataforma.Domain.Rbac.Eventos;
 using Ascenso.Plataforma.Domain.Rbac.Servicios;
 using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria;
@@ -137,6 +139,78 @@ public sealed class PublicadorEventosPlataformaMassTransitTests
                 .Single().Context.Message;
             sobreDesactivado.Payload.UsuarioId.Should().Be(usuarioId);
             sobreDesactivado.Payload.Motivo.Should().Be("Baja operativa");
+        }
+        finally
+        {
+            await harness.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task PublicarEventosMensajeriaConsulta_ConHarnessEnMemoria_PublicaSobresSinPii()
+    {
+        // Arrange
+        await using var proveedor = new ServiceCollection()
+            .AddMassTransitTestHarness()
+            .AddScoped<IPublicadorEventosPlataforma, PublicadorEventosPlataformaMassTransit>()
+            .BuildServiceProvider(true);
+
+        var harness = proveedor.GetRequiredService<ITestHarness>();
+        await harness.Start();
+
+        try
+        {
+            using var alcance = proveedor.CreateScope();
+            var publicador = alcance.ServiceProvider.GetRequiredService<IPublicadorEventosPlataforma>();
+
+            var consultaId = UuidV7.Nuevo(_ahoraUtc);
+            var referenciaId = UuidV7.Nuevo(_ahoraUtc);
+            var mensajeId = UuidV7.Nuevo(_ahoraUtc);
+
+            var creada = new ConsultaCreadaEvento(
+                consultaId,
+                _actorId,
+                TipoReferenciaConsulta.Postulacion,
+                referenciaId,
+                _programaId,
+                mensajeId,
+                equipoConectadoEnHilo: false,
+                versionConsulta: 1,
+                _ahoraUtc);
+
+            var enviado = new MensajeConsultaEnviadoEvento(
+                consultaId,
+                mensajeId,
+                _actorId,
+                "POSTULANTE",
+                TipoReferenciaConsulta.Postulacion,
+                referenciaId,
+                _programaId,
+                EstadoConsulta.Respondida,
+                EstadoConsulta.Abierta,
+                equipoConectadoEnHilo: false,
+                versionConsulta: 2,
+                _ahoraUtc.AddMinutes(3));
+
+            // Act
+            await publicador.PublicarConsultaCreadaAsync(creada);
+            await publicador.PublicarMensajeConsultaEnviadoAsync(enviado);
+
+            // Assert
+            (await harness.Published.Any<EventoIntegracion<ConsultaCreadaPayload>>()).Should().BeTrue();
+            (await harness.Published.Any<EventoIntegracion<MensajeConsultaEnviadoPayload>>()).Should().BeTrue();
+
+            var sobreCreada = harness.Published.Select<EventoIntegracion<ConsultaCreadaPayload>>()
+                .Single().Context.Message;
+            sobreCreada.Producer.Should().Be("ms-plt");
+            sobreCreada.Payload.TipoReferencia.Should().Be("POSTULACION");
+            sobreCreada.Payload.EquipoConectadoEnHilo.Should().BeFalse();
+
+            var sobreEnviado = harness.Published.Select<EventoIntegracion<MensajeConsultaEnviadoPayload>>()
+                .Single().Context.Message;
+            sobreEnviado.Payload.EstadoAnterior.Should().Be("RESPONDIDA");
+            sobreEnviado.Payload.EstadoActual.Should().Be("ABIERTA");
+            sobreEnviado.Payload.EquipoConectadoEnHilo.Should().BeFalse();
         }
         finally
         {

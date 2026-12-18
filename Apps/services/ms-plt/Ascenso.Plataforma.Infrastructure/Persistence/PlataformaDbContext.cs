@@ -4,6 +4,8 @@ using Ascenso.Plataforma.Domain.Excepciones;
 using Ascenso.Plataforma.Domain.Identidad.Agregados;
 using Ascenso.Plataforma.Domain.Identidad.Entidades;
 using Ascenso.Plataforma.Domain.Interfaces;
+using Ascenso.Plataforma.Domain.Mensajeria.Agregados;
+using Ascenso.Plataforma.Domain.Mensajeria.Entidades;
 using Ascenso.Plataforma.Domain.Rbac.Agregados;
 using Ascenso.Plataforma.Domain.Rbac.Entidades;
 using MassTransit;
@@ -42,6 +44,10 @@ public sealed class PlataformaDbContext : DbContext, IUnitOfWork
     public DbSet<PlazoVigilado> PlazosVigilados => Set<PlazoVigilado>();
 
     public DbSet<RegistroRecordatorio> RegistrosRecordatorio => Set<RegistroRecordatorio>();
+
+    public DbSet<Consulta> Consultas => Set<Consulta>();
+
+    public DbSet<MensajeConsulta> MensajesConsulta => Set<MensajeConsulta>();
 
     public async Task<int> GuardarCambiosAsync(CancellationToken cancellationToken = default)
     {
