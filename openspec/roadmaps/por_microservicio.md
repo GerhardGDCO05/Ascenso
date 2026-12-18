@@ -25,7 +25,10 @@
 - [x] **RF-02**: Consumo interno de convocatorias, consultas públicas e inicio/retomado de borrador de postulación
   - [x] HU 2.1: Consumo interno de convocatorias y consultas públicas (`rf2-1-int1-mspos`, 2026-12-02)
   - [x] HU 2.2: Visualización de convocatorias vigentes e inicio/retomado de borrador de postulación (`rf2-2-int1-mspos`, 2026-12-02)
-- [ ] **RF-03**: Carga de documentos de soporte
+- [x] **RF-03**: Carga de documentos de soporte, envío formal y revisión/subsanación documental (`rf3-2`, `rf3-3`, `rf3-4`, 2026-12-15)
+  - [x] HU 3.2: Carga y gestión de documentos de soporte en borrador (`rf3-2-int1-mspos`, 2026-12-05)
+  - [x] HU 3.3: Envío formal de postulación y congelamiento de documentos (`rf3-3-int1-mspos`, 2026-12-07)
+  - [x] HU 3.4: Revisión documental, subsanación versionada y reapertura excepcional (`rf3-4-int1-mspos`, 2026-12-15)
 - [x] **RF-04**: Verificación automática de elegibilidad básica
 - [x] **RF-05**: Retiro voluntario de postulación (`rf5-int1-mspos`, 2026-12-15)
 - [x] **RF-06**: Conformación de comités evaluadores
@@ -54,7 +57,7 @@
 *Programas, fondos, donantes, convenios, control presupuestario y convocatorias.*
 
 - [x] **RF-02**: Creación, configuración y publicación de convocatorias (HU 2.1; contrato de lectura consumido por MS-POS)
-- [ ] **RF-03**: Configuración de documentos requeridos por convocatoria (HU 3.1 implementada, `rf3-1-int1-msprg`, 2026-12-05)
+- [x] **RF-03**: Configuración de documentos requeridos por convocatoria (HU 3.1 implementada, `rf3-1-int1-msprg`, 2026-12-05)
 - [x] **RF-11**: Registro y configuración de programas de becas
 - [x] **RF-12**: Gestión de presupuesto y disponibilidad de cupos
 - [x] **RF-13**: Alta y gestión de donantes / aportes
