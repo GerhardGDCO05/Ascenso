@@ -1,11 +1,16 @@
 using Ascenso.Plataforma.Application.Auditoria.Interfaces;
+using Ascenso.Plataforma.Application.Comunicaciones.Interfaces;
+using Ascenso.Plataforma.Application.Comunicaciones.Opciones;
 using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Infrastructure.Adapters.Auditoria;
+using Ascenso.Plataforma.Infrastructure.Adapters.Correo;
 using Ascenso.Plataforma.Infrastructure.Adapters.Keycloak;
 using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria;
+using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Consumidores;
 using Ascenso.Plataforma.Infrastructure.Adapters.Programas;
 using Ascenso.Plataforma.Infrastructure.Persistence;
 using Ascenso.Plataforma.Infrastructure.Persistence.Repositorios;
+using Ascenso.Plataforma.Infrastructure.Trabajos;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -46,6 +51,15 @@ public static class DependencyInjection
         services.AddScoped<IRolRepository, RolRepository>();
         services.AddScoped<IUsuarioRepository, UsuarioRepository>();
 
+        services.AddScoped<INotificacionRepository, NotificacionRepository>();
+        services.AddScoped<IConfiguracionRecordatorioRepository, ConfiguracionRecordatorioRepository>();
+        services.AddScoped<IPlazoVigiladoRepository, PlazoVigiladoRepository>();
+        services.AddScoped<IRegistroRecordatorioRepository, RegistroRecordatorioRepository>();
+        services.AddScoped<IResolvedorDestinatarioCorreo, ResolvedorDestinatarioCorreoEf>();
+        services.AddScoped<EnviarRecordatoriosPreventivosJob>();
+
+        RegistrarComunicaciones(services, configuration);
+        RegistrarCorreo(services, configuration);
         RegistrarKeycloakAdmin(services, configuration);
         RegistrarProgramasExternos(services, configuration);
         RegistrarMensajeria(services, configuration);
@@ -54,6 +68,35 @@ public static class DependencyInjection
         services.AddScoped<IRegistradorFalloAuditoria, RegistradorFalloAuditoriaLogger>();
 
         return services;
+    }
+
+    private static void RegistrarComunicaciones(
+        IServiceCollection services,
+        IConfiguration? configuration)
+    {
+        var opciones = new OpcionesComunicaciones();
+        configuration?.GetSection(OpcionesComunicaciones.Seccion).Bind(opciones);
+        services.Replace(ServiceDescriptor.Singleton(opciones));
+    }
+
+    private static void RegistrarCorreo(
+        IServiceCollection services,
+        IConfiguration? configuration)
+    {
+        var opciones = configuration is not null
+            ? OpcionesSmtp.Leer(configuration)
+            : new OpcionesSmtp();
+
+        services.AddSingleton(opciones);
+
+        if (opciones.Habilitado)
+        {
+            services.AddScoped<IServicioCorreoElectronico, ServicioCorreoSmtp>();
+        }
+        else
+        {
+            services.AddScoped<IServicioCorreoElectronico, ServicioCorreoSinOperacion>();
+        }
     }
 
     private static void RegistrarKeycloakAdmin(
@@ -129,12 +172,36 @@ public static class DependencyInjection
         {
             services.AddMassTransit(bus =>
             {
-                bus.UsingRabbitMq((_, cfg) =>
+                bus.AddConsumer<EvaluadoresAsignadosAPostulacionConsumidor>();
+                bus.AddConsumer<EvaluacionCompletadaConsumidor>();
+                bus.AddConsumer<AsignacionEvaluacionDesasignadaPorConflictoConsumidor>();
+
+                bus.AddEntityFrameworkOutbox<PlataformaDbContext>(outbox => outbox.UsePostgres());
+
+                bus.UsingRabbitMq((contexto, cfg) =>
                 {
                     cfg.Host(opciones.Host, opciones.Puerto, opciones.VirtualHost, host =>
                     {
                         host.Username(opciones.Usuario);
                         host.Password(opciones.Contrasena);
+                    });
+
+                    cfg.ReceiveEndpoint("ms-plt-evaluadores-asignados", endpoint =>
+                    {
+                        endpoint.UseEntityFrameworkOutbox<PlataformaDbContext>(contexto);
+                        endpoint.ConfigureConsumer<EvaluadoresAsignadosAPostulacionConsumidor>(contexto);
+                    });
+
+                    cfg.ReceiveEndpoint("ms-plt-evaluacion-completada", endpoint =>
+                    {
+                        endpoint.UseEntityFrameworkOutbox<PlataformaDbContext>(contexto);
+                        endpoint.ConfigureConsumer<EvaluacionCompletadaConsumidor>(contexto);
+                    });
+
+                    cfg.ReceiveEndpoint("ms-plt-asignacion-desasignada-conflicto", endpoint =>
+                    {
+                        endpoint.UseEntityFrameworkOutbox<PlataformaDbContext>(contexto);
+                        endpoint.ConfigureConsumer<AsignacionEvaluacionDesasignadaPorConflictoConsumidor>(contexto);
                     });
                 });
             });

@@ -7,10 +7,10 @@ public sealed class ProgramaNoEncontradoException : DomainException
 {
     public const string CodigoError = "PROGRAMA_NO_ENCONTRADO";
 
-    public ProgramaNoEncontradoException(IReadOnlyCollection<Guid> programasFaltantes)
+    public ProgramaNoEncontradoException(IReadOnlyCollection<Guid> programasFaltantes, int estadoHttp = 400)
         : base(
             CodigoError,
-            400,
+            estadoHttp,
             $"Los siguientes identificadores de programa no existen o no están disponibles en MS-PRG: {string.Join(", ", programasFaltantes)}.")
     {
         ProgramasFaltantes = programasFaltantes?.ToArray().AsReadOnly()

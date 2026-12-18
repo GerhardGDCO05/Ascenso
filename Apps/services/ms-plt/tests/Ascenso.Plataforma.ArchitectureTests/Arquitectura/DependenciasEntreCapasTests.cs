@@ -16,6 +16,7 @@ public sealed class DependenciasEntreCapasTests
         "Microsoft.EntityFrameworkCore",
         "Microsoft.AspNetCore",
         "MassTransit",
+        "Hangfire",
         "Npgsql"
     ];
 

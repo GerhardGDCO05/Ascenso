@@ -10,6 +10,7 @@ public sealed class DomainIndependenceTests
         "Microsoft.EntityFrameworkCore",
         "Microsoft.AspNetCore",
         "MassTransit",
+        "Hangfire",
         "Firebase",
         "Keycloak",
         "Npgsql"
