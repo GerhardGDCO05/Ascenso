@@ -6,8 +6,10 @@ using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Domain.Asignaciones.Entidades;
 using Ascenso.Postulaciones.Domain.Comites.Agregados;
 using Ascenso.Postulaciones.Domain.Comun;
+using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Excepciones;
 using Ascenso.Postulaciones.Infrastructure.Adapters;
+using Ascenso.Postulaciones.Infrastructure.Persistence;
 using Ascenso.Postulaciones.Infrastructure.Persistence.Repositorios;
 using Ascenso.Postulaciones.IntegrationTests.Compartido;
 using Ascenso.Postulaciones.IntegrationTests.Persistencia;
@@ -253,11 +255,11 @@ public sealed class ExcepcionEvaluadorUnicoPostgreSqlTests
         // Arrange
         var coordinadorId = UuidV7.Nuevo();
         var evaluadorUnicoId = UuidV7.Nuevo();
-        var postulacionId = UuidV7.Nuevo();
         var fechaLimite = _fechaBaseUtc.AddDays(7);
         var reloj = new FakeTimeProvider(_fechaBaseUtc.AddMinutes(5));
 
         Guid comiteId;
+        Guid postulacionId;
 
         await using (var contextoSemilla = _fixture.CrearContexto())
         {
@@ -273,11 +275,17 @@ public sealed class ExcepcionEvaluadorUnicoPostgreSqlTests
 
             await repoComite.AgregarAsync(comite);
             await contextoSemilla.GuardarCambiosAsync();
+
+            var postulacion = await SemillaPostulacionEvaluacionHelper.SembrarAsync(
+                contextoSemilla,
+                comite.ConvocatoriaId,
+                comite.ProgramaBecaId,
+                EstadoPostulacion.EnEvaluacion,
+                _fechaBaseUtc.AddMinutes(-10));
+            postulacionId = postulacion.Id;
         }
 
-        var usuarioActual = Substitute.For<IUsuarioActual>();
-        usuarioActual.EstaAutenticado.Returns(true);
-        usuarioActual.UsuarioId.Returns(coordinadorId);
+        var usuarioActual = CrearUsuarioAutenticado(coordinadorId);
 
         var comandoUnEvaluador = new AsignarEvaluadoresPostulacionCommand(
             comiteId,
@@ -289,17 +297,7 @@ public sealed class ExcepcionEvaluadorUnicoPostgreSqlTests
         EvaluadoresInsuficientesException excepcionSinAutorizacion;
         await using (var contextoSinExcepcion = _fixture.CrearContexto())
         {
-            var handlerAsignar = new AsignarEvaluadoresPostulacionCommandHandler(
-                usuarioActual,
-                new ComiteEvaluadorRepository(contextoSinExcepcion),
-                new AsignacionEvaluacionRepository(contextoSinExcepcion),
-                new ExcepcionEvaluadorUnicoRepository(contextoSinExcepcion),
-                new ConflictoInteresRepository(contextoSinExcepcion),
-                new ConsultaCodigoExpedientePostulacionRepository(contextoSinExcepcion),
-                Substitute.For<IPublicadorEventosComite>(),
-                contextoSinExcepcion,
-                new AsignarEvaluadoresPostulacionCommandValidator(),
-                reloj);
+            var handlerAsignar = CrearAsignarEvaluadoresHandler(contextoSinExcepcion, usuarioActual, reloj);
 
             var intentoSinExcepcion = () => handlerAsignar.HandleAsync(comandoUnEvaluador);
             excepcionSinAutorizacion = (await intentoSinExcepcion.Should().ThrowAsync<EvaluadoresInsuficientesException>()).Which;
@@ -315,16 +313,7 @@ public sealed class ExcepcionEvaluadorUnicoPostgreSqlTests
         Guid autorizadorResultado;
         await using (var contextoAutorizar = _fixture.CrearContexto())
         {
-            var handlerAutorizar = new AutorizarExcepcionEvaluadorUnicoCommandHandler(
-                usuarioActual,
-                new ExcepcionEvaluadorUnicoRepository(contextoAutorizar),
-                new AsignacionEvaluacionRepository(contextoAutorizar),
-                Substitute.For<IConsolidadorPostulacionEvaluacion>(),
-                new VerificadorConflictoInteresDecisor(contextoAutorizar),
-                new ConsultaContextoConflictoInteresRepository(contextoAutorizar),
-                contextoAutorizar,
-                new AutorizarExcepcionEvaluadorUnicoCommandValidator(),
-                reloj);
+            var handlerAutorizar = CrearAutorizarExcepcionHandler(contextoAutorizar, usuarioActual, reloj);
 
             var dtoExcepcion = await handlerAutorizar.HandleAsync(
                 new AutorizarExcepcionEvaluadorUnicoCommand(
@@ -335,17 +324,7 @@ public sealed class ExcepcionEvaluadorUnicoPostgreSqlTests
 
         await using (var contextoConExcepcion = _fixture.CrearContexto())
         {
-            var handlerAsignar = new AsignarEvaluadoresPostulacionCommandHandler(
-                usuarioActual,
-                new ComiteEvaluadorRepository(contextoConExcepcion),
-                new AsignacionEvaluacionRepository(contextoConExcepcion),
-                new ExcepcionEvaluadorUnicoRepository(contextoConExcepcion),
-                new ConflictoInteresRepository(contextoConExcepcion),
-                new ConsultaCodigoExpedientePostulacionRepository(contextoConExcepcion),
-                Substitute.For<IPublicadorEventosComite>(),
-                contextoConExcepcion,
-                new AsignarEvaluadoresPostulacionCommandValidator(),
-                reloj);
+            var handlerAsignar = CrearAsignarEvaluadoresHandler(contextoConExcepcion, usuarioActual, reloj);
 
             await handlerAsignar.HandleAsync(comandoUnEvaluador);
         }
@@ -361,6 +340,292 @@ public sealed class ExcepcionEvaluadorUnicoPostgreSqlTests
             .ListarVigentesPorPostulacionAsync(postulacionId);
         vigentes.Should().ContainSingle(a => a.UsuarioEvaluadorId == evaluadorUnicoId);
     }
+
+    // HU 6.2 (RF-06 / INT-12 / RN-POS-04): Contra PostgreSQL real, asignar evaluadores a una postulación inexistente responde 404 POSTULACION_NO_ENCONTRADA sin persistir.
+    [Fact]
+    public async Task AsignarEvaluadores_ConPostulacionInexistenteEnPostgreSql_Lanza404YNoPersiste()
+    {
+        // Arrange
+        var coordinadorId = UuidV7.Nuevo();
+        var eval1 = UuidV7.Nuevo();
+        var eval2 = UuidV7.Nuevo();
+        var postulacionInexistenteId = UuidV7.Nuevo();
+        var reloj = new FakeTimeProvider(_fechaBaseUtc.AddMinutes(5));
+
+        var comite = ComiteEvaluador.Crear(
+            UuidV7.Nuevo(),
+            UuidV7.Nuevo(),
+            "Comité INT-12 Inexistente",
+            eval1,
+            _fechaBaseUtc,
+            coordinadorId);
+        comite.AgregarMiembro(eval2, TipoEvaluador.Externo, _fechaBaseUtc.AddMinutes(1), coordinadorId);
+
+        await using (var contextoSemilla = _fixture.CrearContexto())
+        {
+            contextoSemilla.ComitesEvaluadores.Add(comite);
+            await contextoSemilla.GuardarCambiosAsync();
+        }
+
+        var publicador = Substitute.For<IPublicadorEventosComite>();
+
+        // Act
+        PostulacionNoEncontradaException excepcion;
+        await using (var contexto = _fixture.CrearContexto())
+        {
+            var handler = CrearAsignarEvaluadoresHandler(contexto, CrearUsuarioAutenticado(coordinadorId), reloj, publicador);
+            var accion = () => handler.HandleAsync(new AsignarEvaluadoresPostulacionCommand(
+                comite.Id,
+                postulacionInexistenteId,
+                _fechaBaseUtc.AddDays(7),
+                [eval1, eval2]));
+            excepcion = (await accion.Should().ThrowAsync<PostulacionNoEncontradaException>()).Which;
+        }
+
+        // Assert
+        excepcion.Codigo.Should().Be(PostulacionNoEncontradaException.CodigoError);
+        excepcion.EstadoHttp.Should().Be(404);
+        await publicador.DidNotReceiveWithAnyArgs().PublicarEvaluadoresAsignadosAsync(default!, default);
+
+        await using var contextoVerificar = _fixture.CrearContexto();
+        (await contextoVerificar.AsignacionesEvaluacion.CountAsync(a => a.PostulacionId == postulacionInexistenteId))
+            .Should().Be(0);
+    }
+
+    // HU 6.2 (RF-06 / INT-12 / RN-POS-04): Contra PostgreSQL real, asignar evaluadores cuando la postulación pertenece a otra convocatoria responde 422 ASIGNACION_INVALIDA sin persistir.
+    [Fact]
+    public async Task AsignarEvaluadores_ConPostulacionEnOtraConvocatoriaEnPostgreSql_Lanza422YNoPersiste()
+    {
+        // Arrange
+        var coordinadorId = UuidV7.Nuevo();
+        var eval1 = UuidV7.Nuevo();
+        var eval2 = UuidV7.Nuevo();
+        var reloj = new FakeTimeProvider(_fechaBaseUtc.AddMinutes(5));
+
+        var comite = ComiteEvaluador.Crear(
+            UuidV7.Nuevo(),
+            UuidV7.Nuevo(),
+            "Comité INT-12 Otra Convocatoria",
+            eval1,
+            _fechaBaseUtc,
+            coordinadorId);
+        comite.AgregarMiembro(eval2, TipoEvaluador.Externo, _fechaBaseUtc.AddMinutes(1), coordinadorId);
+
+        Guid postulacionOtraConvocatoriaId;
+        await using (var contextoSemilla = _fixture.CrearContexto())
+        {
+            contextoSemilla.ComitesEvaluadores.Add(comite);
+            await contextoSemilla.GuardarCambiosAsync();
+
+            var postulacion = await SemillaPostulacionEvaluacionHelper.SembrarAsync(
+                contextoSemilla,
+                UuidV7.Nuevo(),
+                comite.ProgramaBecaId,
+                EstadoPostulacion.EnEvaluacion,
+                _fechaBaseUtc.AddMinutes(-10));
+            postulacionOtraConvocatoriaId = postulacion.Id;
+        }
+
+        var publicador = Substitute.For<IPublicadorEventosComite>();
+
+        // Act
+        AsignacionEvaluacionInvalidaException excepcion;
+        await using (var contexto = _fixture.CrearContexto())
+        {
+            var handler = CrearAsignarEvaluadoresHandler(contexto, CrearUsuarioAutenticado(coordinadorId), reloj, publicador);
+            var accion = () => handler.HandleAsync(new AsignarEvaluadoresPostulacionCommand(
+                comite.Id,
+                postulacionOtraConvocatoriaId,
+                _fechaBaseUtc.AddDays(7),
+                [eval1, eval2]));
+            excepcion = (await accion.Should().ThrowAsync<AsignacionEvaluacionInvalidaException>()).Which;
+        }
+
+        // Assert
+        excepcion.Codigo.Should().Be(AsignacionEvaluacionInvalidaException.CodigoError);
+        excepcion.EstadoHttp.Should().Be(422);
+        await publicador.DidNotReceiveWithAnyArgs().PublicarEvaluadoresAsignadosAsync(default!, default);
+
+        await using var contextoVerificar = _fixture.CrearContexto();
+        (await contextoVerificar.AsignacionesEvaluacion.CountAsync(a => a.PostulacionId == postulacionOtraConvocatoriaId))
+            .Should().Be(0);
+    }
+
+    // HU 6.2 (RF-06 / INT-12 / RN-POS-04): Contra PostgreSQL real, asignar evaluadores sobre una postulación fuera de EN_EVALUACION responde 409 POSTULACION_NO_EN_EVALUACION sin persistir.
+    [Theory]
+    [InlineData(EstadoPostulacion.Recibida)]
+    [InlineData(EstadoPostulacion.EnVerificacion)]
+    [InlineData(EstadoPostulacion.NoElegible)]
+    public async Task AsignarEvaluadores_ConPostulacionNoEnEvaluacionEnPostgreSql_Lanza409YNoPersiste(
+        EstadoPostulacion estadoInvalido)
+    {
+        // Arrange
+        var coordinadorId = UuidV7.Nuevo();
+        var eval1 = UuidV7.Nuevo();
+        var eval2 = UuidV7.Nuevo();
+        var reloj = new FakeTimeProvider(_fechaBaseUtc.AddMinutes(5));
+
+        var comite = ComiteEvaluador.Crear(
+            UuidV7.Nuevo(),
+            UuidV7.Nuevo(),
+            $"Comité INT-12 {estadoInvalido}",
+            eval1,
+            _fechaBaseUtc,
+            coordinadorId);
+        comite.AgregarMiembro(eval2, TipoEvaluador.Externo, _fechaBaseUtc.AddMinutes(1), coordinadorId);
+
+        Guid postulacionId;
+        await using (var contextoSemilla = _fixture.CrearContexto())
+        {
+            contextoSemilla.ComitesEvaluadores.Add(comite);
+            await contextoSemilla.GuardarCambiosAsync();
+
+            var postulacion = await SemillaPostulacionEvaluacionHelper.SembrarAsync(
+                contextoSemilla,
+                comite.ConvocatoriaId,
+                comite.ProgramaBecaId,
+                estadoInvalido,
+                _fechaBaseUtc.AddMinutes(-10));
+            postulacionId = postulacion.Id;
+        }
+
+        var publicador = Substitute.For<IPublicadorEventosComite>();
+
+        // Act
+        PostulacionNoEnEvaluacionException excepcion;
+        await using (var contexto = _fixture.CrearContexto())
+        {
+            var handler = CrearAsignarEvaluadoresHandler(contexto, CrearUsuarioAutenticado(coordinadorId), reloj, publicador);
+            var accion = () => handler.HandleAsync(new AsignarEvaluadoresPostulacionCommand(
+                comite.Id,
+                postulacionId,
+                _fechaBaseUtc.AddDays(7),
+                [eval1, eval2]));
+            excepcion = (await accion.Should().ThrowAsync<PostulacionNoEnEvaluacionException>()).Which;
+        }
+
+        // Assert
+        excepcion.Codigo.Should().Be(PostulacionNoEnEvaluacionException.CodigoError);
+        excepcion.EstadoHttp.Should().Be(409);
+        await publicador.DidNotReceiveWithAnyArgs().PublicarEvaluadoresAsignadosAsync(default!, default);
+
+        await using var contextoVerificar = _fixture.CrearContexto();
+        (await contextoVerificar.AsignacionesEvaluacion.CountAsync(a => a.PostulacionId == postulacionId))
+            .Should().Be(0);
+    }
+
+    // HU 6.3 (RF-06 / INT-12 / RN-POS-04): Contra PostgreSQL real, autorizar excepción sobre una postulación inexistente responde 404 POSTULACION_NO_ENCONTRADA sin persistir.
+    [Fact]
+    public async Task AutorizarExcepcion_ConPostulacionInexistenteEnPostgreSql_Lanza404YNoPersiste()
+    {
+        // Arrange
+        var coordinadorId = UuidV7.Nuevo();
+        var postulacionInexistenteId = UuidV7.Nuevo();
+        var reloj = new FakeTimeProvider(_fechaBaseUtc.AddMinutes(5));
+
+        // Act
+        PostulacionNoEncontradaException excepcion;
+        await using (var contexto = _fixture.CrearContexto())
+        {
+            var handler = CrearAutorizarExcepcionHandler(contexto, CrearUsuarioAutenticado(coordinadorId), reloj);
+            var accion = () => handler.HandleAsync(new AutorizarExcepcionEvaluadorUnicoCommand(
+                postulacionInexistenteId,
+                "Justificación válida para intentar excepción sobre postulación inexistente."));
+            excepcion = (await accion.Should().ThrowAsync<PostulacionNoEncontradaException>()).Which;
+        }
+
+        // Assert
+        excepcion.Codigo.Should().Be(PostulacionNoEncontradaException.CodigoError);
+        excepcion.EstadoHttp.Should().Be(404);
+
+        await using var contextoVerificar = _fixture.CrearContexto();
+        (await contextoVerificar.ExcepcionesEvaluadorUnico.CountAsync(e => e.PostulacionId == postulacionInexistenteId))
+            .Should().Be(0);
+    }
+
+    // HU 6.3 (RF-06 / INT-12 / RN-POS-04): Contra PostgreSQL real, autorizar excepción sobre una postulación fuera de EN_EVALUACION responde 409 POSTULACION_NO_EN_EVALUACION sin persistir.
+    [Theory]
+    [InlineData(EstadoPostulacion.Recibida)]
+    [InlineData(EstadoPostulacion.EnVerificacion)]
+    [InlineData(EstadoPostulacion.NoElegible)]
+    public async Task AutorizarExcepcion_ConPostulacionNoEnEvaluacionEnPostgreSql_Lanza409YNoPersiste(
+        EstadoPostulacion estadoInvalido)
+    {
+        // Arrange
+        var coordinadorId = UuidV7.Nuevo();
+        var reloj = new FakeTimeProvider(_fechaBaseUtc.AddMinutes(5));
+
+        Guid postulacionId;
+        await using (var contextoSemilla = _fixture.CrearContexto())
+        {
+            var postulacion = await SemillaPostulacionEvaluacionHelper.SembrarAsync(
+                contextoSemilla,
+                UuidV7.Nuevo(),
+                UuidV7.Nuevo(),
+                estadoInvalido,
+                _fechaBaseUtc.AddMinutes(-10));
+            postulacionId = postulacion.Id;
+        }
+
+        // Act
+        PostulacionNoEnEvaluacionException excepcion;
+        await using (var contexto = _fixture.CrearContexto())
+        {
+            var handler = CrearAutorizarExcepcionHandler(contexto, CrearUsuarioAutenticado(coordinadorId), reloj);
+            var accion = () => handler.HandleAsync(new AutorizarExcepcionEvaluadorUnicoCommand(
+                postulacionId,
+                "Justificación válida para intentar excepción fuera de evaluación."));
+            excepcion = (await accion.Should().ThrowAsync<PostulacionNoEnEvaluacionException>()).Which;
+        }
+
+        // Assert
+        excepcion.Codigo.Should().Be(PostulacionNoEnEvaluacionException.CodigoError);
+        excepcion.EstadoHttp.Should().Be(409);
+
+        await using var contextoVerificar = _fixture.CrearContexto();
+        (await contextoVerificar.ExcepcionesEvaluadorUnico.CountAsync(e => e.PostulacionId == postulacionId))
+            .Should().Be(0);
+    }
+
+    private static IUsuarioActual CrearUsuarioAutenticado(Guid usuarioId)
+    {
+        var usuarioActual = Substitute.For<IUsuarioActual>();
+        usuarioActual.EstaAutenticado.Returns(true);
+        usuarioActual.UsuarioId.Returns(usuarioId);
+        return usuarioActual;
+    }
+
+    private static AsignarEvaluadoresPostulacionCommandHandler CrearAsignarEvaluadoresHandler(
+        PostulacionesDbContext contexto,
+        IUsuarioActual usuarioActual,
+        TimeProvider reloj,
+        IPublicadorEventosComite? publicadorEventosComite = null)
+        => new(
+            usuarioActual,
+            new ComiteEvaluadorRepository(contexto),
+            new PostulacionRepository(contexto),
+            new AsignacionEvaluacionRepository(contexto),
+            new ExcepcionEvaluadorUnicoRepository(contexto),
+            new ConflictoInteresRepository(contexto),
+            publicadorEventosComite ?? Substitute.For<IPublicadorEventosComite>(),
+            contexto,
+            new AsignarEvaluadoresPostulacionCommandValidator(),
+            reloj);
+
+    private static AutorizarExcepcionEvaluadorUnicoCommandHandler CrearAutorizarExcepcionHandler(
+        PostulacionesDbContext contexto,
+        IUsuarioActual usuarioActual,
+        TimeProvider reloj)
+        => new(
+            usuarioActual,
+            new PostulacionRepository(contexto),
+            new ExcepcionEvaluadorUnicoRepository(contexto),
+            new AsignacionEvaluacionRepository(contexto),
+            Substitute.For<IConsolidadorPostulacionEvaluacion>(),
+            new VerificadorConflictoInteresDecisor(contexto),
+            contexto,
+            new AutorizarExcepcionEvaluadorUnicoCommandValidator(),
+            reloj);
 
     private async Task<(bool Exito, Exception? Excepcion)> EjecutarAutorizacionConcurrenteAsync(
         Guid postulacionId,

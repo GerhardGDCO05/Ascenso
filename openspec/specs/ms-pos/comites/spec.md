@@ -170,7 +170,7 @@ El sistema `MS-POS` SHALL persistir el comité y sus miembros en el esquema `pos
 
 ### Requirement: Asignación de una postulación a evaluadores del comité
 
-El sistema `MS-POS` SHALL permitir al `COORDINADOR_PROGRAMA` asignar una postulación a evaluadores activos de un `ComiteEvaluador` en una operación atómica, con `fechaLimiteEvaluacion` futura. Cada `AsignacionEvaluacion` SHALL nacer `PENDIENTE` con la `convocatoriaId` del comité. Tras la operación la postulación SHALL tener al menos 2 asignaciones vigentes de evaluadores distintos del mismo comité (RN-POS-04), salvo que exista una excepción de evaluador único autorizada para esa postulación, caso en que el mínimo efectivo SHALL ser 1; si no se cumple el mínimo efectivo, no se persiste nada.
+El sistema `MS-POS` SHALL permitir al `COORDINADOR_PROGRAMA` asignar una postulación existente, perteneciente a la convocatoria del comité y en estado `EN_EVALUACION` (`RN-POS-04`), a evaluadores activos de un `ComiteEvaluador` en una operación atómica, con `fechaLimiteEvaluacion` futura. Cada `AsignacionEvaluacion` SHALL nacer `PENDIENTE` con la `convocatoriaId` del comité. Tras la operación la postulación SHALL tener al menos 2 asignaciones vigentes de evaluadores distintos del mismo comité (RN-POS-04), salvo que exista una excepción de evaluador único autorizada para esa postulación, caso en que el mínimo efectivo SHALL ser 1; si no se cumple el mínimo efectivo, no se persiste nada.
 
 #### Scenario: Asignación manual a dos evaluadores
 
@@ -231,6 +231,24 @@ El sistema `MS-POS` SHALL permitir al `COORDINADOR_PROGRAMA` asignar una postula
 - **GIVEN** un `comiteId` inexistente, o de un comité con `activo = false`
 - **WHEN** el coordinador asigna la postulación
 - **THEN** responde `404 Not Found` con `codigo = COMITE_NO_ENCONTRADO` o `422 Unprocessable Entity` con `codigo = COMITE_INACTIVO`, respectivamente.
+
+#### Scenario: Postulación inexistente
+
+- **GIVEN** un comité existente y un `postulacionId` que no corresponde a ninguna postulación registrada
+- **WHEN** el coordinador intenta asignar evaluadores a esa postulación
+- **THEN** responde `404 Not Found` con `codigo = POSTULACION_NO_ENCONTRADA` y no se persiste ninguna asignación ni se notifica a evaluadores.
+
+#### Scenario: Postulación en convocatoria distinta a la del comité
+
+- **GIVEN** un comité existente y una postulación perteneciente a una convocatoria diferente a la del comité
+- **WHEN** el coordinador intenta asignar evaluadores del comité a esa postulación
+- **THEN** responde `422 Unprocessable Entity` con `codigo = ASIGNACION_INVALIDA` y no se persiste ninguna asignación ni se notifica a evaluadores.
+
+#### Scenario: Postulación fuera de estado EN_EVALUACION
+
+- **GIVEN** un comité existente y una postulación de su misma convocatoria cuyo estado es distinto de `EN_EVALUACION` (por ejemplo `RECIBIDA`, `EN_VERIFICACION` o `NO_ELEGIBLE`)
+- **WHEN** el coordinador intenta asignar evaluadores a esa postulación
+- **THEN** responde `409 Conflict` con `codigo = POSTULACION_NO_EN_EVALUACION` y no se persiste ninguna asignación ni se notifica a evaluadores.
 
 ### Requirement: Evaluador activo perteneciente al comité
 
@@ -358,7 +376,7 @@ El sistema `MS-POS` SHALL persistir las asignaciones en `postulaciones.asignacio
 
 ### Requirement: Autorización de la excepción de evaluador único
 
-El sistema `MS-POS` SHALL permitir al `COORDINADOR_PROGRAMA` o a `DIRECCION` (delegación ante conflicto de interés del coordinador según `RN-POS-06`) autorizar, con `justificacion` obligatoria de 10 a 1000 caracteres, una excepción de evaluador único para una postulación (RN-POS-04), manteniendo activo el bloqueo por conflicto de interés del decisor (`IVerificadorConflictoInteresDecisor`). El autorizador SHALL salir del usuario autenticado y la fecha UTC del servidor. SHALL existir como máximo una excepción por postulación y solo mientras tenga menos de 2 asignaciones vigentes.
+El sistema `MS-POS` SHALL permitir al `COORDINADOR_PROGRAMA` o a `DIRECCION` (delegación ante conflicto de interés del coordinador según `RN-POS-06`) autorizar, con `justificacion` obligatoria de 10 a 1000 caracteres, una excepción de evaluador único para una postulación existente en estado `EN_EVALUACION` (`RN-POS-04`), manteniendo activo el bloqueo por conflicto de interés del decisor (`IVerificadorConflictoInteresDecisor`). El autorizador SHALL salir del usuario autenticado y la fecha UTC del servidor. SHALL existir como máximo una excepción por postulación y solo mientras tenga menos de 2 asignaciones vigentes.
 
 #### Scenario: Autorización exitosa
 
@@ -389,6 +407,18 @@ El sistema `MS-POS` SHALL permitir al `COORDINADOR_PROGRAMA` o a `DIRECCION` (de
 - **GIVEN** un contexto sin usuario autenticado
 - **WHEN** se ejecuta el comando
 - **THEN** se rechaza con `NoAutenticadoException` sin persistir.
+
+#### Scenario: Postulación inexistente al autorizar excepción
+
+- **GIVEN** un `postulacionId` que no corresponde a ninguna postulación registrada
+- **WHEN** el coordinador o Dirección intenta autorizar la excepción de evaluador único
+- **THEN** responde `404 Not Found` con `codigo = POSTULACION_NO_ENCONTRADA` y no se persiste ninguna excepción.
+
+#### Scenario: Postulación fuera de estado EN_EVALUACION al autorizar excepción
+
+- **GIVEN** una postulación registrada cuyo estado es distinto de `EN_EVALUACION` (por ejemplo `RECIBIDA`, `EN_VERIFICACION` o `NO_ELEGIBLE`)
+- **WHEN** el coordinador o Dirección intenta autorizar la excepción de evaluador único
+- **THEN** responde `409 Conflict` con `codigo = POSTULACION_NO_EN_EVALUACION` y no se persiste ninguna excepción.
 
 ### Requirement: Consulta de la excepción de evaluador único
 
