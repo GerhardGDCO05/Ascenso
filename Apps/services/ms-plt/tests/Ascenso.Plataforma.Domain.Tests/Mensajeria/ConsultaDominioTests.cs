@@ -341,6 +341,249 @@ public sealed class ConsultaDominioTests
         consulta.EventosDominio.Should().HaveCount(cantidadEventosAntes);
     }
 
+    [Fact]
+    public void Cerrar_EnConsultaAbiertaConNotaValida_CambiaACerradaRegistraMetadatosYEvento()
+    {
+        // Arrange
+        var consulta = CrearConsultaBase();
+        var instanteCierre = new DateTimeOffset(2026, 12, 18, 16, 0, 0, TimeSpan.Zero);
+
+        // Act
+        consulta.Cerrar(_equipoId, instanteCierre, "  Caso resuelto con el postulante.  ");
+
+        // Assert
+        consulta.Estado.Should().Be(EstadoConsulta.Cerrada);
+        consulta.UsuarioCierreId.Should().Be(_equipoId);
+        consulta.FechaCierreUtc.Should().Be(new DateTimeOffset(2026, 12, 18, 16, 0, 0, TimeSpan.Zero));
+        consulta.NotaInternaCierre.Should().Be("Caso resuelto con el postulante.");
+        consulta.Version.Should().Be(2);
+
+        var evento = consulta.EventosDominio.OfType<ConsultaCerradaEvento>().Single();
+        evento.ConsultaId.Should().Be(consulta.Id);
+        evento.UsuarioSolicitanteId.Should().Be(_solicitanteId);
+        evento.UsuarioCierreId.Should().Be(_equipoId);
+        evento.TipoReferencia.Should().Be(TipoReferenciaConsulta.Postulacion);
+        evento.ReferenciaId.Should().Be(_referenciaId);
+        evento.ProgramaId.Should().Be(_programaId);
+        evento.EstadoAnterior.Should().Be(EstadoConsulta.Abierta);
+        evento.TieneNotaInterna.Should().BeTrue();
+        evento.VersionConsulta.Should().Be(2);
+        evento.FechaCierreUtc.Should().Be(new DateTimeOffset(2026, 12, 18, 16, 0, 0, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public void Cerrar_ConNotaEnEspacios_GuardaNotaNullYTieneNotaInternaFalse()
+    {
+        // Arrange
+        var consulta = CrearConsultaBase();
+
+        // Act
+        consulta.Cerrar(_equipoId, new DateTimeOffset(2026, 12, 18, 16, 0, 0, TimeSpan.Zero), "   ");
+
+        // Assert
+        consulta.NotaInternaCierre.Should().BeNull();
+        consulta.EventosDominio.OfType<ConsultaCerradaEvento>().Single().TieneNotaInterna.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Cerrar_ConNotaEnElBordeExacto500Caracteres_AceptaCierre()
+    {
+        // Arrange
+        var consulta = CrearConsultaBase();
+        var notaExacta = new string('n', Consulta.LongitudMaximaNotaInternaCierre);
+
+        // Act
+        consulta.Cerrar(_equipoId, new DateTimeOffset(2026, 12, 18, 16, 0, 0, TimeSpan.Zero), notaExacta);
+
+        // Assert
+        consulta.Estado.Should().Be(EstadoConsulta.Cerrada);
+        consulta.NotaInternaCierre.Should().HaveLength(500);
+        consulta.Version.Should().Be(2);
+    }
+
+    [Fact]
+    public void Cerrar_ConNotaJustoAntesDelBorde499Caracteres_AceptaCierre()
+    {
+        // Arrange
+        var consulta = CrearConsultaBase();
+        var nota499 = new string('n', 499);
+
+        // Act
+        consulta.Cerrar(_equipoId, new DateTimeOffset(2026, 12, 18, 16, 0, 0, TimeSpan.Zero), nota499);
+
+        // Assert
+        consulta.Estado.Should().Be(EstadoConsulta.Cerrada);
+        consulta.NotaInternaCierre.Should().HaveLength(499);
+        consulta.Version.Should().Be(2);
+    }
+
+    [Fact]
+    public void Cerrar_ConActorIdVacio_LanzaMensajeConsultaInvalido400SinCambiarEstado()
+    {
+        // Arrange
+        var consulta = CrearConsultaBase();
+
+        // Act
+        var accion = () => consulta.Cerrar(Guid.Empty, new DateTimeOffset(2026, 12, 18, 16, 0, 0, TimeSpan.Zero), "Nota");
+
+        // Assert
+        accion.Should().Throw<MensajeConsultaInvalidoException>()
+            .Where(ex => ex.EstadoHttp == 400 && ex.Codigo == MensajeConsultaInvalidoException.CodigoError);
+        consulta.Estado.Should().Be(EstadoConsulta.Abierta);
+    }
+
+    [Fact]
+    public void Cerrar_CuandoYaEstaCerradaYNotaExcede500_PriorizaConsultaCerrada409()
+    {
+        // Arrange
+        var consulta = CrearConsultaBase();
+        consulta.Cerrar(_equipoId, new DateTimeOffset(2026, 12, 18, 15, 30, 0, TimeSpan.Zero));
+
+        // Act
+        var accion = () => consulta.Cerrar(
+            _otroUsuarioId,
+            new DateTimeOffset(2026, 12, 18, 15, 45, 0, TimeSpan.Zero),
+            new string('x', 501));
+
+        // Assert
+        accion.Should().Throw<ConsultaCerradaException>()
+            .Where(ex => ex.EstadoHttp == 409 && ex.Codigo == ConsultaCerradaException.CodigoError);
+    }
+
+    [Fact]
+    public void RegistrarRespuestaEquipo_EnConsultaYaRespondidaPorOtroOperador_MantieneCoordinadorAsignadoOriginal()
+    {
+        // Arrange
+        var consulta = CrearConsultaBase();
+        consulta.RegistrarRespuestaEquipo(
+            _equipoId,
+            "COORDINADOR_PROGRAMA",
+            "Primera respuesta",
+            Consulta.LongitudMaximaMensajePorDefecto,
+            new DateTimeOffset(2026, 12, 18, 15, 10, 0, TimeSpan.Zero));
+
+        // Act
+        consulta.RegistrarRespuestaEquipo(
+            _otroUsuarioId,
+            "DIRECCION",
+            "Segunda respuesta complementaria",
+            Consulta.LongitudMaximaMensajePorDefecto,
+            new DateTimeOffset(2026, 12, 18, 15, 25, 0, TimeSpan.Zero));
+
+        // Assert
+        consulta.Estado.Should().Be(EstadoConsulta.Respondida);
+        consulta.CoordinadorAsignadoId.Should().Be(_equipoId);
+        consulta.Version.Should().Be(3);
+    }
+
+    [Fact]
+    public void Cerrar_ConNotaSuperando500Caracteres_LanzaMensajeConsultaInvalido400SinCambiarEstado()
+    {
+        // Arrange
+        var consulta = CrearConsultaBase();
+        var notaExcedida = new string('n', Consulta.LongitudMaximaNotaInternaCierre + 1);
+        var cantidadEventosAntes = consulta.EventosDominio.Count;
+
+        // Act
+        var accion = () => consulta.Cerrar(_equipoId, new DateTimeOffset(2026, 12, 18, 16, 0, 0, TimeSpan.Zero), notaExcedida);
+
+        // Assert
+        accion.Should().Throw<MensajeConsultaInvalidoException>()
+            .Where(ex => ex.EstadoHttp == 400 && ex.Codigo == MensajeConsultaInvalidoException.CodigoError);
+        consulta.Estado.Should().Be(EstadoConsulta.Abierta);
+        consulta.UsuarioCierreId.Should().BeNull();
+        consulta.FechaCierreUtc.Should().BeNull();
+        consulta.NotaInternaCierre.Should().BeNull();
+        consulta.Version.Should().Be(1);
+        consulta.EventosDominio.Should().HaveCount(cantidadEventosAntes);
+    }
+
+    [Fact]
+    public void Cerrar_ConFechaDefault_LanzaMensajeConsultaInvalido400SinCambiarEstado()
+    {
+        // Arrange
+        var consulta = CrearConsultaBase();
+
+        // Act
+        var accion = () => consulta.Cerrar(_equipoId, default, "Nota válida");
+
+        // Assert
+        accion.Should().Throw<MensajeConsultaInvalidoException>()
+            .Where(ex => ex.EstadoHttp == 400 && ex.Codigo == MensajeConsultaInvalidoException.CodigoError);
+        consulta.Estado.Should().Be(EstadoConsulta.Abierta);
+    }
+
+    [Fact]
+    public void Cerrar_CuandoYaEstaCerrada_LanzaConsultaCerrada409()
+    {
+        // Arrange
+        var consulta = CrearConsultaBase();
+        consulta.Cerrar(_equipoId, new DateTimeOffset(2026, 12, 18, 15, 30, 0, TimeSpan.Zero), "Primer cierre");
+        var cantidadEventosAntes = consulta.EventosDominio.Count;
+
+        // Act
+        var accion = () => consulta.Cerrar(_otroUsuarioId, new DateTimeOffset(2026, 12, 18, 15, 45, 0, TimeSpan.Zero), "Segundo cierre");
+
+        // Assert
+        accion.Should().Throw<ConsultaCerradaException>()
+            .Where(ex => ex.EstadoHttp == 409 && ex.Codigo == ConsultaCerradaException.CodigoError);
+        consulta.UsuarioCierreId.Should().Be(_equipoId);
+        consulta.NotaInternaCierre.Should().Be("Primer cierre");
+        consulta.EventosDominio.Should().HaveCount(cantidadEventosAntes);
+    }
+
+    [Fact]
+    public void RegistrarRespuestaEquipo_EnConsultaAbierta_TransicionaARespondidaAsignaCoordinadorYRegistraEvento()
+    {
+        // Arrange
+        var consulta = CrearConsultaBase();
+        var instanteRespuesta = new DateTimeOffset(2026, 12, 18, 15, 20, 0, TimeSpan.Zero);
+
+        // Act
+        var mensaje = consulta.RegistrarRespuestaEquipo(
+            _equipoId,
+            "coordinador_programa",
+            "  Recibimos tu consulta, te responderemos pronto.  ",
+            Consulta.LongitudMaximaMensajePorDefecto,
+            instanteRespuesta);
+
+        // Assert
+        consulta.Estado.Should().Be(EstadoConsulta.Respondida);
+        consulta.CoordinadorAsignadoId.Should().Be(_equipoId);
+        consulta.Version.Should().Be(2);
+        consulta.FechaUltimoMensaje.Should().Be(new DateTimeOffset(2026, 12, 18, 15, 20, 0, TimeSpan.Zero));
+        mensaje.RolRemitente.Should().Be("COORDINADOR_PROGRAMA");
+        mensaje.Contenido.Should().Be("Recibimos tu consulta, te responderemos pronto.");
+
+        var evento = consulta.EventosDominio.OfType<MensajeConsultaEnviadoEvento>().Single();
+        evento.MensajeId.Should().Be(mensaje.Id);
+        evento.EstadoAnterior.Should().Be(EstadoConsulta.Abierta);
+        evento.EstadoActual.Should().Be(EstadoConsulta.Respondida);
+        evento.VersionConsulta.Should().Be(2);
+    }
+
+    [Fact]
+    public void RegistrarRespuestaEquipo_EnConsultaCerrada_LanzaConsultaCerrada409()
+    {
+        // Arrange
+        var consulta = CrearConsultaBase();
+        consulta.Cerrar(_equipoId, new DateTimeOffset(2026, 12, 18, 15, 10, 0, TimeSpan.Zero));
+        var cantidadMensajesAntes = consulta.Mensajes.Count;
+
+        // Act
+        var accion = () => consulta.RegistrarRespuestaEquipo(
+            _equipoId,
+            "COORDINADOR_PROGRAMA",
+            "Intento de respuesta en hilo cerrado",
+            Consulta.LongitudMaximaMensajePorDefecto,
+            new DateTimeOffset(2026, 12, 18, 15, 25, 0, TimeSpan.Zero));
+
+        // Assert
+        accion.Should().Throw<ConsultaCerradaException>()
+            .Where(ex => ex.EstadoHttp == 409 && ex.Codigo == ConsultaCerradaException.CodigoError);
+        consulta.Mensajes.Should().HaveCount(cantidadMensajesAntes);
+    }
+
     private static Consulta CrearConsultaBase()
         => Consulta.Crear(
             _solicitanteId,

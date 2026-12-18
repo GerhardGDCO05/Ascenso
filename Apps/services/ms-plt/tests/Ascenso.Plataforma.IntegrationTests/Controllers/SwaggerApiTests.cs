@@ -47,6 +47,10 @@ public sealed class SwaggerApiTests : IClassFixture<PlataformaWebApplicationFact
         paths.TryGetProperty("/api/v1/consultas/mias", out _).Should().BeTrue();
         paths.TryGetProperty("/api/v1/consultas/{consultaId}", out _).Should().BeTrue();
         paths.TryGetProperty("/api/v1/consultas/{consultaId}/mensajes", out _).Should().BeTrue();
+        paths.TryGetProperty("/api/v1/equipo/consultas", out _).Should().BeTrue();
+        paths.TryGetProperty("/api/v1/equipo/consultas/{consultaId}", out _).Should().BeTrue();
+        paths.TryGetProperty("/api/v1/equipo/consultas/{consultaId}/respuestas", out _).Should().BeTrue();
+        paths.TryGetProperty("/api/v1/equipo/consultas/{consultaId}/cerrar", out _).Should().BeTrue();
 
         var schemas = documento.RootElement.GetProperty("components").GetProperty("schemas");
         schemas.TryGetProperty("CrearRolRequest", out _).Should().BeTrue();
@@ -57,5 +61,9 @@ public sealed class SwaggerApiTests : IClassFixture<PlataformaWebApplicationFact
         schemas.TryGetProperty("ActualizarAsignacionesUsuarioRequest", out _).Should().BeTrue();
         schemas.TryGetProperty("DesactivarUsuarioInternoRequest", out _).Should().BeTrue();
         schemas.TryGetProperty("UsuarioInternoDto", out _).Should().BeTrue();
+        schemas.TryGetProperty("ConsultaBandejaEquipoDto", out _).Should().BeTrue();
+        schemas.TryGetProperty("ConsultaDetalleEquipoDto", out _).Should().BeTrue();
+        schemas.TryGetProperty("ResponderConsultaEquipoSolicitud", out _).Should().BeTrue();
+        schemas.TryGetProperty("CerrarConsultaSolicitud", out _).Should().BeTrue();
     }
 }

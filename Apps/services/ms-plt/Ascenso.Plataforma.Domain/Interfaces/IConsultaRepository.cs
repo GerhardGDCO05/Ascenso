@@ -21,6 +21,19 @@ public interface IConsultaRepository
         int tamanoPagina,
         CancellationToken ct = default);
 
+    Task<(IReadOnlyList<Consulta> Elementos, int Total)> ListarBandejaEquipoAsync(
+        IReadOnlyCollection<TipoReferenciaConsulta> tiposPermitidos,
+        IReadOnlyCollection<Guid>? programaIdsPermitidos,
+        EstadoConsulta? estado,
+        Guid? programaIdFiltro,
+        int pagina,
+        int tamanoPagina,
+        CancellationToken ct = default);
+
+    Task<IReadOnlyDictionary<Guid, string>> ObtenerNombresSolicitantesAsync(
+        IReadOnlyCollection<Guid> usuarioIds,
+        CancellationToken ct = default);
+
     Task<IReadOnlyList<MensajeConsulta>> ObtenerMensajesSincronizacionAsync(
         Guid consultaId,
         DateTimeOffset? despuesDeFechaUtc,

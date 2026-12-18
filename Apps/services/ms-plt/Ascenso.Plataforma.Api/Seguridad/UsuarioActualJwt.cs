@@ -58,6 +58,53 @@ public sealed class UsuarioActualJwt : IUsuarioActual
         }
     }
 
+    public IReadOnlyCollection<string> Permisos
+    {
+        get
+        {
+            var usuario = ObtenerPrincipal();
+            if (usuario?.Identity?.IsAuthenticated != true)
+            {
+                return [];
+            }
+
+            return usuario.FindAll(PoliticasPermisosPlataforma.ClaimPermissions)
+                .SelectMany(claim => VerificadorSegundoFactorJwt.ExtraerValores(claim.Value))
+                .Select(valor => valor.Trim().ToLowerInvariant())
+                .Where(valor => !string.IsNullOrWhiteSpace(valor))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+        }
+    }
+
+    public IReadOnlyCollection<Guid> ProgramaIds
+    {
+        get
+        {
+            var usuario = ObtenerPrincipal();
+            if (usuario?.Identity?.IsAuthenticated != true)
+            {
+                return [];
+            }
+
+            var resultado = new List<Guid>();
+            var vistos = new HashSet<Guid>();
+
+            foreach (var claim in usuario.FindAll("programa_ids"))
+            {
+                foreach (var valor in VerificadorSegundoFactorJwt.ExtraerValores(claim.Value))
+                {
+                    if (Guid.TryParse(valor, out var programaId) && programaId != Guid.Empty && vistos.Add(programaId))
+                    {
+                        resultado.Add(programaId);
+                    }
+                }
+            }
+
+            return resultado.ToArray();
+        }
+    }
+
     public Guid? PostulanteId
     {
         get

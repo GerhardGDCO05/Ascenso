@@ -14,10 +14,12 @@ public static class PoliticasPermisosPlataforma
     public const string GestionRoles = "PoliticaGestionRoles";
     public const string AsignacionRoles = "PoliticaAsignacionRoles";
     public const string AtencionPostulaciones = "PoliticaAtencionPostulaciones";
+    public const string AtencionMensajeria = "PoliticaAtencionMensajeria";
 
     public const string PermisoRolesGestionar = "roles:gestionar";
     public const string PermisoUsuariosAsignarRoles = "usuarios:asignar_roles";
     public const string PermisoMensajeriaAtenderPostulaciones = "mensajeria:atender_postulaciones";
+    public const string PermisoMensajeriaAtenderBecas = "mensajeria:atender_becas";
 
     public static AuthorizationPolicyBuilder RequerirPermiso(
         this AuthorizationPolicyBuilder builder,
@@ -29,6 +31,23 @@ public static class PoliticasPermisosPlataforma
         return builder
             .RequireAuthenticatedUser()
             .RequireAssertion(contexto => TienePermiso(contexto.User, permisoRequerido));
+    }
+
+    public static AuthorizationPolicyBuilder RequerirAlgunoDePermisos(
+        this AuthorizationPolicyBuilder builder,
+        params string[] permisosRequeridos)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(permisosRequeridos);
+
+        if (permisosRequeridos.Length == 0)
+        {
+            throw new ArgumentException("Debe especificarse al menos un permiso requerido.", nameof(permisosRequeridos));
+        }
+
+        return builder
+            .RequireAuthenticatedUser()
+            .RequireAssertion(contexto => permisosRequeridos.Any(p => TienePermiso(contexto.User, p)));
     }
 
     public static bool TienePermiso(ClaimsPrincipal usuario, string permisoRequerido)

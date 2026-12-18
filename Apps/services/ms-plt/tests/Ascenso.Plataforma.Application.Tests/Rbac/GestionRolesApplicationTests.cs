@@ -579,6 +579,10 @@ public sealed class GestionRolesApplicationTests
 
         public IReadOnlyCollection<string> Roles => [];
 
+        public IReadOnlyCollection<string> Permisos => [];
+
+        public IReadOnlyCollection<Guid> ProgramaIds => [];
+
         public Guid? PostulanteId => null;
     }
 
@@ -743,6 +747,9 @@ public sealed class GestionRolesApplicationTests
             => Task.CompletedTask;
 
         public Task PublicarMensajeConsultaEnviadoAsync(MensajeConsultaEnviadoEvento evento, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task PublicarConsultaCerradaAsync(ConsultaCerradaEvento evento, CancellationToken ct = default)
             => Task.CompletedTask;
     }
 

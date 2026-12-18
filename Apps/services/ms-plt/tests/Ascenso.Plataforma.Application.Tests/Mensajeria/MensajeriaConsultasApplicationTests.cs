@@ -638,6 +638,10 @@ public sealed class MensajeriaConsultasApplicationTests
 
         public IReadOnlyCollection<string> Roles => roles;
 
+        public IReadOnlyCollection<string> Permisos => [];
+
+        public IReadOnlyCollection<Guid> ProgramaIds => [];
+
         public Guid? PostulanteId => null;
     }
 
@@ -755,6 +759,21 @@ public sealed class MensajeriaConsultasApplicationTests
             return Task.FromResult(existe);
         }
 
+        public Task<(IReadOnlyList<Consulta> Elementos, int Total)> ListarBandejaEquipoAsync(
+            IReadOnlyCollection<TipoReferenciaConsulta> tiposPermitidos,
+            IReadOnlyCollection<Guid>? programaIdsPermitidos,
+            EstadoConsulta? estado,
+            Guid? programaIdFiltro,
+            int pagina,
+            int tamanoPagina,
+            CancellationToken ct = default)
+            => Task.FromResult<(IReadOnlyList<Consulta>, int)>(([], 0));
+
+        public Task<IReadOnlyDictionary<Guid, string>> ObtenerNombresSolicitantesAsync(
+            IReadOnlyCollection<Guid> usuarioIds,
+            CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
+
         public Task AgregarAsync(Consulta consulta, CancellationToken ct = default)
         {
             Consultas.Add(consulta);
@@ -770,7 +789,7 @@ public sealed class MensajeriaConsultasApplicationTests
 
     private sealed class FakeRegistroPresencia(bool hayEquipo = false) : IRegistroPresenciaConsultas
     {
-        public void RegistrarConexion(string connectionId, Guid consultaId, bool esEquipoFundacion)
+        public void RegistrarConexion(string connectionId, Guid consultaId, Guid usuarioId, bool esEquipoFundacion)
         {
         }
 
@@ -783,6 +802,8 @@ public sealed class MensajeriaConsultasApplicationTests
         }
 
         public bool HayEquipoConectadoEnConsulta(Guid consultaId) => hayEquipo;
+
+        public bool HaySolicitanteConectadoEnConsulta(Guid consultaId, Guid usuarioSolicitanteId) => false;
     }
 
     private sealed class SpyNotificadorTiempoReal(Action? alNotificar = null) : INotificadorTiempoRealConsulta
@@ -809,6 +830,14 @@ public sealed class MensajeriaConsultasApplicationTests
             Llamadas.Add((consultaId, mensaje, estadoAnterior, estadoActual));
             return Task.CompletedTask;
         }
+
+        public Task NotificarConsultaCerradaAsync(
+            Guid consultaId,
+            EstadoConsulta estadoAnterior,
+            int versionConsulta,
+            DateTimeOffset fechaCierreUtc,
+            CancellationToken ct = default)
+            => Task.CompletedTask;
     }
 
     private sealed class SpyPublicadorEventos(Action? alPublicar = null) : IPublicadorEventosPlataforma
@@ -856,6 +885,9 @@ public sealed class MensajeriaConsultasApplicationTests
             MensajesEnviados.Add(evento);
             return Task.CompletedTask;
         }
+
+        public Task PublicarConsultaCerradaAsync(ConsultaCerradaEvento evento, CancellationToken ct = default)
+            => Task.CompletedTask;
     }
 
     private sealed class SpyRegistradorFallos : IRegistradorFalloAuditoria

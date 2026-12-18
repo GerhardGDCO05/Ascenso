@@ -135,3 +135,70 @@ public sealed record class MensajeConsultaEnviadoPayload
         };
     }
 }
+
+/// <summary>
+/// Carga útil del evento <c>ConsultaCerrada</c> publicada sin PII ni el texto de la nota interna (RF-32).
+/// </summary>
+public sealed record class ConsultaCerradaPayload
+{
+    public const string AccionEsperadaAuditoriaCierre = "REGISTRAR_CIERRE_CONSULTA";
+
+    [JsonPropertyName("consultaId")]
+    public Guid ConsultaId { get; init; }
+
+    [JsonPropertyName("usuarioSolicitanteId")]
+    public Guid UsuarioSolicitanteId { get; init; }
+
+    [JsonPropertyName("usuarioCierreId")]
+    public Guid UsuarioCierreId { get; init; }
+
+    [JsonPropertyName("tipoReferencia")]
+    public string TipoReferencia { get; init; } = string.Empty;
+
+    [JsonPropertyName("referenciaId")]
+    public Guid ReferenciaId { get; init; }
+
+    [JsonPropertyName("programaId")]
+    public Guid ProgramaId { get; init; }
+
+    [JsonPropertyName("estadoAnterior")]
+    public string EstadoAnterior { get; init; } = string.Empty;
+
+    [JsonPropertyName("estadoActual")]
+    public string EstadoActual { get; init; } = ConsultaMapeador.EstadoCerrada;
+
+    [JsonPropertyName("tieneNotaInterna")]
+    public bool TieneNotaInterna { get; init; }
+
+    [JsonPropertyName("fechaCierreUtc")]
+    public DateTimeOffset FechaCierreUtc { get; init; }
+
+    public static EventoIntegracion<ConsultaCerradaPayload> CrearSobreIntegracion(ConsultaCerradaEvento evento)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+
+        return new EventoIntegracion<ConsultaCerradaPayload>
+        {
+            EventId = evento.EventId,
+            OccurredAt = evento.OccurredAt,
+            CorrelationId = evento.CorrelationId,
+            Producer = ConsultaCreadaPayload.ProductorOficial,
+            AggregateId = evento.ConsultaId,
+            AggregateVersion = evento.VersionConsulta,
+            AccionEsperada = AccionEsperadaAuditoriaCierre,
+            Payload = new ConsultaCerradaPayload
+            {
+                ConsultaId = evento.ConsultaId,
+                UsuarioSolicitanteId = evento.UsuarioSolicitanteId,
+                UsuarioCierreId = evento.UsuarioCierreId,
+                TipoReferencia = ConsultaMapeador.FormatearTipoReferencia(evento.TipoReferencia),
+                ReferenciaId = evento.ReferenciaId,
+                ProgramaId = evento.ProgramaId,
+                EstadoAnterior = ConsultaMapeador.FormatearEstado(evento.EstadoAnterior),
+                EstadoActual = ConsultaMapeador.EstadoCerrada,
+                TieneNotaInterna = evento.TieneNotaInterna,
+                FechaCierreUtc = evento.FechaCierreUtc
+            }
+        };
+    }
+}

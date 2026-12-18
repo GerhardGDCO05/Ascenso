@@ -1,8 +1,14 @@
 using Ascenso.Plataforma.Domain.Excepciones;
+using Ascenso.Plataforma.Domain.Identidad.Agregados;
+using Ascenso.Plataforma.Domain.Identidad.Entidades;
+using Ascenso.Plataforma.Domain.Identidad.Enums;
 using Ascenso.Plataforma.Domain.Mensajeria.Agregados;
 using Ascenso.Plataforma.Domain.Mensajeria.Enums;
+using Ascenso.Plataforma.Domain.Rbac.Servicios;
 using Ascenso.Plataforma.Infrastructure.Persistence.Repositorios;
+using Ascenso.Plataforma.Infrastructure.Persistence.Semilla;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 
 namespace Ascenso.Plataforma.IntegrationTests.Persistencia;
 
@@ -269,5 +275,169 @@ public sealed class MensajeriaConsultasPostgreSqlTests
 
         // Assert
         posterioresAlPrimero.Select(m => m.Id).Should().Equal(todos[1].Id, todos[2].Id);
+    }
+
+    [Fact]
+    public async Task ListarBandejaEquipoYMetadatosCierre_ConPostgreSqlReal_FiltraOrdenaYPersisteCierre()
+    {
+        // Arrange
+        var programaA = Guid.CreateVersion7();
+        var programaB = Guid.CreateVersion7();
+        var solicitanteConPersonaId = Guid.CreateVersion7();
+        var solicitanteSinRegistroId = Guid.CreateVersion7();
+        var personaId = Guid.CreateVersion7();
+        var instanteCierre = new DateTimeOffset(2026, 12, 18, 17, 30, 0, TimeSpan.Zero);
+
+        var consultaPostP1 = Consulta.Crear(
+            solicitanteConPersonaId,
+            "POSTULANTE",
+            TipoReferenciaConsulta.Postulacion,
+            Guid.CreateVersion7(),
+            programaA,
+            "Postulación P1",
+            "Mensaje inicial P1",
+            2000,
+            new DateTimeOffset(2026, 12, 18, 17, 0, 0, TimeSpan.Zero));
+        consultaPostP1.Cerrar(_equipoId, instanteCierre, "Resuelto por coordinación.");
+
+        var consultaBecaP1 = Consulta.Crear(
+            solicitanteSinRegistroId,
+            "BECARIO",
+            TipoReferenciaConsulta.Beca,
+            Guid.CreateVersion7(),
+            programaA,
+            "Beca P1",
+            "Mensaje inicial beca P1",
+            2000,
+            new DateTimeOffset(2026, 12, 18, 17, 15, 0, TimeSpan.Zero));
+
+        var consultaBecaP2 = Consulta.Crear(
+            solicitanteSinRegistroId,
+            "BECARIO",
+            TipoReferenciaConsulta.Beca,
+            Guid.CreateVersion7(),
+            programaB,
+            "Beca P2",
+            "Mensaje inicial beca P2",
+            2000,
+            new DateTimeOffset(2026, 12, 18, 17, 20, 0, TimeSpan.Zero));
+
+        await using (var ctx = _fixture.CrearContexto())
+        {
+            await InicializadorSemillaRbac.SembrarAsync(ctx);
+
+            var persona = Persona.Crear(
+                personaId,
+                "Elena",
+                "Torres",
+                $"elena.{solicitanteConPersonaId:N}@ascenso.org",
+                null,
+                null,
+                null,
+                _instanteBaseUtc,
+                _equipoId);
+            var rolPostulante = await ctx.Roles
+                .SingleAsync(r => r.Codigo == CatalogoRbacSistema.RolPostulante);
+            var usuario = Usuario.RegistrarInterno(
+                solicitanteConPersonaId,
+                persona,
+                TipoUsuario.Interno,
+                solicitar2FA: false,
+                [new SolicitudAsignacionRol(rolPostulante)],
+                [],
+                _equipoId,
+                _instanteBaseUtc);
+            usuario.VincularKeycloakSubject(solicitanteConPersonaId.ToString("D"));
+
+            await ctx.Usuarios.AddAsync(usuario);
+
+            var repo = new ConsultaRepository(ctx);
+            await repo.AgregarAsync(consultaPostP1);
+            await repo.AgregarAsync(consultaBecaP1);
+            await repo.AgregarAsync(consultaBecaP2);
+            await ctx.GuardarCambiosAsync();
+        }
+
+        // Act & Assert
+        await using (var ctx = _fixture.CrearContexto())
+        {
+            var repo = new ConsultaRepository(ctx);
+
+            var (bandeja, total) = await repo.ListarBandejaEquipoAsync(
+                [TipoReferenciaConsulta.Postulacion, TipoReferenciaConsulta.Beca],
+                [programaA],
+                estado: null,
+                programaIdFiltro: null,
+                pagina: 1,
+                tamanoPagina: 10);
+
+            total.Should().Be(2);
+            bandeja.Select(c => c.Id).Should().Equal(consultaBecaP1.Id, consultaPostP1.Id);
+
+            var (soloCerradas, totalCerradas) = await repo.ListarBandejaEquipoAsync(
+                [TipoReferenciaConsulta.Postulacion],
+                programaIdsPermitidos: null,
+                EstadoConsulta.Cerrada,
+                programaA,
+                pagina: 1,
+                tamanoPagina: 10);
+
+            totalCerradas.Should().Be(1);
+            var cerrada = soloCerradas.Single();
+            cerrada.UsuarioCierreId.Should().Be(_equipoId);
+            cerrada.FechaCierreUtc.Should().Be(new DateTimeOffset(2026, 12, 18, 17, 30, 0, TimeSpan.Zero));
+            cerrada.NotaInternaCierre.Should().Be("Resuelto por coordinación.");
+
+            var nombres = await repo.ObtenerNombresSolicitantesAsync([solicitanteConPersonaId, solicitanteSinRegistroId]);
+            nombres.Should().ContainKey(solicitanteConPersonaId).WhoseValue.Should().Be("Elena Torres");
+            nombres.Should().NotContainKey(solicitanteSinRegistroId);
+        }
+    }
+
+    [Fact]
+    public async Task CierreYRespuestaConcurrentes_EntreDosOperadoresEnPostgreSqlReal_RechazaSegundoCon409()
+    {
+        // Arrange
+        var consulta = Consulta.Crear(
+            Guid.CreateVersion7(),
+            "POSTULANTE",
+            TipoReferenciaConsulta.Postulacion,
+            Guid.CreateVersion7(),
+            _programaId,
+            "Concurrencia equipo",
+            "Mensaje inicial",
+            2000,
+            _instanteBaseUtc);
+
+        await using (var ctx = _fixture.CrearContexto())
+        {
+            var repo = new ConsultaRepository(ctx);
+            await repo.AgregarAsync(consulta);
+            await ctx.GuardarCambiosAsync();
+        }
+
+        await using var ctxA = _fixture.CrearContexto();
+        await using var ctxB = _fixture.CrearContexto();
+        var repoA = new ConsultaRepository(ctxA);
+        var repoB = new ConsultaRepository(ctxB);
+
+        var cA = (await repoA.ObtenerPorIdAsync(consulta.Id))!;
+        var cB = (await repoB.ObtenerPorIdAsync(consulta.Id))!;
+
+        cA.Cerrar(_equipoId, new DateTimeOffset(2026, 12, 18, 17, 40, 0, TimeSpan.Zero), "Cierre ganador");
+        await ctxA.GuardarCambiosAsync();
+
+        var respuestaB = cB.RegistrarRespuestaEquipo(
+            Guid.CreateVersion7(),
+            "DIRECCION",
+            "Respuesta perdedora",
+            2000,
+            new DateTimeOffset(2026, 12, 18, 17, 41, 0, TimeSpan.Zero));
+        await repoB.AgregarMensajeAsync(respuestaB);
+
+        // Act & Assert
+        var accion = () => ctxB.GuardarCambiosAsync();
+        await accion.Should().ThrowAsync<ExcepcionConflictoConcurrencia>()
+            .Where(ex => ex.EstadoHttp == 409 && ex.Codigo == ExcepcionConflictoConcurrencia.CodigoError);
     }
 }

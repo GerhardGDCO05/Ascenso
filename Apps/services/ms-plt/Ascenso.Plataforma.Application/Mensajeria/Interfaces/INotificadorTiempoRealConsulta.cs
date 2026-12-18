@@ -16,4 +16,11 @@ public interface INotificadorTiempoRealConsulta
         int versionConsulta,
         DateTimeOffset fechaActualizacionUtc,
         CancellationToken ct = default);
+
+    Task NotificarConsultaCerradaAsync(
+        Guid consultaId,
+        EstadoConsulta estadoAnterior,
+        int versionConsulta,
+        DateTimeOffset fechaCierreUtc,
+        CancellationToken ct = default);
 }

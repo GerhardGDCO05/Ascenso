@@ -572,6 +572,10 @@ namespace Ascenso.Plataforma.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("estado");
 
+                    b.Property<DateTimeOffset?>("FechaCierreUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_cierre_utc");
+
                     b.Property<DateTimeOffset>("FechaCreacion")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("fecha_creacion");
@@ -583,6 +587,11 @@ namespace Ascenso.Plataforma.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("FechaUltimoMensaje")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("fecha_ultimo_mensaje");
+
+                    b.Property<string>("NotaInternaCierre")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("nota_interna_cierre");
 
                     b.Property<Guid?>("PostulacionId")
                         .HasColumnType("uuid")
@@ -601,6 +610,10 @@ namespace Ascenso.Plataforma.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("tipo_referencia");
+
+                    b.Property<Guid?>("UsuarioCierreId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_cierre_id");
 
                     b.Property<Guid>("UsuarioCreacionId")
                         .HasColumnType("uuid")

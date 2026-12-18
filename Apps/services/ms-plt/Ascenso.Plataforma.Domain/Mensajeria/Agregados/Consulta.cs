@@ -15,6 +15,7 @@ public sealed class Consulta : AggregateRoot
     public const int LongitudMaximaAsunto = 200;
     public const int LongitudMaximaMensajePorDefecto = 2000;
     public const int LongitudMaximaRolRemitente = 40;
+    public const int LongitudMaximaNotaInternaCierre = 500;
 
     private readonly List<MensajeConsulta> _mensajes = [];
 
@@ -63,6 +64,12 @@ public sealed class Consulta : AggregateRoot
     public Guid? CoordinadorAsignadoId { get; private set; }
 
     public DateTimeOffset FechaUltimoMensaje { get; private set; }
+
+    public Guid? UsuarioCierreId { get; private set; }
+
+    public DateTimeOffset? FechaCierreUtc { get; private set; }
+
+    public string? NotaInternaCierre { get; private set; }
 
     public IReadOnlyCollection<MensajeConsulta> Mensajes => _mensajes.AsReadOnly();
 
@@ -207,8 +214,7 @@ public sealed class Consulta : AggregateRoot
     }
 
     /// <summary>
-    /// Registra una respuesta del equipo de la Fundación (preparado para HU 32.2 y pruebas de transición).
-    /// No expuesto en endpoints ni en el Hub de HU 32.1.
+    /// Registra una respuesta del equipo de la Fundación, transicionando a RESPONDIDA y asignando el coordinador si estaba vacío (RF-32).
     /// </summary>
     public MensajeConsulta RegistrarRespuestaEquipo(
         Guid usuarioEquipoId,
@@ -256,14 +262,18 @@ public sealed class Consulta : AggregateRoot
     }
 
     /// <summary>
-    /// Cierra definitivamente la consulta en modo solo lectura (DDD V7 Tabla 3.3).
-    /// No expuesto en endpoints ni en el Hub de HU 32.1.
+    /// Cierra definitivamente la consulta en modo solo lectura registrando metadatos inmutables y nota interna opcional (RF-32 / DDD V7 Tabla 3.3).
     /// </summary>
-    public void Cerrar(Guid actorId, DateTimeOffset ahoraUtc)
+    public void Cerrar(Guid actorId, DateTimeOffset ahoraUtc, string? notaInterna = null)
     {
         if (actorId == Guid.Empty)
         {
             throw new MensajeConsultaInvalidoException("El identificador del actor es obligatorio.");
+        }
+
+        if (ahoraUtc == default)
+        {
+            throw new MensajeConsultaInvalidoException("La fecha de cierre es obligatoria.");
         }
 
         if (Estado == EstadoConsulta.Cerrada)
@@ -271,7 +281,36 @@ public sealed class Consulta : AggregateRoot
             throw new ConsultaCerradaException(Id);
         }
 
+        string? notaNormalizada = null;
+        if (!string.IsNullOrWhiteSpace(notaInterna))
+        {
+            notaNormalizada = notaInterna.Trim();
+            if (notaNormalizada.Length > LongitudMaximaNotaInternaCierre)
+            {
+                throw new MensajeConsultaInvalidoException(
+                    $"La nota interna de cierre no puede superar {LongitudMaximaNotaInternaCierre} caracteres.");
+            }
+        }
+
+        var estadoAnterior = Estado;
+        var fechaCierreUtc = ahoraUtc.ToUniversalTime();
+
         Estado = EstadoConsulta.Cerrada;
-        ActualizarAuditoria(actorId, ahoraUtc);
+        UsuarioCierreId = actorId;
+        FechaCierreUtc = fechaCierreUtc;
+        NotaInternaCierre = notaNormalizada;
+        ActualizarAuditoria(actorId, fechaCierreUtc);
+
+        RegistrarEventoDominio(new ConsultaCerradaEvento(
+            Id,
+            UsuarioSolicitanteId,
+            actorId,
+            TipoReferencia,
+            ReferenciaId,
+            ProgramaId,
+            estadoAnterior,
+            tieneNotaInterna: notaNormalizada is not null,
+            Version,
+            fechaCierreUtc));
     }
 }
