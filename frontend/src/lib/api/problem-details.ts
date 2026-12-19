@@ -1,0 +1,152 @@
+export interface ProblemDetails {
+  type?: string;
+  title: string;
+  status: number;
+  detail?: string;
+  instance?: string;
+  codigo?: string;
+  errors?: Record<string, string[]>;
+}
+
+const TITULOS_POR_ESTADO: Record<number, string> = {
+  400: "Solicitud inválida",
+  401: "No autenticado",
+  403: "Permiso denegado",
+  404: "Recurso no encontrado",
+  409: "Conflicto de estado o unicidad",
+  412: "Precondición fallida",
+  422: "Regla de negocio no cumplida",
+};
+
+export class ApiProblemError extends Error {
+  public readonly status: number;
+  public readonly title: string;
+  public readonly detail?: string;
+  public readonly instance?: string;
+  public readonly codigo?: string;
+  public readonly type?: string;
+  public readonly errors?: Record<string, string[]>;
+
+  constructor(problem: ProblemDetails) {
+    super(problem.detail ?? problem.title ?? `Error HTTP ${problem.status}`);
+    this.name = "ApiProblemError";
+    this.status = problem.status;
+    this.title = problem.title;
+    this.detail = problem.detail;
+    this.instance = problem.instance;
+    this.codigo = problem.codigo;
+    this.type = problem.type;
+    this.errors = problem.errors;
+  }
+
+  get esErrorValidacion(): boolean {
+    return this.status === 400;
+  }
+
+  get esNoAutenticado(): boolean {
+    return this.status === 401;
+  }
+
+  get esPermisoDenegado(): boolean {
+    return this.status === 403 && this.codigo === "PERMISO_DENEGADO";
+  }
+
+  get esNoEncontrado(): boolean {
+    return this.status === 404;
+  }
+
+  get esConflicto(): boolean {
+    return this.status === 409;
+  }
+
+  get esPrecondicionFallida(): boolean {
+    return this.status === 412;
+  }
+
+  get esEntidadNoProcesable(): boolean {
+    return this.status === 422;
+  }
+}
+
+function esRecord(valor: unknown): valor is Record<string, unknown> {
+  return typeof valor === "object" && valor !== null && !Array.isArray(valor);
+}
+
+function normalizarErroresCampo(valor: unknown): Record<string, string[]> | undefined {
+  if (!esRecord(valor)) {
+    return undefined;
+  }
+
+  const resultado: Record<string, string[]> = {};
+  for (const [campo, mensajes] of Object.entries(valor)) {
+    if (Array.isArray(mensajes)) {
+      resultado[campo] = mensajes.filter((m): m is string => typeof m === "string");
+    } else if (typeof mensajes === "string") {
+      resultado[campo] = [mensajes];
+    }
+  }
+
+  return Object.keys(resultado).length > 0 ? resultado : undefined;
+}
+
+/**
+ * Convierte cualquier respuesta HTTP fallida en una instancia uniforme de `ApiProblemError`
+ * sin lanzar excepciones de `JSON.parse` ante cuerpos vacíos o no JSON.
+ */
+export async function parsearProblemDetails(response: Response): Promise<ApiProblemError> {
+  const status = response.status;
+  const tituloPorDefecto = TITULOS_POR_ESTADO[status] ?? `Error HTTP ${status}`;
+  let cuerpoTexto = "";
+
+  try {
+    cuerpoTexto = await response.text();
+  } catch {
+    return new ApiProblemError({
+      status,
+      title: tituloPorDefecto,
+      detail: "No se pudo leer la respuesta de error del servidor.",
+    });
+  }
+
+  if (cuerpoTexto.trim().length === 0) {
+    return new ApiProblemError({
+      status,
+      title: tituloPorDefecto,
+      detail: response.statusText || tituloPorDefecto,
+    });
+  }
+
+  try {
+    const json = JSON.parse(cuerpoTexto) as unknown;
+    if (esRecord(json)) {
+      const problem: ProblemDetails = {
+        status: typeof json.status === "number" ? json.status : status,
+        title: typeof json.title === "string" && json.title.trim() ? json.title : tituloPorDefecto,
+        detail: typeof json.detail === "string" ? json.detail : undefined,
+        instance: typeof json.instance === "string" ? json.instance : undefined,
+        type: typeof json.type === "string" ? json.type : undefined,
+        codigo: typeof json.codigo === "string" ? json.codigo : undefined,
+        errors: normalizarErroresCampo(json.errors),
+      };
+
+      return new ApiProblemError(problem);
+    }
+  } catch {
+    // Respuesta no JSON (ej. 502/503 de proxy o HTML de error)
+  }
+
+  return new ApiProblemError({
+    status,
+    title: tituloPorDefecto,
+    detail: cuerpoTexto.slice(0, 300),
+  });
+}
+
+export function crearErrorRed(mensaje?: string): ApiProblemError {
+  return new ApiProblemError({
+    status: 0,
+    title: "Error de conexión",
+    detail: mensaje ?? "No fue posible comunicarse con el servicio. Verifica tu conexión.",
+    codigo: "ERROR_RED",
+  });
+}

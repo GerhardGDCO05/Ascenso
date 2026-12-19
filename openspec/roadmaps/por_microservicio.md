@@ -94,3 +94,9 @@
 - [ ] **RF-35**: Trazabilidad inmutable y auditoría de decisiones
 - [ ] **RF-36**: Exportación de paquetes para auditorías externas
 - [ ] **RF-40**: Panel de indicadores para dirección en tiempo real
+
+## 🖥️ Frontend (Portal Web Next.js)
+
+*Interfaz web institucional construida con Next.js (App Router), React 19, TypeScript y Tailwind CSS.*
+
+- [x] **Bootstrap base frontend** (`bootstrap-frontend-nextjs`, 2026-12-19): migración a Next.js (App Router) + React 19 + TypeScript + Tailwind CSS, autenticación OIDC BFF con Keycloak (`ascenso-web`), proxy BFF multi-microservicio con parseo de `ProblemDetails`, adaptador encapsulado de Firebase Storage y shell base con rutas placeholder para FR-11 a FR-14.
