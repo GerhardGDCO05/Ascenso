@@ -47,6 +47,8 @@ async function refrescarAccessToken(token: JWT): Promise<JWT> {
       roles: claims.roles,
       permissions: claims.permissions,
       sub: claims.sub ?? token.sub,
+      name: claims.name ?? claims.preferredUsername ?? token.name,
+      email: claims.email ?? token.email,
       error: undefined,
     };
   } catch {
@@ -67,26 +69,52 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       clientSecret: "",
       issuer: process.env.AUTH_KEYCLOAK_ISSUER ?? "http://localhost:8080/realms/ascenso",
       checks: ["pkce", "state"],
+      authorization: {
+        params: {
+          scope: "openid",
+        },
+      },
       client: {
         token_endpoint_auth_method: "none",
       },
     }),
   ],
   callbacks: {
-    async jwt({ token, account }) {
+    async jwt({ token, account, profile }) {
       if (account?.access_token) {
-        const claims = extraerClaimsDesdeAccessToken(account.access_token);
+        const claimsAccess = extraerClaimsDesdeAccessToken(account.access_token);
+        const claimsIdToken = extraerClaimsDesdeAccessToken(account.id_token);
+        const profileName =
+          typeof profile?.name === "string" && profile.name.trim().length > 0
+            ? profile.name.trim()
+            : undefined;
+        const profilePreferredUsername =
+          profile &&
+          typeof (profile as { preferred_username?: unknown }).preferred_username === "string" &&
+          (profile as { preferred_username: string }).preferred_username.trim().length > 0
+            ? (profile as { preferred_username: string }).preferred_username.trim()
+            : undefined;
+        const nombreResuelto =
+          profileName ??
+          claimsIdToken.name ??
+          claimsAccess.name ??
+          profilePreferredUsername ??
+          claimsIdToken.preferredUsername ??
+          claimsAccess.preferredUsername ??
+          token.name;
         const ahoraSegundos = Math.floor(Date.now() / 1000);
 
         return {
           ...token,
-          sub: claims.sub ?? token.sub,
+          sub: claimsAccess.sub ?? token.sub,
+          name: nombreResuelto,
+          email: claimsIdToken.email ?? claimsAccess.email ?? token.email,
           accessToken: account.access_token,
           refreshToken: account.refresh_token,
           idToken: account.id_token,
           expiresAt: account.expires_at ?? ahoraSegundos + 300,
-          roles: claims.roles,
-          permissions: claims.permissions,
+          roles: claimsAccess.roles,
+          permissions: claimsAccess.permissions,
           error: undefined,
         };
       }
@@ -100,6 +128,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
     async session({ session, token }) {
       session.user.id = token.sub ?? "";
+      session.user.name = token.name ?? session.user.name ?? null;
+      session.user.email = token.email ?? session.user.email ?? null;
       session.user.roles = token.roles ?? [];
       session.user.permissions = token.permissions ?? [];
       session.error = token.error;

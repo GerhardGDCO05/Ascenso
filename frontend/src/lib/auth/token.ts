@@ -1,7 +1,58 @@
 export interface ClaimsAccesoAscenso {
   sub?: string;
+  preferredUsername?: string;
+  name?: string;
+  email?: string;
   roles: string[];
   permissions: string[];
+}
+
+const ROLES_TECNICOS = new Set(["exige_2fa", "offline_access", "uma_authorization"]);
+
+const ETIQUETAS_ROLES: Record<string, string> = {
+  ADMINISTRADOR_SISTEMA: "Administrador del Sistema",
+  DIRECTOR_BECAS: "Director de Becas",
+  COORDINADOR_PROGRAMA: "Coordinador de Programa",
+  ANALISTA_EVALUADOR: "Analista Evaluador",
+  AUDITOR_LECTURA: "Auditor",
+  POSTULANTE: "Postulante",
+};
+
+/**
+ * Filtra roles técnicos o marcadores de Keycloak para dejar únicamente los roles funcionales del dominio.
+ */
+export function obtenerRolesFuncionales(roles: string[]): string[] {
+  return roles.filter((rol) => {
+    const normalizado = rol.trim().toLowerCase();
+    if (!normalizado) {
+      return false;
+    }
+    return !ROLES_TECNICOS.has(normalizado) && !normalizado.startsWith("default-roles-");
+  });
+}
+
+/**
+ * Retorna el primer rol funcional asignado al usuario, o `null` si no posee ninguno.
+ */
+export function obtenerRolFuncionalPrincipal(roles: string[]): string | null {
+  return obtenerRolesFuncionales(roles)[0] ?? null;
+}
+
+/**
+ * Traduce un identificador técnico de rol (ej. `COORDINADOR_PROGRAMA`) a un nombre legible del dominio.
+ */
+export function formatearNombreRol(rol: string): string {
+  const clave = rol.trim().toUpperCase();
+  if (ETIQUETAS_ROLES[clave]) {
+    return ETIQUETAS_ROLES[clave];
+  }
+
+  return rol
+    .trim()
+    .split(/[_-\s]+/)
+    .filter(Boolean)
+    .map((segmento) => segmento.charAt(0).toUpperCase() + segmento.slice(1).toLowerCase())
+    .join(" ");
 }
 
 function decodificarBase64Url(segmento: string): string {
@@ -26,8 +77,12 @@ function normalizarArregloStrings(valor: unknown): string[] {
   return valor.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
 }
 
+function leerStringNoVacio(valor: unknown): string | undefined {
+  return typeof valor === "string" && valor.trim().length > 0 ? valor.trim() : undefined;
+}
+
 /**
- * Extrae `sub`, `roles` y `permissions` desde el payload del `access_token` JWT.
+ * Extrae `sub`, datos básicos de identidad, `roles` y `permissions` desde el payload de un token JWT de Keycloak.
  * En `ascenso-realm.json`, el claim `permissions` se emite exclusivamente en el `access_token`.
  */
 export function extraerClaimsDesdeAccessToken(accessToken?: string): ClaimsAccesoAscenso {
@@ -48,7 +103,10 @@ export function extraerClaimsDesdeAccessToken(accessToken?: string): ClaimsAcces
     const rolesRealm = normalizarArregloStrings(realmAccess?.roles);
 
     return {
-      sub: typeof payload.sub === "string" ? payload.sub : undefined,
+      sub: leerStringNoVacio(payload.sub),
+      preferredUsername: leerStringNoVacio(payload.preferred_username),
+      name: leerStringNoVacio(payload.name),
+      email: leerStringNoVacio(payload.email),
       roles: Array.from(new Set([...rolesDirectos, ...rolesRealm])),
       permissions: normalizarArregloStrings(payload.permissions),
     };

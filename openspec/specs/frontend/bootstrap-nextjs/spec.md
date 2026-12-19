@@ -20,16 +20,25 @@ El sistema SHALL reemplazar el scaffold vacío de React + Vite en `frontend/` po
 - **WHEN** se incorporan archivos bajo `frontend/`
 - **THEN** el descubrimiento automático de soluciones .NET en CI permanece inalterado y no introduce fallos ni ejecuciones innecesarias en los jobs de microservicios.
 
-### Requirement: Shell Base de Navegación y Rutas Placeholder de MS-PRG
-El sistema SHALL proveer un layout base autenticado con barra lateral (`Sidebar`), encabezado superior (`Header`) con identidad del usuario y control de cierre de sesión, y rutas placeholder bajo el App Router para Programas (`FR-11`), Presupuesto (`FR-12`), Donantes (`FR-13`) y Universidades (`FR-14`), preparado para montar las pantallas definitivas de Google Stitch en un cambio posterior.
+### Requirement: Sistema de Diseño Institucional Ascenso Higher Ed Portal
+El sistema SHALL aplicar los tokens de diseño de `Ascenso Higher Ed Portal` (color primario `#F97316`, fondo `#F8FAFC`, tarjetas `#FFFFFF`, bordes `#E2E8F0`, badges semánticos de éxito/alerta/error y tipografías `Plus Jakarta Sans` e `Inter`) en `frontend/src/app/globals.css` y `layout.tsx`, sin referenciar `.local/stitch/` ni depender de CDNs externos de Tailwind.
 
-#### Scenario: Navegación entre las cuatro rutas placeholder autenticadas
+#### Scenario: Aplicación consistente de tokens y tipografía local
+- **GIVEN** la aplicación web compilada en producción
+- **WHEN** un usuario abre cualquier vista del portal bajo `(dashboard)` o `/login`
+- **THEN** la interfaz aplica los tokens CSS institucionales y carga `Plus Jakarta Sans` e `Inter` vía `next/font/google`
+- **AND** no existen referencias a `.local/stitch/` ni scripts de Tailwind CDN en el código fuente.
+
+### Requirement: Shell de Navegación Horizontal Topbar ASCENSO MS-PRG
+El sistema SHALL proveer un layout autenticado con barra de navegación superior horizontal (**Topbar** `ASCENSO MS-PRG`) que enlace directamente a `/donantes`, `/universidades`, `/programas` y `/presupuesto`, muestre el perfil real de sesión OIDC y el control de cierre de sesión federado, y preserve `AuthGuard` y `PermissionGate` (PBAC) en las cuatro vistas funcionales.
+
+#### Scenario: Navegación horizontal entre los módulos de MS-PRG
 - **GIVEN** un usuario autenticado con sesión vigente en el portal web
-- **WHEN** accede a la raíz `/` o navega desde el `Sidebar` hacia `/programas`, `/presupuesto`, `/donantes` o `/universidades`
-- **THEN** el shell renderiza el `Sidebar`, el `Header` con los datos básicos de sesión y el contenido placeholder de la ruta seleccionada con estado de carga e identificación del módulo (`FR-11` a `FR-14`)
-- **AND** cada ruta mantiene una estructura modular en `src/app/(dashboard)/...` que permite reemplazar el contenido visual sin alterar el layout, la autenticación ni la capa de servicios.
+- **WHEN** accede a la raíz `/` o navega desde el `Topbar` hacia `/donantes`, `/universidades`, `/programas` o `/presupuesto`
+- **THEN** el shell resalta la ruta activa con acento naranja institucional y muestra identidad, roles/permisos reales y botón de cierre de sesión federado
+- **AND** cada módulo se renderiza dentro de `AuthGuard` respetando controles `PermissionGate` cuando correspondan.
 
-#### Scenario: Visualización responsiva del shell en escritorio y dispositivos móviles
-- **GIVEN** un usuario autenticado visualizando cualquiera de las rutas del shell base
+#### Scenario: Adaptación responsiva del Topbar en escritorio y móvil
+- **GIVEN** un usuario autenticado visualizando cualquiera de las rutas del shell
 - **WHEN** el ancho de pantalla es reducido (viewport móvil)
-- **THEN** el menú lateral se adapta mediante colapso o drawer accesible sin ocultar la cabecera ni provocar desbordamiento horizontal.
+- **THEN** los enlaces de navegación del `Topbar` se colapsan en un menú accesible (drawer/panel desplegable) sin ocultar el logo ni el control de sesión ni provocar desbordamiento horizontal.
