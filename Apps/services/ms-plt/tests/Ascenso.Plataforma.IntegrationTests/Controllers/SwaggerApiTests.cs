@@ -53,7 +53,9 @@ public sealed class SwaggerApiTests : IClassFixture<PlataformaWebApplicationFact
         paths.TryGetProperty("/api/v1/equipo/consultas/{consultaId}/cerrar", out _).Should().BeTrue();
         paths.TryGetProperty("/api/v1/periodos-academicos", out _).Should().BeTrue();
         paths.TryGetProperty("/api/v1/periodos-academicos/actual", out _).Should().BeTrue();
+        paths.TryGetProperty("/api/v1/periodos-academicos/estado-activacion", out _).Should().BeTrue();
         paths.TryGetProperty("/api/v1/periodos-academicos/{periodoAcademicoId}", out _).Should().BeTrue();
+        paths.TryGetProperty("/api/v1/periodos-academicos/{periodoAcademicoId}/activar", out _).Should().BeTrue();
         paths.TryGetProperty("/internal/v1/periodos-academicos/actual", out _).Should().BeTrue();
         paths.TryGetProperty("/internal/v1/periodos-academicos/{periodoAcademicoId}", out _).Should().BeTrue();
 
@@ -72,6 +74,9 @@ public sealed class SwaggerApiTests : IClassFixture<PlataformaWebApplicationFact
         schemas.TryGetProperty("CerrarConsultaSolicitud", out _).Should().BeTrue();
         schemas.TryGetProperty("CrearPeriodoAcademicoRequest", out _).Should().BeTrue();
         schemas.TryGetProperty("ActualizarPeriodoAcademicoRequest", out _).Should().BeTrue();
+        schemas.TryGetProperty("ActivarPeriodoAcademicoRequest", out _).Should().BeTrue();
+        schemas.TryGetProperty("EstadoActivacionCalendarioDto", out _).Should().BeTrue();
+        schemas.TryGetProperty("ResultadoActivacionPeriodoDto", out _).Should().BeTrue();
         schemas.TryGetProperty("PeriodoAcademicoDto", out _).Should().BeTrue();
         schemas.TryGetProperty("PeriodoAcademicoInternoDto", out _).Should().BeTrue();
     }

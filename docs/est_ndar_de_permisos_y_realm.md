@@ -35,14 +35,14 @@ Se mantiene `roles` intacto y se agrega `permissions` como un **arreglo real de 
 * **`ms-postulaciones`:** `postulaciones:crear`, `postulaciones:leer_propias`, `postulaciones:leer_todas`, `postulaciones:revisar_documentos`.
 * **`ms-evaluaciones`:** `evaluaciones:calificar`, `evaluaciones:registrar_propia`, `evaluaciones:aprobar_beca`, `evaluaciones:rechazar_beca`, `rubricas:gestionar` (excluido de `ADMIN_FINANCIERO`).
 * **`ms-becas` / Finanzas:** `desembolsos:confirmar`.
-* **`ms-plt` (Identidad, Mensajería y Calendario):** `roles:gestionar`, `usuarios:asignar_roles`, `mensajeria:atender_postulaciones`, `mensajeria:atender_becas`, `calendario:gestionar`.
+* **`ms-plt` (Identidad, Mensajería y Calendario):** `roles:gestionar`, `usuarios:asignar_roles`, `mensajeria:atender_postulaciones`, `mensajeria:atender_becas`, `calendario:gestionar`, `calendario:activar_periodo`.
 * **`ms-aud` (Auditoría):** `auditoria:leer`.
 
 ### Roles base protegidos en `MS-PLT` (RF-37 / RN-PLT-01)
 La fuente de verdad del catálogo de roles y permisos dinámicos vive en `MS-PLT` (`CatalogoRbacSistema` y `openspec/specs/ms-plt/rbac/spec.md`), con 9 roles base no eliminables (`EsSistema = true`):
 * **6 roles internos con 2FA obligatorio (`Exige2FA = true`, heredan `EXIGE_2FA`):** `DIRECCION`, `COORDINADOR_PROGRAMA`, `MIEMBRO_COMITE`, `ADMIN_FINANCIERO`, `AUDITOR_INTERNO`, `AUDITOR_EXTERNO`.
 * **3 roles sin 2FA obligatorio (`Exige2FA = false`):** `ENLACE_UNIVERSIDAD`, `POSTULANTE`, `BECARIO`.
-* Al sincronizar nuevos permisos o roles personalizados hacia el entorno común de Keycloak, los 7 permisos adicionales incorporados en HU 37.1 (`rubricas:gestionar`, `evaluaciones:registrar_propia`, `desembolsos:confirmar`, `mensajeria:atender_postulaciones`, `mensajeria:atender_becas`, `calendario:gestionar`, `auditoria:leer`) deben existir como client roles dentro de `ascenso-permissions`.
+* Al sincronizar nuevos permisos o roles personalizados hacia el entorno común de Keycloak, los permisos incorporados en `MS-PLT` (`rubricas:gestionar`, `evaluaciones:registrar_propia`, `desembolsos:confirmar`, `mensajeria:atender_postulaciones`, `mensajeria:atender_becas`, `calendario:gestionar`, `calendario:activar_periodo`, `auditoria:leer`) deben existir como client roles dentro de `ascenso-permissions`. `calendario:activar_periodo` es un permiso sensible asignado por defecto únicamente a `DIRECCION` (HU 38.2 / `RN-PLT-04`).
 
 ## 5. Qué hacemos mientras tanto
 * El realm compartido declara el catálogo y mapper de `permissions`; la validación PBAC ya existe para convocatorias en MS-PRG. El fixture local concede esos permisos al coordinador de demostración para probar el claim.

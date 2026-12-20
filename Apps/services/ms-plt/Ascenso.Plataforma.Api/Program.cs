@@ -122,6 +122,10 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(
         PoliticasPermisosPlataforma.GestionCalendario,
         policy => policy.RequerirPermiso(PoliticasPermisosPlataforma.PermisoCalendarioGestionar));
+
+    options.AddPolicy(
+        PoliticasPermisosPlataforma.ActivacionPeriodoCalendario,
+        policy => policy.RequerirPermiso(PoliticasPermisosPlataforma.PermisoCalendarioActivarPeriodo));
 });
 
 builder.Services.AgregarAplicacionPlataforma();

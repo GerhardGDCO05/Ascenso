@@ -46,5 +46,55 @@ public static class InicializadorSemillaRbac
             await dbContext.Roles.AddRangeAsync(rolesNuevos, ct);
             await dbContext.SaveChangesAsync(ct);
         }
+
+        // Idempotencia evolutiva: propagar únicamente permisos recién agregados al catálogo
+        // sobre roles de sistema previos, sin sobrescribir personalizaciones legítimas (HU 37.1).
+        if (permisosNuevos.Length == 0)
+        {
+            return;
+        }
+
+        var codigosPermisosNuevos = permisosNuevos
+            .Select(p => p.Codigo)
+            .ToHashSet(StringComparer.Ordinal);
+        var codigosRolesRecienCreados = rolesNuevos
+            .Select(r => r.Codigo)
+            .ToHashSet(StringComparer.Ordinal);
+        var permisosPorCodigo = todosPermisosPersistidos.ToDictionary(p => p.Codigo, StringComparer.Ordinal);
+
+        var rolesSistemaPrevios = await dbContext.Roles
+            .Include(r => r.Permisos)
+            .Where(r => r.EsSistema && !codigosRolesRecienCreados.Contains(r.Codigo))
+            .ToListAsync(ct);
+
+        var rolesOficialesPorCodigo = rolesOficiales.ToDictionary(r => r.Codigo, StringComparer.Ordinal);
+        var huboActualizaciones = false;
+
+        foreach (var rolExistente in rolesSistemaPrevios)
+        {
+            if (!rolesOficialesPorCodigo.TryGetValue(rolExistente.Codigo, out var definicionOficial))
+            {
+                continue;
+            }
+
+            foreach (var permisoOficial in definicionOficial.Permisos)
+            {
+                if (!codigosPermisosNuevos.Contains(permisoOficial.CodigoPermiso))
+                {
+                    continue;
+                }
+
+                if (permisosPorCodigo.TryGetValue(permisoOficial.CodigoPermiso, out var entidadPermiso)
+                    && rolExistente.AsegurarPermisoSemilla(entidadPermiso, CatalogoRbacSistema.FechaSemillaUtc))
+                {
+                    huboActualizaciones = true;
+                }
+            }
+        }
+
+        if (huboActualizaciones)
+        {
+            await dbContext.SaveChangesAsync(ct);
+        }
     }
 }

@@ -336,6 +336,65 @@ public sealed class RolPermisosDominioTests
         comite.Permisos.Select(p => p.CodigoPermiso).Should().NotContain(CatalogoRbacSistema.PermisoRubricasGestionar);
         comite.Permisos.Select(p => p.CodigoPermiso).Should().NotContain(CatalogoRbacSistema.PermisoRolesGestionar);
         comite.Permisos.Select(p => p.CodigoPermiso).Should().NotContain(CatalogoRbacSistema.PermisoPostulacionesLeerTodas);
+
+        var permisoActivar = permisos.Single(p => p.Codigo == CatalogoRbacSistema.PermisoCalendarioActivarPeriodo);
+        permisoActivar.EsSensible.Should().BeTrue();
+        permisoActivar.Modulo.Should().Be("Calendario");
+
+        roles.Where(r => r.Permisos.Any(p => p.CodigoPermiso == CatalogoRbacSistema.PermisoCalendarioActivarPeriodo))
+            .Select(r => r.Codigo)
+            .Should().Equal(CatalogoRbacSistema.RolDireccion);
+    }
+
+    [Fact]
+    public void Rol_AsegurarPermisoSemilla_EnRolDeSistema_AgregaSoloSiFaltaYEsIdempotente()
+    {
+        // Arrange
+        var permisoBase = _catalogoPermisos.Single(p => p.Codigo == CatalogoRbacSistema.PermisoCalendarioGestionar);
+        var permisoNuevo = _catalogoPermisos.Single(p => p.Codigo == CatalogoRbacSistema.PermisoCalendarioActivarPeriodo);
+        var rolSistema = Rol.CrearDeSistema(
+            UuidV7.Nuevo(_ahoraUtc),
+            CatalogoRbacSistema.RolDireccion,
+            "Dirección",
+            "Descripción",
+            exige2FA: true,
+            [permisoBase],
+            _ahoraUtc,
+            _actorId);
+
+        // Act
+        var primeraInsercion = rolSistema.AsegurarPermisoSemilla(permisoNuevo, _ahoraUtc.AddMinutes(5));
+        var segundaInsercion = rolSistema.AsegurarPermisoSemilla(permisoNuevo, _ahoraUtc.AddMinutes(10));
+
+        // Assert
+        primeraInsercion.Should().BeTrue();
+        segundaInsercion.Should().BeFalse();
+        rolSistema.Permisos.Select(p => p.CodigoPermiso).Should().Equal(
+            CatalogoRbacSistema.PermisoCalendarioActivarPeriodo,
+            CatalogoRbacSistema.PermisoCalendarioGestionar);
+    }
+
+    [Fact]
+    public void Rol_AsegurarPermisoSemilla_EnRolPersonalizado_LanzaInvalidOperationException()
+    {
+        // Arrange
+        var permisoBase = _catalogoPermisos.Single(p => p.Codigo == CatalogoRbacSistema.PermisoConvocatoriasLeer);
+        var permisoNuevo = _catalogoPermisos.Single(p => p.Codigo == CatalogoRbacSistema.PermisoCalendarioActivarPeriodo);
+        var rolPersonalizado = Rol.CrearPersonalizado(
+            UuidV7.Nuevo(_ahoraUtc),
+            "ASISTENTE_CUSTOM",
+            "Asistente Custom",
+            "Personalizado",
+            exige2FA: true,
+            [permisoBase],
+            _actorId,
+            _ahoraUtc);
+
+        // Act
+        var accion = () => rolPersonalizado.AsegurarPermisoSemilla(permisoNuevo, _ahoraUtc.AddMinutes(5));
+
+        // Assert
+        accion.Should().Throw<InvalidOperationException>();
     }
 
     [Fact]

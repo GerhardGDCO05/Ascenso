@@ -31,4 +31,8 @@ public interface IPublicadorEventosPlataforma
     Task PublicarPeriodoAcademicoActualizadoAsync(
         PeriodoAcademicoActualizadoEvento evento,
         CancellationToken ct = default);
+
+    Task PublicarPeriodoAcademicoActivadoAsync(
+        PeriodoAcademicoActivadoEvento evento,
+        CancellationToken ct = default);
 }
