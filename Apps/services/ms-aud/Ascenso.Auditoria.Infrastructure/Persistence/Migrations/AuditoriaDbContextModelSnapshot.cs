@@ -166,6 +166,116 @@ namespace Ascenso.Auditoria.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_registro_auditoria_secuencia_positiva", "secuencia >= 1");
                         });
                 });
+
+            modelBuilder.Entity("Ascenso.Auditoria.Domain.Historial.Agregados.EventoHistorialBecario", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AutorizacionOtpId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("autorizacion_otp_id");
+
+                    b.Property<Guid>("BecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("beca_id");
+
+                    b.Property<Guid>("CadenaBecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cadena_beca_id");
+
+                    b.Property<Guid>("CorrelacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correlacion_id");
+
+                    b.Property<Guid>("EntidadReferenciaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entidad_referencia_id");
+
+                    b.Property<string>("EstadoAnterior")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("estado_anterior");
+
+                    b.Property<string>("EstadoNuevo")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("estado_nuevo");
+
+                    b.Property<bool>("EstadoTerminalIrreversible")
+                        .HasColumnType("boolean")
+                        .HasColumnName("estado_terminal_irreversible");
+
+                    b.Property<Guid>("EventoOrigenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("evento_origen_id");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_recepcion");
+
+                    b.Property<DateTimeOffset>("FechaHecho")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_hecho");
+
+                    b.Property<Guid>("HistorialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("historial_id");
+
+                    b.Property<string>("MotivoJustificado")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("motivo_justificado");
+
+                    b.Property<Guid>("PeriodoAcademicoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("periodo_academico_id");
+
+                    b.Property<Guid>("PostulanteEstudianteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("postulante_estudiante_id");
+
+                    b.Property<Guid>("ProgramaBecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("programa_beca_id");
+
+                    b.Property<bool>("TieneJustificacionDetallada")
+                        .HasColumnType("boolean")
+                        .HasColumnName("tiene_justificacion_detallada");
+
+                    b.Property<string>("TipoEntidad")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("tipo_entidad");
+
+                    b.Property<Guid>("UsuarioAutorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_autor_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BecaId")
+                        .HasDatabaseName("ix_evento_historial_becario_beca");
+
+                    b.HasIndex("CadenaBecaId")
+                        .HasDatabaseName("ix_evento_historial_becario_cadena");
+
+                    b.HasIndex("EventoOrigenId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_evento_historial_becario_evento_origen");
+
+                    b.HasIndex("PostulanteEstudianteId", "FechaHecho")
+                        .HasDatabaseName("ix_evento_historial_becario_postulante_fecha");
+
+                    b.HasIndex("ProgramaBecaId", "PeriodoAcademicoId")
+                        .HasDatabaseName("ix_evento_historial_becario_programa_periodo");
+
+                    b.ToTable("evento_historial_becario", "audit");
+                });
 #pragma warning restore 612, 618
         }
     }

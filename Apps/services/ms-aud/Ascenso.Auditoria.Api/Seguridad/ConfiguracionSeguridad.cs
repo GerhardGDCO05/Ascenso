@@ -56,7 +56,11 @@ public static class ConfiguracionSeguridad
         services.AddAuthorizationBuilder()
             .AddPolicy(PermisosAuditoria.Leer, politica => politica
                 .RequireAuthenticatedUser()
-                .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosAuditoria.Leer));
+                .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosAuditoria.Leer))
+            .AddPolicy(PoliticasHistorial.Propio, politica => politica
+                .RequireAuthenticatedUser()
+                .RequireRole(PoliticasHistorial.RolBecario)
+                .RequireClaim(PoliticasHistorial.ClaimPostulante));
 
         return services;
     }

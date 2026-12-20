@@ -2,6 +2,9 @@ using Ascenso.Auditoria.Application.Auditoria.Comandos.RegistrarDecisionAuditada
 using Ascenso.Auditoria.Application.Auditoria.Consultas.ObtenerRegistrosAuditoria;
 using Ascenso.Auditoria.Application.Auditoria.Consultas.VerificarIntegridadCadena;
 using Ascenso.Auditoria.Application.Auditoria.Puertos;
+using Ascenso.Auditoria.Application.Historial.Comandos.RegistrarHechoHistorial;
+using Ascenso.Auditoria.Application.Historial.Consultas.ObtenerMiHistorial;
+using Ascenso.Auditoria.Application.Historial.Puertos;
 using Ascenso.Auditoria.Domain.Excepciones;
 using Ascenso.Auditoria.Domain.Interfaces;
 using Ascenso.Auditoria.Infrastructure.Mensajeria;
@@ -36,14 +39,19 @@ public static class DependencyInjection
         services.AddScoped<RegistrarDecisionAuditadaCommandHandler>();
         services.AddScoped<ObtenerRegistrosAuditoriaQueryHandler>();
         services.AddScoped<VerificarIntegridadCadenaQueryHandler>();
+        services.AddScoped<IEventoHistorialBecarioRepository, EventoHistorialBecarioRepository>();
+        services.AddScoped<IHistorialBecarioLectura, HistorialBecarioLectura>();
+        services.AddScoped<RegistrarHechoHistorialCommandHandler>();
+        services.AddScoped<ObtenerMiHistorialQueryHandler>();
         services.AddSingleton(TimeProvider.System);
 
         return services;
     }
 
     /// <summary>
-    /// Configura MassTransit sobre RabbitMQ para recibir <see cref="DecisionAuditable"/>.
-    /// Las decisiones inválidas no se reintentan: pasan directo a la cola de error.
+    /// Configura MassTransit sobre RabbitMQ para recibir <see cref="DecisionAuditable"/> y
+    /// los hechos del historial de MS-BEC. Los mensajes inválidos no se reintentan:
+    /// pasan directo a la cola de error.
     /// </summary>
     public static IServiceCollection AgregarMensajeriaAuditoria(
         this IServiceCollection services,
@@ -55,6 +63,7 @@ public static class DependencyInjection
         services.AddMassTransit(bus =>
         {
             bus.AddConsumer<DecisionAuditableConsumidor>();
+            bus.AddConsumer<HechoHistorialBecarioConsumidor>();
 
             bus.UsingRabbitMq((contexto, transporte) =>
             {
@@ -75,6 +84,19 @@ public static class DependencyInjection
                         reintentos.Exponential(5, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5));
                     });
                     endpoint.ConfigureConsumer<DecisionAuditableConsumidor>(contexto);
+                });
+
+                // El intercambio lo declara MS-BEC; MS-AUD solo enlaza su cola a él.
+                transporte.ReceiveEndpoint(NombresMensajeria.ColaHistorialBecario, endpoint =>
+                {
+                    endpoint.ConfigureConsumeTopology = false;
+                    endpoint.Bind(NombresMensajeria.IntercambioHechoHistorialBecario);
+                    endpoint.UseMessageRetry(reintentos =>
+                    {
+                        reintentos.Ignore<HechoHistorialInvalidoException>();
+                        reintentos.Exponential(5, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5));
+                    });
+                    endpoint.ConfigureConsumer<HechoHistorialBecarioConsumidor>(contexto);
                 });
             });
         });
