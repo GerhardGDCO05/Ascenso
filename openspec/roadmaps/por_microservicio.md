@@ -91,6 +91,7 @@
 - [ ] **RF-18**: Historial de becas por persona
 - [ ] **RF-23**: Reporte de estado financiero por programa
 - [ ] **RF-28**: Historial completo y consolidado del becario
+  - [x] HU-28A: Consulta personal del historial de beca (2026-12-20)
 - [ ] **RF-33**: Reporte de impacto anonimizado para donantes
 - [ ] **RF-34**: Reporte consolidado institucional
 - [x] **RF-35**: Trazabilidad inmutable y auditoría de decisiones

@@ -79,6 +79,7 @@
 ## 👥 Integrante 5 (Pausas, Auditoría, Reportería y Comunicaciones)
 - [ ] **RF-27**: Solicitud de pausa o aplazamiento (Microservicio BEC)
 - [ ] **RF-28**: Historial completo y consolidado del becario (Microservicio AUD)
+  - [x] HU-28A: Consulta personal del historial de beca (2026-12-20)
 - [ ] **RF-29**: Notificaciones automáticas de hitos clave (Microservicio PLT)
 - [ ] **RF-30**: Recordatorios preventivos antes de un vencimiento (Microservicio PLT)
 - [ ] **RF-33**: Reporte de impacto anonimizado para donantes (Microservicio AUD)
