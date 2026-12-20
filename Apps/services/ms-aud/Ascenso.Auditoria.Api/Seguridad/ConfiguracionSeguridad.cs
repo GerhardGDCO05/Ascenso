@@ -1,0 +1,63 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+
+namespace Ascenso.Auditoria.Api.Seguridad;
+
+/// <summary>
+/// Autenticación JWT de Keycloak (realm <c>ascenso</c>) y políticas PBAC de MS-AUD,
+/// con el mismo esquema que MS-PRG.
+/// </summary>
+public static class ConfiguracionSeguridad
+{
+    public static IServiceCollection AgregarSeguridadAuditoria(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var authority = configuration["Keycloak:Authority"];
+        var audience = configuration["Keycloak:Audience"];
+
+        if (string.IsNullOrWhiteSpace(authority))
+        {
+            services
+                .AddAuthentication(AutenticacionNoConfiguradaHandler.Esquema)
+                .AddScheme<AuthenticationSchemeOptions, AutenticacionNoConfiguradaHandler>(
+                    AutenticacionNoConfiguradaHandler.Esquema,
+                    _ => { });
+        }
+        else
+        {
+            services
+                .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+                .AddJwtBearer(options =>
+                {
+                    options.Authority = authority.Trim();
+                    options.Audience = string.IsNullOrWhiteSpace(audience) ? null : audience.Trim();
+                    options.RequireHttpsMetadata = configuration.GetValue("Keycloak:RequireHttpsMetadata", true);
+                    options.MapInboundClaims = false;
+                    options.TokenValidationParameters = new TokenValidationParameters
+                    {
+                        ValidateIssuer = true,
+                        ValidIssuer = authority.Trim(),
+                        ValidateAudience = !string.IsNullOrWhiteSpace(audience),
+                        ValidAudience = string.IsNullOrWhiteSpace(audience) ? null : audience.Trim(),
+                        ValidateIssuerSigningKey = true,
+                        ValidateLifetime = true,
+                        ClockSkew = TimeSpan.FromSeconds(30),
+                        RoleClaimType = "roles",
+                        NameClaimType = "preferred_username"
+                    };
+                });
+        }
+
+        services.AddAuthorizationBuilder()
+            .AddPolicy(PermisosAuditoria.Leer, politica => politica
+                .RequireAuthenticatedUser()
+                .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosAuditoria.Leer));
+
+        return services;
+    }
+}
