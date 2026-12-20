@@ -113,16 +113,24 @@ internal sealed class UnitOfWorkFake : IUnitOfWork
 {
     public int Guardados { get; private set; }
 
+    public int TransaccionesIniciadas { get; private set; }
+
+    public Action<int>? AlGuardar { get; set; }
+
     public Task<int> GuardarCambiosAsync(CancellationToken cancellationToken = default)
     {
         Guardados++;
+        AlGuardar?.Invoke(Guardados);
         return Task.FromResult(1);
     }
 
     public async Task EjecutarEnTransaccionAsync(
         Func<CancellationToken, Task> operacion,
         CancellationToken cancellationToken = default)
-        => await operacion(cancellationToken);
+    {
+        TransaccionesIniciadas++;
+        await operacion(cancellationToken);
+    }
 }
 
 internal sealed class VerificadorUsoStub : IVerificadorUsoPeriodoAcademico
@@ -161,6 +169,8 @@ internal sealed class PublicadorEventosSpy : IPublicadorEventosPlataforma
     public List<PeriodoAcademicoCreadoEvento> Creados { get; } = [];
 
     public List<PeriodoAcademicoActualizadoEvento> Actualizados { get; } = [];
+
+    public List<PeriodoAcademicoActivadoEvento> Activados { get; } = [];
 
     public Exception? ExcepcionASimular { get; set; }
 
@@ -212,6 +222,19 @@ internal sealed class PublicadorEventosSpy : IPublicadorEventosPlataforma
         }
 
         Actualizados.Add(evento);
+        return Task.CompletedTask;
+    }
+
+    public Task PublicarPeriodoAcademicoActivadoAsync(
+        PeriodoAcademicoActivadoEvento evento,
+        CancellationToken ct = default)
+    {
+        if (ExcepcionASimular is not null)
+        {
+            throw ExcepcionASimular;
+        }
+
+        Activados.Add(evento);
         return Task.CompletedTask;
     }
 }

@@ -202,35 +202,82 @@ public sealed class PeriodoAcademico : AggregateRoot
     }
 
     /// <summary>
-    /// Promueve el periodo de PROGRAMADO a VIGENTE marcándolo como actual (base de HU 38.2 / RN-PLT-04).
+    /// Promueve el periodo de PROGRAMADO a VIGENTE marcándolo como actual y registrando el evento de dominio (HU 38.2 / RN-PLT-04).
     /// </summary>
-    public void MarcarComoVigente(DateTimeOffset fechaUtc, Guid usuarioActorId)
+    public void MarcarComoVigente(
+        DateTimeOffset fechaUtc,
+        Guid usuarioActorId,
+        Guid? periodoSalienteId = null,
+        string? codigoSaliente = null)
     {
         if (Estado != EstadoPeriodo.Programado)
         {
-            throw new PeriodoInmutableException(
+            throw new TransicionPeriodoInvalidaException(
                 $"Solo un periodo en estado PROGRAMADO puede pasar a VIGENTE (estado actual: {Estado.ACodigo()}).");
+        }
+
+        ValidarAuditoriaTransicion(fechaUtc, usuarioActorId);
+
+        if (periodoSalienteId.HasValue && periodoSalienteId.Value == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del periodo saliente no puede ser vacío.", nameof(periodoSalienteId));
+        }
+
+        if (periodoSalienteId.HasValue && string.IsNullOrWhiteSpace(codigoSaliente))
+        {
+            throw new ArgumentException("El código del periodo saliente es obligatorio cuando existe periodo saliente.", nameof(codigoSaliente));
+        }
+
+        if (!periodoSalienteId.HasValue && !string.IsNullOrWhiteSpace(codigoSaliente))
+        {
+            throw new ArgumentException("No debe indicarse código saliente cuando no existe periodo saliente.", nameof(codigoSaliente));
         }
 
         Estado = EstadoPeriodo.Vigente;
         EsActual = true;
         ActualizarAuditoria(usuarioActorId, fechaUtc);
+
+        RegistrarEventoDominio(new PeriodoAcademicoActivadoEvento(
+            Id,
+            Codigo,
+            Nombre,
+            OrdenSecuencia,
+            periodoSalienteId,
+            codigoSaliente,
+            usuarioActorId,
+            FechaUltimaModificacion,
+            Version));
     }
 
     /// <summary>
-    /// Cierra el periodo vigente pasándolo a FINALIZADO (base de HU 38.2 / RN-PLT-04).
+    /// Cierra el periodo vigente pasándolo a FINALIZADO (HU 38.2 / RN-PLT-04).
     /// </summary>
     public void MarcarComoFinalizado(DateTimeOffset fechaUtc, Guid usuarioActorId)
     {
         if (Estado != EstadoPeriodo.Vigente)
         {
-            throw new PeriodoInmutableException(
+            throw new TransicionPeriodoInvalidaException(
                 $"Solo un periodo en estado VIGENTE puede pasar a FINALIZADO (estado actual: {Estado.ACodigo()}).");
         }
+
+        ValidarAuditoriaTransicion(fechaUtc, usuarioActorId);
 
         Estado = EstadoPeriodo.Finalizado;
         EsActual = false;
         ActualizarAuditoria(usuarioActorId, fechaUtc);
+    }
+
+    private static void ValidarAuditoriaTransicion(DateTimeOffset fechaUtc, Guid usuarioActorId)
+    {
+        if (usuarioActorId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del usuario actor es obligatorio.", nameof(usuarioActorId));
+        }
+
+        if (fechaUtc == default)
+        {
+            throw new ArgumentException("La fecha de transición es obligatoria.", nameof(fechaUtc));
+        }
     }
 
     /// <summary>

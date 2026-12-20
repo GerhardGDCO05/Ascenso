@@ -20,9 +20,9 @@
 - [x] **RF-37**: Gestión de usuarios internos y permisos RBAC (Microservicio PLT; `rf37-1-int1-msplt` + `rf37-2-int1-msplt`, 2026-12-15)
   - [x] HU 37.1: Gestión dinámica de roles y permisos granulares RBAC (`rf37-1-int1-msplt`, 2026-12-15)
   - [x] HU 37.2: Alta, asignación de alcance, 2FA obligatorio y desactivación de usuarios internos (`rf37-2-int1-msplt`, 2026-12-15)
-- [ ] **RF-38**: Gestión del calendario académico institucional (Microservicio PLT)
+- [x] **RF-38**: Gestión del calendario académico institucional (Microservicio PLT; `rf38-1-int1-msplt` + `rf38-2-int1-msplt`, 2026-12-20)
   - [x] HU 38.1: Gestión de periodos académicos, secuencia, mutabilidad y contratos internos (`rf38-1-int1-msplt`, 2026-12-20)
-  - [ ] HU 38.2: Activación manual del periodo actual (`C7`) y continuidad de trámites en curso
+  - [x] HU 38.2: Activación manual del periodo actual (`C7`) y continuidad de trámites en curso (`rf38-2-int1-msplt`, 2026-12-20)
 
 ---
 

@@ -23,7 +23,7 @@ public sealed class RbacPostgreSqlTests
     }
 
     [Fact]
-    public async Task InicializadorSemillaRbac_AlEjecutarseDosVeces_EsIdempotenteYSembra25PermisosY9RolesBase()
+    public async Task InicializadorSemillaRbac_AlEjecutarseDosVeces_EsIdempotenteYSembra26PermisosY9RolesBase()
     {
         // Arrange
         await using var contexto = _fixture.CrearContexto();
@@ -36,10 +36,68 @@ public sealed class RbacPostgreSqlTests
         var totalPermisos = await contexto.Permisos.CountAsync();
         var rolesSistema = await contexto.Roles.Where(r => r.EsSistema).ToListAsync();
 
-        totalPermisos.Should().Be(25);
+        totalPermisos.Should().Be(26);
         rolesSistema.Should().HaveCount(9);
         rolesSistema.Count(r => r.Exige2FA).Should().Be(6);
         rolesSistema.Count(r => !r.Exige2FA).Should().Be(3);
+    }
+
+    [Fact]
+    public async Task InicializadorSemillaRbac_ConCatalogoPrevioSinActivarPeriodo_LoAgregaADireccionYPreservaRevocacionesPrevias()
+    {
+        // Arrange: simular estado previo a HU 38.2 (sin calendario:activar_periodo y con una revocación configurable en ADMIN_FINANCIERO)
+        await using (var ctxBase = _fixture.CrearContexto())
+        {
+            await InicializadorSemillaRbac.SembrarAsync(ctxBase);
+            await ctxBase.Database.ExecuteSqlRawAsync(
+                """
+                DELETE FROM plataforma.roles_permisos rp
+                USING plataforma.permisos p
+                WHERE rp.permiso_id = p.id
+                  AND p.codigo = 'calendario:activar_periodo';
+
+                DELETE FROM plataforma.permisos
+                WHERE codigo = 'calendario:activar_periodo';
+
+                DELETE FROM plataforma.roles_permisos rp
+                USING plataforma.roles r, plataforma.permisos p
+                WHERE rp.rol_id = r.id
+                  AND rp.permiso_id = p.id
+                  AND r.codigo = 'ADMIN_FINANCIERO'
+                  AND p.codigo = 'calendario:gestionar';
+                """);
+        }
+
+        // Act
+        await using (var ctxSiembra = _fixture.CrearContexto())
+        {
+            await InicializadorSemillaRbac.SembrarAsync(ctxSiembra);
+            await InicializadorSemillaRbac.SembrarAsync(ctxSiembra);
+        }
+
+        // Assert
+        await using var ctxVerificacion = _fixture.CrearContexto();
+        var direccion = await ctxVerificacion.Roles
+            .Include(r => r.Permisos)
+            .SingleAsync(r => r.Codigo == CatalogoRbacSistema.RolDireccion);
+        var coordinador = await ctxVerificacion.Roles
+            .Include(r => r.Permisos)
+            .SingleAsync(r => r.Codigo == CatalogoRbacSistema.RolCoordinadorPrograma);
+        var finanzas = await ctxVerificacion.Roles
+            .Include(r => r.Permisos)
+            .SingleAsync(r => r.Codigo == CatalogoRbacSistema.RolAdminFinanciero);
+
+        direccion.Permisos.Select(p => p.CodigoPermiso)
+            .Should().Contain(CatalogoRbacSistema.PermisoCalendarioActivarPeriodo);
+        coordinador.Permisos.Select(p => p.CodigoPermiso)
+            .Should().NotContain(CatalogoRbacSistema.PermisoCalendarioActivarPeriodo);
+        finanzas.Permisos.Select(p => p.CodigoPermiso)
+            .Should().NotContain(CatalogoRbacSistema.PermisoCalendarioGestionar);
+
+        var permisoGestionar = await ctxVerificacion.Permisos
+            .SingleAsync(p => p.Codigo == CatalogoRbacSistema.PermisoCalendarioGestionar);
+        finanzas.AsegurarPermisoSemilla(permisoGestionar, CatalogoRbacSistema.FechaSemillaUtc);
+        await ctxVerificacion.SaveChangesAsync();
     }
 
     [Fact]

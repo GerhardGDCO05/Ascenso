@@ -270,6 +270,26 @@ public sealed class Rol : AggregateRoot
         return evento;
     }
 
+    public bool AsegurarPermisoSemilla(Permiso permiso, DateTimeOffset fechaAsignacionUtc)
+    {
+        ArgumentNullException.ThrowIfNull(permiso);
+
+        if (!EsSistema)
+        {
+            throw new InvalidOperationException(
+                $"Solo los roles de sistema admiten la incorporación idempotente de permisos semilla (rol '{Codigo}').");
+        }
+
+        if (_permisos.Any(p => string.Equals(p.CodigoPermiso, permiso.Codigo, StringComparison.Ordinal)))
+        {
+            return false;
+        }
+
+        _permisos.Add(new RolPermiso(Id, permiso.Id, permiso.Codigo, fechaAsignacionUtc));
+        _permisos.Sort((izquierda, derecha) => string.CompareOrdinal(izquierda.CodigoPermiso, derecha.CodigoPermiso));
+        return true;
+    }
+
     public static string NormalizarNombre(string nombre)
     {
         var sinAcentos = RemoverDiacriticos(nombre.Trim());

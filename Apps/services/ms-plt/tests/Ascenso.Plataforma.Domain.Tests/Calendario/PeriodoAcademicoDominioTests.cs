@@ -512,6 +512,136 @@ public sealed class PeriodoAcademicoDominioTests
     }
 
     [Fact]
+    public void MarcarComoVigente_EnProgramadoConSaliente_ActualizaEstadoYRegistraEventoDominio()
+    {
+        var periodo = CrearProgramado();
+        var idSaliente = Guid.Parse("01950000-0000-7000-8000-000000003800");
+
+        periodo.MarcarComoVigente(_instanteModificacionUtc, _otroActorId, idSaliente, " 2025-2 ");
+
+        periodo.Estado.Should().Be(EstadoPeriodo.Vigente);
+        periodo.EsActual.Should().BeTrue();
+        periodo.Version.Should().Be(2);
+
+        var evento = periodo.EventosDominio.OfType<PeriodoAcademicoActivadoEvento>().Single();
+        evento.PeriodoEntranteId.Should().Be(_periodoId);
+        evento.CodigoEntrante.Should().Be("2026-1");
+        evento.NombreEntrante.Should().Be("Primer Semestre 2026");
+        evento.OrdenSecuenciaEntrante.Should().Be(1);
+        evento.PeriodoSalienteId.Should().Be(idSaliente);
+        evento.CodigoSaliente.Should().Be("2025-2");
+        evento.UsuarioActorId.Should().Be(_otroActorId);
+        evento.FechaUtc.Should().Be(new DateTimeOffset(2026, 1, 15, 14, 30, 0, TimeSpan.Zero));
+        evento.VersionEntrante.Should().Be(2);
+    }
+
+    [Fact]
+    public void MarcarComoVigente_ConActorVacio_NoMutaAgregadoYLanzaArgumentException()
+    {
+        var periodo = CrearProgramado();
+
+        var accion = () => periodo.MarcarComoVigente(_instanteModificacionUtc, Guid.Empty);
+
+        accion.Should().Throw<ArgumentException>();
+        periodo.Estado.Should().Be(EstadoPeriodo.Programado);
+        periodo.EsActual.Should().BeFalse();
+        periodo.Version.Should().Be(1);
+    }
+
+    [Fact]
+    public void MarcarComoVigente_ConFechaPorDefecto_NoMutaAgregadoYLanzaArgumentException()
+    {
+        var periodo = CrearProgramado();
+
+        var accion = () => periodo.MarcarComoVigente(default, _otroActorId);
+
+        accion.Should().Throw<ArgumentException>();
+        periodo.Estado.Should().Be(EstadoPeriodo.Programado);
+        periodo.EsActual.Should().BeFalse();
+        periodo.Version.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("00000000-0000-0000-0000-000000000000", "2025-2")]
+    [InlineData("01950000-0000-7000-8000-000000003800", "   ")]
+    [InlineData(null, "2025-2")]
+    public void MarcarComoVigente_ConDatosDeSalienteInconsistentes_NoMutaAgregadoYLanzaArgumentException(
+        string? salienteIdTexto,
+        string? codigoSaliente)
+    {
+        var periodo = CrearProgramado();
+        Guid? salienteId = salienteIdTexto is null ? null : Guid.Parse(salienteIdTexto);
+
+        var accion = () => periodo.MarcarComoVigente(_instanteModificacionUtc, _otroActorId, salienteId, codigoSaliente);
+
+        accion.Should().Throw<ArgumentException>();
+        periodo.Estado.Should().Be(EstadoPeriodo.Programado);
+        periodo.EsActual.Should().BeFalse();
+        periodo.Version.Should().Be(1);
+    }
+
+    [Fact]
+    public void MarcarComoFinalizado_ConActorVacio_NoMutaAgregadoYLanzaArgumentException()
+    {
+        var periodo = CrearVigente();
+
+        var accion = () => periodo.MarcarComoFinalizado(_instanteCierreUtc, Guid.Empty);
+
+        accion.Should().Throw<ArgumentException>();
+        periodo.Estado.Should().Be(EstadoPeriodo.Vigente);
+        periodo.EsActual.Should().BeTrue();
+        periodo.Version.Should().Be(2);
+    }
+
+    [Fact]
+    public void MarcarComoVigente_EnVigente_LanzaTransicionPeriodoInvalida()
+    {
+        var periodo = CrearVigente();
+
+        var accion = () => periodo.MarcarComoVigente(_instanteModificacionUtc, _actorId);
+
+        var ex = accion.Should().Throw<TransicionPeriodoInvalidaException>().Which;
+        ex.Codigo.Should().Be("TRANSICION_INVALIDA");
+        ex.EstadoHttp.Should().Be(409);
+    }
+
+    [Fact]
+    public void MarcarComoVigente_EnFinalizado_LanzaTransicionPeriodoInvalida()
+    {
+        var periodo = CrearFinalizado();
+
+        var accion = () => periodo.MarcarComoVigente(_instanteModificacionUtc, _actorId);
+
+        var ex = accion.Should().Throw<TransicionPeriodoInvalidaException>().Which;
+        ex.Codigo.Should().Be("TRANSICION_INVALIDA");
+        ex.EstadoHttp.Should().Be(409);
+    }
+
+    [Fact]
+    public void MarcarComoFinalizado_EnProgramado_LanzaTransicionPeriodoInvalida()
+    {
+        var periodo = CrearProgramado();
+
+        var accion = () => periodo.MarcarComoFinalizado(_instanteCierreUtc, _actorId);
+
+        var ex = accion.Should().Throw<TransicionPeriodoInvalidaException>().Which;
+        ex.Codigo.Should().Be("TRANSICION_INVALIDA");
+        ex.EstadoHttp.Should().Be(409);
+    }
+
+    [Fact]
+    public void MarcarComoFinalizado_EnFinalizado_LanzaTransicionPeriodoInvalida()
+    {
+        var periodo = CrearFinalizado();
+
+        var accion = () => periodo.MarcarComoFinalizado(_instanteCierreUtc, _actorId);
+
+        var ex = accion.Should().Throw<TransicionPeriodoInvalidaException>().Which;
+        ex.Codigo.Should().Be("TRANSICION_INVALIDA");
+        ex.EstadoHttp.Should().Be(409);
+    }
+
+    [Fact]
     public void AsegurarEliminable_EnProgramado_NoLanzaExcepcion()
     {
         var periodo = CrearProgramado();
