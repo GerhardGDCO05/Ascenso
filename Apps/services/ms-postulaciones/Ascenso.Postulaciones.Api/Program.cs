@@ -198,6 +198,10 @@ builder.Services.AddAuthorization(options =>
         policy => policy.RequireRole(
             PoliticasAutorizacionElegibilidad.RolCoordinadorPrograma,
             PoliticasAutorizacionElegibilidad.RolDireccion));
+
+    options.AddPolicy(
+        PoliticasAutorizacionDocumentosPostulacion.RevisionDocumentos,
+        policy => policy.RequerirPermiso(PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos));
 });
 builder.Services.AddSingleton(OpcionesSeguridadElegibilidad.Leer(builder.Configuration));
 builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, ManejadorResultadoAutorizacionRubricas>();

@@ -448,10 +448,11 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             postulacionRepo: postulacionRepo,
             convocatoriasClient: convocatoriasClient,
             verificadorConflicto: verificador);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
             fabrica,
             coordinadorId,
-            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+            roles: [PoliticasAutorizacionRubricas.RolCoordinadorPrograma],
+            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos]);
 
         var respuesta = await cliente.PostAsync(
             $"/api/v1/postulaciones/{postulacion.Id}/documentos/{reqId}/aprobar",
@@ -477,6 +478,200 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             new RechazarDocumentoPostulacionRequest("Ilegible."));
 
         respuesta.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await VerificarCodigoErrorAsync(respuesta, ManejadorResultadoAutorizacionRubricas.CodigoPermisoDenegado);
+    }
+
+    [Fact]
+    public async Task PostAprobarDocumento_ConRolCoordinadorSinPermisoPbac_Retorna403PermisoDenegadoConRecursoDocumental()
+    {
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+            _fabricaBase,
+            Guid.NewGuid(),
+            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+
+        var respuesta = await cliente.PostAsync(
+            $"/api/v1/postulaciones/{Guid.NewGuid()}/documentos/{Guid.NewGuid()}/aprobar",
+            content: null);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        using var doc = JsonDocument.Parse(await respuesta.Content.ReadAsStringAsync());
+        doc.RootElement.GetProperty("codigo").GetString()
+            .Should().Be(ManejadorResultadoAutorizacionRubricas.CodigoPermisoDenegado);
+        doc.RootElement.GetProperty("detail").GetString()
+            .Should().Contain("la revisión documental de postulaciones");
+    }
+
+    [Fact]
+    public async Task PostRechazarDocumento_ConRolCoordinadorSinPermisoPbac_Retorna403PermisoDenegado()
+    {
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+            _fabricaBase,
+            Guid.NewGuid(),
+            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{Guid.NewGuid()}/documentos/{Guid.NewGuid()}/rechazar",
+            new RechazarDocumentoPostulacionRequest("Ilegible."));
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await VerificarCodigoErrorAsync(respuesta, ManejadorResultadoAutorizacionRubricas.CodigoPermisoDenegado);
+    }
+
+    [Fact]
+    public async Task PostReabrirSubsanacion_ConRolCoordinadorSinPermisoPbac_Retorna403PermisoDenegado()
+    {
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+            _fabricaBase,
+            Guid.NewGuid(),
+            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{Guid.NewGuid()}/reabrir-subsanacion",
+            new ReabrirSubsanacionDocumentalRequest(
+                "Incidencia técnica verificada durante el cierre.",
+                new DateTimeOffset(2026, 12, 10, 18, 0, 0, TimeSpan.Zero)));
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await VerificarCodigoErrorAsync(respuesta, ManejadorResultadoAutorizacionRubricas.CodigoPermisoDenegado);
+    }
+
+    [Theory]
+    [InlineData("/api/v1/postulaciones/11111111-1111-1111-1111-111111111111/documentos/22222222-2222-2222-2222-222222222222/aprobar")]
+    [InlineData("/api/v1/postulaciones/11111111-1111-1111-1111-111111111111/documentos/22222222-2222-2222-2222-222222222222/rechazar")]
+    [InlineData("/api/v1/postulaciones/11111111-1111-1111-1111-111111111111/reabrir-subsanacion")]
+    public async Task EndpointsRevisionDocumental_SinAutenticacion_Priorizan401Unauthorized(string ruta)
+    {
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAnonimo(_fabricaBase);
+
+        var respuesta = await cliente.PostAsJsonAsync(ruta, new { });
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task PostAprobarDocumento_ConRolPersonalizadoYPermisoPbac_Retorna200EnEvaluacion()
+    {
+        var postulanteUsuarioId = Guid.NewGuid();
+        var operadorId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(postulanteUsuarioId);
+        var convocatoria = CrearConvocatoria();
+        var reqId = convocatoria.DocumentosRequeridos[0].Id;
+        var postulacion = CrearPostulacionEnVerificacion(postulante.Id, convocatoria, postulanteUsuarioId);
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        var convocatoriasClient = Substitute.For<IConvocatoriasClient>();
+        var verificador = Substitute.For<IVerificadorConflictoInteresDecisor>();
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        convocatoriasClient.ObtenerPorIdAsync(convocatoria.Id, Arg.Any<CancellationToken>()).Returns(convocatoria);
+        verificador.TieneConflictoEnPostulacionesAsync(
+                convocatoria.Id,
+                operadorId,
+                Arg.Any<IReadOnlyCollection<Guid>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        using var fabrica = CrearFabrica(
+            postulacionRepo: postulacionRepo,
+            convocatoriasClient: convocatoriasClient,
+            verificadorConflicto: verificador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            operadorId,
+            roles: ["ASISTENTE_DOCUMENTAL"],
+            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos]);
+
+        var respuesta = await cliente.PostAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/documentos/{reqId}/aprobar",
+            content: null);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        var dto = await respuesta.Content.ReadFromJsonAsync<PostulacionDto>();
+        dto!.Estado.Should().Be("EN_EVALUACION");
+    }
+
+    [Fact]
+    public async Task PostRechazarDocumento_ConRolPersonalizadoYPermisoPbac_Retorna200Rechazado()
+    {
+        var postulanteUsuarioId = Guid.NewGuid();
+        var operadorId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(postulanteUsuarioId);
+        var convocatoria = CrearConvocatoria();
+        var reqId = convocatoria.DocumentosRequeridos[0].Id;
+        var postulacion = CrearPostulacionEnVerificacion(postulante.Id, convocatoria, postulanteUsuarioId);
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        var convocatoriasClient = Substitute.For<IConvocatoriasClient>();
+        var verificador = Substitute.For<IVerificadorConflictoInteresDecisor>();
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        convocatoriasClient.ObtenerPorIdAsync(convocatoria.Id, Arg.Any<CancellationToken>()).Returns(convocatoria);
+        verificador.TieneConflictoEnPostulacionesAsync(
+                convocatoria.Id,
+                operadorId,
+                Arg.Any<IReadOnlyCollection<Guid>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        using var fabrica = CrearFabrica(
+            postulacionRepo: postulacionRepo,
+            convocatoriasClient: convocatoriasClient,
+            verificadorConflicto: verificador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            operadorId,
+            roles: ["ASISTENTE_DOCUMENTAL"],
+            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos]);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/documentos/{reqId}/rechazar",
+            new RechazarDocumentoPostulacionRequest(
+                "Documento ilegible.",
+                new DateTimeOffset(2026, 12, 10, 18, 0, 0, TimeSpan.Zero)));
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        var dto = await respuesta.Content.ReadFromJsonAsync<DocumentoPostulacionDto>();
+        dto!.Estado.Should().Be("RECHAZADO");
+    }
+
+    [Fact]
+    public async Task PostReabrirSubsanacion_ConRolPersonalizadoYPermisoPbac_Retorna200EnVerificacion()
+    {
+        var postulanteUsuarioId = Guid.NewGuid();
+        var operadorId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(postulanteUsuarioId);
+        var convocatoria = CrearConvocatoria();
+        var reqId = convocatoria.DocumentosRequeridos[0].Id;
+        var postulacion = CrearPostulacionEnVerificacion(postulante.Id, convocatoria, postulanteUsuarioId);
+        postulacion.RechazarDocumento(
+            reqId,
+            "Ilegible.",
+            new DateTimeOffset(2026, 12, 7, 18, 30, 0, TimeSpan.Zero),
+            operadorId,
+            new DateTimeOffset(2026, 12, 7, 18, 1, 0, TimeSpan.Zero));
+        postulacion.VencerSubsanacion(
+            new DateTimeOffset(2026, 12, 7, 18, 45, 0, TimeSpan.Zero),
+            Guid.NewGuid());
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(
+            postulacionRepo: postulacionRepo,
+            reloj: new FakeTimeProvider(new DateTimeOffset(2026, 12, 7, 19, 0, 0, TimeSpan.Zero)));
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            operadorId,
+            roles: ["ASISTENTE_DOCUMENTAL"],
+            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos]);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/reabrir-subsanacion",
+            new ReabrirSubsanacionDocumentalRequest(
+                "Incidencia técnica verificada durante el cierre del plazo.",
+                new DateTimeOffset(2026, 12, 10, 18, 0, 0, TimeSpan.Zero)));
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        var dto = await respuesta.Content.ReadFromJsonAsync<PostulacionDto>();
+        dto!.Estado.Should().Be("EN_VERIFICACION");
     }
 
     [Fact]
@@ -500,10 +695,11 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             .Returns(true);
 
         using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo, verificadorConflicto: verificador);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
             fabrica,
             coordinadorId,
-            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+            roles: [PoliticasAutorizacionRubricas.RolCoordinadorPrograma],
+            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos]);
 
         var respuesta = await cliente.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacion.Id}/documentos/{reqId}/rechazar",
@@ -608,10 +804,11 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         using var fabrica = CrearFabrica(
             postulacionRepo: postulacionRepo,
             reloj: new FakeTimeProvider(_ahora.AddHours(1)));
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
             fabrica,
             coordinadorId,
-            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+            roles: [PoliticasAutorizacionRubricas.RolCoordinadorPrograma],
+            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos]);
 
         var respuesta = await cliente.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacion.Id}/reabrir-subsanacion",

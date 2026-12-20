@@ -30,7 +30,8 @@ public sealed class ManejadorResultadoAutorizacionRubricas : IAuthorizationMiddl
             [PoliticasAutorizacionConflictosInteres.RegistroConflictoInteres] = "los conflictos de interés",
             [PoliticasAutorizacionConflictosInteres.ConsultaConflictosInteresPostulacion] = "los conflictos de interés",
             [PoliticasAutorizacionConflictosInteres.ListadoAlertasConflictosInteres] = "los conflictos de interés",
-            [PoliticasAutorizacionConflictosInteres.GestionDelegacionConflictoInteres] = "los conflictos de interés"
+            [PoliticasAutorizacionConflictosInteres.GestionDelegacionConflictoInteres] = "los conflictos de interés",
+            [PoliticasAutorizacionDocumentosPostulacion.RevisionDocumentos] = "la revisión documental de postulaciones"
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private readonly AuthorizationMiddlewareResultHandler _manejadorPredeterminado = new();

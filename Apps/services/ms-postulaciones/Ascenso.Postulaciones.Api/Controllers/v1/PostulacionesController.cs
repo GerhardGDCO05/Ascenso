@@ -256,7 +256,7 @@ public sealed class PostulacionesController : ControllerBase
     }
 
     [HttpPost("{postulacionId:guid}/documentos/{documentoRequeridoId:guid}/aprobar")]
-    [Authorize(Policy = PoliticasAutorizacionRubricas.CoordinadorPrograma)]
+    [Authorize(Policy = PoliticasAutorizacionDocumentosPostulacion.RevisionDocumentos)]
     [ProducesResponseType(typeof(PostulacionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -277,7 +277,7 @@ public sealed class PostulacionesController : ControllerBase
     }
 
     [HttpPost("{postulacionId:guid}/documentos/{documentoRequeridoId:guid}/rechazar")]
-    [Authorize(Policy = PoliticasAutorizacionRubricas.CoordinadorPrograma)]
+    [Authorize(Policy = PoliticasAutorizacionDocumentosPostulacion.RevisionDocumentos)]
     [ProducesResponseType(typeof(DocumentoPostulacionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -339,7 +339,7 @@ public sealed class PostulacionesController : ControllerBase
     }
 
     [HttpPost("{postulacionId:guid}/reabrir-subsanacion")]
-    [Authorize(Policy = PoliticasAutorizacionRubricas.CoordinadorPrograma)]
+    [Authorize(Policy = PoliticasAutorizacionDocumentosPostulacion.RevisionDocumentos)]
     [ProducesResponseType(typeof(PostulacionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
