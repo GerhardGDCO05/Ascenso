@@ -1,0 +1,290 @@
+using Ascenso.Plataforma.Application.Auditoria.Interfaces;
+using Ascenso.Plataforma.Application.Comunicaciones.Interfaces;
+using Ascenso.Plataforma.Application.Comunicaciones.Opciones;
+using Ascenso.Plataforma.Application.Mensajeria.Interfaces;
+using Ascenso.Plataforma.Application.Mensajeria.Opciones;
+using Ascenso.Plataforma.Domain.Interfaces;
+using Ascenso.Plataforma.Infrastructure.Adapters.Auditoria;
+using Ascenso.Plataforma.Infrastructure.Adapters.Calendario;
+using Ascenso.Plataforma.Infrastructure.Adapters.Correo;
+using Ascenso.Plataforma.Infrastructure.Adapters.Keycloak;
+using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria;
+using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Consumidores;
+using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Contratos;
+using Ascenso.Plataforma.Infrastructure.Adapters.Programas;
+using Ascenso.Plataforma.Infrastructure.Adapters.Referencias;
+using Ascenso.Plataforma.Infrastructure.Persistence;
+using Ascenso.Plataforma.Infrastructure.Persistence.Repositorios;
+using Ascenso.Plataforma.Infrastructure.Trabajos;
+using MassTransit;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Ascenso.Plataforma.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AgregarInfraestructuraPlataforma(
+        this IServiceCollection services,
+        string cadenaConexion,
+        IConfiguration? configuration = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        if (string.IsNullOrWhiteSpace(cadenaConexion))
+        {
+            throw new ArgumentException(
+                "La cadena de conexión 'Plataforma' es obligatoria.",
+                nameof(cadenaConexion));
+        }
+
+        services.TryAddSingleton(TimeProvider.System);
+
+        services.AddDbContext<PlataformaDbContext>(opciones =>
+            opciones.UseNpgsql(
+                cadenaConexion,
+                npgsql => npgsql.MigrationsHistoryTable(
+                    "__ef_migrations_history",
+                    PlataformaDbContext.Esquema)));
+
+        services.AddScoped<IUnitOfWork>(proveedor =>
+            proveedor.GetRequiredService<PlataformaDbContext>());
+
+        services.AddScoped<IPermisoRepository, PermisoRepository>();
+        services.AddScoped<IRolRepository, RolRepository>();
+        services.AddScoped<IUsuarioRepository, UsuarioRepository>();
+
+        services.AddScoped<INotificacionRepository, NotificacionRepository>();
+        services.AddScoped<IConfiguracionRecordatorioRepository, ConfiguracionRecordatorioRepository>();
+        services.AddScoped<IPlazoVigiladoRepository, PlazoVigiladoRepository>();
+        services.AddScoped<IRegistroRecordatorioRepository, RegistroRecordatorioRepository>();
+        services.AddScoped<IResolvedorDestinatarioCorreo, ResolvedorDestinatarioCorreoEf>();
+        services.AddScoped<EnviarRecordatoriosPreventivosJob>();
+        services.AddScoped<IConsultaRepository, ConsultaRepository>();
+        services.AddScoped<IDespachadorAvisoRespuestaOffline, DespachadorAvisoRespuestaOffline>();
+        services.AddScoped<IPeriodoAcademicoRepository, PeriodoAcademicoRepository>();
+        services.AddScoped<IVerificadorUsoPeriodoAcademico, VerificadorUsoPeriodoAcademicoSinOperacion>();
+
+        RegistrarComunicaciones(services, configuration);
+        RegistrarMensajeriaConsultas(services, configuration);
+        RegistrarCorreo(services, configuration);
+        RegistrarKeycloakAdmin(services, configuration);
+        RegistrarProgramasExternos(services, configuration);
+        RegistrarReferenciasExternas(services, configuration);
+        RegistrarMensajeria(services, configuration);
+
+        services.AddScoped<IPublicadorAuditoria, PublicadorAuditoriaSinOperacion>();
+        services.AddScoped<IRegistradorFalloAuditoria, RegistradorFalloAuditoriaLogger>();
+
+        return services;
+    }
+
+    private static void RegistrarComunicaciones(
+        IServiceCollection services,
+        IConfiguration? configuration)
+    {
+        var opciones = new OpcionesComunicaciones();
+        configuration?.GetSection(OpcionesComunicaciones.Seccion).Bind(opciones);
+        services.Replace(ServiceDescriptor.Singleton(opciones));
+    }
+
+    private static void RegistrarMensajeriaConsultas(
+        IServiceCollection services,
+        IConfiguration? configuration)
+    {
+        var opciones = new OpcionesMensajeriaConsultas();
+        configuration?.GetSection(OpcionesMensajeriaConsultas.SeccionConfiguracion).Bind(opciones);
+        opciones.Validar();
+        services.Replace(ServiceDescriptor.Singleton(opciones));
+    }
+
+    private static void RegistrarReferenciasExternas(
+        IServiceCollection services,
+        IConfiguration? configuration)
+    {
+        var opciones = configuration is not null
+            ? OpcionesReferenciasExternas.Leer(configuration)
+            : new OpcionesReferenciasExternas();
+
+        services.AddSingleton(opciones);
+
+        if (opciones.Postulaciones.Habilitado || opciones.Becas.Habilitado)
+        {
+            if (opciones.Postulaciones.Habilitado)
+            {
+                var urlPostulaciones = NormalizarUrlBase(opciones.Postulaciones.UrlBase);
+                services.AddHttpClient(VerificadorTitularidadReferenciaHttpClient.ClientePostulaciones, cliente =>
+                {
+                    cliente.BaseAddress = urlPostulaciones;
+                    cliente.Timeout = TimeSpan.FromSeconds(opciones.Postulaciones.TimeoutSegundos);
+                });
+            }
+
+            if (opciones.Becas.Habilitado)
+            {
+                var urlBecas = NormalizarUrlBase(opciones.Becas.UrlBase);
+                services.AddHttpClient(VerificadorTitularidadReferenciaHttpClient.ClienteBecas, cliente =>
+                {
+                    cliente.BaseAddress = urlBecas;
+                    cliente.Timeout = TimeSpan.FromSeconds(opciones.Becas.TimeoutSegundos);
+                });
+            }
+
+            services.AddScoped<IVerificadorTitularidadReferenciaClient, VerificadorTitularidadReferenciaHttpClient>();
+        }
+        else
+        {
+            services.AddScoped<IVerificadorTitularidadReferenciaClient, VerificadorTitularidadReferenciaSinOperacion>();
+        }
+    }
+
+    private static void RegistrarCorreo(
+        IServiceCollection services,
+        IConfiguration? configuration)
+    {
+        var opciones = configuration is not null
+            ? OpcionesSmtp.Leer(configuration)
+            : new OpcionesSmtp();
+
+        services.AddSingleton(opciones);
+
+        if (opciones.Habilitado)
+        {
+            services.AddScoped<IServicioCorreoElectronico, ServicioCorreoSmtp>();
+        }
+        else
+        {
+            services.AddScoped<IServicioCorreoElectronico, ServicioCorreoSinOperacion>();
+        }
+    }
+
+    private static void RegistrarKeycloakAdmin(
+        IServiceCollection services,
+        IConfiguration? configuration)
+    {
+        var opciones = configuration is not null
+            ? OpcionesKeycloakAdmin.Leer(configuration)
+            : new OpcionesKeycloakAdmin();
+
+        services.AddSingleton(opciones);
+
+        if (opciones.Habilitado)
+        {
+            var urlBase = NormalizarUrlBase(opciones.UrlBase);
+
+            services.AddHttpClient<ISincronizadorRolesKeycloak, SincronizadorRolesKeycloakHttp>(cliente =>
+            {
+                cliente.BaseAddress = urlBase;
+                cliente.Timeout = TimeSpan.FromSeconds(opciones.TimeoutSegundos);
+            });
+
+            services.AddHttpClient<ISincronizadorUsuariosKeycloak, SincronizadorUsuariosKeycloakHttp>(cliente =>
+            {
+                cliente.BaseAddress = urlBase;
+                cliente.Timeout = TimeSpan.FromSeconds(opciones.TimeoutSegundos);
+            });
+        }
+        else
+        {
+            services.AddScoped<ISincronizadorRolesKeycloak, SincronizadorRolesKeycloakSinOperacion>();
+            services.AddScoped<ISincronizadorUsuariosKeycloak, SincronizadorUsuariosKeycloakSinOperacion>();
+        }
+    }
+
+    private static void RegistrarProgramasExternos(
+        IServiceCollection services,
+        IConfiguration? configuration)
+    {
+        var opciones = configuration is not null
+            ? OpcionesProgramasExternos.Leer(configuration)
+            : new OpcionesProgramasExternos();
+
+        services.AddSingleton(opciones);
+
+        if (opciones.Habilitado)
+        {
+            var urlBase = NormalizarUrlBase(opciones.UrlBase);
+
+            services.AddHttpClient<IValidadorProgramasClient, ValidadorProgramasHttpClient>(cliente =>
+            {
+                cliente.BaseAddress = urlBase;
+                cliente.Timeout = TimeSpan.FromSeconds(opciones.TimeoutSegundos);
+            });
+        }
+        else
+        {
+            services.AddScoped<IValidadorProgramasClient, ValidadorProgramasSinOperacion>();
+        }
+    }
+
+    private static void RegistrarMensajeria(
+        IServiceCollection services,
+        IConfiguration? configuration)
+    {
+        var opciones = configuration is not null
+            ? OpcionesMensajeria.Leer(configuration)
+            : new OpcionesMensajeria();
+
+        services.AddSingleton(opciones);
+
+        if (opciones.Habilitada)
+        {
+            services.AddMassTransit(bus =>
+            {
+                bus.AddConsumer<EvaluadoresAsignadosAPostulacionConsumidor>();
+                bus.AddConsumer<EvaluacionCompletadaConsumidor>();
+                bus.AddConsumer<AsignacionEvaluacionDesasignadaPorConflictoConsumidor>();
+
+                bus.AddEntityFrameworkOutbox<PlataformaDbContext>(outbox => outbox.UsePostgres());
+
+                bus.UsingRabbitMq((contexto, cfg) =>
+                {
+                    cfg.Host(opciones.Host, opciones.Puerto, opciones.VirtualHost, host =>
+                    {
+                        host.Username(opciones.Usuario);
+                        host.Password(opciones.Contrasena);
+                    });
+
+                    cfg.Message<EvaluadoresAsignadosAPostulacionMensaje>(m =>
+                        m.SetEntityName(RutasMensajeriaComite.ExchangeEvaluadoresAsignados));
+                    cfg.Message<EvaluacionCompletadaMensaje>(m =>
+                        m.SetEntityName(RutasMensajeriaComite.ExchangeEvaluacionCompletada));
+                    cfg.Message<AsignacionEvaluacionDesasignadaPorConflictoMensaje>(m =>
+                        m.SetEntityName(RutasMensajeriaComite.ExchangeAsignacionDesasignadaPorConflicto));
+
+                    cfg.ReceiveEndpoint("ms-plt-evaluadores-asignados", endpoint =>
+                    {
+                        endpoint.UseEntityFrameworkOutbox<PlataformaDbContext>(contexto);
+                        endpoint.ConfigureConsumer<EvaluadoresAsignadosAPostulacionConsumidor>(contexto);
+                    });
+
+                    cfg.ReceiveEndpoint("ms-plt-evaluacion-completada", endpoint =>
+                    {
+                        endpoint.UseEntityFrameworkOutbox<PlataformaDbContext>(contexto);
+                        endpoint.ConfigureConsumer<EvaluacionCompletadaConsumidor>(contexto);
+                    });
+
+                    cfg.ReceiveEndpoint("ms-plt-asignacion-desasignada-conflicto", endpoint =>
+                    {
+                        endpoint.UseEntityFrameworkOutbox<PlataformaDbContext>(contexto);
+                        endpoint.ConfigureConsumer<AsignacionEvaluacionDesasignadaPorConflictoConsumidor>(contexto);
+                    });
+                });
+            });
+
+            services.AddScoped<IPublicadorEventosPlataforma, PublicadorEventosPlataformaMassTransit>();
+        }
+        else
+        {
+            services.AddScoped<IPublicadorEventosPlataforma, PublicadorEventosPlataformaSinOperacion>();
+        }
+    }
+
+    private static Uri NormalizarUrlBase(string urlBase)
+    {
+        var conBarra = urlBase.EndsWith('/') ? urlBase : $"{urlBase}/";
+        return new Uri(conBarra, UriKind.Absolute);
+    }
+}

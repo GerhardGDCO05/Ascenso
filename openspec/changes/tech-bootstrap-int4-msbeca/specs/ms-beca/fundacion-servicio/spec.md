@@ -81,9 +81,9 @@ Todo comando HTTP que cree o modifique estado SHALL aceptar el encabezado `Idemp
 - **THEN** la operación se rechaza con `503 DEPENDENCIA_NO_DISPONIBLE`
 - **AND** no se persiste un estado parcial
 
-### Requirement: Mensajería confiable con Outbox e Inbox
+### Requirement: Publicación confiable de eventos informativos
 
-Los eventos de integración SHALL registrarse en la misma transacción local que el cambio de estado y publicarse de forma asíncrona con garantía *at-least-once*. Todo consumidor SHALL aplicar idempotencia por `eventId` mediante *Idempotent Inbox*. El sobre del evento SHALL incluir `eventId`, `occurredAt`, `correlationId`, `producer`, `aggregateId` y `aggregateVersion`, y no SHALL exponer datos personales sensibles.
+Los eventos informativos de MS-BEC hacia `MS-AUD` y `MS-PLT` SHALL registrarse en la transacción local y publicarse de forma asíncrona con garantía *at-least-once*. El sobre SHALL incluir `eventId`, `occurredAt`, `correlationId`, `producer`, `aggregateId` y `aggregateVersion`, sin datos personales sensibles. La deduplicación por `eventId` corresponde al consumidor destinatario.
 
 #### Scenario: Caída de RabbitMQ tras confirmar la transacción
 
@@ -94,8 +94,27 @@ Los eventos de integración SHALL registrarse en la misma transacción local que
 #### Scenario: Entrega duplicada de un evento
 
 - **WHEN** el mismo `eventId` se recibe dos veces
-- **THEN** el consumidor procesa el evento una sola vez y registra el `eventId` en Inbox
+- **THEN** el consumidor destinatario deduplica por `eventId`
 - **AND** la segunda entrega se confirma sin repetir efectos de negocio
+
+#### Scenario: Catálogo actualizado en MS-PRG
+
+- **WHEN** MS-PRG actualiza programa, arancel o convenio
+- **THEN** MS-BEC no consume eventos de catálogo ni mantiene tablas espejo
+- **AND** sus nuevas emisiones consultan la configuración vigente por REST interno
+
+### Requirement: Acción controlada en hitos de comunicación
+
+Los hitos que pueden originar una notificación en `MS-PLT` SHALL incluir el
+código controlado `accionEsperada` en el sobre. `NINGUNA` identifica un aviso
+informativo. El texto, destinatario, canal y deduplicación del aviso pertenecen
+a `MS-PLT`.
+
+#### Scenario: Hito de notificación sin datos personales
+
+- **WHEN** MS-BEC publica un hito de oferta, activación, compromiso, desembolso, suspensión, reanudación, reporte, renovación o pausa
+- **THEN** el sobre conserva `eventId` y `correlationId` del hecho de dominio e incluye `accionEsperada`
+- **AND** el mensaje no contiene correo, cuenta bancaria ni texto libre del motivo
 
 ### Requirement: Trabajos en segundo plano persistentes
 

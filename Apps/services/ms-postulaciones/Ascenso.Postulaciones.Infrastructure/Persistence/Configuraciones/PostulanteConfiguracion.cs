@@ -97,6 +97,10 @@ internal sealed class PostulanteConfiguracion : IEntityTypeConfiguration<Postula
             .HasMaxLength(100)
             .IsRequired();
 
+        builder.Property(postulante => postulante.FechaNacimiento)
+            .HasColumnName("fecha_nacimiento")
+            .HasColumnType("date");
+
         builder.OwnsOne(postulante => postulante.DatosContacto, contacto =>
         {
             contacto.Property(valor => valor.CorreoElectronico)

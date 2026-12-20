@@ -1,0 +1,233 @@
+# Acuerdos de integración pendientes de MS-BEC
+
+**Estado de este documento: propuesta de MS-BEC, no aceptación de los servicios
+propietarios.** El [DDD](../../Explicacion_del_DDD_V7.md) y el PRD gobiernan el
+comportamiento. Las rutas no fijadas por ellos son candidatas para revisión;
+ninguna bandera de contrato debe habilitarse en producción antes de probar el
+esquema y los errores con el proveedor real. MS-BEC no modifica datos maestros
+de otro contexto ni conserva tablas espejo de MS-PRG (DEC-08).
+
+## Reglas comunes
+
+- REST interno: `/internal/v1/...`, token de servicio de Keycloak,
+  `X-Correlation-ID`, límite de 3 segundos y fallo cerrado. Todo `POST` lleva
+  `Idempotency-Key` estable por operación. Las respuestas vacías, malformadas,
+  de otra entidad o ambiguas no confirman una mutación.
+- Las fechas de negocio se envían como `YYYY-MM-DD`; las marcas de tiempo de
+  eventos como UTC. Los identificadores son UUID. No se incluyen OTP, cuentas
+  bancarias, nombres, documentos civiles, notas académicas ni texto libre de
+  justificación en eventos de integración.
+- Un `404` de una consulta de configuración significa que el dato oficial no
+  está disponible y bloquea el caso de uso. Un error remoto o una respuesta
+  inválida produce `503`; MS-BEC no calcula un valor sustituto.
+- La entrega de eventos usa el Outbox de MS-BEC y el Inbox por `eventId` de
+  cada consumidor. Un ACK HTTP perdido se recupera con la misma clave de
+  idempotencia o con una consulta de estado acordada, nunca por una segunda
+  operación financiera distinta.
+
+## MS-PRG: calendario académico y plan de desembolsos
+
+El DDD define `CalendarioAcademicoPrograma` con `programaBecaId`,
+`periodoAcademicoId`, `fechaLimiteReporteAcademico`,
+`ventanaRenovacionInicio`, `ventanaRenovacionFin` y `activo`. Define también
+el calendario de desembolsos de MS-BEC con `frecuencia`, `destinatario`,
+`fechaInicio`, `fechaFin` y cuotas numeradas con fecha y monto. **No fija las
+dos rutas GET siguientes.** Se proponen respuestas acotadas a la necesidad
+de sus puertos:
+
+| Consulta propuesta | Respuesta `200` requerida | Puerto consumidor |
+| :--- | :--- | :--- |
+| `GET /internal/v1/programas/{programaBecaId}/periodos/{periodoAcademicoId}/calendario-academico` | `programaBecaId`, `periodoAcademicoId`, `fechaLimiteReporteAcademico`, `activo: true` | `ICalendarioAcademicoPrograma` (18.7/21.4) |
+| `GET /internal/v1/programas/{programaBecaId}/periodos/{periodoAcademicoId}/plan-desembolsos` | `programaBecaId`, `periodoAcademicoId`, `frecuencia`, `destinatario`, `fechaInicio`, `fechaFin`, `cuotas[]` | `IPlanDesembolsoPrograma` (16.3/16.14) |
+
+Ejemplo propuesto del plan:
+
+```json
+{
+  "programaBecaId": "019abcde-0000-7000-8000-000000000001",
+  "periodoAcademicoId": "019abcde-0000-7000-8000-000000000002",
+  "frecuencia": "MENSUAL",
+  "destinatario": "BECARIO",
+  "fechaInicio": "2027-01-01",
+  "fechaFin": "2027-06-30",
+  "cuotas": [
+    {"numeroCuota": 1, "fechaProgramada": "2027-02-01", "monto": 40.00}
+  ]
+}
+```
+
+Los códigos que MS-BEC reconoce son `MENSUAL`/`SEMESTRAL` y
+`BECARIO`/`INSTITUCION`; se deben confirmar con MS-PRG. El cliente propuesto
+rechaza identidades distintas, fechas inválidas, cuotas vacías, fuera de rango,
+sin numeración consecutiva o sin orden cronológico, y montos no positivos o
+con más de dos decimales. El total sigue limitado por el monto de la beca en
+el agregado local. Se necesita acordar si MS-PRG versiona el plan y cómo
+garantiza una fotografía estable entre emisión y aceptación.
+
+**Límite de autoridad de fechas (16.13):** MS-PRG propone fechas y cuotas del
+plan, pero el dueño del `PeriodoAcademico` institucional (`fechaInicio`,
+`fechaFin`, `estado`, `esActual`) es MS-PLT según el DDD. MS-BEC debe contrastar
+`fechaInicio`, `fechaFin` y cada `fechaProgramada` del plan con los límites
+oficiales de MS-PLT antes de crear el calendario. Hoy solo está fijada por el
+DDD la ruta de **periodo actual**
+`GET /internal/v1/periodos-academicos/actual`; para renovación y periodos no
+actuales se propone acordar `GET /internal/v1/periodos-academicos/{id}` con
+MS-PLT, respuesta que identifique el periodo y sus fechas. La forma de esa
+ruta aún no está aceptada. `PlanDesembolsosContratoConfirmado` debe permanecer
+en `false` hasta la aceptación externa. El adaptador local ya contrasta ambas
+fuentes bajo pruebas WireMock y solo se registra si también se habilita
+`Clientes:Plataforma:PeriodoPorIdContratoConfirmado`; ambas banderas están
+en `false` por defecto. La mera respuesta de MS-PRG no certifica límites
+institucionales. El contrato real y las pruebas entre servicios siguen
+pendientes.
+
+## MS-PRG: renovación y liberación del cupo ocupado
+
+El DDD exige ventana oficial, disponibilidad presupuestaria, nuevas
+fotografías de cobertura/arancel/condiciones y reserva para la sucesora
+(DEC-04, RN-BEC-05). Los puertos locales distinguen consulta de periodo
+siguiente, ventana, disponibilidad, plan del nuevo periodo y liberación del
+**cupo ocupado** al concluir. Ninguna de las rutas siguientes está fijada
+por el DDD; se proponen para revisión:
+
+| Operación propuesta | Datos mínimos que MS-BEC necesita |
+| :--- | :--- |
+| `GET /internal/v1/programas/{id}/periodos/{periodoOrigenId}/siguiente` | `programaBecaId`, `periodoOrigenId`, `periodoSiguienteId`, objeto `ventana` con `periodoAcademicoId`, `ventanaRenovacionInicio`, `ventanaRenovacionFin`, `activo` y `permiteRenovacionTardiaExcepcional` |
+| `GET /internal/v1/programas/{id}/periodos/{periodoSolicitadoId}/renovacion` | `programaBecaId`, `periodoAcademicoId`, `ventanaRenovacionInicio`, `ventanaRenovacionFin`, `activo`, `permiteRenovacionTardiaExcepcional` explícito |
+| `GET /internal/v1/programas/{id}/periodos/{periodoSolicitadoId}/disponibilidad-renovacion?montoSolicitado=...` | identidad de programa/periodo, monto consultado y disponibilidad explícita; la consulta no reserva |
+| `GET /internal/v1/programas/{id}/periodos/{periodoSolicitadoId}/plan-renovacion` | `programaBecaId`, `periodoAcademicoId`, `nombrePrograma`, `permiteAcumulacion`, costo vigente/ID de referencia, cobertura, condiciones, firmas requeridas, plantilla si aplica, frecuencia/destinatario/fechas/cuotas |
+| `POST /internal/v1/programas/{id}/cupos/{becaId}/liberaciones` | solicitud: `periodoAcademicoId`, `motivo: CONCLUSION_RENOVACION`; ACK: `liberacionId`, `programaBecaId`, `becaId`, `periodoAcademicoId`, `claveIdempotencia`, `estado: LIBERADO` |
+
+El nombre y `permiteAcumulacion` del nuevo periodo son obligatorios: la beca
+sucesora no debe heredarlos de la anterior. El plan debe identificar el
+arancel vigente que se fotografía; la reserva atómica usa el ciclo de
+`/reservas` ya definido por el DDD. Se necesita fijar una relación estable
+entre plan, monto y reserva, y cómo consultar una reserva ya activada tras
+una caída. La liberación de cupo ocupado no es el `/reservas/{id}/liberar`
+de una oferta pendiente. Su idempotencia debe estar ligada a beca y periodo;
+MS-BEC exige ACK coincidente antes de concluir localmente.
+
+La consulta de disponibilidad propone `montoSolicitado` en la URL con dos
+decimales y punto decimal. Su `200` debe repetir `programaBecaId`,
+`periodoAcademicoId`, `montoSolicitado` y `tieneDisponibilidad: true|false`.
+Un `false` explícito indica falta de capacidad preliminar; campo omitido,
+respuesta vacía o identidad/monto diferente no se interpretan como `false`.
+Esta consulta **no** compromete fondos ni sustituye la reserva atómica.
+
+La liberación de cupo ocupado propone
+`Idempotency-Key: concluir-beca-{becaId}-{periodoVigenteId}` y un cuerpo
+`{"periodoAcademicoId":"...","motivo":"CONCLUSION_RENOVACION"}`. El `200`
+debe repetir la misma clave y las tres identidades, además de un
+`liberacionId` no vacío y `estado: LIBERADO`. Un reintento idéntico debe
+devolver el mismo resultado durable; una clave reutilizada con otro cuerpo
+debe rechazarse. MS-BEC no concluye localmente con `204`, `409`, un acuse
+vacío ni un acuse de otra beca. MS-PRG debe decidir si esta operación también
+registra atómicamente el movimiento de conclusión exigido por el DDD o si
+requiere un asiento separado y reconciliable; no se debe descontar el mismo
+cupo dos veces.
+
+Para el plan del nuevo periodo se propone una respuesta con
+`costoMatricula` vigente (ID, monto, moneda, versión y vigencia),
+`politicaCobertura`, `condicionesPermanencia`, requisitos de firma y plan de
+cuotas, además de `nombrePrograma` y `permiteAcumulacion` explícitos. El
+adaptador local rechaza costo no vigente, identidad ajena, cobertura
+inconsistente, cuotas inválidas y fechas fuera del periodo institucional de
+MS-PLT. Solo se registra si `PlanRenovacionContratoConfirmado` y
+`PeriodoPorIdContratoConfirmado` están habilitadas; ambas permanecen en
+`false` por defecto. La forma exacta de los valores anidados y la moneda
+requieren aceptación de MS-PRG; no se declaran definitivas aquí.
+
+## MS-PRG: movimientos, acuse y reconciliación
+
+El DDD sí fija `POST /internal/v1/programas/{id}/movimientos-presupuesto`
+con `Idempotency-Key`. El cuerpo y el acuse documentados en
+[identidad-integraciones](./identidad-integraciones.md) son propuesta local:
+`becaId`, `periodoAcademicoId`, `referenciaId`, `tipoMovimiento`, `monto`;
+respuesta `200` con `movimientoId`, `referenciaId`, `claveIdempotencia` y
+`estado: REGISTRADO`. MS-PRG debe definir la unicidad de la clave, retención
+del resultado, respuesta a reintentos con payload idéntico y rechazo de la
+misma clave con payload diferente. El ACK debe representar un asiento durable,
+no solo una recepción en memoria. El `referenciaId` distingue desembolso,
+suspensión o revocación según el tipo.
+
+Para una respuesta perdida, MS-BEC conserva su intención y reenvía **la misma
+clave y el mismo cuerpo**. Como alternativa de conciliación se propone
+`GET /internal/v1/programas/{id}/movimientos-presupuesto/por-clave/{clave}`
+con el mismo acuse y una huella del cuerpo; la ruta aún no está aceptada. Se
+requiere acordar la consulta de reservas activadas y movimientos huérfanos,
+las reglas de compensación y las métricas de discrepancia; no existe una
+transacción distribuida entre MS-BEC y MS-PRG.
+
+## MS-PLT: consumo OTP y recuperación sin reutilizar el código
+
+El DDD fija `POST /internal/v1/otp/consumir` con clave idempotente y liga
+`AutorizacionOTP` a `(usuarioId, operacion, recursoId, huellaPayload)` con
+consumo único (RN-PLT-03). Un simple `consumido: true` al consultar el OTP
+no demuestra que lo consumió **esta** operación. Se propone que la respuesta
+positiva incluya un `reciboConsumoId`, `autorizacionOtpId`, clave de
+idempotencia y una huella de los cuatro atributos ligados, sin devolver el
+código. Un reintento con la misma clave y huella debería devolver el mismo
+recibo; con clave igual y huella distinta debe rechazarse. Si MS-PLT no puede
+repetir el acuse, una consulta autenticada de recibo por clave con los mismos
+campos permitiría reanudar la confirmación después de una caída. **Ruta,
+retención, prueba de actor y semántica de replay pendientes de MS-PLT.**
+MS-BEC no debe persistir ni volver a transmitir el código OTP para conciliar.
+En la revocación académica MS-BEC guarda un intento sin código antes del
+consumo. Si el resultado es incierto o MS-PRG falla después del consumo,
+bloquea códigos nuevos y exige conciliar el recibo original; no reintenta
+automáticamente el OTP. La consulta de recibo debe permitir distinguir
+rechazo definitivo, consumo por esta operación y consumo por otra operación.
+
+## MS-PLT: plazos vigilados y destinatarios (21.4)
+
+El DDD asigna a MS-PLT `PlazoVigilado` y la unicidad de `RegistroRecordatorio`
+por `(tipoPlazo, referenciaId, usuarioDestinatarioId, diasAnticipacion)`
+(RN-PLT-06). Se propone un evento `PlazoBecaVigilado` sin PII con
+`eventId` del sobre, `tipoPlazo`, `referenciaId`, `becaId`,
+`postulanteEstudianteId`, `programaBecaId`, `periodoAcademicoId`,
+`fechaVencimiento` y `estado: ABIERTO|CUMPLIDO|CANCELADO`. La clave lógica
+debe ser estable por tipo y referencia; los cambios de fecha requieren una
+versión o reemplazo explícito acordado. MS-PLT debe resolver
+`postulanteEstudianteId` al usuario destinatario autorizado; el ID de
+estudiante no está documentado como `usuarioDestinatarioId`. El evento de
+cierre debe ser idempotente y no generar recordatorios posteriores.
+Este evento consolidado es solo una opción de contrato: MS-BEC todavía no lo
+publica y MS-PLT no ha elegido si lo necesita o si consume los hitos ya
+disponibles. No se deben producir dos aperturas para un mismo plazo.
+
+MS-BEC ya dispone localmente de `PausaBecaAprobada.fechaRevisionObligatoria`
+para proponer el plazo de revisión de una pausa y de `BecaReactivadaTrasPausa`
+con el mismo `pausaId` para su cierre. La suspensión directa publica
+`DesembolsosBecaSuspendidos.fechaRevisionProgramada` solo si tiene fecha;
+`DesembolsosBecaReanudados` conserva `suspensionId` para el cierre. La
+suspensión originada por pausa lleva esa fecha en el evento de pausa, no en
+ambos. Una suspensión indefinida no genera plazo inventado. Para reporte académico y ventana
+de renovación se requieren las fechas oficiales de MS-PRG de las consultas
+anteriores. `ReporteAcademicoEntregado` y `RenovacionBecaSolicitada` pueden
+señalar cumplimiento, pero el consumidor debe acordar la correspondencia con
+el plazo abierto antes de cerrarlo.
+
+## MS-POS y MS-AUD: aceptación de efectos externos
+
+Las rutas de adjudicabilidad y otorgamiento de MS-POS ya están fijadas en el
+DDD y detalladas en [identidad-integraciones](./identidad-integraciones.md).
+Quedan por validar respuestas de reintento de `/otorgar` y consulta del estado
+OTORGADA con la misma oferta tras una caída, sin volver a adjudicar.
+
+MS-BEC publica `HechoHistorialBecario` por cada hecho persistido, con
+`historialId`, `becaId`, `cadenaBecaId`, programa, periodo, entidad, estados,
+autor, motivo controlado, OTP ID cuando aplica y `occurredAt` en el sobre.
+MS-AUD debe aceptar la correspondencia de estos campos con su read model,
+deduplicar por `eventId`, agrupar la cadena y demostrar consulta/reconstrucción
+longitudinal. MS-BEC no puede afirmar por sí solo que existen las filas
+inmutables, las vistas o las consultas de MS-AUD.
+
+## Evidencia para cerrar la integración
+
+Las pruebas WireMock de MS-BEC verifican los esquemas propuestos, los errores
+de respuesta y el fallo cerrado. Siguen pendientes pruebas de contrato con
+cada proveedor real, replay tras ACK perdido y caída entre ACK/commit local,
+la publicación Outbox→RabbitMQ y consumo Inbox, ausencia de duplicados en
+MS-PLT/MS-AUD y un recorrido entre microservicios para 16.14, 17.9 y 21.4.
+Ninguna de estas verificaciones externas se marca como aceptada por este
+documento.

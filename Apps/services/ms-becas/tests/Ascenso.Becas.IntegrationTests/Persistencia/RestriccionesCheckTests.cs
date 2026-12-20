@@ -1,6 +1,4 @@
-using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.Agregados;
-using Ascenso.Becas.Domain.ValueObjects;
 using Ascenso.Becas.Infrastructure.Persistence;
 using Ascenso.Becas.Infrastructure.Persistence.Modelos;
 using Microsoft.EntityFrameworkCore;
@@ -96,54 +94,6 @@ public sealed class RestriccionesCheckTests
     }
 
     [Theory]
-    [InlineData("politica_cobertura_modalidad = 'INVALIDA'", "ck_programa_beca_ref_cobertura_modalidad_valida")]
-    [InlineData("politica_cobertura_porcentaje = 101", "ck_programa_beca_ref_cobertura_porcentaje_valido")]
-    [InlineData("politica_cobertura_monto_fijo_periodo = -1", "ck_programa_beca_ref_montos_no_negativos")]
-    [InlineData("duracion_periodos = 0", "ck_programa_beca_ref_duracion_valida")]
-    [InlineData("condiciones_permanencia_promedio_minimo_renovacion = 21", "ck_programa_beca_ref_condiciones_validas")]
-    public async Task Debe_RechazarUnaProyeccionDeProgramaConDatosInvalidos(
-        string asignaciones,
-        string restriccion)
-    {
-        await using var contexto = _fixture.CrearContexto();
-        var programa = CrearProgramaRef();
-        contexto.ProgramasBecaRef.Add(programa);
-        await contexto.SaveChangesAsync();
-
-        var excepcion = await EjecutarUpdateInvalidoAsync(
-            contexto,
-            "becas.programa_beca_ref",
-            "programa_beca_id",
-            programa.ProgramaBecaId,
-            asignaciones);
-
-        AssertCheckViolation(excepcion, restriccion);
-    }
-
-    [Theory]
-    [InlineData("monto_referencia_matricula = -1", "ck_costo_matricula_ref_monto_no_negativo")]
-    [InlineData("numero_version = 0", "ck_costo_matricula_ref_version_valida")]
-    [InlineData("fecha_vigencia_hasta = fecha_vigencia_desde - 1", "ck_costo_matricula_ref_fechas_coherentes")]
-    public async Task Debe_RechazarUnaProyeccionDeCostoConDatosInvalidos(
-        string asignaciones,
-        string restriccion)
-    {
-        await using var contexto = _fixture.CrearContexto();
-        var costo = CrearCostoRef();
-        contexto.CostosMatriculaRef.Add(costo);
-        await contexto.SaveChangesAsync();
-
-        var excepcion = await EjecutarUpdateInvalidoAsync(
-            contexto,
-            "becas.costo_matricula_ref",
-            "costo_matricula_referencia_id",
-            costo.CostoMatriculaReferenciaId,
-            asignaciones);
-
-        AssertCheckViolation(excepcion, restriccion);
-    }
-
-    [Theory]
     [InlineData("status_code = 99", "ck_idempotency_request_status_code_valido")]
     [InlineData("status_code = 600", "ck_idempotency_request_status_code_valido")]
     [InlineData("expira_en = creado_en", "ck_idempotency_request_expiracion_valida")]
@@ -203,49 +153,6 @@ public sealed class RestriccionesCheckTests
 
         return beca;
     }
-
-    private static ProgramaBecaRef CrearProgramaRef()
-        => new()
-        {
-            ProgramaBecaId = Guid.CreateVersion7(),
-            Codigo = $"PROG-{Guid.NewGuid():N}"[..20],
-            Nombre = "Programa de prueba",
-            PoliticaCobertura = new PoliticaCobertura(
-                TipoCobertura.Parcial,
-                50m,
-                0m,
-                "USD"),
-            CondicionesPermanencia = new CondicionesPermanencia(
-                13m,
-                4,
-                1,
-                40,
-                ConsecuenciaPermanencia.LlamadoAtencion),
-            PermiteAcumulacion = true,
-            RequiereCompromisoFirmado = false,
-            DuracionPeriodos = 2,
-            Estado = "ACTIVO",
-            UltimoEventoId = Guid.CreateVersion7(),
-            OccurredAt = DateTimeOffset.UtcNow,
-            FechaUltimaActualizacion = DateTimeOffset.UtcNow
-        };
-
-    private static CostoMatriculaRef CrearCostoRef()
-        => new()
-        {
-            CostoMatriculaReferenciaId = Guid.CreateVersion7(),
-            CarreraId = Guid.CreateVersion7(),
-            PeriodoAcademicoId = Guid.CreateVersion7(),
-            MontoReferenciaMatricula = 1200m,
-            Moneda = "USD",
-            NumeroVersion = 1,
-            FechaVigenciaDesde = new DateOnly(2026, 1, 1),
-            FechaVigenciaHasta = new DateOnly(2026, 12, 31),
-            Estado = "VIGENTE",
-            UltimoEventoId = Guid.CreateVersion7(),
-            OccurredAt = DateTimeOffset.UtcNow,
-            FechaUltimaActualizacion = DateTimeOffset.UtcNow
-        };
 
     private static IdempotencyRequest CrearSolicitudIdempotente()
     {

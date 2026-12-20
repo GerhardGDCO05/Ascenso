@@ -1,9 +1,8 @@
 namespace Ascenso.Becas.Application.Excepciones;
 
 /// <summary>
-/// Se produce cuando el servicio de programas rechaza la reserva de cupo y
-/// presupuesto. Conserva el código devuelto por el servicio para que el
-/// cliente reciba un error estable.
+/// Se produce cuando no se puede reservar cupo o presupuesto, o cuando el
+/// convenio del programa no está vigente. Expone un código de error estable.
 /// </summary>
 public sealed class ReservaPresupuestoRechazadaException : AplicacionException
 {

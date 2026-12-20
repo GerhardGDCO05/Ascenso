@@ -25,17 +25,14 @@ public sealed class ComiteEvaluadorRepository : IComiteEvaluadorRepository
             throw new ArgumentException("El identificador del comité evaluador es obligatorio.", nameof(id));
         }
 
-        return ConsultarPorId(id)
-            .SingleOrDefaultAsync(cancellationToken);
-    }
-
-    internal IQueryable<ComiteEvaluador> ConsultarPorId(Guid id)
-        => _contexto.ComitesEvaluadores
+        return _contexto.ComitesEvaluadores
             .AsNoTracking()
             .Include(comite => comite.Miembros
                 .OrderBy(miembro => miembro.FechaAsignacion)
                 .ThenBy(miembro => miembro.Id))
-            .Where(comite => comite.Id == id);
+            .Where(comite => comite.Id == id)
+            .SingleOrDefaultAsync(cancellationToken);
+    }
 
     public Task<ComiteEvaluador?> ObtenerParaActualizarPorIdAsync(
         Guid id,
@@ -46,16 +43,13 @@ public sealed class ComiteEvaluadorRepository : IComiteEvaluadorRepository
             throw new ArgumentException("El identificador del comité evaluador es obligatorio.", nameof(id));
         }
 
-        return ConsultarParaActualizarPorId(id)
-            .SingleOrDefaultAsync(cancellationToken);
-    }
-
-    internal IQueryable<ComiteEvaluador> ConsultarParaActualizarPorId(Guid id)
-        => _contexto.ComitesEvaluadores
+        return _contexto.ComitesEvaluadores
             .Include(comite => comite.Miembros
                 .OrderBy(miembro => miembro.FechaAsignacion)
                 .ThenBy(miembro => miembro.Id))
-            .Where(comite => comite.Id == id);
+            .Where(comite => comite.Id == id)
+            .SingleOrDefaultAsync(cancellationToken);
+    }
 
     public Task<ComiteEvaluador?> ObtenerPorProgramaYConvocatoriaAsync(
         Guid programaBecaId,
@@ -64,20 +58,15 @@ public sealed class ComiteEvaluadorRepository : IComiteEvaluadorRepository
     {
         ValidarProgramaYConvocatoria(programaBecaId, convocatoriaId);
 
-        return ConsultarPorProgramaYConvocatoria(programaBecaId, convocatoriaId)
-            .SingleOrDefaultAsync(cancellationToken);
-    }
-
-    internal IQueryable<ComiteEvaluador> ConsultarPorProgramaYConvocatoria(
-        Guid programaBecaId,
-        Guid convocatoriaId)
-        => _contexto.ComitesEvaluadores
+        return _contexto.ComitesEvaluadores
             .AsNoTracking()
             .Include(comite => comite.Miembros
                 .OrderBy(miembro => miembro.FechaAsignacion)
                 .ThenBy(miembro => miembro.Id))
             .Where(comite => comite.ProgramaBecaId == programaBecaId
-                && comite.ConvocatoriaId == convocatoriaId);
+                && comite.ConvocatoriaId == convocatoriaId)
+            .SingleOrDefaultAsync(cancellationToken);
+    }
 
     public Task<bool> ExistePorProgramaYConvocatoriaAsync(
         Guid programaBecaId,

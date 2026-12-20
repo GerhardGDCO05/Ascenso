@@ -207,11 +207,7 @@ public sealed class ConsolidarPostulacionCommandHandler
             return new ResultadoConsolidarPostulacionDto(actual.ADto(), EsCreacion: false);
         }
 
-        var cambio = actual.Recalcular(calculoActual, _timeProvider.GetUtcNow(), usuarioActorId);
-        if (!cambio)
-        {
-            return new ResultadoConsolidarPostulacionDto(actual.ADto(), EsCreacion: false);
-        }
+        _ = actual.Recalcular(calculoActual, _timeProvider.GetUtcNow(), usuarioActorId);
 
         try
         {

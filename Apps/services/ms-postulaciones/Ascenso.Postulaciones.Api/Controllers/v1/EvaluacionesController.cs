@@ -7,7 +7,6 @@ using Ascenso.Postulaciones.Application.Evaluaciones.Consultas.ObtenerEvaluacion
 using Ascenso.Postulaciones.Application.Evaluaciones.Consultas.ObtenerMiEvaluacionPorAsignacion;
 using Ascenso.Postulaciones.Application.Evaluaciones.Consultas.ObtenerMisEvaluaciones;
 using Ascenso.Postulaciones.Application.Evaluaciones.DTOs;
-using Ascenso.Postulaciones.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -53,23 +52,24 @@ public sealed class EvaluacionesController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<EvaluacionDto>> GuardarBorrador(
         [FromRoute] Guid asignacionEvaluacionId,
-        [FromBody] GuardarBorradorEvaluacionRequest request,
+        [FromBody] GuardarBorradorEvaluacionRequest? request = null,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
-        var calificaciones = (request.Calificaciones ?? [])
-            .Select(item => new DatosCalificacionCriterioCommand(
-                item.CriterioEvaluacionId,
-                item.PuntajeAsignado,
-                item.Comentario))
-            .ToArray();
+        var calificaciones = request?.Calificaciones?
+            .Select(item => item is null
+                ? null!
+                : new DatosCalificacionCriterioCommand(
+                    item.CriterioEvaluacionId ?? Guid.Empty,
+                    item.PuntajeAsignado ?? -1m,
+                    item.Comentario))
+            .ToArray()
+            ?? [];
 
         var resultado = await _guardarBorradorHandler.HandleAsync(
             new GuardarBorradorEvaluacionCommand(
                 asignacionEvaluacionId,
                 calificaciones,
-                request.ComentariosGenerales),
+                request?.ComentariosGenerales),
             cancellationToken);
 
         if (resultado.EsCreacion)
@@ -134,12 +134,8 @@ public sealed class EvaluacionesController : ControllerBase
         [FromQuery] int tamano = ObtenerMisEvaluacionesQuery.TamanoPorDefecto,
         CancellationToken cancellationToken = default)
     {
-        EstadoEvaluacion? estadoFiltro = string.IsNullOrWhiteSpace(estado)
-            ? null
-            : CodigoEnum.DesdeCodigo<EstadoEvaluacion>(estado);
-
         var resultado = await _obtenerMisEvaluacionesHandler.HandleAsync(
-            new ObtenerMisEvaluacionesQuery(estadoFiltro, pagina, tamano),
+            new ObtenerMisEvaluacionesQuery(estado, pagina, tamano),
             cancellationToken);
 
         return Ok(resultado);
@@ -183,11 +179,11 @@ public sealed class EvaluacionesController : ControllerBase
     }
 
     public sealed record class CalificacionCriterioRequest(
-        Guid CriterioEvaluacionId,
-        decimal PuntajeAsignado,
+        Guid? CriterioEvaluacionId = null,
+        decimal? PuntajeAsignado = null,
         string? Comentario = null);
 
     public sealed record class GuardarBorradorEvaluacionRequest(
-        IReadOnlyCollection<CalificacionCriterioRequest>? Calificaciones,
+        IReadOnlyCollection<CalificacionCriterioRequest?>? Calificaciones = null,
         string? ComentariosGenerales = null);
 }

@@ -24,7 +24,7 @@ public sealed class ListarConflictosInteresQueryValidator
             .WithMessage($"El tamaño de página debe estar entre {TamanoMinimo} y {TamanoMaximo}.");
 
         RuleFor(x => x.ConvocatoriaId)
-            .NotEmpty()
+            .NotEqual(Guid.Empty)
             .When(x => x.ConvocatoriaId.HasValue)
             .WithErrorCode(CodigoValidacionFallida)
             .WithMessage("El identificador de la convocatoria no puede estar vacío.");

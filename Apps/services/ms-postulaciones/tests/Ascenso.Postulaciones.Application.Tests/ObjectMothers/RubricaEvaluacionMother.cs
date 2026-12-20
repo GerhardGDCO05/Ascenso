@@ -108,4 +108,18 @@ public static class RubricaEvaluacionMother
         rubrica.Bloquear(motivo, fechaBloqueo ?? FechaBloqueoPorDefecto, UsuarioSistema.Id);
         return rubrica;
     }
+
+    public static RubricaEvaluacion ClonadaDesdePublicada(
+        Guid? convocatoriaDestinoId = null,
+        Guid? programaBecaDestinoId = null,
+        string? nombrePersonalizado = null)
+    {
+        var origen = Publicada();
+        return origen.Clonar(
+            convocatoriaDestinoId ?? UuidV7.Nuevo(),
+            programaBecaDestinoId,
+            nombrePersonalizado,
+            FechaBase.AddDays(1),
+            UuidV7.Nuevo());
+    }
 }

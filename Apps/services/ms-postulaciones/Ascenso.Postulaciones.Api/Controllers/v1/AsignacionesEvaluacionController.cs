@@ -6,7 +6,6 @@ using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerCargaEvalu
 using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerExcepcionEvaluadorUnico;
 using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerMisAsignaciones;
 using Ascenso.Postulaciones.Application.Asignaciones.DTOs;
-using Ascenso.Postulaciones.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -114,23 +113,20 @@ public sealed class AsignacionesEvaluacionController : ControllerBase
         [FromQuery] int tamano = ObtenerMisAsignacionesQuery.TamanoPorDefecto,
         CancellationToken cancellationToken = default)
     {
-        EstadoAsignacionEvaluacion? estadoFiltro = string.IsNullOrWhiteSpace(estado)
-            ? null
-            : CodigoEnum.DesdeCodigo<EstadoAsignacionEvaluacion>(estado);
-
         var resultado = await _obtenerMisAsignacionesHandler.HandleAsync(
-            new ObtenerMisAsignacionesQuery(estadoFiltro, pagina, tamano),
+            new ObtenerMisAsignacionesQuery(estado, pagina, tamano),
             cancellationToken);
 
         return Ok(resultado);
     }
 
     [HttpPost("postulaciones/{postulacionId:guid}/excepcion-evaluador-unico")]
-    [Authorize(Policy = PoliticasAutorizacionAsignaciones.GestionAsignacionesEvaluacion)]
+    [Authorize(Policy = PoliticasAutorizacionAsignaciones.AutorizacionExcepcionEvaluadorUnico)]
     [ProducesResponseType(typeof(ExcepcionEvaluadorUnicoDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<ExcepcionEvaluadorUnicoDto>> AutorizarExcepcionEvaluadorUnico(
@@ -141,7 +137,7 @@ public sealed class AsignacionesEvaluacionController : ControllerBase
         ArgumentNullException.ThrowIfNull(request);
 
         var resultado = await _autorizarExcepcionHandler.HandleAsync(
-            new AutorizarExcepcionEvaluadorUnicoCommand(postulacionId, request.Justificacion),
+            new AutorizarExcepcionEvaluadorUnicoCommand(postulacionId, request.Justificacion ?? string.Empty),
             cancellationToken);
 
         return CreatedAtAction(
@@ -176,5 +172,5 @@ public sealed class AsignacionesEvaluacionController : ControllerBase
         int? CantidadEvaluadores = null);
 
     public sealed record class AutorizarExcepcionEvaluadorUnicoRequest(
-        string Justificacion);
+        string? Justificacion = null);
 }

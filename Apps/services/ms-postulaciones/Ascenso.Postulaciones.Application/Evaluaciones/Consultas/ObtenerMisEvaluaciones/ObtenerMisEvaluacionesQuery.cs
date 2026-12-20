@@ -1,9 +1,7 @@
-using Ascenso.Postulaciones.Domain.Enums;
-
 namespace Ascenso.Postulaciones.Application.Evaluaciones.Consultas.ObtenerMisEvaluaciones;
 
 public sealed record class ObtenerMisEvaluacionesQuery(
-    EstadoEvaluacion? Estado = null,
+    string? Estado = null,
     int Pagina = 1,
     int Tamano = ObtenerMisEvaluacionesQuery.TamanoPorDefecto)
 {

@@ -70,13 +70,11 @@ public sealed class ResultadosConsolidadosController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<ResultadoConsolidadoDto>> RevisarDiscrepancia(
         [FromRoute] Guid postulacionId,
-        [FromBody] RevisarDiscrepanciaConsolidacionRequest request,
+        [FromBody] RevisarDiscrepanciaConsolidacionRequest? request = null,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
         var resultado = await _revisarDiscrepanciaHandler.HandleAsync(
-            new RevisarDiscrepanciaConsolidacionCommand(postulacionId, request.Comentario ?? string.Empty),
+            new RevisarDiscrepanciaConsolidacionCommand(postulacionId, request?.Comentario ?? string.Empty),
             cancellationToken);
 
         return Ok(resultado);

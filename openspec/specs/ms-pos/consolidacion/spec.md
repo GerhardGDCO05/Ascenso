@@ -181,14 +181,14 @@ El sistema `MS-POS` SHALL permitir consultar el detalle del `ResultadoConsolidad
 
 ### Requirement: Autorización por rol sobre la consolidación y alertas de discrepancia
 
-El sistema `MS-POS` SHALL exigir `COORDINADOR_PROGRAMA` o `DIRECCION` para consultar consolidados, alertas y ranking, solo `COORDINADOR_PROGRAMA` para revisar discrepancias, consolidar manualmente o confirmar el ranking, y `COORDINADOR_PROGRAMA` o la jefatura activa del comité (`ComiteEvaluador.jefaturaUsuarioId`) para resolver casos límite. Para `/internal/v1/postulaciones/{postulacionId}/adjudicable` SHALL aceptar `COORDINADOR_PROGRAMA`, `DIRECCION` o token de servicio. Otros actores SHALL recibir `403 PERMISO_DENEGADO`; sin token `401`.
+El sistema `MS-POS` SHALL exigir `COORDINADOR_PROGRAMA` o `DIRECCION` para consultar consolidados, alertas y ranking, solo `COORDINADOR_PROGRAMA` para revisar discrepancias, consolidar manualmente o confirmar el ranking, y `COORDINADOR_PROGRAMA`, `DIRECCION` (delegación `RN-POS-06`) o la jefatura activa del comité (`ComiteEvaluador.jefaturaUsuarioId`) para resolver casos límite. Para `/internal/v1/postulaciones/{postulacionId}/adjudicable` SHALL aceptar `COORDINADOR_PROGRAMA`, `DIRECCION` o token de servicio. Otros actores SHALL recibir `403 PERMISO_DENEGADO`; sin token `401`.
 
-#### Scenario: Dirección consulta en solo lectura y es denegada en escritura
+#### Scenario: Dirección consulta en solo lectura, resuelve casos límite por delegación y es denegada en el resto de escrituras
 
 - **GIVEN** un usuario autenticado con rol `DIRECCION`
-- **WHEN** consulta `GET /api/v1/resultados-consolidados/postulaciones/{postulacionId}`, `GET /api/v1/resultados-consolidados/convocatorias/{convocatoriaId}` o `GET /api/v1/rankings/convocatorias/{convocatoriaId}`
-- **THEN** la autorización se concede y la consulta se ejecuta
-- **AND** cuando intenta invocar `POST /api/v1/resultados-consolidados/postulaciones/{postulacionId}`, `POST /api/v1/resultados-consolidados/postulaciones/{postulacionId}/discrepancia/revisar`, `POST /api/v1/rankings/convocatorias/{convocatoriaId}/casos-limite/resolver` o `POST /api/v1/rankings/convocatorias/{convocatoriaId}/confirmar`, el sistema responde `403 Forbidden` con `codigo = PERMISO_DENEGADO`.
+- **WHEN** consulta `GET /api/v1/resultados-consolidados/postulaciones/{postulacionId}`, `GET /api/v1/resultados-consolidados/convocatorias/{convocatoriaId}` o `GET /api/v1/rankings/convocatorias/{convocatoriaId}`, o resuelve un caso límite mediante `POST /api/v1/rankings/convocatorias/{convocatoriaId}/casos-limite/resolver` (sujeto a `IVerificadorConflictoInteresDecisor`)
+- **THEN** la autorización se concede y la operación se ejecuta
+- **AND** cuando intenta invocar `POST /api/v1/resultados-consolidados/postulaciones/{postulacionId}`, `POST /api/v1/resultados-consolidados/postulaciones/{postulacionId}/discrepancia/revisar` o `POST /api/v1/rankings/convocatorias/{convocatoriaId}/confirmar`, el sistema responde `403 Forbidden` con `codigo = PERMISO_DENEGADO`.
 
 #### Scenario: Miembro de comité y administrador financiero denegados en todos los endpoints
 
@@ -196,11 +196,11 @@ El sistema `MS-POS` SHALL exigir `COORDINADOR_PROGRAMA` o `DIRECCION` para consu
 - **WHEN** invoca cualquier endpoint de lectura o escritura de resultados consolidados, ranking (consulta o confirmación) o adjudicabilidad interna
 - **THEN** el sistema responde `403 Forbidden` con `codigo = PERMISO_DENEGADO` en `ProblemDetails` y no ejecuta la operación.
 
-#### Scenario: Autorización diferenciada para resolución de casos límite entre jefatura activa y otros miembros del comité
+#### Scenario: Autorización diferenciada para resolución de casos límite entre coordinador, dirección, jefatura activa y otros miembros del comité
 
 - **GIVEN** una convocatoria cuyo comité activo define una `jefaturaUsuarioId` específica
-- **WHEN** invoca `POST /api/v1/rankings/convocatorias/{convocatoriaId}/casos-limite/resolver` un `COORDINADOR_PROGRAMA`, la jefatura activa del comité (`MIEMBRO_COMITE` con `sub == jefaturaUsuarioId`), un `MIEMBRO_COMITE` distinto de la jefatura activa o un `ADMIN_FINANCIERO`
-- **THEN** el sistema autoriza al `COORDINADOR_PROGRAMA` y a la jefatura activa del comité
+- **WHEN** invoca `POST /api/v1/rankings/convocatorias/{convocatoriaId}/casos-limite/resolver` un `COORDINADOR_PROGRAMA`, un usuario con rol `DIRECCION`, la jefatura activa del comité (`MIEMBRO_COMITE` con `sub == jefaturaUsuarioId`), un `MIEMBRO_COMITE` distinto de la jefatura activa o un `ADMIN_FINANCIERO`
+- **THEN** el sistema autoriza al `COORDINADOR_PROGRAMA`, a `DIRECCION` y a la jefatura activa del comité (manteniendo siempre activo el bloqueo `403 CONFLICTO_INTERES_DECISOR` si el decisor tiene conflicto sobre el grupo afectado)
 - **AND** rechaza con `403 Forbidden` (`codigo = PERMISO_DENEGADO` en `ProblemDetails`) al `MIEMBRO_COMITE` distinto de la jefatura activa y al `ADMIN_FINANCIERO`.
 
 #### Scenario: Solicitud sin autenticación
@@ -411,7 +411,7 @@ El sistema `MS-POS` SHALL exponer `GET /internal/v1/postulaciones/{postulacionId
 
 ### Requirement: Resolución manual y auditada de empates en la línea de corte y casos límite presupuestarios (HU 10.1)
 
-El sistema `MS-POS` SHALL permitir al `COORDINADOR_PROGRAMA` o a la jefatura activa del comité resolver manualmente un empate en frontera (`EMPATE_POR_CUPO` o `EMPATE_POR_PRESUPUESTO`) o un `CASO_LIMITE_PRESUPUESTARIO` en estado `PROVISIONAL`, con evaluaciones consolidadas y periodo de revisión cerrado, exigiendo selección válida dentro del grupo que quepa en cupo y presupuesto efectivos y justificación de 10 a 1000 caracteres.
+El sistema `MS-POS` SHALL permitir al `COORDINADOR_PROGRAMA`, a `DIRECCION` (delegación `RN-POS-06`) o a la jefatura activa del comité resolver manualmente un empate en frontera (`EMPATE_POR_CUPO` o `EMPATE_POR_PRESUPUESTO`) o un `CASO_LIMITE_PRESUPUESTARIO` en estado `PROVISIONAL`, con evaluaciones consolidadas y periodo de revisión cerrado, exigiendo selección válida dentro del grupo que quepa en cupo y presupuesto efectivos y justificación de 10 a 1000 caracteres.
 
 #### Scenario: Resolución exitosa de empate por cupo en la línea de corte por el coordinador
 

@@ -61,7 +61,7 @@ public sealed class ReconciliarAceptacionesOfertaJob
                     DependenciaNoDisponibleException or ConflictoOperacionException
                     or ConfiguracionProgramaNoDisponibleException)
                 {
-                    _pendiente(_logger, id, excepcion);
+                    _pendiente(_logger, id, null);
                 }
             }
             despuesDe = ids[^1];

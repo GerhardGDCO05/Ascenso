@@ -57,8 +57,6 @@ internal sealed class EscenarioOtorgamiento
 
     public IntencionAceptacionOfertaStoreFalso Aceptaciones { get; } = new();
 
-    public ProyeccionesOtorgamientoFalso Proyecciones { get; } = new();
-
     public MetricaConfiguracionFaltanteFalsa MetricaConfiguracion { get; } = new();
 
     public MetricasOtorgamientoFalsas Metricas { get; } = new();
@@ -108,44 +106,15 @@ internal sealed class EscenarioOtorgamiento
             "ACTIVO",
             true);
 
-        Proyecciones.Proyeccion = DatosAplicacion.Proyeccion(
-            ProgramaBecaId,
-            CostoMatriculaId,
-            ConvenioId,
-            DateOnly.FromDateTime(DatosAplicacion.FechaBase.UtcDateTime));
-
         Programas.CrearCondiciones = (_, carreraId, periodoId, universidadId) =>
-        {
-            var proyeccion = Proyecciones.Proyeccion;
-
-            if (proyeccion is null)
-            {
-                return null;
-            }
-
-            return new ResultadoCondicionesPrograma(
+            DatosAplicacion.Condiciones(
                 ProgramaBecaId,
                 carreraId,
                 periodoId,
                 universidadId,
-                proyeccion.Programa.PoliticaCobertura,
-                proyeccion.Programa.CondicionesPermanencia,
-                new CostoMatriculaVigente(
-                    proyeccion.CostoMatricula.CostoMatriculaReferenciaId,
-                    carreraId,
-                    periodoId,
-                    proyeccion.CostoMatricula.MontoReferenciaMatricula,
-                    proyeccion.CostoMatricula.Moneda,
-                    proyeccion.CostoMatricula.NumeroVersion,
-                    proyeccion.CostoMatricula.FechaVigenciaDesde,
-                    proyeccion.CostoMatricula.FechaVigenciaHasta,
-                    proyeccion.CostoMatricula.Estado),
-                new ConvenioVigente(
-                    universidadId,
-                    proyeccion.Convenio.ConvenioId,
-                    proyeccion.Convenio.Estado,
-                    proyeccion.Convenio.FechaFin));
-        };
+                CostoMatriculaId,
+                ConvenioId,
+                DateOnly.FromDateTime(DatosAplicacion.FechaBase.UtcDateTime));
 
         Programas.Resultado = DatosAplicacion.Reserva(monto: 2000m);
 
@@ -182,7 +151,6 @@ internal sealed class EscenarioOtorgamiento
             Reloj,
             Postulaciones,
             Periodos,
-            Proyecciones,
             MetricaConfiguracion,
             Metricas,
             Programas,

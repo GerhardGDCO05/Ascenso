@@ -6,7 +6,8 @@ namespace Ascenso.Programas.Api.Seguridad;
 
 /// <summary>
 /// Devuelve <c>403</c> con <c>codigo = PERMISO_DENEGADO</c> cuando la autorización
-/// falla en una política de convocatorias; el resto de resultados se delega.
+/// falla en una política PBAC (<c>convocatorias:*</c>, <c>programas:*</c>, <c>universidades:*</c>);
+/// el resto de resultados se delega.
 /// </summary>
 public sealed class ManejadorResultadoAutorizacionConvocatorias : IAuthorizationMiddlewareResultHandler
 {
@@ -23,7 +24,7 @@ public sealed class ManejadorResultadoAutorizacionConvocatorias : IAuthorization
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(policy);
 
-        if (authorizeResult.Forbidden && EsPoliticaDeConvocatorias(context, policy))
+        if (authorizeResult.Forbidden && EsPoliticaPbac(context, policy))
         {
             var problema = new ProblemDetails
             {
@@ -42,18 +43,18 @@ public sealed class ManejadorResultadoAutorizacionConvocatorias : IAuthorization
         await _manejadorPredeterminado.HandleAsync(next, context, policy, authorizeResult);
     }
 
-    private static bool EsPoliticaDeConvocatorias(
+    private static bool EsPoliticaPbac(
         HttpContext context,
         AuthorizationPolicy policy)
     {
         if (policy.Requirements.OfType<RequisitoPermiso>().Any(
-            requisito => PermisosConvocatoria.EsPoliticaConvocatoria(requisito.Permiso)))
+            requisito => ProveedorPoliticasPermiso.EsPoliticaPbac(requisito.Permiso)))
         {
             return true;
         }
 
         return context.GetEndpoint()?.Metadata
             .GetOrderedMetadata<AuthorizeAttribute>()
-            .Any(atributo => PermisosConvocatoria.EsPoliticaConvocatoria(atributo.Policy)) == true;
+            .Any(atributo => ProveedorPoliticasPermiso.EsPoliticaPbac(atributo.Policy)) == true;
     }
 }

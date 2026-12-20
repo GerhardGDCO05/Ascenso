@@ -6,8 +6,8 @@ using Testcontainers.RabbitMq;
 namespace Ascenso.Becas.IntegrationTests.Mensajeria;
 
 /// <summary>
-/// Contenedores PostgreSQL y RabbitMQ para validar el Outbox, el Inbox y los
-/// consumidores de proyecciones contra infraestructura real.
+/// Contenedores PostgreSQL y RabbitMQ para validar el Outbox saliente
+/// contra infraestructura real.
 /// </summary>
 public sealed class MensajeriaFixture : IAsyncLifetime
 {
@@ -27,6 +27,12 @@ public sealed class MensajeriaFixture : IAsyncLifetime
     public string RabbitHost => _rabbit.Hostname;
 
     public ushort RabbitPort => _rabbit.GetMappedPublicPort(5672);
+
+    public async Task DetenerAplicacionRabbitAsync()
+        => _ = await _rabbit.ExecAsync(["rabbitmqctl", "stop_app"]);
+
+    public async Task IniciarAplicacionRabbitAsync()
+        => _ = await _rabbit.ExecAsync(["rabbitmqctl", "start_app"]);
 
     public async Task InitializeAsync()
     {

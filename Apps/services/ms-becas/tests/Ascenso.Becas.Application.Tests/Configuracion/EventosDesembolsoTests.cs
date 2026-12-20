@@ -26,7 +26,15 @@ public sealed class EventosDesembolsoTests
         Assert.Equal(beca, payload.GetProperty("becaId").GetGuid());
         Assert.Equal(suspension, payload.GetProperty("suspensionId").GetGuid());
         Assert.Equal(1400m, payload.GetProperty("saldoPendiente").GetDecimal());
-        Assert.Equal(5, payload.EnumerateObject().Count());
+        Assert.Equal(JsonValueKind.Null,
+            payload.GetProperty("fechaRevisionProgramada").ValueKind);
+        Assert.Equal(6, payload.EnumerateObject().Count());
+        Assert.DoesNotContain("correo", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("documento", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("postulanteEstudianteId", json,
+            StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("usuarioDestinatarioId", json,
+            StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

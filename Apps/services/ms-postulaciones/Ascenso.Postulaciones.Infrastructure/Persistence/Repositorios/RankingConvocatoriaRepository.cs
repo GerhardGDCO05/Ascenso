@@ -22,15 +22,12 @@ public sealed class RankingConvocatoriaRepository : IRankingConvocatoriaReposito
     {
         ValidarConvocatoriaId(convocatoriaId);
 
-        return await ConsultarPorConvocatoria(convocatoriaId)
+        return await OrdenarResultadosRanking(
+                _contexto.ResultadosConsolidadosRanking
+                    .AsNoTracking()
+                    .Where(resultado => resultado.ConvocatoriaId == convocatoriaId))
             .ToListAsync(cancellationToken);
     }
-
-    internal IQueryable<ResultadoConsolidadoRanking> ConsultarPorConvocatoria(Guid convocatoriaId)
-        => OrdenarResultadosRanking(
-            _contexto.ResultadosConsolidadosRanking
-                .AsNoTracking()
-                .Where(resultado => resultado.ConvocatoriaId == convocatoriaId));
 
     public async Task<IReadOnlyList<ResultadoConsolidadoRanking>> ListarParaConfirmarPorConvocatoriaAsync(
         Guid convocatoriaId,
@@ -38,14 +35,11 @@ public sealed class RankingConvocatoriaRepository : IRankingConvocatoriaReposito
     {
         ValidarConvocatoriaId(convocatoriaId);
 
-        return await ConsultarParaConfirmarPorConvocatoria(convocatoriaId)
+        return await OrdenarResultadosRanking(
+                _contexto.ResultadosConsolidadosRanking
+                    .Where(resultado => resultado.ConvocatoriaId == convocatoriaId))
             .ToListAsync(cancellationToken);
     }
-
-    internal IQueryable<ResultadoConsolidadoRanking> ConsultarParaConfirmarPorConvocatoria(Guid convocatoriaId)
-        => OrdenarResultadosRanking(
-            _contexto.ResultadosConsolidadosRanking
-                .Where(resultado => resultado.ConvocatoriaId == convocatoriaId));
 
     private static IOrderedQueryable<ResultadoConsolidadoRanking> OrdenarResultadosRanking(
         IQueryable<ResultadoConsolidadoRanking> consulta)

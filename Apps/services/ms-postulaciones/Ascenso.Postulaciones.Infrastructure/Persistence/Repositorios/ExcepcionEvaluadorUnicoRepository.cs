@@ -27,14 +27,11 @@ public sealed class ExcepcionEvaluadorUnicoRepository : IExcepcionEvaluadorUnico
                 nameof(postulacionId));
         }
 
-        return await ConsultarPorPostulacion(postulacionId)
+        return await _contexto.ExcepcionesEvaluadorUnico
+            .AsNoTracking()
+            .Where(autorizacion => autorizacion.PostulacionId == postulacionId)
             .FirstOrDefaultAsync(cancellationToken);
     }
-
-    internal IQueryable<AutorizacionExcepcionEvaluadorUnico> ConsultarPorPostulacion(Guid postulacionId)
-        => _contexto.ExcepcionesEvaluadorUnico
-            .AsNoTracking()
-            .Where(autorizacion => autorizacion.PostulacionId == postulacionId);
 
     public async Task AgregarAsync(
         AutorizacionExcepcionEvaluadorUnico autorizacion,

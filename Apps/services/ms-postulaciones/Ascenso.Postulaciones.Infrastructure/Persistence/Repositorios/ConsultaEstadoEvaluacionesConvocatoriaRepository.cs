@@ -1,4 +1,3 @@
-using Ascenso.Postulaciones.Domain.Asignaciones.Agregados;
 using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -23,7 +22,11 @@ public sealed class ConsultaEstadoEvaluacionesConvocatoriaRepository : IConsulta
     {
         ValidarConvocatoriaId(convocatoriaId);
 
-        var existenAsignacionesPendientes = await ConsultarAsignacionesVigentesPendientes(convocatoriaId)
+        var existenAsignacionesPendientes = await _contexto.AsignacionesEvaluacion
+            .AsNoTracking()
+            .Where(asignacion => asignacion.ConvocatoriaId == convocatoriaId
+                && asignacion.Estado != EstadoAsignacionEvaluacion.ReasignadaPorConflicto
+                && asignacion.Estado != EstadoAsignacionEvaluacion.Completada)
             .AnyAsync(cancellationToken);
 
         if (existenAsignacionesPendientes)
@@ -31,25 +34,15 @@ public sealed class ConsultaEstadoEvaluacionesConvocatoriaRepository : IConsulta
             return true;
         }
 
-        return await ConsultarAsignacionesVigentesSinResultadoConsolidado(convocatoriaId)
-            .AnyAsync(cancellationToken);
-    }
-
-    internal IQueryable<AsignacionEvaluacion> ConsultarAsignacionesVigentesPendientes(Guid convocatoriaId)
-        => _contexto.AsignacionesEvaluacion
-            .AsNoTracking()
-            .Where(asignacion => asignacion.ConvocatoriaId == convocatoriaId
-                && asignacion.Estado != EstadoAsignacionEvaluacion.ReasignadaPorConflicto
-                && asignacion.Estado != EstadoAsignacionEvaluacion.Completada);
-
-    internal IQueryable<AsignacionEvaluacion> ConsultarAsignacionesVigentesSinResultadoConsolidado(Guid convocatoriaId)
-        => _contexto.AsignacionesEvaluacion
+        return await _contexto.AsignacionesEvaluacion
             .AsNoTracking()
             .Where(asignacion => asignacion.ConvocatoriaId == convocatoriaId
                 && asignacion.Estado != EstadoAsignacionEvaluacion.ReasignadaPorConflicto
                 && !_contexto.ResultadosConsolidadosRanking.Any(
                     resultado => resultado.ConvocatoriaId == convocatoriaId
-                        && resultado.PostulacionId == asignacion.PostulacionId));
+                        && resultado.PostulacionId == asignacion.PostulacionId))
+            .AnyAsync(cancellationToken);
+    }
 
     private static void ValidarConvocatoriaId(Guid convocatoriaId)
     {

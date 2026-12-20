@@ -5,7 +5,6 @@ using Ascenso.Postulaciones.Application.Comites.Comandos.DesvincularMiembroComit
 using Ascenso.Postulaciones.Application.Comites.Consultas.ObtenerComiteEvaluador;
 using Ascenso.Postulaciones.Application.Comites.Consultas.ObtenerComitePorPrograma;
 using Ascenso.Postulaciones.Application.Comites.DTOs;
-using Ascenso.Postulaciones.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -52,7 +51,7 @@ public sealed class ComitesEvaluadoresController : ControllerBase
         var comando = new CrearComiteEvaluadorCommand(
             request.ProgramaBecaId,
             request.ConvocatoriaId,
-            request.Nombre,
+            request.Nombre ?? string.Empty,
             request.JefaturaUsuarioId);
 
         var resultado = await _crearComiteHandler.HandleAsync(comando, cancellationToken);
@@ -62,6 +61,7 @@ public sealed class ComitesEvaluadoresController : ControllerBase
 
     [HttpGet("{id:guid}")]
     [ProducesResponseType(typeof(ComiteEvaluadorDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -78,6 +78,7 @@ public sealed class ComitesEvaluadoresController : ControllerBase
 
     [HttpGet("programas/{programaBecaId:guid}/convocatorias/{convocatoriaId:guid}")]
     [ProducesResponseType(typeof(ComiteEvaluadorDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -107,11 +108,10 @@ public sealed class ComitesEvaluadoresController : ControllerBase
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var tipo = CodigoEnum.DesdeCodigo<TipoEvaluador>(request.Tipo);
         var comando = new AgregarMiembroComiteCommand(
             id,
             request.UsuarioEvaluadorId,
-            tipo);
+            request.Tipo ?? string.Empty);
 
         var resultado = await _agregarMiembroHandler.HandleAsync(comando, cancellationToken);
 
@@ -139,10 +139,10 @@ public sealed class ComitesEvaluadoresController : ControllerBase
     public sealed record class CrearComiteEvaluadorRequest(
         Guid ProgramaBecaId,
         Guid ConvocatoriaId,
-        string Nombre,
-        Guid JefaturaUsuarioId);
+        string? Nombre = null,
+        Guid JefaturaUsuarioId = default);
 
     public sealed record class AgregarMiembroComiteRequest(
         Guid UsuarioEvaluadorId,
-        string Tipo);
+        string? Tipo = null);
 }

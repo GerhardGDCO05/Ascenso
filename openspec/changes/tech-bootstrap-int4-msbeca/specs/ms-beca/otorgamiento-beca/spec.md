@@ -22,10 +22,28 @@ Al emitir una oferta, el sistema SHALL verificar que la postulación sea adjudic
 - **THEN** el sistema responde `422 POSTULACION_NO_ADJUDICABLE`
 - **AND** no crea la beca, no reserva presupuesto ni publica eventos
 
-#### Scenario: Reserva rechazada por cupo, presupuesto o convenio
+#### Scenario: Reserva rechazada por cupo o presupuesto
 
-- **WHEN** `MS-PRG` rechaza la reserva por falta de cupo, presupuesto insuficiente o convenio vencido
-- **THEN** el sistema responde `409` con el código devuelto por `MS-PRG`
+- **WHEN** `MS-PRG` rechaza la reserva por falta de cupo o presupuesto insuficiente
+- **THEN** el sistema responde `409 SIN_CUPO_O_PRESUPUESTO`
+- **AND** no se persiste ninguna oferta parcial
+
+#### Scenario: Reserva rechazada por convenio vencido
+
+- **WHEN** `MS-PRG` rechaza la reserva porque el convenio está vencido
+- **THEN** el sistema responde `422 CONVENIO_VENCIDO`
+- **AND** no se persiste ninguna oferta parcial
+
+#### Scenario: Condiciones consultadas con convenio vencido
+
+- **WHEN** `MS-PRG` responde condiciones pero el convenio está en `VENCIDO` o su fecha de fin es anterior a la emisión
+- **THEN** el sistema responde `422 CONVENIO_VENCIDO` antes de solicitar la reserva
+- **AND** no se persiste ninguna oferta parcial
+
+#### Scenario: Condiciones consultadas con convenio suspendido
+
+- **WHEN** `MS-PRG` responde condiciones con convenio `SUSPENDIDO` u otro estado no vigente, sin fecha vencida
+- **THEN** el sistema responde `422 CONFIGURACION_PROGRAMA_NO_DISPONIBLE` antes de solicitar la reserva
 - **AND** no se persiste ninguna oferta parcial
 
 #### Scenario: Reintento de emisión
@@ -40,9 +58,29 @@ La `OfertaBeca` y la `Beca` SHALL conservar una fotografía de la política de c
 
 #### Scenario: Cambio de arancel después de emitir
 
-- **WHEN** `MS-PRG` publica un nuevo costo de matrícula después de emitida la oferta
+- **WHEN** `MS-PRG` actualiza el costo de matrícula después de emitida la oferta
 - **THEN** la oferta y la beca conservan el costo y los montos capturados en la emisión
 - **AND** la nueva oferta de otro estudiante utiliza el arancel vigente en su propia emisión
+
+#### Scenario: Consulta histórica del programa
+
+- **WHEN** cambia el nombre del programa en MS-PRG después de emitida una beca
+- **THEN** la consulta de la beca conserva `NombreProgramaSnapshot` capturado al emitir
+- **AND** no depende de un catálogo espejo; para becas legadas solo se copia un nombre de la proyección si su evento y última actualización no son posteriores a la creación de la beca; en los demás casos queda nulo, pues la historia exacta no puede recuperarse sin una fuente confiable
+
+### Requirement: Configuración oficial de la oferta
+
+MS-BEC SHALL consultar por REST interno la configuración vigente de MS-PRG al emitir, sin requerir proyecciones locales. SHALL verificar que la respuesta incluya identidad y reglas del programa, cobertura, permanencia, arancel y convenio, y SHALL bloquear la operación antes de reservar si está incompleta o es incoherente.
+
+#### Scenario: Condiciones oficiales completas
+
+- **WHEN** MS-PRG responde con `codigo`, `nombre`, `duracionPeriodos`, `permiteAcumulacion`, `requiereCompromisoFirmado`, `estado`, cobertura, permanencia, arancel y convenio válidos
+- **THEN** MS-BEC calcula los montos y prepara la fotografía de la oferta con esos valores
+
+#### Scenario: Falta una regla del programa
+
+- **WHEN** la respuesta omite una regla obligatoria, incluido cualquiera de los dos booleanos aunque su valor esperado sea `false`
+- **THEN** MS-BEC rechaza la emisión antes de reservar presupuesto
 
 ### Requirement: Aceptación de la oferta y activación de la beca
 
@@ -152,6 +190,20 @@ Cada transición de `Beca` u `OfertaBeca` SHALL registrar una fila inmutable en 
 - **WHEN** una beca pasa de `OTORGADA` a `ACTIVA`
 - **THEN** se inserta una fila de historial con ambos estados, el actor y la fecha
 - **AND** no existe operación de API que modifique o elimine esa fila
+
+### Requirement: Identificación longitudinal del historial publicado
+
+Por cada fila de `HistorialEstadoBeca`, MS-BEC SHALL publicar un hecho que
+incluya `postulanteEstudianteId`, `becaId`, `cadenaBecaId`, `programaBecaId` y
+`periodoAcademicoId`. Una beca sucesora SHALL conservar la identidad seudónima
+de la persona y la cadena, sin publicar documento o nombre civil. La consulta
+consolidada y la deduplicación de eventos pertenecen a MS-AUD.
+
+#### Scenario: Renovación en dos periodos
+
+- **WHEN** una beca se renueva y se crea la sucesora para otro periodo
+- **THEN** los hechos de ambas becas comparten `postulanteEstudianteId` y `cadenaBecaId`
+- **AND** cada hecho conserva su propio `becaId` y `periodoAcademicoId`
 
 ### Requirement: Consulta interna de becas activas
 

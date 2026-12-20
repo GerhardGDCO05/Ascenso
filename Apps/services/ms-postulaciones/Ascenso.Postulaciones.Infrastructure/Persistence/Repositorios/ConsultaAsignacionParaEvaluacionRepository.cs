@@ -27,14 +27,11 @@ public sealed class ConsultaAsignacionParaEvaluacionRepository : IConsultaAsigna
                 nameof(asignacionEvaluacionId));
         }
 
-        return ConsultarPorId(asignacionEvaluacionId)
+        return _contexto.AsignacionesEvaluacion
+            .AsNoTracking()
+            .Where(asignacion => asignacion.Id == asignacionEvaluacionId)
             .SingleOrDefaultAsync(cancellationToken);
     }
-
-    internal IQueryable<AsignacionEvaluacion> ConsultarPorId(Guid asignacionEvaluacionId)
-        => _contexto.AsignacionesEvaluacion
-            .AsNoTracking()
-            .Where(asignacion => asignacion.Id == asignacionEvaluacionId);
 
     public Task<AsignacionEvaluacion?> ObtenerParaActualizarPorIdAsync(
         Guid asignacionEvaluacionId,
@@ -47,11 +44,8 @@ public sealed class ConsultaAsignacionParaEvaluacionRepository : IConsultaAsigna
                 nameof(asignacionEvaluacionId));
         }
 
-        return ConsultarParaActualizarPorId(asignacionEvaluacionId)
+        return _contexto.AsignacionesEvaluacion
+            .Where(asignacion => asignacion.Id == asignacionEvaluacionId)
             .SingleOrDefaultAsync(cancellationToken);
     }
-
-    internal IQueryable<AsignacionEvaluacion> ConsultarParaActualizarPorId(Guid asignacionEvaluacionId)
-        => _contexto.AsignacionesEvaluacion
-            .Where(asignacion => asignacion.Id == asignacionEvaluacionId);
 }

@@ -17,7 +17,7 @@ public sealed class EventosDominioTests
             PruebasOtorgamiento.DatosOferta(beca.PostulacionOrigenId),
             contexto);
 
-        var evento = Assert.Single(beca.EventosDominio);
+        var evento = Assert.Single(beca.EventosDominio.OfType<OfertaBecaEmitidaEvento>());
         var emision = Assert.IsType<OfertaBecaEmitidaEvento>(evento);
         Assert.Equal(beca.Id, emision.BecaId);
         Assert.Equal(oferta.Id, emision.OfertaId);
@@ -37,7 +37,7 @@ public sealed class EventosDominioTests
 
         beca.AceptarOferta(beca.Oferta!.Id, contexto);
 
-        Assert.Equal(2, beca.EventosDominio.Count);
+        Assert.Single(beca.EventosDominio.OfType<BecaActivadaEvento>());
         var evento = Assert.IsType<BecaActivadaEvento>(beca.EventosDominio.Last());
         Assert.Equal(beca.Id, evento.BecaId);
         Assert.Equal(beca.Oferta.Id, evento.OfertaId);
@@ -54,7 +54,7 @@ public sealed class EventosDominioTests
 
         beca.RechazarOferta(beca.Oferta!.Id, contexto);
 
-        Assert.Equal(2, beca.EventosDominio.Count);
+        Assert.Single(beca.EventosDominio.OfType<OfertaBecaRechazadaEvento>());
         var evento = Assert.IsType<OfertaBecaRechazadaEvento>(beca.EventosDominio.Last());
         Assert.Equal(beca.Oferta.Id, evento.OfertaId);
         Assert.Equal(beca.Id, evento.BecaId);
@@ -70,7 +70,7 @@ public sealed class EventosDominioTests
 
         beca.AnularOferta(beca.Oferta!.Id, contexto);
 
-        Assert.Equal(2, beca.EventosDominio.Count);
+        Assert.Single(beca.EventosDominio.OfType<OfertaBecaAnuladaEvento>());
         var evento = Assert.IsType<OfertaBecaAnuladaEvento>(beca.EventosDominio.Last());
         Assert.Equal(beca.Oferta.Id, evento.OfertaId);
     }
@@ -84,7 +84,7 @@ public sealed class EventosDominioTests
 
         beca.ExpirarOferta(beca.Oferta.Id, contexto);
 
-        Assert.Equal(2, beca.EventosDominio.Count);
+        Assert.Single(beca.EventosDominio.OfType<OfertaBecaExpiradaEvento>());
         var evento = Assert.IsType<OfertaBecaExpiradaEvento>(beca.EventosDominio.Last());
         Assert.Equal(beca.Oferta.Id, evento.OfertaId);
     }
@@ -107,7 +107,7 @@ public sealed class EventosDominioTests
                 "Carga del compromiso firmado."));
 
         Assert.IsType<CompromisoBecarioCargadoEvento>(beca.EventosDominio.Last());
-        Assert.Equal(eventosIniciales + 1, beca.EventosDominio.Count);
+        Assert.Equal(eventosIniciales + 2, beca.EventosDominio.Count);
 
         beca.AprobarCompromiso(
             null,
@@ -116,7 +116,7 @@ public sealed class EventosDominioTests
                 "Aprobación del compromiso firmado."));
 
         Assert.IsType<CompromisoBecarioAprobadoEvento>(beca.EventosDominio.Last());
-        Assert.Equal(eventosIniciales + 2, beca.EventosDominio.Count);
+        Assert.Equal(eventosIniciales + 4, beca.EventosDominio.Count);
 
         var becaParaRechazo = PruebasOtorgamiento.CrearBecaActiva(
             PruebasOtorgamiento.DatosBeca(requiereCompromiso: true));
@@ -137,7 +137,7 @@ public sealed class EventosDominioTests
                 "Rechazo del compromiso firmado."));
 
         Assert.IsType<CompromisoBecarioRechazadoEvento>(becaParaRechazo.EventosDominio.Last());
-        Assert.Equal(eventosRechazoIniciales + 2, becaParaRechazo.EventosDominio.Count);
+        Assert.Equal(eventosRechazoIniciales + 4, becaParaRechazo.EventosDominio.Count);
     }
 
     [Fact]

@@ -1,0 +1,59 @@
+using Ascenso.Plataforma.Domain.Comunicaciones.Entidades;
+using Ascenso.Plataforma.Domain.Comunicaciones.Enums;
+using Ascenso.Plataforma.Domain.Interfaces;
+using Microsoft.EntityFrameworkCore;
+
+namespace Ascenso.Plataforma.Infrastructure.Persistence.Repositorios;
+
+internal sealed class PlazoVigiladoRepository : IPlazoVigiladoRepository
+{
+    private readonly PlataformaDbContext _dbContext;
+
+    public PlazoVigiladoRepository(PlataformaDbContext dbContext)
+    {
+        ArgumentNullException.ThrowIfNull(dbContext);
+        _dbContext = dbContext;
+    }
+
+    public Task<bool> ExisteAsync(
+        TipoPlazoVencimiento tipoPlazo,
+        Guid referenciaId,
+        Guid usuarioDestinatarioId,
+        CancellationToken ct = default)
+        => _dbContext.PlazosVigilados
+            .AsNoTracking()
+            .AnyAsync(
+                p => p.TipoPlazo == tipoPlazo
+                    && p.ReferenciaId == referenciaId
+                    && p.UsuarioDestinatarioId == usuarioDestinatarioId,
+                ct);
+
+    public Task<PlazoVigilado?> ObtenerPorClaveAsync(
+        TipoPlazoVencimiento tipoPlazo,
+        Guid referenciaId,
+        Guid usuarioDestinatarioId,
+        CancellationToken ct = default)
+        => _dbContext.PlazosVigilados
+            .FirstOrDefaultAsync(
+                p => p.TipoPlazo == tipoPlazo
+                    && p.ReferenciaId == referenciaId
+                    && p.UsuarioDestinatarioId == usuarioDestinatarioId,
+                ct);
+
+    public async Task<IReadOnlyList<PlazoVigilado>> ListarPendientesVigentesAsync(
+        TipoPlazoVencimiento tipoPlazo,
+        DateOnly fechaDesde,
+        CancellationToken ct = default)
+        => await _dbContext.PlazosVigilados
+            .AsNoTracking()
+            .Where(p => p.TipoPlazo == tipoPlazo
+                && !p.Cumplido
+                && p.FechaLimite >= fechaDesde)
+            .ToListAsync(ct);
+
+    public async Task AgregarAsync(PlazoVigilado plazo, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(plazo);
+        await _dbContext.PlazosVigilados.AddAsync(plazo, ct);
+    }
+}

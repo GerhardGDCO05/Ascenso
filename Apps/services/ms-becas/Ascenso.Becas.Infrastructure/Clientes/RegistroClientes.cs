@@ -1,5 +1,9 @@
 using System.Net;
 using Ascenso.Becas.Application.Correlacion;
+using Ascenso.Becas.Application.Otorgamiento.Puertos;
+using Ascenso.Becas.Application.Pausas.Puertos;
+using Ascenso.Becas.Application.Renovacion.Puertos;
+using Ascenso.Becas.Application.SeguimientoAcademico.Puertos;
 using Ascenso.Becas.Domain.Ports;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -65,6 +69,79 @@ public static class RegistroClientes
             new ProgramasClient(
                 proveedor.GetRequiredKeyedService<HttpClient>(ClienteProgramas),
                 proveedor.GetRequiredService<ICorrelacionContexto>()));
+
+        servicios.AddScoped<IMovimientoPresupuestoPrograma>(proveedor =>
+            new MovimientosPresupuestoProgramaClient(
+                proveedor.GetRequiredKeyedService<HttpClient>(ClienteProgramas),
+                proveedor.GetRequiredService<ICorrelacionContexto>(),
+                configuracion.GetValue<bool>("Clientes:Programas:MovimientosPresupuestoContratoConfirmado")));
+
+        servicios.AddScoped<IConfiguracionPausaPrograma>(proveedor =>
+            new PoliticaPausaProgramaClient(
+                proveedor.GetRequiredKeyedService<HttpClient>(ClienteProgramas),
+                proveedor.GetRequiredService<ICorrelacionContexto>()));
+
+        // Contratos de consulta propuestos: los adaptadores solo se habilitan
+        // después de la aceptación explícita del proveedor MS-PRG.
+        if (configuracion.GetValue<bool>("Clientes:Programas:CalendarioAcademicoContratoConfirmado"))
+        {
+            servicios.AddScoped<ICalendarioAcademicoPrograma>(proveedor =>
+                new CalendarioAcademicoProgramaClient(
+                    proveedor.GetRequiredKeyedService<HttpClient>(ClienteProgramas),
+                    proveedor.GetRequiredService<ICorrelacionContexto>()));
+        }
+
+        if (configuracion.GetValue<bool>("Clientes:Programas:PlanDesembolsosContratoConfirmado")
+            && configuracion.GetValue<bool>("Clientes:Plataforma:PeriodoPorIdContratoConfirmado"))
+        {
+            servicios.AddScoped<IPlanDesembolsoPrograma>(proveedor =>
+                new PlanDesembolsoProgramaClient(
+                    proveedor.GetRequiredKeyedService<HttpClient>(ClienteProgramas),
+                    proveedor.GetRequiredKeyedService<HttpClient>(ClientePlataforma),
+                    proveedor.GetRequiredService<ICorrelacionContexto>()));
+        }
+
+        if (configuracion.GetValue<bool>("Clientes:Programas:PlanRenovacionContratoConfirmado")
+            && configuracion.GetValue<bool>("Clientes:Plataforma:PeriodoPorIdContratoConfirmado"))
+        {
+            servicios.AddScoped<IPlanNuevoPeriodoPrograma>(proveedor =>
+                new PlanNuevoPeriodoProgramaClient(
+                    proveedor.GetRequiredKeyedService<HttpClient>(ClienteProgramas),
+                    proveedor.GetRequiredKeyedService<HttpClient>(ClientePlataforma),
+                    proveedor.GetRequiredService<ICorrelacionContexto>()));
+        }
+
+        if (configuracion.GetValue<bool>("Clientes:Programas:VentanaRenovacionContratoConfirmado"))
+        {
+            servicios.AddScoped<IVentanaRenovacionPrograma>(proveedor =>
+                new VentanaRenovacionProgramaClient(
+                    proveedor.GetRequiredKeyedService<HttpClient>(ClienteProgramas),
+                    proveedor.GetRequiredService<ICorrelacionContexto>()));
+        }
+
+        if (configuracion.GetValue<bool>("Clientes:Programas:PeriodoSiguienteContratoConfirmado"))
+        {
+            servicios.AddScoped<IPeriodoSiguienteRenovacionPrograma>(proveedor =>
+                new PeriodoSiguienteRenovacionProgramaClient(
+                    proveedor.GetRequiredKeyedService<HttpClient>(ClienteProgramas),
+                    proveedor.GetRequiredService<ICorrelacionContexto>()));
+        }
+
+        if (configuracion.GetValue<bool>("Clientes:Programas:PresupuestoRenovacionContratoConfirmado"))
+        {
+            servicios.AddScoped<IPresupuestoRenovacionPrograma>(proveedor =>
+                new PresupuestoRenovacionProgramaClient(
+                    proveedor.GetRequiredKeyedService<HttpClient>(ClienteProgramas),
+                    proveedor.GetRequiredService<ICorrelacionContexto>()));
+        }
+
+        if (configuracion.GetValue<bool>("Clientes:Programas:LiberacionCupoOcupadoContratoConfirmado"))
+        {
+            servicios.AddScoped<ILiberacionCupoPrograma>(proveedor =>
+                new LiberacionCupoProgramaClient(
+                    proveedor.GetRequiredKeyedService<HttpClient>(ClienteProgramas),
+                    proveedor.GetRequiredService<ICorrelacionContexto>()));
+        }
 
         servicios.AddScoped<IPeriodosAcademicosClient>(proveedor =>
             new PeriodosAcademicosClient(

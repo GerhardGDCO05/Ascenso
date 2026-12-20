@@ -1,11 +1,20 @@
 using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
+using Ascenso.Postulaciones.Application.IntegracionEventos;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Infrastructure.Adapters;
+using Ascenso.Postulaciones.Infrastructure.Adapters.Almacenamiento;
+using Ascenso.Postulaciones.Infrastructure.Adapters.Mensajeria;
+using Ascenso.Postulaciones.Infrastructure.Adapters.Mensajeria.Contratos;
+using Ascenso.Postulaciones.Infrastructure.Adapters.Seguridad;
 using Ascenso.Postulaciones.Infrastructure.Persistence;
 using Ascenso.Postulaciones.Infrastructure.Persistence.Repositorios;
+using Google.Apis.Auth.OAuth2;
+using Google.Cloud.Storage.V1;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace Ascenso.Postulaciones.Infrastructure;
@@ -26,6 +35,8 @@ public static class DependencyInjection
                 nameof(cadenaConexion));
         }
 
+        services.TryAddSingleton(TimeProvider.System);
+
         services.AddDbContext<PostulacionesDbContext>(opciones =>
             opciones.UseNpgsql(
                 cadenaConexion,
@@ -37,6 +48,10 @@ public static class DependencyInjection
             proveedor.GetRequiredService<PostulacionesDbContext>());
 
         services.AddScoped<IPostulanteRepository, PostulanteRepository>();
+        services.AddScoped<IBorradorPostulacionRepository, BorradorPostulacionRepository>();
+        services.AddScoped<IPostulacionRepository, PostulacionRepository>();
+        services.AddScoped<IConsultaCodigoExpedientePostulacion, ConsultaCodigoExpedientePostulacionRepository>();
+        RegistrarMensajeria(services, configuration);
         services.AddScoped<IRubricaRepository, RubricaRepository>();
         services.AddScoped<IComiteEvaluadorRepository, ComiteEvaluadorRepository>();
         services.AddScoped<IAsignacionEvaluacionRepository, AsignacionEvaluacionRepository>();
@@ -90,25 +105,188 @@ public static class DependencyInjection
             cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
         });
 
-        services.AddHttpClient<IConvocatoriaEvaluacionClient, ConvocatoriaEvaluacionClient>((proveedor, cliente) =>
+        var opcionesToken = configuration is not null
+            ? ServiceTokenOptions.Leer(configuration)
+            : new ServiceTokenOptions();
+        services.AddSingleton(opcionesToken);
+        services.AddSingleton(proveedor =>
+        {
+            var opciones = proveedor.GetRequiredService<ServiceTokenOptions>();
+            return new ServiceTokenProvider(
+                new HttpClient { Timeout = ResolverTimeout(opciones.TimeoutSegundos) },
+                opciones);
+        });
+        services.AddTransient<TokenServicioDelegatingHandler>();
+
+        var convocatoriasBuilder = services.AddHttpClient<IConvocatoriasClient, ConvocatoriasClient>((proveedor, cliente) =>
         {
             var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
             cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
         });
 
-        services.AddHttpClient<IDisponibilidadRankingClient, DisponibilidadRankingClient>((proveedor, cliente) =>
+        var usaServiceToken = configuration?.GetValue<bool>(
+            $"{ServiciosExternosOptions.Seccion}:Programas:UsaServiceToken") == true;
+        if (usaServiceToken)
+        {
+            convocatoriasBuilder.AddHttpMessageHandler<TokenServicioDelegatingHandler>();
+        }
+
+        var programasBuilder = services.AddHttpClient<IProgramasClient, ProgramasClient>((proveedor, cliente) =>
         {
             var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
             cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
         });
 
-        services.AddHttpClient<IProveedorMontoEstimadoBeca, ProveedorMontoEstimadoBecaClient>((proveedor, cliente) =>
+        if (usaServiceToken)
+        {
+            programasBuilder.AddHttpMessageHandler<TokenServicioDelegatingHandler>();
+        }
+
+        var becasBuilder = services.AddHttpClient<IBecasActivasClient, BecasActivasClient>((proveedor, cliente) =>
         {
             var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
             cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
         });
+
+        var usaServiceTokenBecas = configuration?.GetValue<bool>(
+            $"{ServiciosExternosOptions.Seccion}:Becas:UsaServiceToken") == true;
+        if (usaServiceTokenBecas)
+        {
+            becasBuilder.AddHttpMessageHandler<TokenServicioDelegatingHandler>();
+        }
+
+        var convocatoriaEvaluacionBuilder = services.AddHttpClient<IConvocatoriaEvaluacionClient, ConvocatoriaEvaluacionClient>((proveedor, cliente) =>
+        {
+            var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
+            cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
+        });
+
+        if (usaServiceToken)
+        {
+            convocatoriaEvaluacionBuilder.AddHttpMessageHandler<TokenServicioDelegatingHandler>();
+        }
+
+        var disponibilidadRankingBuilder = services.AddHttpClient<IDisponibilidadRankingClient, DisponibilidadRankingClient>((proveedor, cliente) =>
+        {
+            var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
+            cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
+        });
+
+        if (usaServiceToken)
+        {
+            disponibilidadRankingBuilder.AddHttpMessageHandler<TokenServicioDelegatingHandler>();
+        }
+
+        var montoEstimadoBecaBuilder = services.AddHttpClient<IProveedorMontoEstimadoBeca, ProveedorMontoEstimadoBecaClient>((proveedor, cliente) =>
+        {
+            var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
+            cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
+        });
+
+        if (usaServiceToken)
+        {
+            montoEstimadoBecaBuilder.AddHttpMessageHandler<TokenServicioDelegatingHandler>();
+        }
+
+        RegistrarAlmacenamientoBorrador(services, configuration);
+        RegistrarJobVencimientoSubsanacion(services, configuration);
 
         return services;
+    }
+
+    private static void RegistrarJobVencimientoSubsanacion(
+        IServiceCollection services,
+        IConfiguration? configuration)
+    {
+        var opciones = configuration is not null
+            ? OpcionesSubsanacionDocumentos.Leer(configuration)
+            : new OpcionesSubsanacionDocumentos();
+
+        services.AddSingleton(opciones);
+
+        if (opciones.JobHabilitado)
+        {
+            services.AddHostedService<VencerSubsanacionDocumentosJob>();
+        }
+    }
+
+    private static void RegistrarAlmacenamientoBorrador(
+        IServiceCollection services,
+        IConfiguration? configuration)
+    {
+        var opciones = configuration is not null
+            ? OpcionesAlmacenamientoBorrador.Leer(configuration)
+            : new OpcionesAlmacenamientoBorrador();
+
+        services.AddSingleton(opciones);
+
+        if (string.Equals(
+            opciones.Proveedor,
+            OpcionesAlmacenamientoBorrador.ProveedorFirebase,
+            StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddSingleton(_ =>
+            {
+                if (!string.IsNullOrWhiteSpace(opciones.Firebase.RutaCredenciales))
+                {
+                    var credencial = CredentialFactory
+                        .FromFile<ServiceAccountCredential>(opciones.Firebase.RutaCredenciales)
+                        .ToGoogleCredential();
+
+                    return StorageClient.Create(credencial);
+                }
+
+                return StorageClient.Create();
+            });
+
+            services.AddSingleton<IAlmacenObjetosFirebaseBorrador, AlmacenObjetosGoogleCloudStorageBorrador>();
+            services.AddSingleton<IAlmacenamientoArchivosBorrador, AlmacenamientoFirebaseArchivosBorrador>();
+        }
+        else
+        {
+            services.AddSingleton<IAlmacenamientoArchivosBorrador, AlmacenamientoLocalArchivosBorrador>();
+        }
+    }
+
+    private static void RegistrarMensajeria(
+        IServiceCollection services,
+        IConfiguration? configuration)
+    {
+        var opciones = configuration is not null
+            ? OpcionesMensajeria.Leer(configuration)
+            : new OpcionesMensajeria();
+
+        services.AddSingleton(opciones);
+
+        if (opciones.Habilitada)
+        {
+            services.AddMassTransit(bus =>
+            {
+                bus.UsingRabbitMq((_, cfg) =>
+                {
+                    cfg.Host(opciones.Host, opciones.Puerto, opciones.VirtualHost, host =>
+                    {
+                        host.Username(opciones.Usuario);
+                        host.Password(opciones.Contrasena);
+                    });
+
+                    cfg.Message<EvaluadoresAsignadosAPostulacionMensaje>(m =>
+                        m.SetEntityName(RutasMensajeriaComite.ExchangeEvaluadoresAsignados));
+                    cfg.Message<EvaluacionCompletadaMensaje>(m =>
+                        m.SetEntityName(RutasMensajeriaComite.ExchangeEvaluacionCompletada));
+                    cfg.Message<AsignacionEvaluacionDesasignadaPorConflictoMensaje>(m =>
+                        m.SetEntityName(RutasMensajeriaComite.ExchangeAsignacionDesasignadaPorConflicto));
+                });
+            });
+
+            services.AddScoped<IPublicadorEventosPostulacion, PublicadorEventosPostulacionMassTransit>();
+            services.AddScoped<IPublicadorEventosComite, PublicadorEventosComiteMassTransit>();
+        }
+        else
+        {
+            services.AddScoped<IPublicadorEventosPostulacion, PublicadorEventosPostulacionSinOperacion>();
+            services.AddScoped<IPublicadorEventosComite, PublicadorEventosComiteSinOperacion>();
+        }
     }
 
     private static TimeSpan ResolverTimeout(int timeoutSegundos)

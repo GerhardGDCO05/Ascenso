@@ -1,0 +1,65 @@
+namespace Ascenso.Programas.Application.Programas.DTOs;
+
+public sealed record PoliticaCoberturaInternaDto(
+    string Modalidad,
+    decimal PorcentajeCobertura,
+    decimal MontoFijoPeriodo,
+    string Moneda);
+
+public sealed record CondicionesPermanenciaInternaDto(
+    decimal PromedioMinimoRenovacion,
+    int MateriasMinimasAprobadas,
+    int MaximoMateriasReprobadas,
+    int HorasServicioPorPeriodo,
+    string ConsecuenciaIncumplimiento);
+
+public sealed record CostoMatriculaInternoDto(
+    Guid CostoMatriculaReferenciaId,
+    Guid CarreraId,
+    Guid PeriodoAcademicoId,
+    decimal MontoReferenciaMatricula,
+    string Moneda,
+    int NumeroVersion,
+    DateOnly FechaVigenciaDesde,
+    DateOnly? FechaVigenciaHasta,
+    string Estado);
+
+public sealed record ConvenioInternoDto(
+    Guid UniversidadAliadaId,
+    Guid ConvenioId,
+    string Estado,
+    DateOnly FechaFin);
+
+public sealed record CondicionesProgramaInternoDto(
+    Guid ProgramaBecaId,
+    string Codigo,
+    string Nombre,
+    int DuracionPeriodos,
+    bool PermiteAcumulacion,
+    bool RequiereCompromisoFirmado,
+    string Estado,
+    Guid CarreraId,
+    Guid PeriodoAcademicoId,
+    Guid UniversidadAliadaId,
+    PoliticaCoberturaInternaDto PoliticaCobertura,
+    CondicionesPermanenciaInternaDto CondicionesPermanencia,
+    CostoMatriculaInternoDto CostoMatricula,
+    ConvenioInternoDto Convenio);
+
+public sealed record DisponibilidadProgramaInternaDto(
+    Guid ProgramaBecaId,
+    string Moneda,
+    decimal PresupuestoDisponible,
+    decimal ComprometidoRenovacionesPendientes,
+    int CuposDisponibles);
+
+public sealed record ReservaPresupuestoInternaDto(
+    Guid ReservaId,
+    string Estado,
+    decimal Monto,
+    int Cupos,
+    DateTimeOffset ExpiraEn);
+
+public sealed record ResultadoOperacionInternaDto<T>(
+    T Datos,
+    bool EsReintento);

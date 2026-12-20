@@ -4,6 +4,13 @@ using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerAsignacion
 using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerCargaEvaluadoresComite;
 using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerExcepcionEvaluadorUnico;
 using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerMisAsignaciones;
+using Ascenso.Postulaciones.Application.Borradores.Comandos.CargarDocumentoBorrador;
+using Ascenso.Postulaciones.Application.Borradores.Comandos.EliminarDocumentoBorrador;
+using Ascenso.Postulaciones.Application.Borradores.Comandos.IniciarORetomarBorrador;
+using Ascenso.Postulaciones.Application.Borradores.Consultas.ListarMisBorradores;
+using Ascenso.Postulaciones.Application.Borradores.Consultas.ObtenerMiBorrador;
+using Ascenso.Postulaciones.Application.Borradores.Consultas.ObtenerPrevisualizacionDocumento;
+using Ascenso.Postulaciones.Application.Borradores.Consultas.ObtenerResumenPrevioEnvio;
 using Ascenso.Postulaciones.Application.Comites.Comandos.AgregarMiembroComite;
 using Ascenso.Postulaciones.Application.Comites.Comandos.CrearComiteEvaluador;
 using Ascenso.Postulaciones.Application.Comites.Comandos.DesvincularMiembroComite;
@@ -23,6 +30,8 @@ using Ascenso.Postulaciones.Application.Consolidacion.Consultas.ObtenerRankingCo
 using Ascenso.Postulaciones.Application.Consolidacion.Consultas.ObtenerResultadoConsolidadoPostulacion;
 using Ascenso.Postulaciones.Application.Consolidacion.Interfaces;
 using Ascenso.Postulaciones.Application.Consolidacion.Servicios;
+using Ascenso.Postulaciones.Application.Convocatorias.Consultas.ConsultarConvocatoriasAbiertas;
+using Ascenso.Postulaciones.Application.Convocatorias.Consultas.ObtenerConvocatoriaPublica;
 using Ascenso.Postulaciones.Application.Evaluaciones.Comandos.EnviarEvaluacionDefinitiva;
 using Ascenso.Postulaciones.Application.Evaluaciones.Comandos.GuardarBorradorEvaluacion;
 using Ascenso.Postulaciones.Application.Evaluaciones.Consultas.ObtenerEvaluacionesCoevaluadoresPostulacion;
@@ -37,6 +46,17 @@ using Ascenso.Postulaciones.Application.ListaEspera.Consultas.ObtenerListaEspera
 using Ascenso.Postulaciones.Application.ListaEspera.Consultas.ObtenerSiguienteCandidatoListaEspera;
 using Ascenso.Postulaciones.Application.ListaEspera.Interfaces;
 using Ascenso.Postulaciones.Application.ListaEspera.Servicios;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.AnularElegibilidad;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.AprobarDocumentoPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.EnviarPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.ReabrirSubsanacionDocumental;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.RechazarDocumentoPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.RetirarPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.SubsanarDocumentoPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.VencerSubsanacionDocumentos;
+using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ListarMisPostulaciones;
+using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerMiPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerVerificacionElegibilidad;
 using Ascenso.Postulaciones.Application.Postulantes.Comandos.ActualizarPerfilSocioeconomico;
 using Ascenso.Postulaciones.Application.Postulantes.Comandos.RegistrarPostulante;
 using Ascenso.Postulaciones.Application.Postulantes.Consultas.ObtenerMiPerfil;
@@ -83,6 +103,14 @@ public static class DependencyInjection
         services.AddScoped<ObtenerMisAsignacionesQueryHandler>();
         services.AddScoped<AutorizarExcepcionEvaluadorUnicoCommandHandler>();
         services.AddScoped<ObtenerExcepcionEvaluadorUnicoQueryHandler>();
+        services.AddScoped<ConsultarConvocatoriasAbiertasQueryHandler>();
+        services.AddScoped<ObtenerConvocatoriaPublicaQueryHandler>();
+        services.AddScoped<IniciarORetomarBorradorCommandHandler>();
+        services.AddScoped<CargarDocumentoBorradorCommandHandler>();
+        services.AddScoped<EliminarDocumentoBorradorCommandHandler>();
+        services.AddScoped<ListarMisBorradoresQueryHandler>();
+        services.AddScoped<ObtenerMiBorradorQueryHandler>();
+        services.AddScoped<ObtenerPrevisualizacionDocumentoQueryHandler>();
         services.AddScoped<IBloqueadorRubricaEvaluacion, BloqueadorRubricaEvaluacionAdapter>();
         services.AddScoped<GuardarBorradorEvaluacionCommandHandler>();
         services.AddScoped<EnviarEvaluacionDefinitivaCommandHandler>();
@@ -108,6 +136,18 @@ public static class DependencyInjection
         services.AddScoped<AsignarDelegadoConflictoInteresCommandHandler>();
         services.AddScoped<ObtenerConflictosInteresPostulacionQueryHandler>();
         services.AddScoped<ListarConflictosInteresQueryHandler>();
+        services.AddScoped<ObtenerResumenPrevioEnvioQueryHandler>();
+        services.AddScoped<EnviarPostulacionCommandHandler>();
+        services.AddScoped<AnularElegibilidadCommandHandler>();
+        services.AddScoped<RetirarPostulacionCommandHandler>();
+        services.AddScoped<AprobarDocumentoPostulacionCommandHandler>();
+        services.AddScoped<RechazarDocumentoPostulacionCommandHandler>();
+        services.AddScoped<SubsanarDocumentoPostulacionCommandHandler>();
+        services.AddScoped<ReabrirSubsanacionDocumentalCommandHandler>();
+        services.AddScoped<VencerSubsanacionDocumentosCommandHandler>();
+        services.AddScoped<ListarMisPostulacionesQueryHandler>();
+        services.AddScoped<ObtenerMiPostulacionQueryHandler>();
+        services.AddScoped<ObtenerVerificacionElegibilidadQueryHandler>();
 
         return services;
     }

@@ -14,7 +14,11 @@ internal sealed class ReservaPresupuestariaConfiguracion : IEntityTypeConfigurat
             tabla.HasCheckConstraint(
                 "ck_reserva_presupuestaria_estado_valido",
                 $"estado IN ({ConfiguracionPersistencia.ValoresSql<EstadoReservaPresupuestaria>()})");
+            tabla.HasCheckConstraint(
+                "ck_reserva_presupuestaria_tipo_valido",
+                $"tipo_reserva IN ({ConfiguracionPersistencia.ValoresSql<TipoReservaPresupuestaria>()})");
             tabla.HasCheckConstraint("ck_reserva_presupuestaria_monto_positivo", "monto > 0");
+            tabla.HasCheckConstraint("ck_reserva_presupuestaria_cupos_no_negativo", "cupos >= 0");
         });
 
         builder.HasKey(reserva => reserva.Id).HasName("pk_reservas_presupuestarias");
@@ -24,6 +28,13 @@ internal sealed class ReservaPresupuestariaConfiguracion : IEntityTypeConfigurat
         builder.Property(reserva => reserva.ProgramaBecaId)
             .HasColumnName("programa_beca_id")
             .HasColumnType("uuid")
+            .IsRequired();
+
+        builder.Property(reserva => reserva.TipoReserva)
+            .HasColumnName("tipo_reserva")
+            .ComoCodigoEnum()
+            .HasMaxLength(20)
+            .HasDefaultValue(TipoReservaPresupuestaria.OfertaBeca)
             .IsRequired();
 
         builder.Property(reserva => reserva.ReferenciaExternaId)
@@ -38,6 +49,11 @@ internal sealed class ReservaPresupuestariaConfiguracion : IEntityTypeConfigurat
 
         builder.Property(reserva => reserva.Monto)
             .ComoDinero("monto")
+            .IsRequired();
+
+        builder.Property(reserva => reserva.Cupos)
+            .HasColumnName("cupos")
+            .HasDefaultValue(1)
             .IsRequired();
 
         builder.Property(reserva => reserva.Moneda)
@@ -63,6 +79,11 @@ internal sealed class ReservaPresupuestariaConfiguracion : IEntityTypeConfigurat
 
         builder.Property(reserva => reserva.FechaReserva)
             .HasColumnName("fecha_reserva")
+            .HasColumnType("timestamptz")
+            .IsRequired();
+
+        builder.Property(reserva => reserva.ExpiraEn)
+            .HasColumnName("expira_en")
             .HasColumnType("timestamptz")
             .IsRequired();
 

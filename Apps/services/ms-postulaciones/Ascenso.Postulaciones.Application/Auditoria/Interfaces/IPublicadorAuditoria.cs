@@ -14,4 +14,12 @@ public interface IPublicadorAuditoria
     Task PublicarDelegadoConflictoAsignadoAsync(
         EventoDelegadoConflictoAsignado evento,
         CancellationToken cancellationToken = default);
+
+    Task PublicarPostulacionRecibidaAsync(
+        EventoAuditoriaPostulacionRecibida evento,
+        CancellationToken cancellationToken = default);
+
+    Task PublicarRevisionDocumentalAsync(
+        EventoAuditoriaRevisionDocumental evento,
+        CancellationToken cancellationToken = default);
 }

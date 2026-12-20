@@ -1,0 +1,2385 @@
+{
+  "asyncapi": "3.0.0",
+  "info": {
+    "title": "Eventos publicados por MS-BEC",
+    "version": "1.0.0",
+    "description": "Contratos de salida implementados por MS-BEC sobre MassTransit/RabbitMQ con Outbox local. Entrega al menos una vez; consumidores deduplican por eventId. La aceptación por MS-PLT y MS-AUD sigue pendiente."
+  },
+  "defaultContentType": "application/json",
+  "channels": {
+    "HechoHistorialBecario": {
+      "address": "Ascenso.Becas:HechoHistorialBecario",
+      "messages": {
+        "HechoHistorialBecario": {
+          "$ref": "#/components/messages/HechoHistorialBecario"
+        }
+      }
+    },
+    "PausaBecaSolicitada": {
+      "address": "Ascenso.Becas:PausaBecaSolicitada",
+      "messages": {
+        "PausaBecaSolicitada": {
+          "$ref": "#/components/messages/PausaBecaSolicitada"
+        }
+      }
+    },
+    "PausaBecaAprobada": {
+      "address": "Ascenso.Becas:PausaBecaAprobada",
+      "messages": {
+        "PausaBecaAprobada": {
+          "$ref": "#/components/messages/PausaBecaAprobada"
+        }
+      }
+    },
+    "BecaReactivadaTrasPausa": {
+      "address": "Ascenso.Becas:BecaReactivadaTrasPausa",
+      "messages": {
+        "BecaReactivadaTrasPausa": {
+          "$ref": "#/components/messages/BecaReactivadaTrasPausa"
+        }
+      }
+    },
+    "RenovacionBecaSolicitada": {
+      "address": "Ascenso.Becas:RenovacionBecaSolicitada",
+      "messages": {
+        "RenovacionBecaSolicitada": {
+          "$ref": "#/components/messages/RenovacionBecaSolicitada"
+        }
+      }
+    },
+    "RenovacionBecaAprobada": {
+      "address": "Ascenso.Becas:RenovacionBecaAprobada",
+      "messages": {
+        "RenovacionBecaAprobada": {
+          "$ref": "#/components/messages/RenovacionBecaAprobada"
+        }
+      }
+    },
+    "BecaActivadaNuevoPeriodo": {
+      "address": "Ascenso.Becas:BecaActivadaNuevoPeriodo",
+      "messages": {
+        "BecaActivadaNuevoPeriodo": {
+          "$ref": "#/components/messages/BecaActivadaNuevoPeriodo"
+        }
+      }
+    },
+    "BecaConcluidaPorVencimientoRenovacion": {
+      "address": "Ascenso.Becas:BecaConcluidaPorVencimientoRenovacion",
+      "messages": {
+        "BecaConcluidaPorVencimientoRenovacion": {
+          "$ref": "#/components/messages/BecaConcluidaPorVencimientoRenovacion"
+        }
+      }
+    },
+    "DesembolsosBecaSuspendidos": {
+      "address": "Ascenso.Becas:DesembolsosBecaSuspendidos",
+      "messages": {
+        "DesembolsosBecaSuspendidos": {
+          "$ref": "#/components/messages/DesembolsosBecaSuspendidos"
+        }
+      }
+    },
+    "DesembolsosBecaReanudados": {
+      "address": "Ascenso.Becas:DesembolsosBecaReanudados",
+      "messages": {
+        "DesembolsosBecaReanudados": {
+          "$ref": "#/components/messages/DesembolsosBecaReanudados"
+        }
+      }
+    },
+    "BecaRevocadaDefinitivamente": {
+      "address": "Ascenso.Becas:BecaRevocadaDefinitivamente",
+      "messages": {
+        "BecaRevocadaDefinitivamente": {
+          "$ref": "#/components/messages/BecaRevocadaDefinitivamente"
+        }
+      }
+    },
+    "DesembolsoProgramado": {
+      "address": "Ascenso.Becas:DesembolsoProgramado",
+      "messages": {
+        "DesembolsoProgramado": {
+          "$ref": "#/components/messages/DesembolsoProgramado"
+        }
+      }
+    },
+    "DesembolsoConfirmadoConOTP": {
+      "address": "Ascenso.Becas:DesembolsoConfirmadoConOTP",
+      "messages": {
+        "DesembolsoConfirmadoConOTP": {
+          "$ref": "#/components/messages/DesembolsoConfirmadoConOTP"
+        }
+      }
+    },
+    "DesembolsoFallido": {
+      "address": "Ascenso.Becas:DesembolsoFallido",
+      "messages": {
+        "DesembolsoFallido": {
+          "$ref": "#/components/messages/DesembolsoFallido"
+        }
+      }
+    },
+    "DesembolsoDevuelto": {
+      "address": "Ascenso.Becas:DesembolsoDevuelto",
+      "messages": {
+        "DesembolsoDevuelto": {
+          "$ref": "#/components/messages/DesembolsoDevuelto"
+        }
+      }
+    },
+    "DesembolsoReintentado": {
+      "address": "Ascenso.Becas:DesembolsoReintentado",
+      "messages": {
+        "DesembolsoReintentado": {
+          "$ref": "#/components/messages/DesembolsoReintentado"
+        }
+      }
+    },
+    "DesembolsoCancelado": {
+      "address": "Ascenso.Becas:DesembolsoCancelado",
+      "messages": {
+        "DesembolsoCancelado": {
+          "$ref": "#/components/messages/DesembolsoCancelado"
+        }
+      }
+    },
+    "OfertaBecaEmitida": {
+      "address": "Ascenso.Becas:OfertaBecaEmitida",
+      "messages": {
+        "OfertaBecaEmitida": {
+          "$ref": "#/components/messages/OfertaBecaEmitida"
+        }
+      }
+    },
+    "BecaActivada": {
+      "address": "Ascenso.Becas:BecaActivada",
+      "messages": {
+        "BecaActivada": {
+          "$ref": "#/components/messages/BecaActivada"
+        }
+      }
+    },
+    "OfertaBecaRechazada": {
+      "address": "Ascenso.Becas:OfertaBecaRechazada",
+      "messages": {
+        "OfertaBecaRechazada": {
+          "$ref": "#/components/messages/OfertaBecaRechazada"
+        }
+      }
+    },
+    "OfertaBecaAnulada": {
+      "address": "Ascenso.Becas:OfertaBecaAnulada",
+      "messages": {
+        "OfertaBecaAnulada": {
+          "$ref": "#/components/messages/OfertaBecaAnulada"
+        }
+      }
+    },
+    "OfertaBecaExpirada": {
+      "address": "Ascenso.Becas:OfertaBecaExpirada",
+      "messages": {
+        "OfertaBecaExpirada": {
+          "$ref": "#/components/messages/OfertaBecaExpirada"
+        }
+      }
+    },
+    "CompromisoBecarioCargado": {
+      "address": "Ascenso.Becas:CompromisoBecarioCargado",
+      "messages": {
+        "CompromisoBecarioCargado": {
+          "$ref": "#/components/messages/CompromisoBecarioCargado"
+        }
+      }
+    },
+    "CompromisoBecarioAprobado": {
+      "address": "Ascenso.Becas:CompromisoBecarioAprobado",
+      "messages": {
+        "CompromisoBecarioAprobado": {
+          "$ref": "#/components/messages/CompromisoBecarioAprobado"
+        }
+      }
+    },
+    "CompromisoBecarioRechazado": {
+      "address": "Ascenso.Becas:CompromisoBecarioRechazado",
+      "messages": {
+        "CompromisoBecarioRechazado": {
+          "$ref": "#/components/messages/CompromisoBecarioRechazado"
+        }
+      }
+    },
+    "ReporteAcademicoEntregado": {
+      "address": "Ascenso.Becas:ReporteAcademicoEntregado",
+      "messages": {
+        "ReporteAcademicoEntregado": {
+          "$ref": "#/components/messages/ReporteAcademicoEntregado"
+        }
+      }
+    },
+    "AlertaReporteAcademicoTardio": {
+      "address": "Ascenso.Becas:AlertaReporteAcademicoTardio",
+      "messages": {
+        "AlertaReporteAcademicoTardio": {
+          "$ref": "#/components/messages/AlertaReporteAcademicoTardio"
+        }
+      }
+    },
+    "EvaluacionPermanenciaRegistrada": {
+      "address": "Ascenso.Becas:EvaluacionPermanenciaRegistrada",
+      "messages": {
+        "EvaluacionPermanenciaRegistrada": {
+          "$ref": "#/components/messages/EvaluacionPermanenciaRegistrada"
+        }
+      }
+    },
+    "ConsecuenciaPermanenciaAplicada": {
+      "address": "Ascenso.Becas:ConsecuenciaPermanenciaAplicada",
+      "messages": {
+        "ConsecuenciaPermanenciaAplicada": {
+          "$ref": "#/components/messages/ConsecuenciaPermanenciaAplicada"
+        }
+      }
+    }
+  },
+  "operations": {
+    "publicarHechoHistorialBecario": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/HechoHistorialBecario"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/HechoHistorialBecario/messages/HechoHistorialBecario"
+        }
+      ]
+    },
+    "publicarPausaBecaSolicitada": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/PausaBecaSolicitada"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/PausaBecaSolicitada/messages/PausaBecaSolicitada"
+        }
+      ]
+    },
+    "publicarPausaBecaAprobada": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/PausaBecaAprobada"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/PausaBecaAprobada/messages/PausaBecaAprobada"
+        }
+      ]
+    },
+    "publicarBecaReactivadaTrasPausa": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/BecaReactivadaTrasPausa"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/BecaReactivadaTrasPausa/messages/BecaReactivadaTrasPausa"
+        }
+      ]
+    },
+    "publicarRenovacionBecaSolicitada": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/RenovacionBecaSolicitada"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/RenovacionBecaSolicitada/messages/RenovacionBecaSolicitada"
+        }
+      ]
+    },
+    "publicarRenovacionBecaAprobada": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/RenovacionBecaAprobada"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/RenovacionBecaAprobada/messages/RenovacionBecaAprobada"
+        }
+      ]
+    },
+    "publicarBecaActivadaNuevoPeriodo": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/BecaActivadaNuevoPeriodo"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/BecaActivadaNuevoPeriodo/messages/BecaActivadaNuevoPeriodo"
+        }
+      ]
+    },
+    "publicarBecaConcluidaPorVencimientoRenovacion": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/BecaConcluidaPorVencimientoRenovacion"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/BecaConcluidaPorVencimientoRenovacion/messages/BecaConcluidaPorVencimientoRenovacion"
+        }
+      ]
+    },
+    "publicarDesembolsosBecaSuspendidos": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/DesembolsosBecaSuspendidos"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/DesembolsosBecaSuspendidos/messages/DesembolsosBecaSuspendidos"
+        }
+      ]
+    },
+    "publicarDesembolsosBecaReanudados": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/DesembolsosBecaReanudados"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/DesembolsosBecaReanudados/messages/DesembolsosBecaReanudados"
+        }
+      ]
+    },
+    "publicarBecaRevocadaDefinitivamente": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/BecaRevocadaDefinitivamente"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/BecaRevocadaDefinitivamente/messages/BecaRevocadaDefinitivamente"
+        }
+      ]
+    },
+    "publicarDesembolsoProgramado": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/DesembolsoProgramado"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/DesembolsoProgramado/messages/DesembolsoProgramado"
+        }
+      ]
+    },
+    "publicarDesembolsoConfirmadoConOTP": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/DesembolsoConfirmadoConOTP"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/DesembolsoConfirmadoConOTP/messages/DesembolsoConfirmadoConOTP"
+        }
+      ]
+    },
+    "publicarDesembolsoFallido": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/DesembolsoFallido"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/DesembolsoFallido/messages/DesembolsoFallido"
+        }
+      ]
+    },
+    "publicarDesembolsoDevuelto": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/DesembolsoDevuelto"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/DesembolsoDevuelto/messages/DesembolsoDevuelto"
+        }
+      ]
+    },
+    "publicarDesembolsoReintentado": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/DesembolsoReintentado"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/DesembolsoReintentado/messages/DesembolsoReintentado"
+        }
+      ]
+    },
+    "publicarDesembolsoCancelado": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/DesembolsoCancelado"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/DesembolsoCancelado/messages/DesembolsoCancelado"
+        }
+      ]
+    },
+    "publicarOfertaBecaEmitida": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/OfertaBecaEmitida"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/OfertaBecaEmitida/messages/OfertaBecaEmitida"
+        }
+      ]
+    },
+    "publicarBecaActivada": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/BecaActivada"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/BecaActivada/messages/BecaActivada"
+        }
+      ]
+    },
+    "publicarOfertaBecaRechazada": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/OfertaBecaRechazada"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/OfertaBecaRechazada/messages/OfertaBecaRechazada"
+        }
+      ]
+    },
+    "publicarOfertaBecaAnulada": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/OfertaBecaAnulada"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/OfertaBecaAnulada/messages/OfertaBecaAnulada"
+        }
+      ]
+    },
+    "publicarOfertaBecaExpirada": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/OfertaBecaExpirada"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/OfertaBecaExpirada/messages/OfertaBecaExpirada"
+        }
+      ]
+    },
+    "publicarCompromisoBecarioCargado": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/CompromisoBecarioCargado"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/CompromisoBecarioCargado/messages/CompromisoBecarioCargado"
+        }
+      ]
+    },
+    "publicarCompromisoBecarioAprobado": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/CompromisoBecarioAprobado"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/CompromisoBecarioAprobado/messages/CompromisoBecarioAprobado"
+        }
+      ]
+    },
+    "publicarCompromisoBecarioRechazado": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/CompromisoBecarioRechazado"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/CompromisoBecarioRechazado/messages/CompromisoBecarioRechazado"
+        }
+      ]
+    },
+    "publicarReporteAcademicoEntregado": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/ReporteAcademicoEntregado"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/ReporteAcademicoEntregado/messages/ReporteAcademicoEntregado"
+        }
+      ]
+    },
+    "publicarAlertaReporteAcademicoTardio": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/AlertaReporteAcademicoTardio"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/AlertaReporteAcademicoTardio/messages/AlertaReporteAcademicoTardio"
+        }
+      ]
+    },
+    "publicarEvaluacionPermanenciaRegistrada": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/EvaluacionPermanenciaRegistrada"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/EvaluacionPermanenciaRegistrada/messages/EvaluacionPermanenciaRegistrada"
+        }
+      ]
+    },
+    "publicarConsecuenciaPermanenciaAplicada": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/ConsecuenciaPermanenciaAplicada"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/ConsecuenciaPermanenciaAplicada/messages/ConsecuenciaPermanenciaAplicada"
+        }
+      ]
+    }
+  },
+  "components": {
+    "messages": {
+      "HechoHistorialBecario": {
+        "name": "HechoHistorialBecario",
+        "title": "HechoHistorialBecario",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoHechoHistorialBecario"
+        }
+      },
+      "PausaBecaSolicitada": {
+        "name": "PausaBecaSolicitada",
+        "title": "PausaBecaSolicitada",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoPausaBecaSolicitada"
+        }
+      },
+      "PausaBecaAprobada": {
+        "name": "PausaBecaAprobada",
+        "title": "PausaBecaAprobada",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoPausaBecaAprobada"
+        }
+      },
+      "BecaReactivadaTrasPausa": {
+        "name": "BecaReactivadaTrasPausa",
+        "title": "BecaReactivadaTrasPausa",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoBecaReactivadaTrasPausa"
+        }
+      },
+      "RenovacionBecaSolicitada": {
+        "name": "RenovacionBecaSolicitada",
+        "title": "RenovacionBecaSolicitada",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoRenovacionBecaSolicitada"
+        }
+      },
+      "RenovacionBecaAprobada": {
+        "name": "RenovacionBecaAprobada",
+        "title": "RenovacionBecaAprobada",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoRenovacionBecaAprobada"
+        }
+      },
+      "BecaActivadaNuevoPeriodo": {
+        "name": "BecaActivadaNuevoPeriodo",
+        "title": "BecaActivadaNuevoPeriodo",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoBecaActivadaNuevoPeriodo"
+        }
+      },
+      "BecaConcluidaPorVencimientoRenovacion": {
+        "name": "BecaConcluidaPorVencimientoRenovacion",
+        "title": "BecaConcluidaPorVencimientoRenovacion",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoBecaConcluidaPorVencimientoRenovacion"
+        }
+      },
+      "DesembolsosBecaSuspendidos": {
+        "name": "DesembolsosBecaSuspendidos",
+        "title": "DesembolsosBecaSuspendidos",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoDesembolsosBecaSuspendidos"
+        }
+      },
+      "DesembolsosBecaReanudados": {
+        "name": "DesembolsosBecaReanudados",
+        "title": "DesembolsosBecaReanudados",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoDesembolsosBecaReanudados"
+        }
+      },
+      "BecaRevocadaDefinitivamente": {
+        "name": "BecaRevocadaDefinitivamente",
+        "title": "BecaRevocadaDefinitivamente",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoBecaRevocadaDefinitivamente"
+        }
+      },
+      "DesembolsoProgramado": {
+        "name": "DesembolsoProgramado",
+        "title": "DesembolsoProgramado",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoDesembolsoProgramado"
+        }
+      },
+      "DesembolsoConfirmadoConOTP": {
+        "name": "DesembolsoConfirmadoConOTP",
+        "title": "DesembolsoConfirmadoConOTP",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoDesembolsoConfirmadoConOTP"
+        }
+      },
+      "DesembolsoFallido": {
+        "name": "DesembolsoFallido",
+        "title": "DesembolsoFallido",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoDesembolsoFallido"
+        }
+      },
+      "DesembolsoDevuelto": {
+        "name": "DesembolsoDevuelto",
+        "title": "DesembolsoDevuelto",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoDesembolsoDevuelto"
+        }
+      },
+      "DesembolsoReintentado": {
+        "name": "DesembolsoReintentado",
+        "title": "DesembolsoReintentado",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoDesembolsoReintentado"
+        }
+      },
+      "DesembolsoCancelado": {
+        "name": "DesembolsoCancelado",
+        "title": "DesembolsoCancelado",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoDesembolsoCancelado"
+        }
+      },
+      "OfertaBecaEmitida": {
+        "name": "OfertaBecaEmitida",
+        "title": "OfertaBecaEmitida",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoOfertaBecaEmitida"
+        }
+      },
+      "BecaActivada": {
+        "name": "BecaActivada",
+        "title": "BecaActivada",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoBecaActivada"
+        }
+      },
+      "OfertaBecaRechazada": {
+        "name": "OfertaBecaRechazada",
+        "title": "OfertaBecaRechazada",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoOfertaBecaRechazada"
+        }
+      },
+      "OfertaBecaAnulada": {
+        "name": "OfertaBecaAnulada",
+        "title": "OfertaBecaAnulada",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoOfertaBecaAnulada"
+        }
+      },
+      "OfertaBecaExpirada": {
+        "name": "OfertaBecaExpirada",
+        "title": "OfertaBecaExpirada",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoOfertaBecaExpirada"
+        }
+      },
+      "CompromisoBecarioCargado": {
+        "name": "CompromisoBecarioCargado",
+        "title": "CompromisoBecarioCargado",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoCompromisoBecarioCargado"
+        }
+      },
+      "CompromisoBecarioAprobado": {
+        "name": "CompromisoBecarioAprobado",
+        "title": "CompromisoBecarioAprobado",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoCompromisoBecarioAprobado"
+        }
+      },
+      "CompromisoBecarioRechazado": {
+        "name": "CompromisoBecarioRechazado",
+        "title": "CompromisoBecarioRechazado",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoCompromisoBecarioRechazado"
+        }
+      },
+      "ReporteAcademicoEntregado": {
+        "name": "ReporteAcademicoEntregado",
+        "title": "ReporteAcademicoEntregado",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoReporteAcademicoEntregado"
+        }
+      },
+      "AlertaReporteAcademicoTardio": {
+        "name": "AlertaReporteAcademicoTardio",
+        "title": "AlertaReporteAcademicoTardio",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoAlertaReporteAcademicoTardio"
+        }
+      },
+      "EvaluacionPermanenciaRegistrada": {
+        "name": "EvaluacionPermanenciaRegistrada",
+        "title": "EvaluacionPermanenciaRegistrada",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoEvaluacionPermanenciaRegistrada"
+        }
+      },
+      "ConsecuenciaPermanenciaAplicada": {
+        "name": "ConsecuenciaPermanenciaAplicada",
+        "title": "ConsecuenciaPermanenciaAplicada",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoConsecuenciaPermanenciaAplicada"
+        }
+      }
+    },
+    "schemas": {
+      "EventoIntegracionBase": {
+        "type": "object",
+        "required": [
+          "eventId",
+          "occurredAt",
+          "correlationId",
+          "producer",
+          "aggregateId",
+          "aggregateVersion"
+        ],
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "producer": {
+            "type": "string",
+            "enum": [
+              "ms-bec"
+            ]
+          },
+          "aggregateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "aggregateVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "accionEsperada": {
+            "type": "string",
+            "description": "Código controlado, presente solo en hitos dirigidos a comunicación."
+          }
+        }
+      },
+      "HechoHistorialBecario": {
+        "type": "object",
+        "required": [
+          "historialId",
+          "postulanteEstudianteId",
+          "cadenaBecaId",
+          "becaId",
+          "programaBecaId",
+          "periodoAcademicoId",
+          "tipoEntidad",
+          "entidadReferenciaId",
+          "estadoNuevo",
+          "usuarioAutorId",
+          "motivoJustificado",
+          "tieneJustificacionDetallada",
+          "estadoTerminalIrreversible"
+        ],
+        "properties": {
+          "historialId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "postulanteEstudianteId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cadenaBecaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "programaBecaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoAcademicoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tipoEntidad": {
+            "type": "string"
+          },
+          "entidadReferenciaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "estadoAnterior": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estadoNuevo": {
+            "type": "string"
+          },
+          "usuarioAutorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "motivoJustificado": {
+            "type": "string"
+          },
+          "tieneJustificacionDetallada": {
+            "type": "boolean"
+          },
+          "autorizacionOtpId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "estadoTerminalIrreversible": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EventoHechoHistorialBecario": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/HechoHistorialBecario"
+              }
+            }
+          }
+        ]
+      },
+      "PausaBecaSolicitada": {
+        "type": "object",
+        "required": [
+          "pausaId",
+          "becaId",
+          "tipoPausa",
+          "duracionPeriodosSolicitada",
+          "fechaInicio",
+          "fechaFinEstimada"
+        ],
+        "properties": {
+          "pausaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tipoPausa": {
+            "type": "string"
+          },
+          "duracionPeriodosSolicitada": {
+            "type": "integer"
+          },
+          "fechaInicio": {
+            "type": "string",
+            "format": "date"
+          },
+          "fechaFinEstimada": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "EventoPausaBecaSolicitada": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload",
+              "accionEsperada"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/PausaBecaSolicitada"
+              },
+              "accionEsperada": {
+                "type": "string",
+                "enum": [
+                  "ESPERAR_EVALUACION"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "PausaBecaAprobada": {
+        "type": "object",
+        "required": [
+          "pausaId",
+          "becaId",
+          "suspensionId",
+          "fechaRevisionObligatoria"
+        ],
+        "properties": {
+          "pausaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "suspensionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fechaRevisionObligatoria": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "EventoPausaBecaAprobada": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload",
+              "accionEsperada"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/PausaBecaAprobada"
+              },
+              "accionEsperada": {
+                "type": "string",
+                "enum": [
+                  "CUMPLIR_REQUISITOS_REACTIVACION"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "BecaReactivadaTrasPausa": {
+        "type": "object",
+        "required": [
+          "pausaId",
+          "becaId",
+          "suspensionId",
+          "reporteAcademicoId",
+          "evaluacionPermanenciaId"
+        ],
+        "properties": {
+          "pausaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "suspensionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reporteAcademicoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "evaluacionPermanenciaId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "EventoBecaReactivadaTrasPausa": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload",
+              "accionEsperada"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/BecaReactivadaTrasPausa"
+              },
+              "accionEsperada": {
+                "type": "string",
+                "enum": [
+                  "NINGUNA"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "RenovacionBecaSolicitada": {
+        "type": "object",
+        "required": [
+          "solicitudRenovacionId",
+          "becaId",
+          "periodoOrigenId",
+          "periodoSolicitadoId"
+        ],
+        "properties": {
+          "solicitudRenovacionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoOrigenId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoSolicitadoId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "EventoRenovacionBecaSolicitada": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload",
+              "accionEsperada"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/RenovacionBecaSolicitada"
+              },
+              "accionEsperada": {
+                "type": "string",
+                "enum": [
+                  "ESPERAR_EVALUACION"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "RenovacionBecaAprobada": {
+        "type": "object",
+        "required": [
+          "solicitudRenovacionId",
+          "becaAnteriorId",
+          "becaSucesoraId",
+          "cadenaBecaId",
+          "periodoOrigenId",
+          "periodoNuevoId"
+        ],
+        "properties": {
+          "solicitudRenovacionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "becaAnteriorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "becaSucesoraId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cadenaBecaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoOrigenId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoNuevoId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "EventoRenovacionBecaAprobada": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload",
+              "accionEsperada"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/RenovacionBecaAprobada"
+              },
+              "accionEsperada": {
+                "type": "string",
+                "enum": [
+                  "NINGUNA"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "BecaActivadaNuevoPeriodo": {
+        "type": "object",
+        "required": [
+          "becaId",
+          "becaAnteriorId",
+          "cadenaBecaId",
+          "periodoNuevoId"
+        ],
+        "properties": {
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "becaAnteriorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cadenaBecaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoNuevoId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "EventoBecaActivadaNuevoPeriodo": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload",
+              "accionEsperada"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/BecaActivadaNuevoPeriodo"
+              },
+              "accionEsperada": {
+                "type": "string",
+                "enum": [
+                  "REVISAR_CONDICIONES_NUEVO_PERIODO"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "BecaConcluidaPorVencimientoRenovacion": {
+        "type": "object",
+        "required": [
+          "becaId",
+          "cadenaBecaId",
+          "programaBecaId",
+          "periodoOrigenId",
+          "periodoSolicitadoId"
+        ],
+        "properties": {
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cadenaBecaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "programaBecaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoOrigenId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoSolicitadoId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "EventoBecaConcluidaPorVencimientoRenovacion": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/BecaConcluidaPorVencimientoRenovacion"
+              }
+            }
+          }
+        ]
+      },
+      "DesembolsosBecaSuspendidos": {
+        "type": "object",
+        "required": [
+          "becaId",
+          "suspensionId",
+          "programaBecaId",
+          "periodoAcademicoId",
+          "saldoPendiente"
+        ],
+        "properties": {
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "suspensionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "programaBecaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoAcademicoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "saldoPendiente": {
+            "type": "number"
+          },
+          "fechaRevisionProgramada": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "EventoDesembolsosBecaSuspendidos": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload",
+              "accionEsperada"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/DesembolsosBecaSuspendidos"
+              },
+              "accionEsperada": {
+                "type": "string",
+                "enum": [
+                  "CONSULTAR_REQUISITOS_REANUDACION"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "DesembolsosBecaReanudados": {
+        "type": "object",
+        "required": [
+          "becaId",
+          "suspensionId",
+          "programaBecaId",
+          "periodoAcademicoId",
+          "saldoPendiente"
+        ],
+        "properties": {
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "suspensionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "programaBecaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoAcademicoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "saldoPendiente": {
+            "type": "number"
+          }
+        }
+      },
+      "EventoDesembolsosBecaReanudados": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload",
+              "accionEsperada"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/DesembolsosBecaReanudados"
+              },
+              "accionEsperada": {
+                "type": "string",
+                "enum": [
+                  "NINGUNA"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "BecaRevocadaDefinitivamente": {
+        "type": "object",
+        "required": [
+          "becaId",
+          "programaBecaId",
+          "periodoAcademicoId",
+          "estadoBeca",
+          "tipoCierre"
+        ],
+        "properties": {
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "programaBecaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoAcademicoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "estadoBeca": {
+            "type": "string"
+          },
+          "tipoCierre": {
+            "type": "string"
+          }
+        }
+      },
+      "EventoBecaRevocadaDefinitivamente": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/BecaRevocadaDefinitivamente"
+              }
+            }
+          }
+        ]
+      },
+      "DesembolsoProgramado": {
+        "type": "object",
+        "required": [
+          "becaId",
+          "calendarioId",
+          "desembolsoId"
+        ],
+        "properties": {
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "calendarioId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "desembolsoId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "EventoDesembolsoProgramado": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/DesembolsoProgramado"
+              }
+            }
+          }
+        ]
+      },
+      "DesembolsoConfirmadoConOTP": {
+        "type": "object",
+        "required": [
+          "becaId",
+          "calendarioId",
+          "desembolsoId"
+        ],
+        "properties": {
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "calendarioId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "desembolsoId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "EventoDesembolsoConfirmadoConOTP": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload",
+              "accionEsperada"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/DesembolsoConfirmadoConOTP"
+              },
+              "accionEsperada": {
+                "type": "string",
+                "enum": [
+                  "NINGUNA"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "DesembolsoFallido": {
+        "type": "object",
+        "required": [
+          "becaId",
+          "calendarioId",
+          "desembolsoId"
+        ],
+        "properties": {
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "calendarioId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "desembolsoId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "EventoDesembolsoFallido": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/DesembolsoFallido"
+              }
+            }
+          }
+        ]
+      },
+      "DesembolsoDevuelto": {
+        "type": "object",
+        "required": [
+          "becaId",
+          "calendarioId",
+          "desembolsoId"
+        ],
+        "properties": {
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "calendarioId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "desembolsoId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "EventoDesembolsoDevuelto": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/DesembolsoDevuelto"
+              }
+            }
+          }
+        ]
+      },
+      "DesembolsoReintentado": {
+        "type": "object",
+        "required": [
+          "becaId",
+          "calendarioId",
+          "desembolsoId"
+        ],
+        "properties": {
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "calendarioId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "desembolsoId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "EventoDesembolsoReintentado": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/DesembolsoReintentado"
+              }
+            }
+          }
+        ]
+      },
+      "DesembolsoCancelado": {
+        "type": "object",
+        "required": [
+          "becaId",
+          "calendarioId",
+          "desembolsoId"
+        ],
+        "properties": {
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "calendarioId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "desembolsoId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "EventoDesembolsoCancelado": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/DesembolsoCancelado"
+              }
+            }
+          }
+        ]
+      },
+      "OfertaBecaEmitida": {
+        "type": "object",
+        "required": [
+          "becaId",
+          "ofertaId",
+          "postulacionId",
+          "programaBecaId",
+          "periodoAcademicoId",
+          "fechaVencimientoAceptacion",
+          "estadoOferta"
+        ],
+        "properties": {
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ofertaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "postulacionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "programaBecaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoAcademicoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fechaVencimientoAceptacion": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "estadoOferta": {
+            "type": "string"
+          }
+        }
+      },
+      "EventoOfertaBecaEmitida": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload",
+              "accionEsperada"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/OfertaBecaEmitida"
+              },
+              "accionEsperada": {
+                "type": "string",
+                "enum": [
+                  "RESPONDER_OFERTA"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "BecaActivada": {
+        "type": "object",
+        "required": [
+          "becaId",
+          "ofertaId",
+          "postulacionId",
+          "programaBecaId",
+          "periodoAcademicoId",
+          "estadoBeca"
+        ],
+        "properties": {
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ofertaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "postulacionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "programaBecaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoAcademicoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "estadoBeca": {
+            "type": "string"
+          }
+        }
+      },
+      "EventoBecaActivada": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload",
+              "accionEsperada"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/BecaActivada"
+              },
+              "accionEsperada": {
+                "type": "string",
+                "enum": [
+                  "NINGUNA"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "OfertaBecaRechazada": {
+        "type": "object",
+        "required": [
+          "becaId",
+          "ofertaId",
+          "postulacionId",
+          "programaBecaId",
+          "periodoAcademicoId",
+          "estadoOferta",
+          "tipoCierre"
+        ],
+        "properties": {
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ofertaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "postulacionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "programaBecaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoAcademicoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "estadoOferta": {
+            "type": "string"
+          },
+          "tipoCierre": {
+            "type": "string"
+          }
+        }
+      },
+      "EventoOfertaBecaRechazada": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/OfertaBecaRechazada"
+              }
+            }
+          }
+        ]
+      },
+      "OfertaBecaAnulada": {
+        "type": "object",
+        "required": [
+          "becaId",
+          "ofertaId",
+          "postulacionId",
+          "programaBecaId",
+          "periodoAcademicoId",
+          "estadoOferta",
+          "tipoCierre"
+        ],
+        "properties": {
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ofertaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "postulacionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "programaBecaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoAcademicoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "estadoOferta": {
+            "type": "string"
+          },
+          "tipoCierre": {
+            "type": "string"
+          }
+        }
+      },
+      "EventoOfertaBecaAnulada": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/OfertaBecaAnulada"
+              }
+            }
+          }
+        ]
+      },
+      "OfertaBecaExpirada": {
+        "type": "object",
+        "required": [
+          "becaId",
+          "ofertaId",
+          "postulacionId",
+          "programaBecaId",
+          "periodoAcademicoId",
+          "estadoOferta",
+          "tipoCierre"
+        ],
+        "properties": {
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ofertaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "postulacionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "programaBecaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoAcademicoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "estadoOferta": {
+            "type": "string"
+          },
+          "tipoCierre": {
+            "type": "string"
+          }
+        }
+      },
+      "EventoOfertaBecaExpirada": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/OfertaBecaExpirada"
+              }
+            }
+          }
+        ]
+      },
+      "CompromisoBecarioCargado": {
+        "type": "object",
+        "required": [
+          "becaId",
+          "compromisoId",
+          "numeroIntentoCarga",
+          "estadoCompromiso"
+        ],
+        "properties": {
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "compromisoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "numeroIntentoCarga": {
+            "type": "integer"
+          },
+          "estadoCompromiso": {
+            "type": "string"
+          }
+        }
+      },
+      "EventoCompromisoBecarioCargado": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload",
+              "accionEsperada"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/CompromisoBecarioCargado"
+              },
+              "accionEsperada": {
+                "type": "string",
+                "enum": [
+                  "ESPERAR_REVISION"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "CompromisoBecarioAprobado": {
+        "type": "object",
+        "required": [
+          "becaId",
+          "compromisoId",
+          "estadoCompromiso"
+        ],
+        "properties": {
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "compromisoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "estadoCompromiso": {
+            "type": "string"
+          }
+        }
+      },
+      "EventoCompromisoBecarioAprobado": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload",
+              "accionEsperada"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/CompromisoBecarioAprobado"
+              },
+              "accionEsperada": {
+                "type": "string",
+                "enum": [
+                  "NINGUNA"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "CompromisoBecarioRechazado": {
+        "type": "object",
+        "required": [
+          "becaId",
+          "compromisoId",
+          "estadoCompromiso"
+        ],
+        "properties": {
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "compromisoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "estadoCompromiso": {
+            "type": "string"
+          }
+        }
+      },
+      "EventoCompromisoBecarioRechazado": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload",
+              "accionEsperada"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/CompromisoBecarioRechazado"
+              },
+              "accionEsperada": {
+                "type": "string",
+                "enum": [
+                  "CORREGIR_COMPROMISO"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "ReporteAcademicoEntregado": {
+        "type": "object",
+        "required": [
+          "reporteAcademicoId",
+          "becaId",
+          "periodoAcademicoId",
+          "fechaLimitePeriodo",
+          "entregaTardia"
+        ],
+        "properties": {
+          "reporteAcademicoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoAcademicoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fechaLimitePeriodo": {
+            "type": "string",
+            "format": "date"
+          },
+          "entregaTardia": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EventoReporteAcademicoEntregado": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload",
+              "accionEsperada"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/ReporteAcademicoEntregado"
+              },
+              "accionEsperada": {
+                "type": "string",
+                "enum": [
+                  "NINGUNA"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "AlertaReporteAcademicoTardio": {
+        "type": "object",
+        "required": [
+          "reporteAcademicoId",
+          "becaId",
+          "programaBecaId",
+          "periodoAcademicoId",
+          "fechaLimitePeriodo"
+        ],
+        "properties": {
+          "reporteAcademicoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "programaBecaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoAcademicoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fechaLimitePeriodo": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "EventoAlertaReporteAcademicoTardio": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/AlertaReporteAcademicoTardio"
+              }
+            }
+          }
+        ]
+      },
+      "EvaluacionPermanenciaRegistrada": {
+        "type": "object",
+        "required": [
+          "evaluacionPermanenciaId",
+          "reporteAcademicoId",
+          "becaId",
+          "cumpleCondiciones"
+        ],
+        "properties": {
+          "evaluacionPermanenciaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reporteAcademicoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cumpleCondiciones": {
+            "type": "boolean"
+          },
+          "consecuenciaRecomendada": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EventoEvaluacionPermanenciaRegistrada": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/EvaluacionPermanenciaRegistrada"
+              }
+            }
+          }
+        ]
+      },
+      "ConsecuenciaPermanenciaAplicada": {
+        "type": "object",
+        "required": [
+          "evaluacionPermanenciaId",
+          "reporteAcademicoId",
+          "becaId",
+          "consecuenciaAplicada"
+        ],
+        "properties": {
+          "evaluacionPermanenciaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reporteAcademicoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "consecuenciaAplicada": {
+            "type": "string"
+          }
+        }
+      },
+      "EventoConsecuenciaPermanenciaAplicada": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventoIntegracionBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "payload"
+            ],
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/ConsecuenciaPermanenciaAplicada"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -113,7 +113,47 @@ services:
       dev-stubs:
         condition: service_healthy
 
+  postgres-prg:
+    profiles: ["ms-prg"]
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${PRG_POSTGRES_DB:-ascenso_programas}
+      POSTGRES_USER: ${PRG_POSTGRES_USER:-ascenso_programas}
+      POSTGRES_PASSWORD: ${PRG_POSTGRES_PASSWORD:-programas_local_only}
+    ports:
+      - "${PRG_POSTGRES_BIND_ADDRESS:-127.0.0.1}:${PRG_POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - prg-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  ms-prg:
+    profiles: ["ms-prg"]
+    build:
+      context: ./Apps/services/ms-prg
+      dockerfile: Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Programas: Host=postgres-prg;Port=5432;Database=${PRG_POSTGRES_DB:-ascenso_programas};Username=${PRG_POSTGRES_USER:-ascenso_programas};Password=${PRG_POSTGRES_PASSWORD:-programas_local_only}
+      Keycloak__Authority: http://keycloak:8080/realms/ascenso
+      Keycloak__RequireHttpsMetadata: "false"
+      Cors__AllowedOrigins__0: http://localhost:3000
+      Cors__AllowedOrigins__1: http://localhost:5173
+    ports:
+      - "${PRG_API_BIND_ADDRESS:-127.0.0.1}:${PRG_API_PORT:-8083}:8080"
+    depends_on:
+      postgres-prg:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
 volumes:
   becas-postgres-data:
   becas-rabbitmq-data:
   becas-storage:
+  prg-postgres-data:

@@ -1,0 +1,332 @@
+# ms-pos/postulaciones Specification
+
+## Purpose
+Definir el resumen previo al envío, la formalización atómica de `Postulacion` en estado `Recibida`, el congelamiento de `DocumentoPostulacion`, el control de concurrencia e idempotencia, la trazabilidad de envío, la publicación asíncrona del evento `PostulacionRecibida` y la consulta de postulaciones propias en `MS-POS`.
+
+## Requirements
+
+### Requirement: Resumen previo al envío del borrador
+
+El sistema `MS-POS` SHALL exponer `GET /api/v1/borradores-postulacion/{borradorId}/resumen-envio` para usuarios autenticados, devolviendo los datos clave del postulante, el detalle de documentos obligatorios y opcionales cargados, la lista exacta de documentos obligatorios faltantes y una bandera `puedeEnviar` que solo es `true` cuando el borrador está `EN_PROGRESO` y todos los documentos obligatorios tienen un soporte cargado.
+
+#### Scenario: Resumen con documentos obligatorios faltantes
+
+- **GIVEN** un postulante autenticado con un borrador `EN_PROGRESO` al que le falta al menos un documento marcado como obligatorio
+- **WHEN** consulta `GET /api/v1/borradores-postulacion/{borradorId}/resumen-envio`
+- **THEN** el sistema responde `200 OK` con `puedeEnviar = false` e indica exactamente los documentos obligatorios faltantes.
+
+#### Scenario: Resumen completo con opcionales omitidos
+
+- **GIVEN** un postulante autenticado con todos los documentos obligatorios cargados y uno o más documentos opcionales sin cargar
+- **WHEN** consulta `GET /api/v1/borradores-postulacion/{borradorId}/resumen-envio`
+- **THEN** el sistema responde `200 OK` con `puedeEnviar = true` y `documentosObligatoriosFaltantes` vacío.
+
+### Requirement: Revalidación integral y completitud obligatoria en el envío
+
+El sistema `MS-POS` SHALL revalidar en servidor al ejecutar `POST /api/v1/borradores-postulacion/{borradorId}/enviar` la propiedad y estado `EN_PROGRESO` del borrador, perfil `COMPLETO`, convocatoria `PUBLICADA` vigente (`<= 23:59:59 UTC-4`), no doble beneficio y completitud de todos los documentos obligatorios (permitiendo omitir opcionales).
+
+#### Scenario: Rechazo por documento obligatorio faltante
+
+- **GIVEN** un borrador `EN_PROGRESO` al que le falta al menos un documento obligatorio
+- **WHEN** el postulante ejecuta `POST /api/v1/borradores-postulacion/{borradorId}/enviar`
+- **THEN** el sistema responde `422 Unprocessable Entity` con `codigo = DOCUMENTOS_OBLIGATORIOS_INCOMPLETOS` detallando los requisitos faltantes y sin crear la postulación.
+
+#### Scenario: Rechazo por convocatoria cerrada, perfil incompleto o doble beneficio al momento del envío
+
+- **GIVEN** un borrador con documentos obligatorios cargados pero cuya convocatoria ya superó `23:59:59 UTC-4`, o cuyo postulante tiene perfil `INCOMPLETO`, o presenta un conflicto de doble beneficio
+- **WHEN** el postulante intenta enviar el borrador
+- **THEN** el sistema rechaza la operación con el código específico (`422 CONVOCATORIA_CERRADA`, `422 PERFIL_INCOMPLETO`, `409 DOBLE_BENEFICIO_ACTIVO` o `409 CONFLICTO_BECA_ACTIVA`) sin crear la postulación ni cerrar el borrador.
+
+### Requirement: Creación atómica en estado Recibida y congelamiento de documentos
+
+El sistema `MS-POS` SHALL ejecutar en una única transacción atómica el cierre del `BorradorPostulacion` a estado `ENVIADO`, la creación de la `Postulacion` oficial en estado `RECIBIDA` con código único de comprobante y fecha/hora exacta de envío, y el congelamiento de todos sus `DocumentoPostulacion` en modo solo lectura (`congelado = true`, `estado = CONGELADO`), respondiendo `201 Created` con el comprobante de recepción.
+
+#### Scenario: Envío formal exitoso con congelamiento de documentos
+
+- **GIVEN** un postulante autenticado con borrador `EN_PROGRESO` que cumple todas las validaciones y tiene todos sus documentos obligatorios cargados
+- **WHEN** confirma el envío mediante `POST /api/v1/borradores-postulacion/{borradorId}/enviar`
+- **THEN** el sistema responde `201 Created` con el comprobante (`codigoPostulacion`, `estado = RECIBIDA`, `fechaEnvio` y documentos con `congelado = true`) y deja el borrador en estado `ENVIADO` bloqueando ediciones posteriores.
+
+### Requirement: Concurrencia e idempotencia ante envíos simultáneos
+
+El sistema `MS-POS` SHALL aplicar bloqueo optimista sobre `BorradorPostulacion` y restricción única `(postulante_id, convocatoria_id)` en `postulaciones.postulaciones` para garantizar que peticiones simultáneas sobre el mismo borrador o convocatoria nunca generen postulaciones duplicadas, rechazando la petición concurrente con `409 Conflict` (`POSTULACION_DUPLICADA` o `BORRADOR_NO_EDITABLE`).
+
+#### Scenario: Rechazo seguro ante envío duplicado o concurrente
+
+- **GIVEN** un borrador que ya fue enviado o una postulación existente para el par `(postulante_id, convocatoria_id)`
+- **WHEN** se procesa una segunda petición de envío
+- **THEN** el sistema responde `409 Conflict` y mantiene un único registro de `Postulacion` en la base de datos.
+
+### Requirement: Trazabilidad y publicación asíncrona de PostulacionRecibida
+
+Tras confirmar la transacción de envío, el sistema `MS-POS` SHALL registrar el hito inmutable en auditoría (`IPublicadorAuditoria`) y publicar el evento `PostulacionRecibida` (`IPublicadorEventosPostulacion`) para disparar de forma desacoplada la notificación al postulante y la verificación automática de elegibilidad.
+
+#### Scenario: Registro de auditoría y publicación del evento tras el commit
+
+- **GIVEN** un envío formal que supera todas las validaciones y confirma la transacción en base de datos
+- **WHEN** finaliza el commit
+- **THEN** el sistema registra el evento de auditoría con código y fecha de envío y publica `PostulacionRecibida` con `postulacionId`, `codigoPostulacion`, `postulanteId`, `convocatoriaId` y `fechaEnvio`.
+
+### Requirement: Consulta de postulaciones propias y comprobante
+
+El sistema `MS-POS` SHALL exponer `GET /api/v1/postulaciones/mias` y `GET /api/v1/postulaciones/{postulacionId}` para que el postulante autenticado consulte sus postulaciones enviadas, su comprobante y sus documentos congelados, respondiendo `404 POSTULACION_NO_ENCONTRADA` cuando la postulación no existe o pertenece a otro postulante.
+
+#### Scenario: Aislamiento por propietario al consultar una postulación
+
+- **GIVEN** una postulación perteneciente a otro postulante
+- **WHEN** un postulante autenticado solicita `GET /api/v1/postulaciones/{postulacionId}`
+- **THEN** el sistema responde `404 Not Found` con `codigo = POSTULACION_NO_ENCONTRADA`.
+
+### Requirement: Revisión documental y rechazo con plazo por el coordinador
+
+El sistema `MS-POS` SHALL permitir únicamente a usuarios autenticados con permiso atómico `postulaciones:revisar_documentos` (PBAC estricto, sin conflicto de interés) aprobar o rechazar documentos de una postulación en `EN_VERIFICACION` con elegibilidad `APROBADA` o `ANULADA_POR_EXCEPCION`, exigiendo motivo y `fechaLimiteCorreccion` al rechazar y publicando `DocumentoPostulacionRechazado`.
+
+#### Scenario: Rechazo de documento con motivo y asignación de plazo de gracia
+
+- **GIVEN** un usuario autenticado con permiso `postulaciones:revisar_documentos` (incluso con un rol personalizado nuevo) sin conflicto de interés revisando una postulación en `EN_VERIFICACION` con elegibilidad aprobada
+- **WHEN** rechaza un documento proporcionando un motivo válido
+- **THEN** el documento cambia a `RECHAZADO` con el motivo y la `fechaLimiteCorreccion` (por defecto `Convocatoria.FechaLimiteSubsanacionDocumentos`), queda habilitado para subsanación y se publica `DocumentoPostulacionRechazado`.
+
+#### Scenario: Rechazo de acceso a miembro del comité o coordinador con conflicto de interés
+
+- **GIVEN** un usuario con rol `MIEMBRO_COMITE` sin el permiso `postulaciones:revisar_documentos` o un operador con conflicto de interés declarado sobre la postulación
+- **WHEN** intenta aprobar, rechazar o reabrir documentos de la postulación
+- **THEN** el sistema bloquea la operación (`403 Forbidden` con `codigo = PERMISO_DENEGADO` o `409 Conflict`) sin alterar el estado del expediente.
+
+#### Scenario: Rechazo de acceso por rol sin permiso PBAC y acceso permitido con rol personalizado
+
+- **GIVEN** un usuario con rol `COORDINADOR_PROGRAMA` sin `postulaciones:revisar_documentos`, y otro usuario con un rol personalizado nuevo que sí posee `postulaciones:revisar_documentos`
+- **WHEN** ambos intentan aprobar, rechazar o reabrir subsanación documental
+- **THEN** el primero recibe `403 Forbidden` (`codigo = PERMISO_DENEGADO`) y el segundo es autorizado sin cambios de código.
+
+---
+
+### Requirement: Subsanación versionada dentro del plazo de corrección
+
+El sistema `MS-POS` SHALL permitir al postulante titular subir un archivo corregido (`<= 5 MB`, PDF/PNG/JPG) exclusivamente para un documento en estado `RECHAZADO` o `NO_SUBSANADO` reabierto mientras `Postulacion.Estado == EN_VERIFICACION` y `ahora <= fechaLimiteCorreccion`, incluso si la convocatoria global ya cerró, creando la versión `N+1` inmutable en `HistorialDocumentoPostulacion`, cambiando el documento a `CORREGIDO` y publicando `DocumentoPostulacionSubsanado`.
+
+#### Scenario: Subsanación exitosa con convocatoria global cerrada pero plazo de corrección vigente
+
+- **GIVEN** un postulante cuyo documento está `RECHAZADO` con `ahora <= fechaLimiteCorreccion` aunque `Convocatoria.FechaCierre` ya expiró
+- **WHEN** sube un archivo PDF/PNG/JPG válido de tamaño `<= 5 MB` mediante `PUT /api/v1/postulaciones/{postulacionId}/documentos/{documentoRequeridoId}/subsanar`
+- **THEN** el sistema guarda el archivo como versión `N+1` sin eliminar la versión previa, registra el historial inmutable, cambia el documento a `CORREGIDO` y publica `DocumentoPostulacionSubsanado`.
+
+#### Scenario: Bloqueo por plazo de subsanación vencido
+
+- **GIVEN** un documento en `RECHAZADO` cuya `fechaLimiteCorreccion` ya fue superada (`ahora > fechaLimiteCorreccion`)
+- **WHEN** el postulante intenta subir la corrección
+- **THEN** el sistema responde `409 Conflict` con `codigo = PLAZO_SUBSANACION_VENCIDO` y no modifica el documento.
+
+### Requirement: Vencimiento automático de subsanaciones expiradas
+
+El sistema `MS-POS` SHALL ejecutar un proceso periódico en segundo plano (`VencerSubsanacionDocumentosJob`) que, cuando `ahora > fechaLimiteCorreccion` sin subsanación, transicione el documento a `NO_SUBSANADO` y la postulación de `EN_VERIFICACION` a `NO_ELEGIBLE` con `causaNoElegibilidad = DOCUMENTACION_NO_SUBSANADA`, respetando concurrencia optimista.
+
+#### Scenario: Vencimiento automático hacia No Elegible por documentación no subsanada
+
+- **GIVEN** una postulación en `EN_VERIFICACION` con un documento en `RECHAZADO` cuyo plazo venció (`ahora > fechaLimiteCorreccion`)
+- **WHEN** se ejecuta el proceso de vencimiento de subsanaciones
+- **THEN** el documento pasa a `NO_SUBSANADO` y la postulación pasa a `NO_ELEGIBLE` con `causaNoElegibilidad = DOCUMENTACION_NO_SUBSANADA`.
+
+### Requirement: Reapertura excepcional de subsanación documental
+
+El sistema `MS-POS` SHALL permitir únicamente a usuarios autenticados con permiso atómico `postulaciones:revisar_documentos` (sin conflicto de interés) reabrir la subsanación documental en postulaciones `NO_ELEGIBLE` por `DOCUMENTACION_NO_SUBSANADA`, exigiendo justificación (`>= 10` caracteres) y nueva fecha futura, devolviendo a `EN_VERIFICACION`, registrando auditoría RF-35 y publicando `SubsanacionDocumentalReabierta`.
+
+#### Scenario: Reapertura exitosa y posterior subsanación de documento no subsanado
+
+- **GIVEN** una postulación en `NO_ELEGIBLE` por `DOCUMENTACION_NO_SUBSANADA` y un usuario con permiso `postulaciones:revisar_documentos` sin conflicto de interés
+- **WHEN** ejecuta la reapertura con justificación válida (`>= 10` caracteres) y una fecha futura
+- **THEN** la postulación vuelve a `EN_VERIFICACION`, los documentos `NO_SUBSANADO` quedan habilitados hasta la nueva fecha límite (permitiendo `NO_SUBSANADO → CORREGIDO`), se audita la acción y se publica `SubsanacionDocumentalReabierta`.
+
+#### Scenario: Rechazo de reapertura por causa distinta a documentación no subsanada
+
+- **GIVEN** una postulación en `NO_ELEGIBLE` con `causaNoElegibilidad = REGLA_ELEGIBILIDAD` y un usuario con permiso `postulaciones:revisar_documentos`
+- **WHEN** intenta ejecutar `ReabrirSubsanacionDocumental`
+- **THEN** el sistema rechaza la operación (`409 Conflict`) sin modificar el estado de la postulación.
+
+### Requirement: Avance automático a evaluación al aprobar todos los documentos obligatorios
+
+El sistema `MS-POS` SHALL transicionar automáticamente la postulación de `EN_VERIFICACION` a `EN_EVALUACION` cuando todos los documentos obligatorios alcanzan el estado `APROBADO` y la elegibilidad automática se encuentra `APROBADA` o `ANULADA_POR_EXCEPCION`.
+
+#### Scenario: Transición automática a En Evaluación al aprobar el último obligatorio
+
+- **GIVEN** una postulación en `EN_VERIFICACION` con elegibilidad aprobada o anulada por excepción y un último documento obligatorio pendiente de aprobación
+- **WHEN** el coordinador aprueba ese documento obligatorio
+- **THEN** el documento pasa a `APROBADO` y la postulación transiciona automáticamente a `EN_EVALUACION`.
+
+### Requirement: Ejecución síncrona del motor de elegibilidad al enviar una postulación
+
+Al confirmarse el envío formal de una postulación (`RECIBIDA`), `MS-POS` SHALL transicionarla automáticamente a `EN_VERIFICACION` dentro de la misma transacción y evaluar las 7 reglas estructuradas (`UNIVERSIDAD_CONVENIO_VIGENTE`, `CARRERA_ELEGIBLE`, `CONDICION_ACADEMICA`, `PROMEDIO_MINIMO`, `EDAD_RANGO`, `TOPE_INGRESO_FAMILIAR`, `NO_DOBLE_BENEFICIO`).
+
+#### Scenario: Evaluación automática completa sobre datos estructurados del postulante
+
+- **GIVEN** un postulante con perfil completo que envía su borrador a una convocatoria publicada
+- **WHEN** se procesa `POST /api/v1/borradores-postulacion/{borradorId}/enviar`
+- **THEN** el sistema crea la postulación en `RECIBIDA`, la transiciona síncronamente a `EN_VERIFICACION`, evalúa las 7 reglas estructuradas y persiste `VerificacionElegibilidad` con todos sus `DetalleReglaEvaluada`.
+
+### Requirement: Persistencia inmutable del dictamen VerificacionElegibilidad
+
+El sistema `MS-POS` SHALL persistir un registro inmutable `VerificacionElegibilidad` asociado a la postulación, incluyendo `fechaVerificacion`, `resultado`, `esElegible`, `motivoNoElegibilidad` y el listado completo de `DetalleReglaEvaluada` (`codigo`, `cumple`, `esExcluyente`, `valorEsperado`, `valorObtenido`, `mensaje`), consultable vía `GET /api/v1/postulaciones/{postulacionId}/verificacion-elegibilidad`.
+
+#### Scenario: Consulta del dictamen de elegibilidad por propietario o coordinador
+
+- **GIVEN** una postulación que ya cuenta con un dictamen `VerificacionElegibilidad`
+- **WHEN** el postulante titular o un `COORDINADOR_PROGRAMA` consulta `GET /api/v1/postulaciones/{postulacionId}/verificacion-elegibilidad`
+- **THEN** el sistema responde `200 OK` con el dictamen completo y el detalle de cada regla evaluada.
+
+### Requirement: Transiciones estrictas según el dictamen de elegibilidad
+
+Si falla al menos una regla con `esExcluyente = true`, `MS-POS` SHALL transicionar `EN_VERIFICACION → NO_ELEGIBLE` con `causaNoElegibilidad = REGLA_ELEGIBILIDAD`. Si todas las excluyentes se cumplen, SHALL permanecer en `EN_VERIFICACION` (`EstadoElegibilidadAutomatica = APROBADA`) cuando `requiereRevisionDocumentalPrevia = true`, o transicionar `EN_VERIFICACION → EN_EVALUACION` cuando `requiereRevisionDocumentalPrevia = false`.
+
+#### Scenario: Descarte automático a No Elegible por incumplir regla excluyente
+
+- **GIVEN** un postulante cuyo promedio o ingreso familiar incumple los criterios configurados en la convocatoria
+- **WHEN** envía su postulación
+- **THEN** la postulación queda en `NO_ELEGIBLE` con `causaNoElegibilidad = REGLA_ELEGIBILIDAD`, `motivoNoElegibilidad` detallado, fuera de revisión documental y evaluación, y se publica `PostulacionDictaminadaNoElegible`.
+
+#### Scenario: Permanencia en En Verificación cuando requiere revisión documental previa
+
+- **GIVEN** un postulante que cumple todas las reglas excluyentes en una convocatoria con `requiereRevisionDocumentalPrevia = true`
+- **WHEN** envía su postulación
+- **THEN** la postulación permanece en `EN_VERIFICACION` con `estadoElegibilidadAutomatica = APROBADA` lista para revisión documental (HU 3.4).
+
+#### Scenario: Avance automático a En Evaluación cuando no requiere revisión documental previa
+
+- **GIVEN** un postulante que cumple todas las reglas excluyentes en una convocatoria con `requiereRevisionDocumentalPrevia = false`
+- **WHEN** envía su postulación
+- **THEN** la postulación transiciona automáticamente a `EN_EVALUACION` y se publica `PostulacionElegibleParaEvaluacion`.
+
+### Requirement: Política fail-closed ante indisponibilidad de integraciones internas
+
+Si durante la validación síncrona falla la comunicación con `MS-PRG` o `MS-BEC` por timeout (`3s`) o indisponibilidad, `MS-POS` SHALL abortar la transacción y responder `503 Service Unavailable` sin crear la postulación ni emitir un dictamen incompleto.
+
+#### Scenario: Aborto seguro con 503 cuando MS-PRG o MS-BEC no responde
+
+- **GIVEN** que la consulta al catálogo académico (`MS-PRG`), política del programa (`MS-PRG`) o becas activas (`MS-BEC`) falla por indisponibilidad o timeout
+- **WHEN** el postulante intenta enviar su borrador
+- **THEN** el sistema responde `503 Service Unavailable`, no cierra el borrador, no crea la postulación y no guarda ningún dictamen parcial.
+
+### Requirement: Visualización transparente y contextualizada del dictamen de elegibilidad en el portal
+
+`MS-POS` SHALL exponer en `GET /api/v1/postulaciones/{postulacionId}/verificacion-elegibilidad` el estado vigente (`estadoPostulacion`, `causaNoElegibilidad`), `fechaVerificacion`, `reglasEvaluadas`, `reglasIncumplidas` (`esExcluyente && !cumple`), `mensajeEstadoPostulante`, `puedeConsultarFundacion` y `urlCanalConsultas` (`RF-32`).
+
+#### Scenario: Visualización detallada de reglas excluyentes incumplidas cuando es No Elegible
+
+- **GIVEN** una postulación en estado `NO_ELEGIBLE` con `causaNoElegibilidad = REGLA_ELEGIBILIDAD` por incumplir una o más reglas excluyentes
+- **WHEN** el postulante titular consulta `GET /api/v1/postulaciones/{postulacionId}/verificacion-elegibilidad`
+- **THEN** el sistema responde `200 OK` mostrando `estadoPostulacion = "NO_ELEGIBLE"`, `fechaVerificacion`, `reglasIncumplidas` con cada regla excluyente incumplida (`codigo`, `mensaje`, `valorEsperado`, `valorObtenido`), `puedeConsultarFundacion = true` y `urlCanalConsultas` no nulo.
+
+#### Scenario: Visualización favorable sin mensajes de rechazo en En Verificación o En Evaluación
+
+- **GIVEN** una postulación que superó la verificación automática de elegibilidad
+- **WHEN** el postulante titular consulta `GET /api/v1/postulaciones/{postulacionId}/verificacion-elegibilidad`
+- **THEN** el sistema responde `200 OK` con `esElegible = true`, `reglasIncumplidas` vacío, `motivoNoElegibilidad = null`, `puedeConsultarFundacion = false`, `estadoPostulacion` igual a `"EN_VERIFICACION"` (indicando espera de revisión documental) o `"EN_EVALUACION"` (sin revisión previa) y sin mensajes de rechazo.
+
+### Requirement: Confidencialidad y control de acceso 403 Forbidden al dictamen de elegibilidad
+
+El endpoint `GET /api/v1/postulaciones/{postulacionId}/verificacion-elegibilidad` SHALL autorizar exclusivamente al postulante titular del expediente o a roles internos administrativos autorizados de la Fundación (`COORDINADOR_PROGRAMA`, `DIRECCION`, `AUDITOR_INTERNO`, `AUDITOR_EXTERNO`). Cualquier otro usuario autenticado —incluidos otros postulantes y evaluadores (`MIEMBRO_COMITE`)— SHALL recibir `403 Forbidden` (`ACCESO_VERIFICACION_ELEGIBILIDAD_DENEGADO`).
+
+#### Scenario: Rechazo con 403 Forbidden a otro postulante autenticado
+
+- **GIVEN** una postulación existente perteneciente al postulante A
+- **WHEN** un postulante B autenticado intenta consultar `GET /api/v1/postulaciones/{postulacionId}/verificacion-elegibilidad`
+- **THEN** el sistema rechaza la solicitud con `403 Forbidden` y código `ACCESO_VERIFICACION_ELEGIBILIDAD_DENEGADO`.
+
+#### Scenario: Rechazo con 403 Forbidden a un evaluador del comité
+
+- **GIVEN** una postulación existente con dictamen `VerificacionElegibilidad`
+- **WHEN** un usuario autenticado con rol `MIEMBRO_COMITE` (sin rol administrativo autorizado) intenta consultar `GET /api/v1/postulaciones/{postulacionId}/verificacion-elegibilidad`
+- **THEN** el sistema rechaza la solicitud con `403 Forbidden` y código `ACCESO_VERIFICACION_ELEGIBILIDAD_DENEGADO`.
+
+### Requirement: Evento de integración PostulacionDictaminadaNoElegible sin exposición de PII y con idempotencia
+
+Al dictaminarse `NO_ELEGIBLE` por `REGLA_ELEGIBILIDAD`, `MS-POS` SHALL publicar asíncronamente el evento envuelto en `EventoIntegracion<PostulacionDictaminadaNoElegiblePayload>` con `eventId` único (UUIDv7 para *Idempotent Inbox* en `MS-PLT`), `producer = "ms-postulaciones"`, `accionEsperada`, `codigosReglasIncumplidas`, `resumenSinPii`, `urlAccion` al detalle del expediente y `permiteConsultaMensajeria = true`, sin incluir jamás montos exactos de ingresos ni composición familiar.
+
+#### Scenario: Emisión de evento libre de PII socioeconómica con eventId y urlAccion
+
+- **GIVEN** una postulación dictaminada `NO_ELEGIBLE` por exceder `TOPE_INGRESO_FAMILIAR`
+- **WHEN** `MS-POS` publica el evento de integración tras confirmar la transacción
+- **THEN** el mensaje publicado contiene `eventId` no vacío, `codigosReglasIncumplidas` con `"TOPE_INGRESO_FAMILIAR"`, `urlAccion` apuntando al detalle del expediente y `permiteConsultaMensajeria = true`, y no contiene ningún monto de ingreso ni dato del grupo familiar.
+
+### Requirement: Habilitación contextual de la anulación excepcional de elegibilidad
+
+Al consultar `GET /api/v1/postulaciones/{postulacionId}/verificacion-elegibilidad`, `MS-POS` SHALL indicar `puedeAnularElegibilidad = true` únicamente cuando la postulación esté en estado `NO_ELEGIBLE` con `causaNoElegibilidad = REGLA_ELEGIBILIDAD`, el dictamen no haya sido anulado y el actor sea `COORDINADOR_PROGRAMA` (con alcance) o `DIRECCION` sin conflicto de interés declarado.
+
+#### Scenario: Coordinador sin conflicto visualiza la opción de anular no elegibilidad
+
+- **GIVEN** una postulación en estado `NO_ELEGIBLE` con `causaNoElegibilidad = REGLA_ELEGIBILIDAD`
+- **WHEN** un `COORDINADOR_PROGRAMA` sin conflicto de interés consulta `GET /api/v1/postulaciones/{postulacionId}/verificacion-elegibilidad`
+- **THEN** el sistema responde `200 OK` con el desglose completo de `VerificacionElegibilidad` y `puedeAnularElegibilidad = true`.
+
+### Requirement: Validación estricta de precondiciones, justificación y conflicto de interés al anular
+
+El endpoint `POST /api/v1/postulaciones/{postulacionId}/anular-elegibilidad` SHALL exigir rol `COORDINADOR_PROGRAMA` o `DIRECCION`, justificación no vacía de al menos 10 caracteres (`400 JUSTIFICACION_REQUERIDA`), ausencia de conflicto de interés (`403`), estado `NO_ELEGIBLE` con causa `REGLA_ELEGIBILIDAD` (`409 TRANSICION_INVALIDA`) y concurrencia optimista (`409 CONCURRENCY_CONFLICT`).
+
+#### Scenario: Rechazo por justificación ausente o menor a 10 caracteres
+
+- **GIVEN** una postulación en estado `NO_ELEGIBLE` por `REGLA_ELEGIBILIDAD`
+- **WHEN** el coordinador solicita anular la elegibilidad con una justificación vacía o de menos de 10 caracteres
+- **THEN** el sistema responde `400 Bad Request` con código `JUSTIFICACION_REQUERIDA` sin modificar la postulación.
+
+#### Scenario: Bloqueo por conflicto de interés o por causa documental
+
+- **GIVEN** una postulación donde el usuario autenticado posee un `ConflictoInteres` declarado, o una postulación `NO_ELEGIBLE` cuya causa es `DOCUMENTACION_NO_SUBSANADA`
+- **WHEN** intenta ejecutar `POST /api/v1/postulaciones/{postulacionId}/anular-elegibilidad`
+- **THEN** el sistema rechaza la solicitud (`403` por conflicto de interés o `409 TRANSICION_INVALIDA` por causa documental) sin alterar el expediente.
+
+### Requirement: Transición atómica, historial de estados, compuerta documental y publicación asíncrona
+
+Al confirmarse una anulación válida, `MS-POS` SHALL actualizar `VerificacionElegibilidad` (`anuladaPorCoordinador = true`, autor, fecha y justificación), transicionar `NO_ELEGIBLE → EN_VERIFICACION` sin re-ejecutar el motor automático, registrar `HistorialEstadoPostulacion`, respetar `requiereRevisionDocumentalPrevia` y publicar asíncronamente `ElegibilidadAnuladaPorExcepcion`.
+
+#### Scenario: Anulación exitosa con revisión documental previa requerida
+
+- **GIVEN** una postulación `NO_ELEGIBLE` por `REGLA_ELEGIBILIDAD` en una convocatoria con `requiereRevisionDocumentalPrevia = true`
+- **WHEN** el coordinador sin conflicto de interés confirma la anulación con justificación válida
+- **THEN** `VerificacionElegibilidad` queda marcada con `anuladaPorCoordinador = true`, la postulación pasa a `EN_VERIFICACION` (esperando aprobación documental), se registra el cambio en `HistorialEstadoPostulacion` y se publica `ElegibilidadAnuladaPorExcepcion`.
+
+#### Scenario: Conflicto de concurrencia optimista ante dos anulaciones simultáneas
+
+- **GIVEN** una postulación `NO_ELEGIBLE` con versión `V`
+- **WHEN** dos usuarios intentan anular simultáneamente la misma postulación con versión `V`
+- **THEN** solo la primera petición prospera y la segunda recibe `409 Conflict` con código `CONCURRENCY_CONFLICT`.
+
+### Requirement: Visibilidad condicional de la opción de retiro voluntario
+
+`MS-POS` SHALL exponer `puedeRetirar = true` en `PostulacionDto` únicamente cuando la postulación se encuentre en estado `RECIBIDA` o `EN_VERIFICACION`, y `puedeRetirar = false` en `EN_EVALUACION`, `NO_ELEGIBLE`, `OTORGADA`, `RECHAZADA` o `RETIRADA`.
+
+#### Scenario: Indicador puedeRetirar habilitado solo en estados previos a evaluación
+
+- **GIVEN** una postulación perteneciente al postulante autenticado
+- **WHEN** consulta su postulación en estado `EN_VERIFICACION` versus una postulación en estado `EN_EVALUACION`
+- **THEN** `puedeRetirar` es `true` en `EN_VERIFICACION` y `false` en `EN_EVALUACION`.
+
+### Requirement: Retiro voluntario exclusivo del titular con conservación íntegra y estado terminal
+
+El endpoint `POST /api/v1/postulaciones/{postulacionId}/retirar` SHALL autorizar únicamente al postulante titular (`403 Forbidden` para cualquier otro usuario), permitir el retiro sin OTP ni justificación obligatoria únicamente en `RECIBIDA` o `EN_VERIFICACION` (`409 TRANSICION_INVALIDA` en cualquier otro estado), transicionar a `RETIRADA` de forma irreversible, registrar `HistorialEstadoPostulacion` y conservar intacto el expediente en base de datos.
+
+#### Scenario: Retiro voluntario exitoso por el postulante titular
+
+- **GIVEN** una postulación del postulante autenticado en estado `EN_VERIFICACION` con documentos congelados y dictamen de elegibilidad
+- **WHEN** el titular confirma `POST /api/v1/postulaciones/{postulacionId}/retirar` sin enviar OTP ni justificación
+- **THEN** el sistema responde `200 OK`, cambia el estado a `RETIRADA` (`puedeRetirar = false`), registra la transición en `HistorialEstadoPostulacion` y conserva intactos documentos y `VerificacionElegibilidad`.
+
+#### Scenario: Bloqueo de retiro en En Evaluación o por tercero no titular
+
+- **GIVEN** una postulación en estado `EN_EVALUACION` o una petición realizada por un usuario distinto al titular
+- **WHEN** se invoca `POST /api/v1/postulaciones/{postulacionId}/retirar`
+- **THEN** el sistema rechaza la solicitud con `409 TRANSICION_INVALIDA` si la postulación está en `EN_EVALUACION`, o con `403 Forbidden` si el solicitante no es el titular.
+
+### Requirement: Concurrencia optimista y publicación asíncrona al retirar una postulación
+
+`MS-POS` SHALL validar concurrencia optimista (`version`) al retirar una postulación (`409 CONCURRENCY_CONFLICT` ante modificación simultánea) y, tras confirmar la transacción, SHALL publicar `PostulacionRetiradaVoluntariamente` envuelto en `EventoIntegracion<T>` con `eventId` UUIDv7 hacia `MS-AUD` y `MS-PLT`.
+
+#### Scenario: Rechazo por concurrencia optimista ante promoción simultánea a En Evaluación
+
+- **GIVEN** una postulación en `EN_VERIFICACION` que es promovida simultáneamente a `EN_EVALUACION` por un coordinador
+- **WHEN** se intenta guardar el retiro voluntario con una versión obsoleta
+- **THEN** el sistema rechaza la operación con `409 CONCURRENCY_CONFLICT` sin corromper el estado de la postulación.
+
+#### Scenario: Emisión asíncrona de PostulacionRetiradaVoluntariamente sin PII
+
+- **GIVEN** un retiro voluntario confirmado correctamente
+- **WHEN** finaliza la transacción local en `MS-POS`
+- **THEN** se registra la auditoría RF-35 y se publica el evento `PostulacionRetiradaVoluntariamente` con `eventId` UUIDv7 y sin datos socioeconómicos sensibles para notificar al postulante y cerrar plazos vigilados en `MS-PLT`.

@@ -95,6 +95,12 @@ builder.Services.AddAuthorization(options =>
         policy => policy.RequireRole(PoliticasAutorizacionAsignaciones.RolCoordinadorPrograma));
 
     options.AddPolicy(
+        PoliticasAutorizacionAsignaciones.AutorizacionExcepcionEvaluadorUnico,
+        policy => policy.RequireRole(
+            PoliticasAutorizacionAsignaciones.RolCoordinadorPrograma,
+            PoliticasAutorizacionAsignaciones.RolDireccion));
+
+    options.AddPolicy(
         PoliticasAutorizacionAsignaciones.ConsultaMisAsignaciones,
         policy => policy.RequireRole(PoliticasAutorizacionAsignaciones.RolMiembroComite));
 
@@ -120,6 +126,7 @@ builder.Services.AddAuthorization(options =>
         PoliticasAutorizacionConsolidacion.ResolucionCasosLimiteRanking,
         policy => policy.RequireRole(
             PoliticasAutorizacionConsolidacion.RolCoordinadorPrograma,
+            PoliticasAutorizacionConsolidacion.RolDireccion,
             PoliticasAutorizacionConsolidacion.RolMiembroComite));
 
     options.AddPolicy(
@@ -185,7 +192,18 @@ builder.Services.AddAuthorization(options =>
         policy => policy.RequireRole(
             PoliticasAutorizacionConflictosInteres.RolCoordinadorPrograma,
             PoliticasAutorizacionConflictosInteres.RolDireccion));
+
+    options.AddPolicy(
+        PoliticasAutorizacionElegibilidad.AnulacionElegibilidad,
+        policy => policy.RequireRole(
+            PoliticasAutorizacionElegibilidad.RolCoordinadorPrograma,
+            PoliticasAutorizacionElegibilidad.RolDireccion));
+
+    options.AddPolicy(
+        PoliticasAutorizacionDocumentosPostulacion.RevisionDocumentos,
+        policy => policy.RequerirPermiso(PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos));
 });
+builder.Services.AddSingleton(OpcionesSeguridadElegibilidad.Leer(builder.Configuration));
 builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, ManejadorResultadoAutorizacionRubricas>();
 
 builder.Services.AgregarAplicacionPostulaciones();

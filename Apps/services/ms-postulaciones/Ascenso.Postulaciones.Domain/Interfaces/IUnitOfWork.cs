@@ -6,5 +6,10 @@ namespace Ascenso.Postulaciones.Domain.Interfaces;
 public interface IUnitOfWork
 {
     Task<int> GuardarCambiosAsync(CancellationToken cancellationToken = default);
+
+    Task EjecutarEnTransaccionAsync(
+        Func<CancellationToken, Task> operacion,
+        CancellationToken cancellationToken = default)
+        => operacion(cancellationToken);
 }
 

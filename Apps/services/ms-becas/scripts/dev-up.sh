@@ -6,10 +6,6 @@ cd "$repo_root"
 
 make migrate
 
-docker compose exec -T postgres sh -ec \
-    'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
-    < Apps/services/ms-becas/deploy/local/seed-dev.sql
-
 compose_config=$(docker compose config --format json)
 keycloak_port=$(jq -r \
     '.services.keycloak.ports[] | select((.target | tonumber) == 8080) | .published' \
@@ -23,7 +19,7 @@ dev_stubs_url="http://localhost:${dev_stubs_port}/__admin/mappings"
 for attempt in {1..30}; do
     if curl --fail --silent "$realm_url" --output /dev/null \
         && curl --fail --silent "$dev_stubs_url" --output /dev/null; then
-        printf 'MS-BEC local listo; PostgreSQL migrado, datos semilla cargados y dependencias disponibles.\n'
+        printf 'MS-BEC local listo; PostgreSQL migrado y dependencias disponibles.\n'
         exit 0
     fi
     sleep 1

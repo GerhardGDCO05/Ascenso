@@ -29,6 +29,7 @@ public sealed class EmitirOfertaBecaHandlerTests
 
         var beca = escenario.Repositorio.Becas.Should().ContainSingle().Subject;
         beca.Estado.Should().Be(EstadoBeca.Otorgada);
+        beca.NombreProgramaSnapshot.Should().Be("Programa de becas de prueba");
         beca.CadenaBecaId.Should().Be(beca.Id);
         beca.BecaAnteriorId.Should().BeNull();
         beca.PeriodosCursados.Should().Be(0);
@@ -119,16 +120,13 @@ public sealed class EmitirOfertaBecaHandlerTests
     public async Task Debe_UsarElArancelActualDeMS_PRG_AlCalcularLaOferta()
     {
         var escenario = new EscenarioOtorgamiento();
-        var proyeccion = escenario.Proyecciones.Proyeccion!;
+        var condiciones = escenario.Programas.CrearCondiciones!(
+            escenario.ProgramaBecaId, escenario.CarreraId,
+            escenario.PeriodoAcademicoId, escenario.UniversidadAliadaId)!;
         escenario.Programas.CrearCondiciones = (_, carreraId, periodoId, universidadId) =>
-            new ResultadoCondicionesPrograma(
-                escenario.ProgramaBecaId,
-                carreraId,
-                periodoId,
-                universidadId,
-                proyeccion.Programa.PoliticaCobertura,
-                proyeccion.Programa.CondicionesPermanencia,
-                new CostoMatriculaVigente(
+            condiciones with
+            {
+                CostoMatricula = new CostoMatriculaVigente(
                     escenario.CostoMatriculaId,
                     carreraId,
                     periodoId,
@@ -137,12 +135,8 @@ public sealed class EmitirOfertaBecaHandlerTests
                     2,
                     DateOnly.FromDateTime(DatosAplicacion.FechaBase.UtcDateTime).AddDays(-1),
                     null,
-                    "VIGENTE"),
-                new ConvenioVigente(
-                    universidadId,
-                    escenario.ConvenioId,
-                    "VIGENTE",
-                    DateOnly.FromDateTime(DatosAplicacion.FechaBase.UtcDateTime).AddYears(1)));
+                    "VIGENTE")
+            };
         escenario.Programas.Resultado = DatosAplicacion.Reserva(monto: 2400m);
 
         await escenario.CrearEmitir().HandleAsync(
@@ -169,16 +163,15 @@ public sealed class EmitirOfertaBecaHandlerTests
 
         excepcion.Which.Codigo.Should().Be("POSTULACION_NO_ADJUDICABLE");
         excepcion.Which.Motivo.Should().Be("sin cupo disponible");
-        escenario.Proyecciones.Llamadas.Should().Be(0);
         escenario.Programas.Llamadas.Should().Be(0);
         escenario.Generador.Datos.Should().BeNull();
     }
 
     [Fact]
-    public async Task Debe_RechazarLaEmision_Cuando_FaltaLaConfiguracionLocal()
+    public async Task Debe_RechazarLaEmision_Cuando_MS_PRGNoDevuelveCondiciones()
     {
         var escenario = new EscenarioOtorgamiento();
-        escenario.Proyecciones.Proyeccion = null;
+        escenario.Programas.CrearCondiciones = (_, _, _, _) => null;
 
         var accion = () => escenario.CrearEmitir().HandleAsync(
             new EmitirOfertaBecaCommand(escenario.PostulacionId));
@@ -187,7 +180,7 @@ public sealed class EmitirOfertaBecaHandlerTests
 
         excepcion.Which.Codigo.Should().Be("CONFIGURACION_PROGRAMA_NO_DISPONIBLE");
         excepcion.Which.ProgramaBecaId.Should().Be(escenario.ProgramaBecaId);
-        escenario.Programas.Llamadas.Should().Be(0);
+        escenario.Programas.ConsultasCondiciones.Should().Be(1);
         escenario.MetricaConfiguracion.Recursos.Should().ContainSingle()
             .Which.Should().Be("programa");
     }
@@ -195,16 +188,18 @@ public sealed class EmitirOfertaBecaHandlerTests
     [Theory]
     [InlineData("INACTIVO", "VIGENTE", "VIGENTE", "programa")]
     [InlineData("ACTIVO", "VENCIDO", "VIGENTE", "costo_matricula")]
-    [InlineData("ACTIVO", "VIGENTE", "VENCIDO", "convenio")]
-    public async Task Debe_RechazarLaEmision_Cuando_UnaProyeccionNoEsVigente(
+    public async Task Debe_RechazarLaEmision_Cuando_LaConfiguracionOficialNoEsVigente(
         string estadoPrograma,
         string estadoCosto,
         string estadoConvenio,
         string recursoMetrica)
     {
         var escenario = new EscenarioOtorgamiento();
-        escenario.Proyecciones.Proyeccion = DatosAplicacion.Proyeccion(
+        escenario.Programas.CrearCondiciones = (_, _, _, _) => DatosAplicacion.Condiciones(
             escenario.ProgramaBecaId,
+            escenario.CarreraId,
+            escenario.PeriodoAcademicoId,
+            escenario.UniversidadAliadaId,
             escenario.CostoMatriculaId,
             escenario.ConvenioId,
             DateOnly.FromDateTime(DatosAplicacion.FechaBase.UtcDateTime),
@@ -218,9 +213,86 @@ public sealed class EmitirOfertaBecaHandlerTests
         var excepcion = await accion.Should().ThrowAsync<ConfiguracionProgramaNoDisponibleException>();
 
         excepcion.Which.Codigo.Should().Be("CONFIGURACION_PROGRAMA_NO_DISPONIBLE");
-        escenario.Programas.Llamadas.Should().Be(0);
+        escenario.Programas.ConsultasCondiciones.Should().Be(1);
         escenario.MetricaConfiguracion.Recursos.Should().ContainSingle()
             .Which.Should().Be(recursoMetrica);
+    }
+
+    [Theory]
+    [InlineData("SUSPENDIDO")]
+    [InlineData("DESCONOCIDO")]
+    public async Task Debe_RechazarLaEmision_ConConvenioNoVigenteSinClasificarloComoVencido(
+        string estadoConvenio)
+    {
+        var escenario = new EscenarioOtorgamiento();
+        escenario.Programas.CrearCondiciones = (_, _, _, _) => DatosAplicacion.Condiciones(
+            escenario.ProgramaBecaId,
+            escenario.CarreraId,
+            escenario.PeriodoAcademicoId,
+            escenario.UniversidadAliadaId,
+            escenario.CostoMatriculaId,
+            escenario.ConvenioId,
+            DateOnly.FromDateTime(DatosAplicacion.FechaBase.UtcDateTime),
+            estadoConvenio: estadoConvenio);
+
+        var accion = () => escenario.CrearEmitir().HandleAsync(
+            new EmitirOfertaBecaCommand(escenario.PostulacionId));
+
+        var excepcion = await accion.Should().ThrowAsync<ConfiguracionProgramaNoDisponibleException>();
+
+        excepcion.Which.Codigo.Should().Be("CONFIGURACION_PROGRAMA_NO_DISPONIBLE");
+        excepcion.Which.EstadoHttp.Should().Be(422);
+        escenario.Programas.ConsultasCondiciones.Should().Be(1);
+        escenario.Programas.Llamadas.Should().Be(0);
+        escenario.MetricaConfiguracion.Recursos.Should().ContainSingle()
+            .Which.Should().Be("convenio");
+        escenario.Generador.Datos.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("VENCIDO", false)]
+    [InlineData("VIGENTE", true)]
+    public async Task Debe_RechazarLaEmision_ConConvenioVencido_AunqueLasCondicionesSeanExitosas(
+        string estadoConvenio,
+        bool fechaVencida)
+    {
+        var escenario = new EscenarioOtorgamiento();
+        var fechaOperacion = DateOnly.FromDateTime(DatosAplicacion.FechaBase.UtcDateTime);
+        escenario.Programas.CrearCondiciones = (_, _, _, _) =>
+        {
+            var condiciones = DatosAplicacion.Condiciones(
+                escenario.ProgramaBecaId,
+                escenario.CarreraId,
+                escenario.PeriodoAcademicoId,
+                escenario.UniversidadAliadaId,
+                escenario.CostoMatriculaId,
+                escenario.ConvenioId,
+                fechaOperacion,
+                estadoConvenio: estadoConvenio);
+
+            return condiciones with
+            {
+                Convenio = condiciones.Convenio with
+                {
+                    FechaFin = fechaVencida
+                        ? fechaOperacion.AddDays(-1)
+                        : fechaOperacion.AddDays(1)
+                }
+            };
+        };
+
+        var accion = () => escenario.CrearEmitir().HandleAsync(
+            new EmitirOfertaBecaCommand(escenario.PostulacionId));
+
+        var excepcion = await accion.Should().ThrowAsync<ReservaPresupuestoRechazadaException>();
+
+        excepcion.Which.Codigo.Should().Be("CONVENIO_VENCIDO");
+        excepcion.Which.EstadoHttp.Should().Be(422);
+        escenario.Programas.ConsultasCondiciones.Should().Be(1);
+        escenario.Programas.Llamadas.Should().Be(0);
+        escenario.MetricaConfiguracion.Recursos.Should().ContainSingle()
+            .Which.Should().Be("convenio");
+        escenario.Generador.Datos.Should().BeNull();
     }
 
     [Theory]
@@ -278,7 +350,6 @@ public sealed class EmitirOfertaBecaHandlerTests
         var excepcion = await accion.Should().ThrowAsync<DependenciaNoDisponibleException>();
 
         excepcion.Which.Dependencia.Should().Be("MS-PLT");
-        escenario.Proyecciones.Llamadas.Should().Be(0);
         escenario.Programas.ConsultasCondiciones.Should().Be(0);
         escenario.Programas.Llamadas.Should().Be(0);
         escenario.Repositorio.Becas.Should().BeEmpty();
@@ -634,15 +705,12 @@ public sealed class EmitirOfertaBecaHandlerTests
 
     private static void ExigirCompromiso(EscenarioOtorgamiento escenario)
     {
-        var proyeccion = escenario.Proyecciones.Proyeccion
-            ?? throw new InvalidOperationException("La proyección de prueba no está configurada.");
-
-        escenario.Proyecciones.Proyeccion = proyeccion with
+        var condiciones = escenario.Programas.CrearCondiciones!(
+            escenario.ProgramaBecaId, escenario.CarreraId,
+            escenario.PeriodoAcademicoId, escenario.UniversidadAliadaId)!;
+        escenario.Programas.CrearCondiciones = (_, _, _, _) => condiciones with
         {
-            Programa = proyeccion.Programa with
-            {
-                RequiereCompromisoFirmado = true
-            }
+            RequiereCompromisoFirmado = true
         };
     }
 

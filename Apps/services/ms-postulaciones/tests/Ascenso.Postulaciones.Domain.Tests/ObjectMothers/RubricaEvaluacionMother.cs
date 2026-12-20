@@ -17,6 +17,9 @@ public static class RubricaEvaluacionMother
     public static readonly DateTimeOffset FechaBloqueoPorDefecto =
         new(2026, 11, 22, 14, 30, 0, TimeSpan.Zero);
 
+    public static readonly DateTimeOffset FechaClonacionPorDefecto =
+        new(2026, 11, 29, 15, 0, 0, TimeSpan.Zero);
+
     public static RubricaEvaluacion EnBorradorSinCriterios(
         Guid? programaBecaId = null,
         Guid? convocatoriaId = null,
@@ -189,6 +192,24 @@ public static class RubricaEvaluacionMother
         rubrica.Bloquear(motivo, fechaBloqueo ?? FechaBloqueoPorDefecto, UsuarioSistema.Id);
 
         return rubrica;
+    }
+
+    public static (RubricaEvaluacion Origen, RubricaEvaluacion Clon) ClonDesdePublicada(
+        Guid? convocatoriaDestinoId = null,
+        Guid? programaBecaDestinoId = null,
+        string? nombrePersonalizado = null,
+        DateTimeOffset? fechaClonacion = null,
+        Guid? usuarioClonacionId = null)
+    {
+        var origen = Publicada();
+        var clon = origen.Clonar(
+            convocatoriaDestinoId ?? UuidV7.Nuevo(),
+            programaBecaDestinoId,
+            nombrePersonalizado,
+            fechaClonacion ?? FechaClonacionPorDefecto,
+            usuarioClonacionId ?? UuidV7.Nuevo());
+
+        return (origen, clon);
     }
 
     public static RubricaEvaluacion EnEstadoInmutable(EstadoRubrica estado)
