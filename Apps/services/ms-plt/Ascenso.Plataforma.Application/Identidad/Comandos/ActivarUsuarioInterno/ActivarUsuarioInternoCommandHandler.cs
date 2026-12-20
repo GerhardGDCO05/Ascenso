@@ -1,0 +1,97 @@
+using Ascenso.Plataforma.Application.Auditoria.Interfaces;
+using Ascenso.Plataforma.Application.Common;
+using Ascenso.Plataforma.Application.Identidad.DTOs;
+using Ascenso.Plataforma.Application.Identidad.Servicios;
+using Ascenso.Plataforma.Application.Interfaces;
+using Ascenso.Plataforma.Domain.Comun;
+using Ascenso.Plataforma.Domain.Excepciones;
+using Ascenso.Plataforma.Domain.Interfaces;
+using FluentValidation;
+
+namespace Ascenso.Plataforma.Application.Identidad.Comandos.ActivarUsuarioInterno;
+
+public sealed class ActivarUsuarioInternoCommandHandler
+{
+    private readonly IUsuarioRepository _usuarioRepository;
+    private readonly ISincronizadorUsuariosKeycloak _sincronizadorKeycloak;
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly IUsuarioActual _usuarioActual;
+    private readonly IPublicadorAuditoria _publicadorAuditoria;
+    private readonly IRegistradorFalloAuditoria _registradorFalloAuditoria;
+    private readonly IValidator<ActivarUsuarioInternoCommand> _validator;
+    private readonly TimeProvider _timeProvider;
+
+    public ActivarUsuarioInternoCommandHandler(
+        IUsuarioRepository usuarioRepository,
+        ISincronizadorUsuariosKeycloak sincronizadorKeycloak,
+        IUnitOfWork unitOfWork,
+        IUsuarioActual usuarioActual,
+        IPublicadorAuditoria publicadorAuditoria,
+        IRegistradorFalloAuditoria registradorFalloAuditoria,
+        IValidator<ActivarUsuarioInternoCommand> validator,
+        TimeProvider timeProvider)
+    {
+        ArgumentNullException.ThrowIfNull(usuarioRepository);
+        ArgumentNullException.ThrowIfNull(sincronizadorKeycloak);
+        ArgumentNullException.ThrowIfNull(unitOfWork);
+        ArgumentNullException.ThrowIfNull(usuarioActual);
+        ArgumentNullException.ThrowIfNull(publicadorAuditoria);
+        ArgumentNullException.ThrowIfNull(registradorFalloAuditoria);
+        ArgumentNullException.ThrowIfNull(validator);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+
+        _usuarioRepository = usuarioRepository;
+        _sincronizadorKeycloak = sincronizadorKeycloak;
+        _unitOfWork = unitOfWork;
+        _usuarioActual = usuarioActual;
+        _publicadorAuditoria = publicadorAuditoria;
+        _registradorFalloAuditoria = registradorFalloAuditoria;
+        _validator = validator;
+        _timeProvider = timeProvider;
+    }
+
+    public async Task<UsuarioInternoDto> EjecutarAsync(
+        ActivarUsuarioInternoCommand command,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        var actorId = _usuarioActual.ObtenerUsuarioIdRequerido();
+        await _validator.ValidateAndThrowAsync(command, ct);
+
+        var usuario = await _usuarioRepository.ObtenerPorIdAsync(command.UsuarioId, ct)
+            ?? throw new UsuarioNoEncontradoException(command.UsuarioId);
+
+        if (command.VersionEsperada.HasValue && command.VersionEsperada.Value != usuario.Version)
+        {
+            throw new ExcepcionConflictoConcurrencia(
+                $"El usuario '{usuario.EmailLogin}' fue modificado por otro administrador (versión actual: {usuario.Version}, esperada: {command.VersionEsperada.Value}).");
+        }
+
+        var ahoraUtc = _timeProvider.GetUtcNow();
+        usuario.Activar(actorId, ahoraUtc);
+
+        await _unitOfWork.EjecutarEnTransaccionAsync(async token =>
+        {
+            await _unitOfWork.GuardarCambiosAsync(token);
+
+            await _sincronizadorKeycloak.ActivarUsuarioAsync(
+                usuario.KeycloakSubjectId,
+                usuario.EmailLogin,
+                token);
+        }, ct);
+
+        await IdentidadAplicacionHelper.PublicarAuditoriaBestEffortAsync(
+            _publicadorAuditoria,
+            _registradorFalloAuditoria,
+            UuidV7.Nuevo(ahoraUtc),
+            IdentidadAplicacionHelper.AccionAuditoriaActivado,
+            usuario.Id,
+            actorId,
+            new { email = usuario.EmailLogin, estado = "ACTIVO" },
+            ahoraUtc,
+            ct);
+
+        return UsuarioInternoMapeador.MapearDetalle(usuario);
+    }
+}

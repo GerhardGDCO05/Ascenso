@@ -26,15 +26,12 @@ public sealed class ConsultaDatosConsolidacionRepository : IConsultaDatosConsoli
     {
         ValidarPostulacionId(postulacionId);
 
-        return await ConsultarAsignacionesVigentesPorPostulacion(postulacionId)
-            .ToListAsync(cancellationToken);
-    }
-
-    internal IQueryable<AsignacionEvaluacion> ConsultarAsignacionesVigentesPorPostulacion(Guid postulacionId)
-        => _contexto.AsignacionesEvaluacion
+        return await _contexto.AsignacionesEvaluacion
             .AsNoTracking()
             .Where(asignacion => asignacion.PostulacionId == postulacionId
-                && asignacion.Estado != EstadoAsignacionEvaluacion.ReasignadaPorConflicto);
+                && asignacion.Estado != EstadoAsignacionEvaluacion.ReasignadaPorConflicto)
+            .ToListAsync(cancellationToken);
+    }
 
     public async Task<IReadOnlyList<Evaluacion>> ListarEvaluacionesDefinitivasPorPostulacionAsync(
         Guid postulacionId,
@@ -42,17 +39,14 @@ public sealed class ConsultaDatosConsolidacionRepository : IConsultaDatosConsoli
     {
         ValidarPostulacionId(postulacionId);
 
-        return await ConsultarEvaluacionesDefinitivasPorPostulacion(postulacionId)
-            .ToListAsync(cancellationToken);
-    }
-
-    internal IQueryable<Evaluacion> ConsultarEvaluacionesDefinitivasPorPostulacion(Guid postulacionId)
-        => _contexto.Evaluaciones
+        return await _contexto.Evaluaciones
             .AsNoTracking()
             .Where(evaluacion => evaluacion.PostulacionId == postulacionId
                 && evaluacion.Estado == EstadoEvaluacion.EnviadaDefinitiva)
             .OrderBy(evaluacion => evaluacion.FechaEnvio)
-            .ThenBy(evaluacion => evaluacion.Id);
+            .ThenBy(evaluacion => evaluacion.Id)
+            .ToListAsync(cancellationToken);
+    }
 
     public Task<AutorizacionExcepcionEvaluadorUnico?> ObtenerExcepcionEvaluadorUnicoPorPostulacionAsync(
         Guid postulacionId,
@@ -60,14 +54,11 @@ public sealed class ConsultaDatosConsolidacionRepository : IConsultaDatosConsoli
     {
         ValidarPostulacionId(postulacionId);
 
-        return ConsultarExcepcionEvaluadorUnicoPorPostulacion(postulacionId)
+        return _contexto.ExcepcionesEvaluadorUnico
+            .AsNoTracking()
+            .Where(autorizacion => autorizacion.PostulacionId == postulacionId)
             .FirstOrDefaultAsync(cancellationToken);
     }
-
-    internal IQueryable<AutorizacionExcepcionEvaluadorUnico> ConsultarExcepcionEvaluadorUnicoPorPostulacion(Guid postulacionId)
-        => _contexto.ExcepcionesEvaluadorUnico
-            .AsNoTracking()
-            .Where(autorizacion => autorizacion.PostulacionId == postulacionId);
 
     private static void ValidarPostulacionId(Guid postulacionId)
     {

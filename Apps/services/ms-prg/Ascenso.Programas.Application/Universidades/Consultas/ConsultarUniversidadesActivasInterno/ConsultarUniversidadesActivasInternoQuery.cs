@@ -1,0 +1,3 @@
+namespace Ascenso.Programas.Application.Universidades.Consultas.ConsultarUniversidadesActivasInterno;
+
+public sealed record ConsultarUniversidadesActivasInternoQuery;

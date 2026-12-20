@@ -4,8 +4,6 @@ using System.Text.Json;
 using Ascenso.Becas.Application.Otorgamiento.Dtos;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.Eventos;
-using Ascenso.Becas.Domain.ValueObjects;
-using Ascenso.Becas.Infrastructure.Persistence.Modelos;
 using Ascenso.Becas.Infrastructure.Trabajos;
 using FluentAssertions;
 using Hangfire;
@@ -41,7 +39,6 @@ public sealed class OtorgamientoExtremoAExtremoTests
     public async Task Debe_EmitirAceptarYConsultarLaBecaActiva_ConLosEventosEsperados()
     {
         var escenario = NuevoEscenario();
-        await SembrarProyeccionesAsync(escenario);
         ConfigurarStubs(escenario);
 
         using var fabrica = new FabricaApiExtremoAExtremo(_fixture);
@@ -121,7 +118,6 @@ public sealed class OtorgamientoExtremoAExtremoTests
     public async Task Debe_RechazarLaOferta_Y_CerrarLaBecaConElEventoDeLiberacion()
     {
         var escenario = NuevoEscenario();
-        await SembrarProyeccionesAsync(escenario);
         ConfigurarStubs(escenario);
 
         using var fabrica = new FabricaApiExtremoAExtremo(_fixture);
@@ -158,7 +154,6 @@ public sealed class OtorgamientoExtremoAExtremoTests
     public async Task Debe_AnularLaOferta_Y_CerrarLaBecaConElEventoDeLiberacion()
     {
         var escenario = NuevoEscenario();
-        await SembrarProyeccionesAsync(escenario);
         ConfigurarStubs(escenario);
 
         using var fabrica = new FabricaApiExtremoAExtremo(_fixture);
@@ -194,7 +189,6 @@ public sealed class OtorgamientoExtremoAExtremoTests
     public async Task Debe_ExpirarLaOfertaConHangfire_Y_CerrarLaBecaConElEventoDeLiberacion()
     {
         var escenario = NuevoEscenario();
-        await SembrarProyeccionesAsync(escenario);
         ConfigurarStubs(escenario);
 
         using var fabrica = new FabricaApiExtremoAExtremo(_fixture);
@@ -255,7 +249,6 @@ public sealed class OtorgamientoExtremoAExtremoTests
             ConvocatoriaId = Guid.CreateVersion7()
         };
 
-        await SembrarProyeccionesAsync(primero);
         ConfigurarStubs(primero);
         ConfigurarStubs(segundo);
 
@@ -329,69 +322,8 @@ public sealed class OtorgamientoExtremoAExtremoTests
         beca.Oferta!.Estado.Should().Be(estadoOferta);
     }
 
-    private async Task SembrarProyeccionesAsync(EscenarioE2E escenario)
-    {
-        var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
-        var ahora = DateTimeOffset.UtcNow;
-
-        await using var contexto = _fixture.CrearContexto();
-
-        contexto.ProgramasBecaRef.Add(new ProgramaBecaRef
-        {
-            ProgramaBecaId = escenario.ProgramaId,
-            Codigo = $"PROG-{Guid.NewGuid():N}"[..20],
-            Nombre = "Programa de becas E2E",
-            PoliticaCobertura = new PoliticaCobertura(
-                TipoCobertura.Total,
-                100m,
-                0m,
-                "USD"),
-            CondicionesPermanencia = new CondicionesPermanencia(
-                13m,
-                4,
-                1,
-                40,
-                ConsecuenciaPermanencia.LlamadoAtencion),
-            PermiteAcumulacion = true,
-            RequiereCompromisoFirmado = false,
-            DuracionPeriodos = 2,
-            Estado = "ACTIVO",
-            UltimoEventoId = Guid.CreateVersion7(),
-            OccurredAt = ahora,
-            FechaUltimaActualizacion = ahora
-        });
-
-        contexto.CostosMatriculaRef.Add(new CostoMatriculaRef
-        {
-            CostoMatriculaReferenciaId = Guid.CreateVersion7(),
-            CarreraId = escenario.CarreraId,
-            PeriodoAcademicoId = escenario.PeriodoId,
-            MontoReferenciaMatricula = 1500m,
-            Moneda = "USD",
-            NumeroVersion = 1,
-            FechaVigenciaDesde = hoy.AddMonths(-1),
-            FechaVigenciaHasta = null,
-            Estado = "VIGENTE",
-            UltimoEventoId = Guid.CreateVersion7(),
-            OccurredAt = ahora,
-            FechaUltimaActualizacion = ahora
-        });
-
-        contexto.ConveniosRef.Add(new ConvenioRef
-        {
-            UniversidadAliadaId = escenario.UniversidadId,
-            ConvenioId = Guid.CreateVersion7(),
-            Estado = "VIGENTE",
-            FechaFin = hoy.AddYears(1),
-            UltimoEventoId = Guid.CreateVersion7(),
-            OccurredAt = ahora,
-            FechaUltimaActualizacion = ahora
-        });
-
-        await contexto.SaveChangesAsync();
-    }
-
-    private void ConfigurarStubs(EscenarioE2E escenario)
+    internal void ConfigurarStubs(EscenarioE2E escenario,
+        bool requiereCompromisoFirmado = false)
     {
         _fixture.WireMock
             .Given(Request.Create()
@@ -455,6 +387,12 @@ public sealed class OtorgamientoExtremoAExtremoTests
                 .WithBody(JsonSerializer.Serialize(new
                 {
                     programaBecaId = escenario.ProgramaId,
+                    codigo = "PROG-E2E",
+                    nombre = "Programa de becas E2E",
+                    duracionPeriodos = 2,
+                    permiteAcumulacion = true,
+                    requiereCompromisoFirmado,
+                    estado = "ACTIVO",
                     carreraId = escenario.CarreraId,
                     periodoAcademicoId = escenario.PeriodoId,
                     universidadAliadaId = escenario.UniversidadId,
@@ -576,7 +514,7 @@ public sealed class OtorgamientoExtremoAExtremoTests
         return cliente;
     }
 
-    private static async Task<OfertaEmitidaDto> EmitirAsync(
+    internal static async Task<OfertaEmitidaDto> EmitirAsync(
         HttpClient cliente,
         Guid postulacionId)
     {
@@ -636,7 +574,7 @@ public sealed class OtorgamientoExtremoAExtremoTests
         return false;
     }
 
-    private static EscenarioE2E NuevoEscenario()
+    internal static EscenarioE2E NuevoEscenario()
         => new(
             ProgramaId: Guid.CreateVersion7(),
             PeriodoId: Guid.CreateVersion7(),
@@ -646,7 +584,7 @@ public sealed class OtorgamientoExtremoAExtremoTests
             PostulacionId: Guid.CreateVersion7(),
             ConvocatoriaId: Guid.CreateVersion7());
 
-    private sealed record EscenarioE2E(
+    internal sealed record EscenarioE2E(
         Guid ProgramaId,
         Guid PeriodoId,
         Guid UniversidadId,

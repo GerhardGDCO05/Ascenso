@@ -6,10 +6,16 @@
 
 - [ ] **RF-29**: Notificaciones automáticas de hitos clave
 - [ ] **RF-30**: Recordatorios preventivos antes de un vencimiento
-- [ ] **RF-31**: Comunicación al comité evaluador
-- [ ] **RF-32**: Mensajería de postulantes hacia la Fundación
-- [ ] **RF-37**: Gestión de usuarios internos y permisos RBAC
-- [ ] **RF-38**: Gestión del calendario académico institucional
+- [x] **RF-31**: Comunicación al comité evaluador (HU 31.1 y HU 31.2, `rf31-int2-msplt`, 2026-12-17)
+- [x] **RF-32**: Mensajería de postulantes hacia la Fundación (`rf32-1-int1-msplt` + `rf32-2-int1-msplt`, 2026-12-18)
+  - [x] HU 32.1: Creación de consultas y mensajería en tiempo real lado postulante/becario (`rf32-1-int1-msplt`, 2026-12-18)
+  - [x] HU 32.2: Bandeja de seguimiento, respuesta en tiempo real y cierre de consultas lado Fundación (`rf32-2-int1-msplt`, 2026-12-18)
+- [x] **RF-37**: Gestión de usuarios internos y permisos RBAC (`rf37-1-int1-msplt` + `rf37-2-int1-msplt`, 2026-12-15)
+  - [x] HU 37.1: Gestión dinámica de roles y permisos granulares RBAC (`rf37-1-int1-msplt`, 2026-12-15)
+  - [x] HU 37.2: Alta, asignación de alcance, 2FA obligatorio y desactivación de usuarios internos (`rf37-2-int1-msplt`, 2026-12-15)
+- [x] **RF-38**: Gestión del calendario académico institucional (`rf38-1-int1-msplt` + `rf38-2-int1-msplt`, 2026-12-20)
+  - [x] HU 38.1: Gestión de periodos académicos, secuencia, mutabilidad y contratos internos (`rf38-1-int1-msplt`, 2026-12-20)
+  - [x] HU 38.2: Activación manual del periodo actual (`C7`) y continuidad de trámites en curso (`rf38-2-int1-msplt`, 2026-12-20)
 
 ## 📝 MS-POS (Postulaciones y Evaluación)
 
@@ -18,9 +24,15 @@
 - [x] **RF-01**: Registro de postulantes y perfil socioeconómico
   - [x] HU 1.1: Registro de datos personales y académicos base (2026-11-15)
   - [x] HU 1.2: Registro del perfil socioeconómico y grupo familiar (2026-11-19)
-- [ ] **RF-03**: Carga de documentos de soporte
-- [ ] **RF-04**: Verificación automática de elegibilidad básica
-- [ ] **RF-05**: Retiro voluntario de postulación
+- [x] **RF-02**: Consumo interno de convocatorias, consultas públicas e inicio/retomado de borrador de postulación
+  - [x] HU 2.1: Consumo interno de convocatorias y consultas públicas (`rf2-1-int1-mspos`, 2026-12-02)
+  - [x] HU 2.2: Visualización de convocatorias vigentes e inicio/retomado de borrador de postulación (`rf2-2-int1-mspos`, 2026-12-02)
+- [x] **RF-03**: Carga de documentos de soporte, envío formal y revisión/subsanación documental (`rf3-2`, `rf3-3`, `rf3-4`, 2026-12-15)
+  - [x] HU 3.2: Carga y gestión de documentos de soporte en borrador (`rf3-2-int1-mspos`, 2026-12-05)
+  - [x] HU 3.3: Envío formal de postulación y congelamiento de documentos (`rf3-3-int1-mspos`, 2026-12-07)
+  - [x] HU 3.4: Revisión documental, subsanación versionada y reapertura excepcional (`rf3-4-int1-mspos`, 2026-12-15)
+- [x] **RF-04**: Verificación automática de elegibilidad básica
+- [x] **RF-05**: Retiro voluntario de postulación (`rf5-int1-mspos`, 2026-12-15)
 - [x] **RF-06**: Conformación de comités evaluadores
   - [x] HU 6.1: Conformación del comité evaluador por programa y convocatoria (2026-11-22)
   - [x] HU 6.2: Asignación de postulaciones a evaluadores del comité (2026-11-24)
@@ -47,10 +59,12 @@
 *Programas, fondos, donantes, convenios, control presupuestario y convocatorias.*
 
 - [x] **RF-02**: Creación, configuración y publicación de convocatorias (HU 2.1; contrato de lectura consumido por MS-POS)
+- [x] **RF-03**: Configuración de documentos requeridos por convocatoria (HU 3.1 implementada, `rf3-1-int1-msprg`, 2026-12-05)
 - [x] **RF-11**: Registro y configuración de programas de becas
 - [x] **RF-12**: Gestión de presupuesto y disponibilidad de cupos
 - [x] **RF-13**: Alta y gestión de donantes / aportes
 - [x] **RF-14**: Convenios con universidades aliadas y aranceles
+- [x] **Contratos internos `/internal/v1/...`** (`contratos-internos-int3-msprg`, 2026-12-15): `ProgramasInternosController` (`condiciones`, `disponibilidad`, `reservas`, `confirmar`, `activar`, `liberar` con `Idempotency-Key` real y `C2`) y `UniversidadesInternasController` (`activas`, `validar`) con PBAC (`programas:*`, `universidades:leer`), desbloqueando el consumo síncrono desde `MS-BEC` y `MS-POS`.
 
 ## 🎓 MS-BEC (Becas y Seguimiento)
 
@@ -58,7 +72,7 @@
 
 - [ ] **RF-15**: Emisión de carta de otorgamiento / Oferta (flujo base implementado; integraciones pendientes)
 - [ ] **RF-16**: Aceptación o rechazo formal de la beca (flujo base implementado; cierre de reserva pendiente)
-- [x] **RF-17**: Firma de compromiso del becario
+- [x] **RF-17**: Firma de compromiso del becario (HU-17.1 y HU-17.2 cubiertas con pruebas de dominio, aplicación y API)
 - [ ] **RF-19**: Programación de calendarios de desembolsos
 - [ ] **RF-20**: Registro y confirmación de pagos con OTP
 - [ ] **RF-21**: Suspensión temporal de desembolsos
@@ -67,6 +81,8 @@
 - [ ] **RF-25**: Evaluación de cumplimiento de condiciones de permanencia
 - [ ] **RF-26**: Solicitud y evaluación de renovación / Cadena de becas
 - [ ] **RF-27**: Solicitud de pausa o aplazamiento
+
+**Revisión de cierre MS-BEC:** RF-17 conserva su marca por las dos HUs locales verificadas. RF-15 y RF-16 esperan 15.1, 15.3, 15.4 y 15.6; RF-19 a RF-27 conservan tareas abiertas en las secciones 16–20. Las contribuciones de MS-BEC a RF-18 y RF-28 no cierran las consultas de MS-AUD. Se volverán a evaluar las marcas de RF-15/16/17 cuando terminen las integraciones de la sección 15.
 
 ## 📊 MS-AUD (Auditoría y Reportería CQRS)
 
@@ -81,3 +97,10 @@
   - [x] HU-35A: Registro automático e inmutable de bitácora de decisiones (2026-12-02)
 - [ ] **RF-36**: Exportación de paquetes para auditorías externas
 - [ ] **RF-40**: Panel de indicadores para dirección en tiempo real
+
+## 🖥️ Frontend (Portal Web Next.js)
+
+*Interfaz web institucional construida con Next.js (App Router), React 19, TypeScript y Tailwind CSS.*
+
+- [x] **Bootstrap base frontend** (`bootstrap-frontend-nextjs`, 2026-12-19): migración a Next.js (App Router) + React 19 + TypeScript + Tailwind CSS, autenticación OIDC BFF con Keycloak (`ascenso-web`), proxy BFF multi-microservicio con parseo de `ProblemDetails`, adaptador encapsulado de Firebase Storage y shell base con rutas placeholder para FR-11 a FR-14.
+- [x] **RF-07 y RF-06 en Frontend — Rúbricas de Evaluación y Comités Evaluadores** (`pantallas-rf07-rf06-int2-frontend`, 2026-12-20): pantallas operativas `/rubricas` (HU 7.1–7.3) y `/comites` (HU 6.1–6.3) conectadas 1:1 a `ms-postulaciones` vía proxy BFF `"postulaciones"`, con `RoleGate` RBAC (`COORDINADOR_PROGRAMA`, `DIRECCION`, `MIEMBRO_COMITE`), sub-navegación compartida `EvaluacionSubnav` y entrada aditiva `Evaluación y Comité` en `Topbar`.

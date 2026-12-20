@@ -1,4 +1,3 @@
-using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.Agregados;
 using Ascenso.Becas.Domain.Otorgamiento.Datos;
@@ -54,8 +53,11 @@ internal static class DatosAplicacion
             convocatoriaId ?? Guid.CreateVersion7(),
             motivo);
 
-    public static ProyeccionOtorgamiento Proyeccion(
+    public static ResultadoCondicionesPrograma Condiciones(
         Guid? programaBecaId = null,
+        Guid? carreraId = null,
+        Guid? periodoAcademicoId = null,
+        Guid? universidadAliadaId = null,
         Guid? costoMatriculaId = null,
         Guid? convenioId = null,
         DateOnly? fecha = null,
@@ -72,34 +74,39 @@ internal static class DatosAplicacion
     {
         var fechaReferencia = fecha ?? DateOnly.FromDateTime(FechaBase.UtcDateTime);
 
-        return new ProyeccionOtorgamiento(
-            new ProgramaOtorgamientoProyeccion(
-                programaBecaId ?? Guid.CreateVersion7(),
-                "PROG-BECAS",
-                "Programa de becas de prueba",
-                new PoliticaCobertura(modalidad, porcentaje, montoFijo, "USD"),
-                new CondicionesPermanencia(
-                    14m,
-                    4,
-                    1,
-                    80,
-                    ConsecuenciaPermanencia.Suspension),
-                permiteAcumulacion,
-                requiereCompromisoFirmado,
-                duracionPeriodos,
-                estadoPrograma),
-            new CostoMatriculaProyeccion(
+        return new ResultadoCondicionesPrograma(
+            programaBecaId ?? Guid.CreateVersion7(),
+            carreraId ?? Guid.CreateVersion7(),
+            periodoAcademicoId ?? Guid.CreateVersion7(),
+            universidadAliadaId ?? Guid.CreateVersion7(),
+            new PoliticaCobertura(modalidad, porcentaje, montoFijo, "USD"),
+            new CondicionesPermanencia(
+                14m,
+                4,
+                1,
+                80,
+                ConsecuenciaPermanencia.Suspension),
+            new CostoMatriculaVigente(
                 costoMatriculaId ?? Guid.CreateVersion7(),
+                carreraId ?? Guid.CreateVersion7(),
+                periodoAcademicoId ?? Guid.CreateVersion7(),
                 montoMatricula,
                 "USD",
-                estadoCosto,
+                1,
                 fechaReferencia.AddDays(-30),
                 null,
-                1),
-            new ConvenioProyeccion(
+                estadoCosto),
+            new ConvenioVigente(
+                universidadAliadaId ?? Guid.CreateVersion7(),
                 convenioId ?? Guid.CreateVersion7(),
                 estadoConvenio,
-                fechaReferencia.AddYears(1)));
+                fechaReferencia.AddYears(1)),
+            "PROG-BECAS",
+            "Programa de becas de prueba",
+            duracionPeriodos,
+            permiteAcumulacion,
+            requiereCompromisoFirmado,
+            estadoPrograma);
     }
 
     public static ResultadoReservaPresupuesto Reserva(

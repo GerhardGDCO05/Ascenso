@@ -64,17 +64,17 @@ public sealed class ReconciliarCalendariosInicialesJob
                     await _despachador.EnviarAsync<GenerarCalendarioInicialCommand, bool>(
                         new GenerarCalendarioInicialCommand(becaId), cancellationToken);
                 }
-                catch (ConfiguracionProgramaNoDisponibleException excepcion)
+                catch (ConfiguracionProgramaNoDisponibleException)
                 {
-                    _planPendiente(_logger, becaId, excepcion);
+                    _planPendiente(_logger, becaId, null);
                 }
-                catch (DependenciaNoDisponibleException excepcion)
+                catch (DependenciaNoDisponibleException)
                 {
-                    _planPendiente(_logger, becaId, excepcion);
+                    _planPendiente(_logger, becaId, null);
                 }
-                catch (HttpRequestException excepcion)
+                catch (HttpRequestException)
                 {
-                    _planPendiente(_logger, becaId, excepcion);
+                    _planPendiente(_logger, becaId, null);
                 }
             }
 

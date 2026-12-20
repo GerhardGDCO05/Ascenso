@@ -60,7 +60,7 @@ public sealed class ReconciliarEmisionesOfertaJob
                 catch (Exception excepcion) when (excepcion is
                     DependenciaNoDisponibleException or PostulacionOtorgamientoRechazadaException)
                 {
-                    _pendiente(_logger, id, excepcion);
+                    _pendiente(_logger, id, null);
                 }
             }
             despuesDe = ids[^1];

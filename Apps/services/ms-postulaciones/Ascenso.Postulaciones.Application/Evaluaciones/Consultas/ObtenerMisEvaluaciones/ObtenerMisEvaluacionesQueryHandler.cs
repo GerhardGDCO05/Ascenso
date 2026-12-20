@@ -2,6 +2,7 @@ using Ascenso.Postulaciones.Application.Asignaciones.DTOs;
 using Ascenso.Postulaciones.Application.Common;
 using Ascenso.Postulaciones.Application.Evaluaciones.DTOs;
 using Ascenso.Postulaciones.Application.Interfaces;
+using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using FluentValidation;
 
@@ -33,9 +34,13 @@ public sealed class ObtenerMisEvaluacionesQueryHandler
 
         var usuarioEvaluadorId = _usuarioActual.ObtenerUsuarioIdRequerido();
 
+        EstadoEvaluacion? estadoFiltro = string.IsNullOrWhiteSpace(query.Estado)
+            ? null
+            : CodigoEnum.DesdeCodigo<EstadoEvaluacion>(query.Estado);
+
         var pagina = await _evaluacionRepository.ListarPorEvaluadorAsync(
             usuarioEvaluadorId,
-            query.Estado,
+            estadoFiltro,
             query.Pagina,
             query.Tamano,
             cancellationToken);

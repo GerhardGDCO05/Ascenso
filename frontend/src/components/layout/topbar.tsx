@@ -1,0 +1,209 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  Building2,
+  ClipboardList,
+  GraduationCap,
+  HeartHandshake,
+  LogOut,
+  Menu,
+  Scale,
+  ShieldCheck,
+  TrendingUp,
+  Wallet,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import { signOut, useSession } from "next-auth/react";
+import {
+  formatearNombreRol,
+  obtenerRolFuncionalPrincipal,
+  obtenerRolesFuncionales,
+} from "@/lib/auth/token";
+
+interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  matchPrefixes?: readonly string[];
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { href: "/becas", label: "Panel de Becas", icon: ClipboardList },
+  { href: "/donantes", label: "Donantes y Aportes", icon: HeartHandshake },
+  { href: "/universidades", label: "Universidades y Convenios", icon: Building2 },
+  { href: "/programas", label: "Programas de Becas", icon: GraduationCap },
+  { href: "/presupuesto", label: "Control Presupuestario", icon: Wallet },
+  {
+    href: "/rubricas",
+    label: "Evaluación y Comité",
+    icon: Scale,
+    matchPrefixes: ["/rubricas", "/comites"],
+  },
+];
+
+function esNavItemActivo(pathname: string, item: NavItem): boolean {
+  const prefijos = item.matchPrefixes ?? [item.href];
+  return prefijos.some((prefijo) => pathname === prefijo || pathname.startsWith(`${prefijo}/`));
+}
+
+export function Topbar() {
+  const pathname = usePathname();
+  const { data: session } = useSession();
+  const [menuMovilAbierto, setMenuMovilAbierto] = useState(false);
+  const [cerrandoSesion, setCerrandoSesion] = useState(false);
+
+  const roles = session?.user?.roles ?? [];
+  const permissions = session?.user?.permissions ?? [];
+  const rolesFuncionales = obtenerRolesFuncionales(roles);
+  const rolPrincipal = obtenerRolFuncionalPrincipal(roles);
+  const rolPrincipalLabel = rolPrincipal ? formatearNombreRol(rolPrincipal) : null;
+  const nombreMostrar =
+    session?.user?.name?.trim() ||
+    session?.user?.email?.trim() ||
+    rolPrincipalLabel ||
+    "Miembro del equipo";
+  const iniciales =
+    nombreMostrar
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() ?? "")
+      .join("") || "AS";
+
+  async function manejarCerrarSesion() {
+    setCerrandoSesion(true);
+    try {
+      const response = await fetch("/api/auth/federated-logout", { cache: "no-store" });
+      const data = (await response.json()) as { url?: string };
+      await signOut({ redirect: false });
+      window.location.href = data.url ?? "/login";
+    } catch {
+      await signOut({ callbackUrl: "/login" });
+    }
+  }
+
+  return (
+    <header className="fixed inset-x-0 top-0 z-40 h-16 border-b border-[#E2E8F0] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+      <div className="mx-auto flex h-full w-full max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="flex min-w-0 flex-1 items-center gap-5 lg:gap-7">
+          <Link href="/donantes" className="flex shrink-0 items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F97316] text-white shadow-xs">
+              <TrendingUp className="h-5 w-5" />
+            </span>
+            <span className="flex flex-col leading-none">
+              <span className="font-display text-base font-bold tracking-tight text-[#0F172A]">
+                ASCENSO
+              </span>
+              <span className="mt-0.5 inline-flex items-center rounded bg-[#F1F5F9] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#475569]">
+                Gestión de Becas
+              </span>
+            </span>
+          </Link>
+
+          <nav
+            className="hidden min-w-0 items-center gap-1 overflow-hidden 2xl:flex"
+            aria-label="Navegación principal"
+          >
+            {NAV_ITEMS.map((item) => {
+              const { href, label, icon: Icon } = item;
+              const activo = esNavItemActivo(pathname, item);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={activo ? "page" : undefined}
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors ${
+                    activo
+                      ? "border border-[#FED7AA] bg-[#FFF7ED] font-semibold text-[#EA580C]"
+                      : "border border-transparent font-medium text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-3">
+          <div className="hidden items-center gap-2.5 xl:flex">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F97316] text-xs font-bold text-white">
+              {iniciales}
+            </span>
+            <div className="max-w-[200px] text-left">
+              <p className="truncate text-xs font-semibold text-[#0F172A]">{nombreMostrar}</p>
+              <p className="flex items-center gap-1 truncate text-[11px] text-[#64748B]">
+                <ShieldCheck className="h-3 w-3 shrink-0 text-[#F97316]" />
+                <span className="truncate">
+                  {rolPrincipalLabel ?? "Sin rol asignado"} · {permissions.length} perm.
+                </span>
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={manejarCerrarSesion}
+            disabled={cerrandoSesion}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-60"
+            title="Cerrar sesión en Keycloak"
+          >
+            <LogOut className="h-3.5 w-3.5 text-[#475569]" />
+            <span className="hidden md:inline">{cerrandoSesion ? "Saliendo..." : "Cerrar sesión"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMenuMovilAbierto((prev) => !prev)}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC] 2xl:hidden"
+            aria-label={menuMovilAbierto ? "Cerrar menú" : "Abrir menú"}
+            aria-expanded={menuMovilAbierto}
+          >
+            {menuMovilAbierto ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
+      </div>
+
+      {menuMovilAbierto && (
+        <div className="border-b border-[#E2E8F0] bg-white px-4 py-3 shadow-lg 2xl:hidden">
+          <nav className="flex flex-col gap-1" aria-label="Navegación móvil">
+            {NAV_ITEMS.map((item) => {
+              const { href, label, icon: Icon } = item;
+              const activo = esNavItemActivo(pathname, item);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  onClick={() => setMenuMovilAbierto(false)}
+                  aria-current={activo ? "page" : undefined}
+                  className={`flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm transition-colors ${
+                    activo
+                      ? "border border-[#FED7AA] bg-[#FFF7ED] font-semibold text-[#EA580C]"
+                      : "font-medium text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+          <div className="mt-3 border-t border-[#F1F5F9] pt-2.5 text-xs text-[#64748B] sm:hidden">
+            <p className="font-semibold text-[#0F172A]">{nombreMostrar}</p>
+            <p className="mt-0.5">
+              {rolesFuncionales.length > 0
+                ? rolesFuncionales.map(formatearNombreRol).join(", ")
+                : "Sin rol asignado"}{" "}
+              · {permissions.length} permisos
+            </p>
+          </div>
+        </div>
+      )}
+    </header>
+  );
+}

@@ -22,7 +22,7 @@ public sealed class BecasDbContextTests
     }
 
     [Fact]
-    public void Debe_ExponerLosDbSetsDelAgregadoLasProyeccionesYLaIdempotencia()
+    public void Debe_ExponerLosDbSetsDelAgregadoYLaIdempotencia()
     {
         using var contexto = CrearContexto();
 
@@ -30,9 +30,6 @@ public sealed class BecasDbContextTests
         Assert.NotNull(contexto.OfertasBeca);
         Assert.NotNull(contexto.CompromisosBecarios);
         Assert.NotNull(contexto.HistorialEstadosBeca);
-        Assert.NotNull(contexto.ProgramasBecaRef);
-        Assert.NotNull(contexto.CostosMatriculaRef);
-        Assert.NotNull(contexto.ConveniosRef);
         Assert.NotNull(contexto.SolicitudesIdempotencia);
     }
 
@@ -47,9 +44,6 @@ public sealed class BecasDbContextTests
         Assert.Contains(typeof(OfertaBeca), tipos);
         Assert.Contains(typeof(CompromisoBecario), tipos);
         Assert.Contains(typeof(HistorialEstadoBeca), tipos);
-        Assert.Contains(typeof(ProgramaBecaRef), tipos);
-        Assert.Contains(typeof(CostoMatriculaRef), tipos);
-        Assert.Contains(typeof(ConvenioRef), tipos);
         Assert.Contains(typeof(IdempotencyRequest), tipos);
         Assert.Equal("becas", contexto.Model.GetDefaultSchema());
     }

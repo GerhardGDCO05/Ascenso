@@ -1,6 +1,6 @@
 ## Context
 
-`MS-BEC` comenzó con la fundación del servicio y la primera rebanada vertical de otorgamiento. El plan de continuidad de `tasks.md` extiende el mismo cambio a desembolsos, seguimiento académico, renovación y revocación. La sección 16 desarrolla desembolsos sobre esa base, respetando la máquina de estados del DDD, las invariantes monetarias y las integraciones con `MS-PRG` y `MS-PLT` sin introducir transacciones distribuidas.
+`MS-BEC` comenzó con la fundación del servicio y la primera rebanada vertical de otorgamiento. El plan de continuidad de `tasks.md` extiende el mismo cambio a desembolsos, seguimiento académico, renovación y revocación. La sección 16 desarrolla desembolsos sobre esa base, respetando la máquina de estados del DDD, las invariantes monetarias y las integraciones con `MS-PRG` y `MS-PLT` sin introducir transacciones distribuidas. La sección 18 inicia el seguimiento académico y la evaluación de permanencia.
 
 Restricciones que condicionan el diseño:
 
@@ -8,7 +8,7 @@ Restricciones que condicionan el diseño:
 - PostgreSQL `ascenso_becas` como única base de escritura, sin claves foráneas hacia otros microservicios.
 - `UUIDv7` generados en aplicación, `Decimal(18,2)` para dinero, `DateOnly` para fechas de negocio y `DateTimeOffset` UTC.
 - Keycloak como IdP único, con 2FA para roles administrativos y *Service Tokens* para `/internal/v1/...`.
-- MassTransit + RabbitMQ con *Transactional Outbox* e *Idempotent Inbox*.
+- REST síncrono para catálogos y mutaciones entre microservicios según DEC-08. MassTransit + RabbitMQ con Outbox local para eventos informativos hacia `MS-AUD` y `MS-PLT`; el DDD no exige Outbox como patrón obligatorio.
 - Hangfire persistente para temporizadores críticos.
 - El desarrollo y CI usan almacenamiento local para binarios. PostgreSQL guarda la referencia del objeto, hash, tamaño y MIME. El adaptador de Google Cloud Storage queda preparado para el bucket Firebase existente, sin credenciales, aprovisionamiento ni conexión real en este cambio.
 
@@ -19,12 +19,12 @@ Restricciones que condicionan el diseño:
 - Dejar una solución .NET ejecutable, testeable y desplegable en local, con las cuatro capas y sus reglas de dependencia verificadas automáticamente.
 - Implementar el agregado `Beca` y su primer ciclo de otorgamiento con transiciones, snapshots, auditoría local, idempotencia y bloqueo por estudiante.
 - Definir contratos explícitos para las integraciones síncronas y eventos, de forma que los equipos de `MS-POS`, `MS-PRG` y `MS-PLT` puedan integrarse sin leer el código de `MS-BEC`.
-- Demostrar el patrón Outbox/Inbox, la expiración con Hangfire y la seguridad Keycloak con pruebas automatizadas.
+- Demostrar la publicación fiable por Outbox, la expiración con Hangfire y la seguridad Keycloak con pruebas automatizadas.
 
 **Non-Goals:**
 
 - `SuspensionDesembolso` y las operaciones completas de suspensión/revocación se desarrollan en la sección 17; la sección 16 implementa las transiciones de cuotas que esas operaciones necesitan.
-- `ReporteAcademico`, `EvaluacionPermanencia`, `SolicitudRenovacion` y `PausaAplazamiento` pertenecen a las secciones 18–20, fuera de la sección 16.
+- `ReporteAcademico` y `EvaluacionPermanencia` se incorporan en la sección 18; `SolicitudRenovacion` en la 19 y `PausaAplazamiento` en la 20. Los contratos reales con MS-PRG siguen pendientes donde el plan lo indica.
 - La revocación definitiva con OTP pertenece a la sección 17; la sección 16 reutiliza `IOtpClient` para pagos.
 - Los reportes CQRS, exportaciones y el panel de dirección no pertenecen a la sección 16.
 - No se define la interfaz visual; el API expone DTOs y OpenAPI.
@@ -36,6 +36,18 @@ Restricciones que condicionan el diseño:
 La Tabla 3.3 del DDD define los siete códigos y las transiciones de `EstadoDesembolso`. Los demás tipos de enumeración no tienen una lista literal de valores en el DDD o el PRD; `MS-BEC` documenta sus códigos locales en el delta `desembolsos-pagos` y comprueba cualquier código expuesto antes de dar por cerrado el contrato. «Pago directo a la institución» se representa como destinatario, separado de la frecuencia mensual o semestral.
 
 `desembolsoOrigenReintentoId` exige preservar la fila fallida o devuelta. Un reintento crea una nueva fila `PROGRAMADO` de la misma cuota, enlazada con la anterior; la fila previa conserva su estado y queda fuera de los cálculos de saldo vigente. La unicidad se aplica al número de intento de la cuota y a que solo exista una fila vigente. `IncidenciaDesembolso` debe estar resuelta antes de crearla. Las secciones 17 y 19 aportan respectivamente suspensión/revocación y renovación; las pruebas cruzadas de 16.10, 16.13 y 16.14 se cierran cuando esos flujos estén disponibles.
+
+### Catálogos de seguimiento académico (sección 18)
+
+El DDD V7 nombra `EstadoMatricula`, `FuenteReporte`, `EstadoReporteAcademico`, `TipoCondicionPermanencia` y `EstadoConsecuencia` en el modelo de `ReporteAcademico`/`EvaluacionPermanencia`, pero no fija sus miembros. `MS-BEC` define estos códigos locales para la primera implementación: `EstadoMatricula` = `MATRICULADO`, `NO_MATRICULADO`, `RETIRADO`; `FuenteReporte` = `BECARIO`, `UNIVERSIDAD`; `EstadoReporteAcademico` = `ENTREGADO`, `EN_REVISION`, `APROBADO`, `RECHAZADO`; `TipoCondicionPermanencia` = `PROMEDIO_MINIMO`, `MATERIAS_MINIMAS_APROBADAS`, `MAXIMO_MATERIAS_REPROBADAS`, `HORAS_SERVICIO_POR_PERIODO`; `EstadoConsecuencia` = `PENDIENTE_CONFIRMACION`, `CONFIRMADA`, `RECHAZADA`. `ConsecuenciaPermanencia` ya existe y conserva `LLAMADO_ATENCION`, `SUSPENSION`, `REVOCACION`, conforme a RN-BEC-05. Los códigos locales expuestos por API/eventos requieren revisión de compatibilidad con consumidores antes de considerarse contratos compartidos.
+
+### Clasificación de pausa y aplazamiento (sección 20)
+
+`EstadoPausa` usa exactamente los cinco estados y las transiciones de la Tabla 3.3 del DDD. El DDD declara `TipoPausa` sin enumerar sus miembros; `MS-BEC` emplea los códigos locales `PAUSA` y `APLAZAMIENTO` para las dos modalidades de RF-27. Licencia médica y retiro temporal autorizado son motivos de la solicitud, no estados ni tipos cerrados. Estos códigos locales se verificarán con los consumidores antes de compartirlos en contratos externos.
+
+`ReporteAcademico` mantiene la URI inmutable `gs://` del comprobante PDF y los metadatos SHA-256, tamaño y MIME exigidos por la política de archivos del DDD; no almacena el binario. El promedio usa escala 0–20 con dos decimales. Las materias y créditos no pueden ser negativos; los créditos aprobados requieren alguna materia aprobada y una matrícula no vigente no puede declarar materias en curso. La entrega tardía compara la fecha UTC de recepción con la fecha límite del periodo. El estado comienza en `ENTREGADO` y la revisión explícita pasa por `EN_REVISION` antes de `APROBADO` o `RECHAZADO`.
+
+Para resolver la condición `HORAS_SERVICIO_POR_PERIODO`, el reporte añade las horas cumplidas y, si son positivas, una referencia `gs://` y hash SHA-256 del comprobante. La evaluación falla cerrada si se exigen horas y no se declara el valor. `EvaluacionPermanencia` es hija del reporte; compara las cuatro condiciones del snapshot de `OfertaBeca`, recomienda la consecuencia configurada si hay incumplimiento y registra por separado la decisión del coordinador y la aplicación efectiva. El contrato local se detalla en `docs/contratos/ms-bec/seguimiento-academico.md`.
 
 ### 1. Solución, capas y reglas de dependencia
 
@@ -65,15 +77,17 @@ Se usa un despachador propio (`ICommandDispatcher`/`IQueryDispatcher`) en lugar 
 
 - .NET 10 LTS (`net10.0`), C# 14, `Nullable=enable`, `ImplicitUsings=enable`, advertencias como errores y análisis de código en build.
 - `global.json` fija la banda del SDK y `Directory.Packages.props` centraliza versiones. Se usa `packages.lock.json` y `RestoreLockedMode` en CI para builds reproducibles.
-- EF Core 10 con `Npgsql.EntityFrameworkCore.PostgreSQL`; MassTransit con transporte RabbitMQ y Outbox/Inbox EF Core; Hangfire con `Hangfire.PostgreSql`; FluentValidation; OpenTelemetry + Serilog; `PdfSharpCore` (MIT) para la carta; `Google.Cloud.Storage.V1` para el futuro acceso al bucket Firebase. El entorno local usa almacenamiento de archivos y no se conecta a cloud.
+- EF Core 10 con `Npgsql.EntityFrameworkCore.PostgreSQL`; MassTransit con transporte RabbitMQ y Outbox EF Core para publicación informativa; Hangfire con `Hangfire.PostgreSql`; FluentValidation; OpenTelemetry + Serilog; `PdfSharpCore` (MIT) para la carta; `Google.Cloud.Storage.V1` para el futuro acceso al bucket Firebase. El entorno local usa almacenamiento de archivos y no se conecta a cloud.
 - Antes de fijar versiones se verifica la licencia de MassTransit (la línea 8.x es Apache 2.0) y de PdfSharpCore (MIT); no se adopta una línea con licenciamiento comercial sin aprobación del equipo.
-- Pruebas: xUnit, FluentAssertions, NSubstitute, Testcontainers para PostgreSQL/RabbitMQ, WireMock.Net para clientes HTTP y `MassTransit.TestFramework` (namespace `MassTransit.Testing`) para consumidores.
+- Pruebas: xUnit, FluentAssertions, NSubstitute, Testcontainers para PostgreSQL/RabbitMQ, WireMock.Net para clientes HTTP y `MassTransit.TestFramework` (namespace `MassTransit.Testing`) para publicación.
 
 **Alternativa descartada:** .NET 8 LTS. Se descarta porque su soporte termina en noviembre de 2026 y el proyecto inicia en esa fecha; .NET 10 LTS ofrece `Guid.CreateVersion7()` nativo y soporte extendido.
 
 ### 3. Modelo de dominio y máquina de estados
 
 El agregado `Beca` es la raíz de consistencia transaccional e incluye `OfertaBeca`, `CompromisoBecario` e `HistorialEstadoBeca`. `OfertaBeca` es una entidad con ciclo propio, pero sus transiciones se ejecutan siempre a través de métodos de `Beca`, porque afectan el estado de la beca y la reserva de presupuesto. `CompromisoBecario` también se modifica a través de la raíz.
+`HistorialEstadoBeca` es append-only y queda acotado a las transiciones de esos tres tipos. La línea de tiempo transversal de desembolsos, seguimiento, renovación y pausas corresponde al read model `EventoHistorialBecario` de MS-AUD, alimentado por eventos de MS-BEC. No se amplía `TipoEntidadHistorial` con agregados que el DDD no incluye en esa tabla.
+MS-BEC publica `HechoHistorialBecario` al agregar cada fila de `HistorialEstadoBeca`; el mensaje lleva la cadena, programa, periodo, entidad, estados, actor, motivo controlado y autorización OTP opcional, pero no identidad civil ni datos financieros sensibles. La justificación detallada es texto libre y permanece local; el evento solo indica si existe. MS-AUD proyecta ese hecho junto con los eventos específicos de desembolso, reporte, renovación y pausa; `EventoHistorialBecario` no es un evento de salida de MS-BEC.
 
 Reglas de implementación:
 
@@ -83,6 +97,7 @@ Reglas de implementación:
 - `Beca` nace en `OTORGADA` con `cadenaBecaId = id`, `becaAnteriorId = null`, `periodosCursados = 0`, `montoDesembolsadoPeriodoActual = 0`, `tieneRenovacionEnCurso = false` y `tipoCierre = null`.
 - `habilitadaParaDesembolso` se calcula al activar: `true` si el programa no exige compromiso; `false` si lo exige. El compromiso aprobado la habilita.
 - `PoliticaCobertura` y `CondicionesPermanencia` se modelan como *owned types* inmutables. `CostoMatriculaReferenciaSnapshotId` referencia la versión de arancel usada, sin clave foránea física.
+- `NombreProgramaSnapshot` se conserva en `Beca` al emitir para que la consulta histórica no dependa del catálogo remoto ni de la antigua tabla espejo. Para filas legadas, la migración solo copia el nombre de `programa_beca_ref` si `occurred_at` y `fecha_ultima_actualizacion` son anteriores o iguales a `Beca.fecha_creacion`. Si faltan esos datos, son posteriores o no hay proyección, deja `null`; la historia exacta no se reconstruye sin una fuente confiable.
 - `CodigoBeca` se genera con el formato `BEC-{yyyy}-{secuencia}` usando una secuencia de PostgreSQL por año; es único.
 
 **Alternativa descartada:** `OfertaBeca` como agregado independiente. Se descarta porque la aceptación debe cambiar `Beca` y `OfertaBeca` en la misma transacción y con el mismo bloqueo.
@@ -97,9 +112,6 @@ El esquema `becas` contiene:
 | `oferta_beca` | Oferta del periodo, snapshot de condiciones, carta, vencimiento y job de expiración. |
 | `compromiso_becario` | Intentos de carga, revisión y habilitación de desembolso. |
 | `historial_estado_beca` | Bitácora inmutable de transiciones. |
-| `programa_beca_ref` | Proyección local de configuración de programa. |
-| `costo_matricula_ref` | Proyección local de aranceles versionados. |
-| `convenio_ref` | Proyección local del estado de convenio por universidad. |
 | `idempotency_request` | Respuestas idempotentes por endpoint y clave. |
 | `outbox_state`, `outbox_message`, `inbox_state` | Tablas de MassTransit EF Core. |
 
@@ -132,7 +144,7 @@ La emisión prepara la configuración local y coordina las validaciones síncron
 
 1. Consultar `GET /internal/v1/postulaciones/{id}/adjudicable` en `MS-POS` con *Service Token* y timeout máximo de 3 s. Si no es adjudicable, responder `422 POSTULACION_NO_ADJUDICABLE`; si el servicio no responde, `503 DEPENDENCIA_NO_DISPONIBLE`.
 2. Consultar `GET /internal/v1/periodos-academicos/actual` en `MS-PLT`. La emisión falla cerrada con `503` si el periodo o código devuelto no coincide con los de la postulación.
-3. Leer la proyección local de programa y conservarla como caché de metadatos. Consultar `GET /internal/v1/programas/{id}/condiciones?carreraId=&periodoId=` en `MS-PRG` para obtener la política de cobertura, las condiciones de permanencia, el arancel vigente y la vigencia del convenio; usar esos valores actuales para la oferta. Un `404` o una configuración incompleta produce `422 CONFIGURACION_PROGRAMA_NO_DISPONIBLE`; un convenio vencido conserva `422 CONVENIO_VENCIDO`; una dependencia no disponible produce `503`.
+3. Consultar `GET /internal/v1/programas/{id}/condiciones?carreraId=&periodoId=` en `MS-PRG` para obtener toda la configuración oficial: `codigo`, `nombre`, `duracionPeriodos`, `permiteAcumulacion`, `requiereCompromisoFirmado`, `estado`, política de cobertura, condiciones de permanencia, arancel vigente y convenio. Validar coherencia de identificadores y vigencia antes de construir la fotografía de la oferta. No consultar tablas espejo. Un `404` o configuración incompleta produce `422 CONFIGURACION_PROGRAMA_NO_DISPONIBLE`; un convenio vencido conserva `422 CONVENIO_VENCIDO`; una dependencia no disponible produce `503`.
 4. Calcular el monto de la oferta según `PoliticaCobertura` y el arancel vigente: `TOTAL` = matrícula; `PARCIAL` = porcentaje de la matrícula; `MONTO_FIJO` = monto fijo por periodo.
 5. Pre-generar `ofertaId` y `becaId` (UUIDv7) y solicitar la reserva a `MS-PRG` con `Idempotency-Key: oferta-{ofertaId}`. La reserva se crea en estado `PENDIENTE` con TTL de 5 minutos. Si MS-PRG rechaza por cupo o presupuesto, se propaga el código y no se escribe localmente.
 6. Generar y subir los documentos, programar la expiración y construir el agregado. Antes de guardar la transacción local, invocar `POST /internal/v1/postulaciones/{postulacionId}/otorgar` en `MS-POS` con `Idempotency-Key: otorgar-{ofertaId}`. Si MS-POS devuelve `409`/`422` o no está disponible, se eliminan los documentos y el job, no se guarda el agregado ni el Outbox y la reserva `PENDIENTE` expira por TTL.
@@ -140,9 +152,9 @@ La emisión prepara la configuración local y coordina las validaciones síncron
 
 La llamada a MS-POS y la transacción local no son atómicas. El contrato de `MS-POS` debe honrar `Idempotency-Key`; si el otorgamiento remoto se confirma y luego falla la persistencia local, esta sección no define una operación compensatoria en MS-POS. Ese caso requiere reconciliación entre los servicios y no se resuelve modificando el microservicio proveedor.
 
-La guarda de la Tabla 3.2 (“`ReservaPresupuestoCupo` confirmada en `MS-PRG`”) exige la confirmación efectiva por REST; una reserva `PENDIENTE` por sí sola no la satisface. La implementación actual aún no cumple esta guarda y permanece abierta en 15.4.
+La guarda de la Tabla 3.2 (“`ReservaPresupuestoCupo` confirmada en `MS-PRG`”) exige la confirmación efectiva por REST; una reserva `PENDIENTE` por sí sola no la satisface. MS-BEC ya conserva una intención duradera y confirma la reserva antes de crear la beca; la verificación con MS-PRG real y la recuperación de reservas vencidas permanecen abiertas en 15.4.
 
-**Pendiente de 15.4:** DEC-08 y el contrato 6.2 del DDD establecen operaciones REST `confirmar`, `activar` y `liberar` en `MS-PRG`; los eventos de oferta sirven para auditoría y comunicaciones, no sustituyen esas mutaciones. `ProgramasClient` ya expone las tres rutas con claves de idempotencia estables y pruebas de contrato. Falta conectar las operaciones a los handlers y definir una recuperación duradera para la caída entre la llamada REST y el commit local. Hasta resolver esa coordinación y verificarla con MS-PRG, la emisión y las transiciones terminales no satisfacen el ciclo completo de reservas ni se puede afirmar que no haya reservas huérfanas.
+**Pendiente de 15.4:** DEC-08 y el contrato 6.2 del DDD establecen operaciones REST `confirmar`, `activar` y `liberar` en `MS-PRG`; los eventos de oferta sirven para auditoría y comunicaciones, no sustituyen esas mutaciones. `ProgramasClient` y los finalizadores locales ya coordinan esas rutas con claves de idempotencia e intenciones duraderas. Falta verificar el ciclo completo con MS-PRG real, su idempotencia y el tratamiento de reservas vencidas antes de afirmar que no hay reservas huérfanas.
 
 ### 6. Contratos de integración
 
@@ -188,13 +200,7 @@ Respuesta `201`: `{ "reservaId": "uuid", "estado": "PENDIENTE", "monto": 1234.56
 
 **`MS-PLT` — `POST /internal/v1/otp/consumir`:** el puerto y el cliente existentes se conectan a confirmación de desembolso y modificación de datos de pago en la sección 16. La revocación se incorpora en la sección 17.
 
-**Eventos consumidos de `MS-PRG`:**
-
-- `ProgramaBecaConfigurado`: `programaBecaId`, `codigo`, `nombre`, `politicaCobertura` (`modalidad`, `porcentajeCobertura`, `montoFijoPeriodo`, `moneda`), `condicionesPermanencia`, `permiteAcumulacion`, `requiereCompromisoFirmado`, `duracionPeriodos`, `estado`, `occurredAt`.
-- `CostoMatriculaActualizado`: `costoMatriculaReferenciaId`, `carreraId`, `periodoAcademicoId`, `montoReferenciaMatricula`, `moneda`, `numeroVersion`, `fechaVigenciaDesde`, `fechaVigenciaHasta`, `estado`.
-- `ConvenioUniversidadRegistrado` y `ConvenioUniversidadVencido`: `universidadAliadaId`, `convenioId`, `estado`, `fechaFin`.
-
-Las proyecciones se actualizan con upsert idempotente y guardan `ultimo_evento_id`; un evento con `occurredAt` anterior al último aplicado se ignora para evitar retrocesos.
+**Catálogos de `MS-PRG`:** `MS-BEC` no consume eventos de catálogo. El endpoint REST de condiciones debe proporcionar también los metadatos de programa que antes llegaban por mensajería (`codigo`, `nombre`, `duracionPeriodos`, `permiteAcumulacion`, `requiereCompromisoFirmado`, `estado`). La ausencia de un campo obligatorio bloquea la emisión; los booleanos requieren presencia explícita aunque sean `false`. El esquema y la ruta interna siguen pendientes de aceptación por MS-PRG.
 
 **Eventos publicados:** `OfertaBecaEmitida`, `BecaActivada`, `OfertaBecaRechazada`, `OfertaBecaAnulada`, `OfertaBecaExpirada`, `CompromisoBecarioCargado`, `CompromisoBecarioAprobado`, `CompromisoBecarioRechazado`. Todos llevan el sobre `EventoIntegracion<T>` con `eventId`, `occurredAt`, `correlationId`, `producer`, `aggregateId`, `aggregateVersion` y un payload con identificadores y estados; nunca incluyen nombre, documento, correo, cuenta bancaria ni montos socioeconómicos.
 
@@ -229,11 +235,11 @@ La tabla `idempotency_request` guarda `endpoint`, `clave`, `hash_payload`, `esta
 
 **Alternativa descartada:** idempotencia solo en memoria o en Redis. Se descarta porque no sobrevive reinicios y no garantiza atomicidad con el cambio de estado.
 
-### 9. Mensajería, Outbox e Inbox
+### 9. Publicación de eventos con Outbox
 
 MassTransit se configura con `AddEntityFrameworkOutbox<BecasDbContext>` usando PostgreSQL, `UseBusOutbox()` y las entidades de Outbox/Inbox en el esquema `becas`. Los handlers publican eventos de integración antes de `SaveChanges`; MassTransit los escribe en `outbox_message` dentro de la misma transacción. El dispatcher de Outbox los entrega a RabbitMQ después del commit.
 
-Los consumidores de `MS-PRG` usan *Idempotent Inbox* por `eventId` y un `DbContext` scoped. Los eventos se declaran como contratos inmutables en `Application/IntegrationEvents` (records), no como clases de dominio. Los exchanges/queues se nombran por convención: exchange `Ascenso.Becas:<Evento>`, colas `ms-bec.<evento>`. Los consumidores de este cambio son las proyecciones de programa, costo y convenio.
+La publicación por Outbox es una decisión local de fiabilidad para los eventos que reciben `MS-AUD` y `MS-PLT`; DEC-08 no obliga a usar ese patrón. Los eventos se declaran como contratos inmutables en `Application/IntegrationEvents` (records), no como clases de dominio. Los exchanges de salida se nombran `Ascenso.Becas:<Evento>`. MS-BEC no mantiene colas ni Inbox para catálogos de MS-PRG.
 
 **Alternativa descartada:** publicar directo a RabbitMQ dentro del handler. Se descarta porque un fallo del broker dejaría estados persistidos sin evento.
 
@@ -278,7 +284,7 @@ Para el compromiso se valida que el archivo sea PDF, que no supere 5 MB y que el
 - **Dominio:** tabla de transiciones completa, estados terminales, justificación mínima, no doble beneficio, snapshots, compuerta de compromiso y cálculo de montos por modalidad.
 - **Aplicación:** handlers con repositorios y puertos falsos; verificación de eventos, idempotencia y mapeo de errores.
 - **Arquitectura:** NetArchTest para las reglas de dependencia.
-- **Integración:** Testcontainers con PostgreSQL y RabbitMQ; migraciones desde cero, índices únicos, trigger de historial, bloqueo por estudiante, Outbox/Inbox, expiración de oferta, API con autenticación de prueba y WireMock para `MS-POS`/`MS-PRG`.
+- **Integración:** Testcontainers con PostgreSQL y RabbitMQ; migraciones desde cero, índices únicos, trigger de historial, bloqueo por estudiante, publicación Outbox, expiración de oferta, API con autenticación de prueba y WireMock para `MS-POS`/`MS-PRG`.
 - **Contratos:** pruebas de serialización de eventos y DTOs internos; validación de OpenAPI.
 - **Seguridad:** tokens sin 2FA, sin `postulante_id`, sin alcance de programa y llamadas internas sin service token.
 - **Cobertura:** mínimo 80% en `Domain` + `Application`; el pipeline falla si baja.
@@ -298,30 +304,40 @@ Se usa un `WebApplicationFactory` con un esquema de autenticación de prueba par
 
 ## Risks / Trade-offs
 
+### Política de pausas (20.4)
+
+`CondicionesPermanencia` en el DDD y MS-PRG define
+`duracionMaximaPausaPeriodos`; no define requisitos libres de reactivación.
+MS-BEC consulta el máximo vigente por programa y periodo, y conserva la regla
+académica del DDD: un reporte nuevo aprobado con evaluación favorable. El
+cliente HTTP de MS-BEC espera una ruta interna de política de pausas, descrita
+en `docs/contratos/ms-bec/politica-pausas.md`. MS-PRG todavía no la publica,
+por lo que la operación falla cerrada y 20.4 sigue pendiente de integración.
+
 | Riesgo | Mitigación |
 | :--- | :--- |
 | Los contratos HTTP de condiciones de `MS-PRG`, periodo actual de `MS-PLT` y transición a otorgada de `MS-POS` no incluyen esquemas JSON completos en la especificación maestra. | MS-BEC documenta y prueba los payloads esperados con WireMock; se mantienen pendientes de validación por los equipos propietarios antes de considerarlos contratos confirmados. |
 | Los claims `postulante_id` y `programa_ids` requieren cambios en `MS-PLT`/Keycloak. | Se definen como contrato de identidad y se valida en pruebas; si faltan, el servicio falla cerrado (`401`/`403`), nunca autoriza de más. |
-| La emisión hace una llamada síncrona a `MS-PRG` antes de escribir; una caída entre el commit local y la mutación remota puede dejar estados divergentes. | La reserva nace `PENDIENTE` con TTL de 5 minutos y la clave de idempotencia evita duplicados. Falta implementar en 15.4 la recuperación duradera y comprobar la ausencia de reservas huérfanas; los eventos no sustituyen las operaciones REST. |
+| La emisión hace llamadas síncronas a `MS-PRG` antes del commit local; una caída puede dejar estados divergentes. | Las intenciones duraderas y claves de idempotencia permiten reintento local. Falta verificar con MS-PRG real la recuperación, la idempotencia y la resolución de reservas vencidas en 15.4; los eventos no sustituyen las operaciones REST. |
 | El índice único parcial no cubre todos los casos de acumulación (una beca acumulable y otra no). | La regla se valida en el dominio con aislamiento `Serializable` y bloqueo por estudiante; el índice es una defensa adicional, no la única. |
 | La integración cloud aún no se ha ejercitado contra un bucket real. | Se prueban las operaciones locales y el adaptador cloud con dobles aislados; antes de activarlo se verifican Blaze, IAM, cuotas y contratos en un entorno controlado. |
 | Hangfire y MassTransit comparten PostgreSQL y pueden competir por conexiones. | Se usan pools separados, límites de workers y healthchecks; el esquema `hangfire` se mantiene aislado. |
 | El bloqueo `FOR UPDATE` puede aumentar la contención en becas muy activas. | Las operaciones son por beca/estudiante y de corta duración; se monitorea la latencia y se mantiene el timeout de 3 s para dependencias. |
-| La proyección local de configuración puede quedar desactualizada si se pierde un evento, y el endpoint de condiciones puede no estar disponible. | MS-BEC conserva la proyección como caché de metadatos, consulta a MS-PRG para los valores vigentes usados en la oferta y falla cerrado si la dependencia no responde; se mantienen Inbox idempotente y procedimiento para reemitir eventos. |
+| El endpoint de condiciones de MS-PRG puede no estar disponible o devolver un esquema incompleto. | MS-BEC falla cerrado antes de reservar o crear la oferta; el contrato incluye todos los metadatos necesarios y se verifica con pruebas HTTP locales. La integración real requiere validación del equipo propietario. |
 
 ## Migration Plan
 
 1. Crear la base `ascenso_becas`, el usuario de aplicación y los esquemas `becas` y `hangfire` en el entorno destino.
 2. Registrar el cliente `ms-bec` y el cliente de servicio `ms-bec-internal` en Keycloak; cargar roles, scopes y mappers de claims.
 3. Mantener `Storage:Provider=Local` en desarrollo y CI. Antes de activar Cloud Storage en una fase posterior, el propietario debe confirmar Blaze, región, bucket, cuotas e IAM mínimo; este cambio no aprovisiona recursos ni usa credenciales reales.
-4. Declarar exchanges/colas de `MS-BEC` y suscribir los consumidores de `MS-PRG`.
-5. Ejecutar `dotnet ef database update` como paso previo al despliegue de la API.
+4. Declarar los exchanges de salida de `MS-BEC` para auditoría y comunicaciones. Configurar los clientes REST internos de `MS-PRG` sin suscribir consumidores de catálogo.
+5. Ejecutar `dotnet ef database update` como paso previo al despliegue de la API. La migración correctiva primero rellena `nombre_programa_snapshot` para becas legadas solo si `occurred_at` y `fecha_ultima_actualizacion` de `programa_beca_ref` no son posteriores a `Beca.fecha_creacion`, y luego elimina las tres tablas espejo. Verificar en una copia con datos previos tanto la copia admisible como el `null` de registros sin una proyección temporalmente confiable.
 6. Desplegar la API y verificar `/health/ready`, el dashboard de Hangfire y la publicación de un evento de prueba en Outbox.
 7. Rollback: desplegar la imagen anterior; las migraciones son forward-only en producción. Si se requiere revertir el esquema en un entorno no productivo, se restaura el snapshot previo. No se elimina el esquema en producción durante un rollback.
 
 ## Open Questions
 
-- Confirmar con `MS-PRG` el payload exacto de `ProgramaBecaConfigurado` y `CostoMatriculaActualizado`; el diseño asume que incluyen la política de cobertura y las condiciones de permanencia completas.
+- Confirmar con `MS-PRG` la ruta interna y el payload de condiciones, incluidos código, nombre, duración, acumulación, exigencia de firma, estado, cobertura, permanencia, arancel y convenio. Su API actual todavía no ofrece el contrato del DDD.
 - Confirmar con `MS-POS` que `adjudicable` devuelve `carreraId` y `universidadAliadaId`, necesarios para seleccionar el arancel y validar el convenio.
 - Confirmar con `MS-POS`, `MS-PRG` y `MS-PLT` los ejemplos HTTP añadidos a `docs/contratos/ms-bec/identidad-integraciones.md`, incluyendo la URL base de MS-PLT para el entorno de ejecución.
 - Confirmar con `MS-PLT` el nombre final de los claims `postulante_id` y `programa_ids` y el valor de `acr` para 2FA. Se mantienen configurables para no bloquear el desarrollo.

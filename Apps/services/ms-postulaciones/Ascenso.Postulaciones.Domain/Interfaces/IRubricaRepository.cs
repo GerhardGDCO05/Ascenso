@@ -1,3 +1,4 @@
+using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Rubricas.Agregados;
 
 namespace Ascenso.Postulaciones.Domain.Interfaces;
@@ -22,6 +23,13 @@ public interface IRubricaRepository
 
     Task AgregarAsync(
         RubricaEvaluacion rubrica,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> BloquearSiPublicadaAsync(
+        Guid rubricaId,
+        MotivoBloqueoRubrica motivo,
+        DateTimeOffset fechaBloqueo,
+        Guid usuarioModificacionId,
         CancellationToken cancellationToken = default);
 
     void DescartarCambiosPendientes(RubricaEvaluacion rubrica);

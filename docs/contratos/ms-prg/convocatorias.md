@@ -99,3 +99,11 @@ Al crear, editar o publicar una convocatoria, `MS-PRG` consulta:
 | Error HTTP distinto de `404`, timeout, conexión fallida o respuesta inválida | `503 Service Unavailable`, `codigo: "SERVICIO_PERIODO_ACADEMICO_NO_DISPONIBLE"`. |
 
 La ruta está implementada en el cliente de `MS-PRG`; el endpoint y su mecanismo de autenticación deben coordinarse con el equipo de `MS-PLT`, que es propietario de ese servicio.
+
+## Consumidor en MS-POS
+
+`MS-POS` consume ambas rutas mediante el puerto `IConvocatoriasClient` implementado por el adaptador *fail-closed* `ConvocatoriasClient` (`Ascenso.Postulaciones.Infrastructure/Adapters/ConvocatoriasClient.cs`), utilizando `ServiciosExternos:Programas:UrlBase` y `ServiciosExternos:TimeoutSegundos`.
+
+- Cuando `ServiciosExternos:Programas:UsaServiceToken` es `true`, `ConvocatoriasClient` adjunta un *Service Account Token* obtenido con `Keycloak:ServiceToken` (`Authority` o `TokenEndpoint`, `ClientId`, `ClientSecret`) mediante `ServiceTokenProvider` y `TokenServicioDelegatingHandler`.
+- En entornos con Keycloak habilitado, el cliente de servicio de `MS-POS` debe tener asignado el permiso `convocatorias:leer` en el claim `permissions`.
+- Las rutas públicas de `MS-POS` (`GET /api/v1/convocatorias/abiertas` y `GET /api/v1/convocatorias/{convocatoriaId}`) solo exponen convocatorias en estado `PUBLICADA` o `CERRADA` y ocultan `BORRADOR` y `CANCELADA` con `404 CONVOCATORIA_NO_ENCONTRADA`.

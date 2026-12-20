@@ -5,6 +5,13 @@ using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerCargaEvalu
 using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerExcepcionEvaluadorUnico;
 using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerMisAsignaciones;
 using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
+using Ascenso.Postulaciones.Application.Borradores.Comandos.CargarDocumentoBorrador;
+using Ascenso.Postulaciones.Application.Borradores.Comandos.EliminarDocumentoBorrador;
+using Ascenso.Postulaciones.Application.Borradores.Comandos.IniciarORetomarBorrador;
+using Ascenso.Postulaciones.Application.Borradores.Consultas.ListarMisBorradores;
+using Ascenso.Postulaciones.Application.Borradores.Consultas.ObtenerMiBorrador;
+using Ascenso.Postulaciones.Application.Borradores.Consultas.ObtenerPrevisualizacionDocumento;
+using Ascenso.Postulaciones.Application.Borradores.Consultas.ObtenerResumenPrevioEnvio;
 using Ascenso.Postulaciones.Application.Comites.Comandos.AgregarMiembroComite;
 using Ascenso.Postulaciones.Application.Comites.Comandos.CrearComiteEvaluador;
 using Ascenso.Postulaciones.Application.Comites.Comandos.DesvincularMiembroComite;
@@ -24,6 +31,8 @@ using Ascenso.Postulaciones.Application.Consolidacion.Consultas.ObtenerRankingCo
 using Ascenso.Postulaciones.Application.Consolidacion.Consultas.ObtenerResultadoConsolidadoPostulacion;
 using Ascenso.Postulaciones.Application.Consolidacion.Interfaces;
 using Ascenso.Postulaciones.Application.Consolidacion.Servicios;
+using Ascenso.Postulaciones.Application.Convocatorias.Consultas.ConsultarConvocatoriasAbiertas;
+using Ascenso.Postulaciones.Application.Convocatorias.Consultas.ObtenerConvocatoriaPublica;
 using Ascenso.Postulaciones.Application.Evaluaciones.Comandos.EnviarEvaluacionDefinitiva;
 using Ascenso.Postulaciones.Application.Evaluaciones.Comandos.GuardarBorradorEvaluacion;
 using Ascenso.Postulaciones.Application.Evaluaciones.Consultas.ObtenerEvaluacionesCoevaluadoresPostulacion;
@@ -32,6 +41,7 @@ using Ascenso.Postulaciones.Application.Evaluaciones.Consultas.ObtenerMiEvaluaci
 using Ascenso.Postulaciones.Application.Evaluaciones.Consultas.ObtenerMisEvaluaciones;
 using Ascenso.Postulaciones.Application.Evaluaciones.Interfaces;
 using Ascenso.Postulaciones.Application.Evaluaciones.Servicios;
+using Ascenso.Postulaciones.Application.IntegracionEventos;
 using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Application.ListaEspera.Comandos.PromoverCandidatoListaEspera;
 using Ascenso.Postulaciones.Application.ListaEspera.Comandos.RegistrarVacanteLiberada;
@@ -39,6 +49,17 @@ using Ascenso.Postulaciones.Application.ListaEspera.Consultas.ObtenerListaEspera
 using Ascenso.Postulaciones.Application.ListaEspera.Consultas.ObtenerSiguienteCandidatoListaEspera;
 using Ascenso.Postulaciones.Application.ListaEspera.Interfaces;
 using Ascenso.Postulaciones.Application.ListaEspera.Servicios;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.AnularElegibilidad;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.AprobarDocumentoPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.EnviarPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.ReabrirSubsanacionDocumental;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.RechazarDocumentoPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.RetirarPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.SubsanarDocumentoPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.VencerSubsanacionDocumentos;
+using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ListarMisPostulaciones;
+using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerMiPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerVerificacionElegibilidad;
 using Ascenso.Postulaciones.Application.Postulantes.Comandos.ActualizarPerfilSocioeconomico;
 using Ascenso.Postulaciones.Application.Postulantes.Comandos.RegistrarPostulante;
 using Ascenso.Postulaciones.Application.Postulantes.Consultas.ObtenerMiPerfil;
@@ -87,6 +108,15 @@ public sealed class InyeccionDependenciasTests
         servicios.AddSingleton(Substitute.For<IVerificadorConflictoInteresDecisor>());
         servicios.AddSingleton(Substitute.For<IPeriodoAcademicoClient>());
         servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
+        servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
+        servicios.AddSingleton(Substitute.For<IBorradorPostulacionRepository>());
+        servicios.AddSingleton(Substitute.For<IPostulacionRepository>());
+        servicios.AddSingleton(Substitute.For<IPublicadorEventosPostulacion>());
+        servicios.AddSingleton(Substitute.For<IConsultaCodigoExpedientePostulacion>());
+        servicios.AddSingleton(Substitute.For<IPublicadorEventosComite>());
+        servicios.AddSingleton(Substitute.For<IAlmacenamientoArchivosBorrador>());
+        servicios.AddSingleton(Substitute.For<IProgramasClient>());
+        servicios.AddSingleton(Substitute.For<IBecasActivasClient>());
         servicios.AddSingleton(Substitute.For<IConvocatoriaEvaluacionClient>());
         servicios.AddSingleton(Substitute.For<IUnitOfWork>());
         servicios.AddSingleton(Substitute.For<IEntradaListaEsperaRepository>());
@@ -146,6 +176,40 @@ public sealed class InyeccionDependenciasTests
             .Should().NotBeNull();
         alcance.ServiceProvider.GetRequiredService<ObtenerExcepcionEvaluadorUnicoQueryHandler>()
             .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<ConsultarConvocatoriasAbiertasQueryHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<ObtenerConvocatoriaPublicaQueryHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<IniciarORetomarBorradorCommandHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<CargarDocumentoBorradorCommandHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<EliminarDocumentoBorradorCommandHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<ListarMisBorradoresQueryHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<ObtenerMiBorradorQueryHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<ObtenerPrevisualizacionDocumentoQueryHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<ObtenerResumenPrevioEnvioQueryHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<EnviarPostulacionCommandHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<AprobarDocumentoPostulacionCommandHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<RechazarDocumentoPostulacionCommandHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<SubsanarDocumentoPostulacionCommandHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<ReabrirSubsanacionDocumentalCommandHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<VencerSubsanacionDocumentosCommandHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<ListarMisPostulacionesQueryHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<ObtenerMiPostulacionQueryHandler>()
+            .Should().NotBeNull();
         alcance.ServiceProvider.GetRequiredService<IBloqueadorRubricaEvaluacion>()
             .Should().BeOfType<BloqueadorRubricaEvaluacionAdapter>();
         alcance.ServiceProvider.GetRequiredService<GuardarBorradorEvaluacionCommandHandler>()
@@ -195,6 +259,12 @@ public sealed class InyeccionDependenciasTests
         alcance.ServiceProvider.GetRequiredService<ObtenerConflictosInteresPostulacionQueryHandler>()
             .Should().NotBeNull();
         alcance.ServiceProvider.GetRequiredService<ListarConflictosInteresQueryHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<ObtenerVerificacionElegibilidadQueryHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<AnularElegibilidadCommandHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<RetirarPostulacionCommandHandler>()
             .Should().NotBeNull();
 
         var validadoresRegistro = alcance.ServiceProvider
@@ -257,6 +327,18 @@ public sealed class InyeccionDependenciasTests
         validadoresDesvincularMiembro.Should().ContainSingle(
             validador => validador is DesvincularMiembroComiteCommandValidator);
 
+        var validadoresObtenerComite = alcance.ServiceProvider
+            .GetServices<IValidator<ObtenerComiteEvaluadorQuery>>();
+
+        validadoresObtenerComite.Should().ContainSingle(
+            validador => validador is ObtenerComiteEvaluadorQueryValidator);
+
+        var validadoresObtenerComitePorPrograma = alcance.ServiceProvider
+            .GetServices<IValidator<ObtenerComitePorProgramaQuery>>();
+
+        validadoresObtenerComitePorPrograma.Should().ContainSingle(
+            validador => validador is ObtenerComitePorProgramaQueryValidator);
+
         var validadoresAsignarEvaluadores = alcance.ServiceProvider
             .GetServices<IValidator<AsignarEvaluadoresPostulacionCommand>>();
 
@@ -292,6 +374,42 @@ public sealed class InyeccionDependenciasTests
 
         validadoresObtenerExcepcion.Should().ContainSingle(
             validador => validador is ObtenerExcepcionEvaluadorUnicoQueryValidator);
+
+        var validadoresObtenerConvocatoriaPublica = alcance.ServiceProvider
+            .GetServices<IValidator<ObtenerConvocatoriaPublicaQuery>>();
+
+        validadoresObtenerConvocatoriaPublica.Should().ContainSingle(
+            validador => validador is ObtenerConvocatoriaPublicaQueryValidator);
+
+        var validadoresIniciarBorrador = alcance.ServiceProvider
+            .GetServices<IValidator<IniciarORetomarBorradorCommand>>();
+
+        validadoresIniciarBorrador.Should().ContainSingle(
+            validador => validador is IniciarORetomarBorradorCommandValidator);
+
+        var validadoresObtenerMiBorrador = alcance.ServiceProvider
+            .GetServices<IValidator<ObtenerMiBorradorQuery>>();
+
+        validadoresObtenerMiBorrador.Should().ContainSingle(
+            validador => validador is ObtenerMiBorradorQueryValidator);
+
+        var validadoresCargarDocumento = alcance.ServiceProvider
+            .GetServices<IValidator<CargarDocumentoBorradorCommand>>();
+
+        validadoresCargarDocumento.Should().ContainSingle(
+            validador => validador is CargarDocumentoBorradorCommandValidator);
+
+        var validadoresEliminarDocumento = alcance.ServiceProvider
+            .GetServices<IValidator<EliminarDocumentoBorradorCommand>>();
+
+        validadoresEliminarDocumento.Should().ContainSingle(
+            validador => validador is EliminarDocumentoBorradorCommandValidator);
+
+        var validadoresPrevisualizar = alcance.ServiceProvider
+            .GetServices<IValidator<ObtenerPrevisualizacionDocumentoQuery>>();
+
+        validadoresPrevisualizar.Should().ContainSingle(
+            validador => validador is ObtenerPrevisualizacionDocumentoQueryValidator);
 
         var validadoresGuardarBorrador = alcance.ServiceProvider
             .GetServices<IValidator<GuardarBorradorEvaluacionCommand>>();
@@ -424,5 +542,11 @@ public sealed class InyeccionDependenciasTests
 
         validadoresListarConflictos.Should().ContainSingle(
             validador => validador is ListarConflictosInteresQueryValidator);
+
+        var validadoresRetirarPostulacion = alcance.ServiceProvider
+            .GetServices<IValidator<RetirarPostulacionCommand>>();
+
+        validadoresRetirarPostulacion.Should().ContainSingle(
+            validador => validador is RetirarPostulacionCommandValidator);
     }
 }

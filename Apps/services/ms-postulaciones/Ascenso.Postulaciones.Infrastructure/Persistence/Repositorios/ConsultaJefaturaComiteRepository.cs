@@ -1,4 +1,3 @@
-using Ascenso.Postulaciones.Domain.Comites.Agregados;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,33 +15,21 @@ public sealed class ConsultaJefaturaComiteRepository : IConsultaJefaturaComiteRe
         _contexto = contexto ?? throw new ArgumentNullException(nameof(contexto));
     }
 
-    public async Task<bool> EsJefaturaActivaEnConvocatoriaAsync(
+    public Task<bool> EsJefaturaActivaEnConvocatoriaAsync(
         Guid convocatoriaId,
         Guid usuarioId,
         CancellationToken cancellationToken = default)
     {
         ValidarArgumentos(convocatoriaId, usuarioId);
 
-        return await ConsultarComiteConJefaturaActiva(convocatoriaId, usuarioId)
-            .AnyAsync(cancellationToken);
+        return _contexto.ComitesEvaluadores
+            .AsNoTracking()
+            .AnyAsync(
+                comite => comite.ConvocatoriaId == convocatoriaId
+                    && comite.Activo
+                    && comite.JefaturaUsuarioId == usuarioId,
+                cancellationToken);
     }
-
-    internal IQueryable<ComiteEvaluador> ConsultarComiteConJefaturaActiva(
-        Guid convocatoriaId,
-        Guid usuarioId)
-        => FiltrarComiteConJefaturaActiva(
-            _contexto.ComitesEvaluadores.AsNoTracking(),
-            convocatoriaId,
-            usuarioId);
-
-    internal static IQueryable<ComiteEvaluador> FiltrarComiteConJefaturaActiva(
-        IQueryable<ComiteEvaluador> consulta,
-        Guid convocatoriaId,
-        Guid usuarioId)
-        => consulta.Where(comite =>
-            comite.ConvocatoriaId == convocatoriaId
-            && comite.Activo
-            && comite.JefaturaUsuarioId == usuarioId);
 
     private static void ValidarArgumentos(Guid convocatoriaId, Guid usuarioId)
     {

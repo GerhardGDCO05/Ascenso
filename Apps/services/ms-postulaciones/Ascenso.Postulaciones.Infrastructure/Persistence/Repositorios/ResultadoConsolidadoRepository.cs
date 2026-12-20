@@ -25,14 +25,11 @@ public sealed class ResultadoConsolidadoRepository : IResultadoConsolidadoReposi
     {
         ValidarPostulacionId(postulacionId);
 
-        return ConsultarPorPostulacion(postulacionId)
+        return _contexto.ResultadosConsolidadosRanking
+            .AsNoTracking()
+            .Where(resultado => resultado.PostulacionId == postulacionId)
             .SingleOrDefaultAsync(cancellationToken);
     }
-
-    internal IQueryable<ResultadoConsolidadoRanking> ConsultarPorPostulacion(Guid postulacionId)
-        => _contexto.ResultadosConsolidadosRanking
-            .AsNoTracking()
-            .Where(resultado => resultado.PostulacionId == postulacionId);
 
     public Task<ResultadoConsolidadoRanking?> ObtenerParaActualizarPorPostulacionAsync(
         Guid postulacionId,
@@ -40,13 +37,10 @@ public sealed class ResultadoConsolidadoRepository : IResultadoConsolidadoReposi
     {
         ValidarPostulacionId(postulacionId);
 
-        return ConsultarParaActualizarPorPostulacion(postulacionId)
+        return _contexto.ResultadosConsolidadosRanking
+            .Where(resultado => resultado.PostulacionId == postulacionId)
             .SingleOrDefaultAsync(cancellationToken);
     }
-
-    internal IQueryable<ResultadoConsolidadoRanking> ConsultarParaActualizarPorPostulacion(Guid postulacionId)
-        => _contexto.ResultadosConsolidadosRanking
-            .Where(resultado => resultado.PostulacionId == postulacionId);
 
     public Task<ResultadoConsolidadoRanking?> RecargarParaActualizarPorPostulacionAsync(
         Guid postulacionId,
@@ -56,21 +50,9 @@ public sealed class ResultadoConsolidadoRepository : IResultadoConsolidadoReposi
 
         DescartarRastreoLocalPorPostulacion(postulacionId);
 
-        return ConsultarParaActualizarPorPostulacion(postulacionId)
+        return _contexto.ResultadosConsolidadosRanking
+            .Where(resultado => resultado.PostulacionId == postulacionId)
             .SingleOrDefaultAsync(cancellationToken);
-    }
-
-    internal void DescartarRastreoLocalPorPostulacion(Guid postulacionId)
-    {
-        var entradasRastreadas = _contexto.ChangeTracker
-            .Entries<ResultadoConsolidadoRanking>()
-            .Where(entrada => entrada.Entity.PostulacionId == postulacionId)
-            .ToList();
-
-        foreach (var entrada in entradasRastreadas)
-        {
-            entrada.State = EntityState.Detached;
-        }
     }
 
     public async Task<PaginaResultado<ResultadoConsolidadoRanking>> ListarPorConvocatoriaAsync(
@@ -85,18 +67,31 @@ public sealed class ResultadoConsolidadoRepository : IResultadoConsolidadoReposi
 
         var consultaBase = ConsultarPorConvocatoria(convocatoriaId, alertaDiscrepancia, discrepanciaRevisada);
         var total = await consultaBase.CountAsync(cancellationToken);
-        var items = await ConsultarPaginaPorConvocatoria(
-            convocatoriaId,
-            alertaDiscrepancia,
-            discrepanciaRevisada,
-            pagina,
-            tamano)
+        var items = await consultaBase
+            .OrderByDescending(resultado => resultado.PuntajeConsolidado)
+            .ThenBy(resultado => resultado.FechaConsolidacion)
+            .ThenBy(resultado => resultado.Id)
+            .Skip((pagina - 1) * tamano)
+            .Take(tamano)
             .ToListAsync(cancellationToken);
 
         return new PaginaResultado<ResultadoConsolidadoRanking>(items, total);
     }
 
-    internal IQueryable<ResultadoConsolidadoRanking> ConsultarPorConvocatoria(
+    private void DescartarRastreoLocalPorPostulacion(Guid postulacionId)
+    {
+        var entradasRastreadas = _contexto.ChangeTracker
+            .Entries<ResultadoConsolidadoRanking>()
+            .Where(entrada => entrada.Entity.PostulacionId == postulacionId)
+            .ToList();
+
+        foreach (var entrada in entradasRastreadas)
+        {
+            entrada.State = EntityState.Detached;
+        }
+    }
+
+    private IQueryable<ResultadoConsolidadoRanking> ConsultarPorConvocatoria(
         Guid convocatoriaId,
         bool? alertaDiscrepancia,
         bool? discrepanciaRevisada)
@@ -119,19 +114,6 @@ public sealed class ResultadoConsolidadoRepository : IResultadoConsolidadoReposi
 
         return consulta;
     }
-
-    internal IQueryable<ResultadoConsolidadoRanking> ConsultarPaginaPorConvocatoria(
-        Guid convocatoriaId,
-        bool? alertaDiscrepancia,
-        bool? discrepanciaRevisada,
-        int pagina,
-        int tamano)
-        => ConsultarPorConvocatoria(convocatoriaId, alertaDiscrepancia, discrepanciaRevisada)
-            .OrderByDescending(resultado => resultado.PuntajeConsolidado)
-            .ThenBy(resultado => resultado.FechaConsolidacion)
-            .ThenBy(resultado => resultado.Id)
-            .Skip((pagina - 1) * tamano)
-            .Take(tamano);
 
     public async Task AgregarAsync(
         ResultadoConsolidadoRanking resultado,

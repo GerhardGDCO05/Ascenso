@@ -49,7 +49,9 @@ public sealed class GestorConcurrenciaListaEsperaPostgreSql : IGestorConcurrenci
                 $"SELECT pg_advisory_xact_lock(hashtextextended({convocatoriaIdTexto}, 1002))",
                 cancellationToken);
 
-            var entradasBloqueadas = await ConsultarEntradasBloqueadas(convocatoriaId)
+            var entradasBloqueadas = await _contexto.EntradasListaEspera
+                .FromSqlInterpolated(
+                    $"SELECT * FROM postulaciones.entradas_lista_espera WHERE convocatoria_id = {convocatoriaId} ORDER BY posicion_orden ASC FOR UPDATE")
                 .ToListAsync(cancellationToken);
 
             var resultado = await accionBloqueada(entradasBloqueadas, cancellationToken);
@@ -69,8 +71,4 @@ public sealed class GestorConcurrenciaListaEsperaPostgreSql : IGestorConcurrenci
             }
         }
     }
-
-    internal IQueryable<EntradaListaEspera> ConsultarEntradasBloqueadas(Guid convocatoriaId)
-        => _contexto.EntradasListaEspera.FromSqlInterpolated(
-            $"SELECT * FROM postulaciones.entradas_lista_espera WHERE convocatoria_id = {convocatoriaId} ORDER BY posicion_orden ASC FOR UPDATE");
 }

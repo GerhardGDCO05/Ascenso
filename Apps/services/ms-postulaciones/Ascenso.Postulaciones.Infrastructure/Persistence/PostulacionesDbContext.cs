@@ -1,5 +1,7 @@
 using Ascenso.Postulaciones.Domain.Asignaciones.Agregados;
 using Ascenso.Postulaciones.Domain.Asignaciones.Entidades;
+using Ascenso.Postulaciones.Domain.Borradores.Agregados;
+using Ascenso.Postulaciones.Domain.Borradores.Entidades;
 using Ascenso.Postulaciones.Domain.Comites.Agregados;
 using Ascenso.Postulaciones.Domain.Comites.Entidades;
 using Ascenso.Postulaciones.Domain.ConflictosInteres.Agregados;
@@ -9,6 +11,8 @@ using Ascenso.Postulaciones.Domain.Evaluaciones.Entidades;
 using Ascenso.Postulaciones.Domain.Excepciones;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Domain.ListaEspera.Agregados;
+using Ascenso.Postulaciones.Domain.Postulaciones.Agregados;
+using Ascenso.Postulaciones.Domain.Postulaciones.Entidades;
 using Ascenso.Postulaciones.Domain.Postulantes.Agregados;
 using Ascenso.Postulaciones.Domain.Postulantes.Entidades;
 using Ascenso.Postulaciones.Domain.Rubricas.Agregados;
@@ -30,6 +34,20 @@ public sealed class PostulacionesDbContext : DbContext, IUnitOfWork
     }
 
     public DbSet<Postulante> Postulantes => Set<Postulante>();
+
+    public DbSet<BorradorPostulacion> BorradoresPostulacion => Set<BorradorPostulacion>();
+
+    public DbSet<DocumentoSoporteBorrador> DocumentosSoporteBorrador => Set<DocumentoSoporteBorrador>();
+
+    public DbSet<Postulacion> Postulaciones => Set<Postulacion>();
+
+    public DbSet<DocumentoPostulacion> DocumentosPostulacion => Set<DocumentoPostulacion>();
+
+    public DbSet<HistorialDocumentoPostulacion> HistorialDocumentosPostulacion => Set<HistorialDocumentoPostulacion>();
+
+    public DbSet<VerificacionElegibilidad> VerificacionesElegibilidad => Set<VerificacionElegibilidad>();
+
+    public DbSet<HistorialEstadoPostulacion> HistorialEstadosPostulacion => Set<HistorialEstadoPostulacion>();
 
     public DbSet<MiembroFamiliar> MiembrosFamiliares => Set<MiembroFamiliar>();
 
@@ -75,6 +93,23 @@ public sealed class PostulacionesDbContext : DbContext, IUnitOfWork
 
             throw;
         }
+    }
+
+    public async Task EjecutarEnTransaccionAsync(
+        Func<CancellationToken, Task> operacion,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(operacion);
+
+        if (Database.CurrentTransaction is not null)
+        {
+            await operacion(cancellationToken);
+            return;
+        }
+
+        await using var transaccion = await Database.BeginTransactionAsync(cancellationToken);
+        await operacion(cancellationToken);
+        await transaccion.CommitAsync(cancellationToken);
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

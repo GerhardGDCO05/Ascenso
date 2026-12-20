@@ -9,6 +9,7 @@ public sealed class ObtenerCargaEvaluadoresComiteQueryValidator
     {
         RuleFor(x => x.ComiteId)
             .NotEmpty()
+            .WithErrorCode("VALIDACION_FALLIDA")
             .WithMessage("El identificador del comité evaluador es obligatorio.");
     }
 }

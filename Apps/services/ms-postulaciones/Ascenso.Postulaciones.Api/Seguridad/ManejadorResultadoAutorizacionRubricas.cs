@@ -16,6 +16,7 @@ public sealed class ManejadorResultadoAutorizacionRubricas : IAuthorizationMiddl
             [PoliticasAutorizacionRubricas.LecturaRubrica] = "las rúbricas de evaluación",
             [PoliticasAutorizacionComites.GestionComitesEvaluadores] = "los comités evaluadores",
             [PoliticasAutorizacionAsignaciones.GestionAsignacionesEvaluacion] = "las asignaciones de evaluación",
+            [PoliticasAutorizacionAsignaciones.AutorizacionExcepcionEvaluadorUnico] = "las asignaciones de evaluación",
             [PoliticasAutorizacionAsignaciones.ConsultaMisAsignaciones] = "las asignaciones de evaluación",
             [PoliticasAutorizacionEvaluaciones.GestionMisEvaluaciones] = "las evaluaciones de postulaciones",
             [PoliticasAutorizacionEvaluaciones.SupervisionEvaluaciones] = "las evaluaciones de postulaciones",
@@ -29,7 +30,8 @@ public sealed class ManejadorResultadoAutorizacionRubricas : IAuthorizationMiddl
             [PoliticasAutorizacionConflictosInteres.RegistroConflictoInteres] = "los conflictos de interés",
             [PoliticasAutorizacionConflictosInteres.ConsultaConflictosInteresPostulacion] = "los conflictos de interés",
             [PoliticasAutorizacionConflictosInteres.ListadoAlertasConflictosInteres] = "los conflictos de interés",
-            [PoliticasAutorizacionConflictosInteres.GestionDelegacionConflictoInteres] = "los conflictos de interés"
+            [PoliticasAutorizacionConflictosInteres.GestionDelegacionConflictoInteres] = "los conflictos de interés",
+            [PoliticasAutorizacionDocumentosPostulacion.RevisionDocumentos] = "la revisión documental de postulaciones"
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private readonly AuthorizationMiddlewareResultHandler _manejadorPredeterminado = new();

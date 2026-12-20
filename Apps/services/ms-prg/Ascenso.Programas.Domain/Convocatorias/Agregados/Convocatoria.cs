@@ -229,6 +229,7 @@ public sealed class Convocatoria : AggregateRoot
         var fechaEfectiva = NormalizarInstante(
             fechaModificacion ?? DateTimeOffset.UtcNow,
             nameof(fechaModificacion));
+
         var documento = DocumentoRequerido.Crear(
             Id,
             tipoDocumento,
@@ -240,10 +241,65 @@ public sealed class Convocatoria : AggregateRoot
             usuarioModificacionId,
             fechaEfectiva);
 
+        AsegurarNombreDocumentoUnico(documento.Nombre);
+
         _documentosRequeridos.Add(documento);
         ActualizarAuditoria(usuarioModificacionId, fechaEfectiva);
 
         return documento;
+    }
+
+    public DocumentoRequerido EditarDocumento(
+        Guid documentoId,
+        string tipoDocumento,
+        string nombre,
+        string? descripcion,
+        bool obligatorio,
+        IReadOnlyCollection<string> tiposMimePermitidos,
+        int tamanioMaximoMb,
+        Guid usuarioModificacionId,
+        DateTimeOffset? fechaModificacion = null)
+    {
+        AsegurarBorrador();
+
+        ValidarUsuario(usuarioModificacionId, nameof(usuarioModificacionId));
+        var fechaEfectiva = NormalizarInstante(
+            fechaModificacion ?? DateTimeOffset.UtcNow,
+            nameof(fechaModificacion));
+
+        var documento = _documentosRequeridos.SingleOrDefault(item => item.Id == documentoId)
+            ?? throw new DocumentoRequeridoNoEncontradoException(Id, documentoId);
+
+        if (!string.IsNullOrWhiteSpace(nombre))
+        {
+            AsegurarNombreDocumentoUnico(nombre.Trim(), documentoId);
+        }
+
+        documento.Actualizar(
+            tipoDocumento,
+            nombre,
+            descripcion,
+            obligatorio,
+            tiposMimePermitidos,
+            tamanioMaximoMb,
+            usuarioModificacionId,
+            fechaEfectiva);
+
+        ActualizarAuditoria(usuarioModificacionId, fechaEfectiva);
+
+        return documento;
+    }
+
+    private void AsegurarNombreDocumentoUnico(string nombreNormalizado, Guid? documentoExcluidoId = null)
+    {
+        var duplicado = _documentosRequeridos.Any(item =>
+            (!documentoExcluidoId.HasValue || item.Id != documentoExcluidoId.Value)
+            && string.Equals(item.Nombre, nombreNormalizado, StringComparison.OrdinalIgnoreCase));
+
+        if (duplicado)
+        {
+            throw new DocumentoRequeridoDuplicadoException(Id, nombreNormalizado);
+        }
     }
 
     public void QuitarDocumento(

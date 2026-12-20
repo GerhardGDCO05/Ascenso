@@ -1,3 +1,4 @@
+using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Domain.Rubricas.Agregados;
 using Microsoft.EntityFrameworkCore;
@@ -80,6 +81,55 @@ public sealed class RubricaRepository : IRubricaRepository
     {
         ArgumentNullException.ThrowIfNull(rubrica);
         await _contexto.Rubricas.AddAsync(rubrica, cancellationToken);
+    }
+
+    public async Task<bool> BloquearSiPublicadaAsync(
+        Guid rubricaId,
+        MotivoBloqueoRubrica motivo,
+        DateTimeOffset fechaBloqueo,
+        Guid usuarioModificacionId,
+        CancellationToken cancellationToken = default)
+    {
+        if (rubricaId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador de la rúbrica es obligatorio.", nameof(rubricaId));
+        }
+
+        if (!Enum.IsDefined(motivo))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(motivo),
+                motivo,
+                "El motivo de bloqueo de la rúbrica no es válido.");
+        }
+
+        if (fechaBloqueo == default)
+        {
+            throw new ArgumentException("La fecha de bloqueo es obligatoria.", nameof(fechaBloqueo));
+        }
+
+        if (usuarioModificacionId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "El usuario de modificación es obligatorio.",
+                nameof(usuarioModificacionId));
+        }
+
+        var fechaBloqueoUtc = fechaBloqueo.ToUniversalTime();
+
+        var filasAfectadas = await _contexto.Rubricas
+            .Where(rubrica => rubrica.Id == rubricaId && rubrica.Estado == EstadoRubrica.Publicada)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(rubrica => rubrica.Estado, EstadoRubrica.Bloqueada)
+                    .SetProperty(rubrica => rubrica.MotivoBloqueo, (MotivoBloqueoRubrica?)motivo)
+                    .SetProperty(rubrica => rubrica.FechaBloqueo, (DateTimeOffset?)fechaBloqueoUtc)
+                    .SetProperty(rubrica => rubrica.FechaUltimaModificacion, fechaBloqueoUtc)
+                    .SetProperty(rubrica => rubrica.UsuarioModificacionId, usuarioModificacionId)
+                    .SetProperty(rubrica => rubrica.Version, rubrica => rubrica.Version + 1),
+                cancellationToken);
+
+        return filasAfectadas > 0;
     }
 
     public void DescartarCambiosPendientes(RubricaEvaluacion rubrica)

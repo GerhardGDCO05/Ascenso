@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Ascenso.Becas.Application.Correlacion;
+using Ascenso.Becas.Application.Excepciones;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Ports;
 
@@ -94,17 +95,25 @@ public sealed class OtpClient : IOtpClient
             respuesta,
             cancellationToken);
 
-        if (respuesta.IsSuccessStatusCode)
+        if (respuesta.StatusCode == HttpStatusCode.OK)
         {
             var resultado = LeerRespuesta(cuerpo);
+            if (resultado?.Consumido is null)
+            {
+                throw new DependenciaNoDisponibleException("MS-PLT");
+            }
 
-            return resultado is null or { Consumido: true }
+            return resultado.Consumido.Value
                 ? new ResultadoConsumoOtp(true)
-                : new ResultadoConsumoOtp(
-                    false,
+                : new ResultadoConsumoOtp(false,
                     string.IsNullOrWhiteSpace(resultado.CodigoError)
                         ? "OTP_INVALIDO"
                         : resultado.CodigoError);
+        }
+
+        if (respuesta.IsSuccessStatusCode)
+        {
+            throw new DependenciaNoDisponibleException("MS-PLT");
         }
 
         if ((int)respuesta.StatusCode is >= 400 and < 500)
@@ -177,7 +186,7 @@ public sealed class OtpClient : IOtpClient
     private sealed record RespuestaConsumo
     {
         [JsonPropertyName("consumido")]
-        public bool Consumido { get; init; }
+        public bool? Consumido { get; init; }
 
         [JsonPropertyName("codigoError")]
         public string? CodigoError { get; init; }

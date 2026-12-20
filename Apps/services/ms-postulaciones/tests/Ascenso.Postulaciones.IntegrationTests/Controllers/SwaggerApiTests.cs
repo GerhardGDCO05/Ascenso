@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
+using Ascenso.Postulaciones.Application.IntegracionEventos;
 using Ascenso.Postulaciones.Application.Interfaces;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using FluentAssertions;
@@ -56,6 +57,15 @@ public sealed class SwaggerApiTests : IClassFixture<WebApplicationFactory<Progra
                 servicios.AddSingleton(Substitute.For<IProveedorMontoEstimadoBeca>());
                 servicios.AddSingleton(Substitute.For<IPeriodoAcademicoClient>());
                 servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
+                servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
+                servicios.AddSingleton(Substitute.For<IAlmacenamientoArchivosBorrador>());
+                servicios.AddSingleton(Substitute.For<IPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosPostulacion>());
+                servicios.AddSingleton(Substitute.For<IConsultaCodigoExpedientePostulacion>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosComite>());
+                servicios.AddSingleton(Substitute.For<IBorradorPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IProgramasClient>());
+                servicios.AddSingleton(Substitute.For<IBecasActivasClient>());
                 servicios.AddSingleton(Substitute.For<IConvocatoriaEvaluacionClient>());
                 servicios.AddSingleton(Substitute.For<IUnitOfWork>());
                 servicios.AddSingleton(TimeProvider.System);
@@ -137,6 +147,15 @@ public sealed class SwaggerApiTests : IClassFixture<WebApplicationFactory<Progra
                 servicios.AddSingleton(Substitute.For<IProveedorMontoEstimadoBeca>());
                 servicios.AddSingleton(Substitute.For<IPeriodoAcademicoClient>());
                 servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
+                servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
+                servicios.AddSingleton(Substitute.For<IAlmacenamientoArchivosBorrador>());
+                servicios.AddSingleton(Substitute.For<IPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosPostulacion>());
+                servicios.AddSingleton(Substitute.For<IConsultaCodigoExpedientePostulacion>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosComite>());
+                servicios.AddSingleton(Substitute.For<IBorradorPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IProgramasClient>());
+                servicios.AddSingleton(Substitute.For<IBecasActivasClient>());
                 servicios.AddSingleton(Substitute.For<IConvocatoriaEvaluacionClient>());
                 servicios.AddSingleton(Substitute.For<IUnitOfWork>());
                 servicios.AddSingleton(TimeProvider.System);
@@ -213,6 +232,15 @@ public sealed class SwaggerApiTests : IClassFixture<WebApplicationFactory<Progra
                 servicios.AddSingleton(Substitute.For<IProveedorMontoEstimadoBeca>());
                 servicios.AddSingleton(Substitute.For<IPeriodoAcademicoClient>());
                 servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
+                servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
+                servicios.AddSingleton(Substitute.For<IAlmacenamientoArchivosBorrador>());
+                servicios.AddSingleton(Substitute.For<IPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosPostulacion>());
+                servicios.AddSingleton(Substitute.For<IConsultaCodigoExpedientePostulacion>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosComite>());
+                servicios.AddSingleton(Substitute.For<IBorradorPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IProgramasClient>());
+                servicios.AddSingleton(Substitute.For<IBecasActivasClient>());
                 servicios.AddSingleton(Substitute.For<IConvocatoriaEvaluacionClient>());
                 servicios.AddSingleton(Substitute.For<IUnitOfWork>());
                 servicios.AddSingleton(TimeProvider.System);
@@ -296,6 +324,15 @@ public sealed class SwaggerApiTests : IClassFixture<WebApplicationFactory<Progra
                 servicios.AddSingleton(Substitute.For<IProveedorMontoEstimadoBeca>());
                 servicios.AddSingleton(Substitute.For<IPeriodoAcademicoClient>());
                 servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
+                servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
+                servicios.AddSingleton(Substitute.For<IAlmacenamientoArchivosBorrador>());
+                servicios.AddSingleton(Substitute.For<IPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosPostulacion>());
+                servicios.AddSingleton(Substitute.For<IConsultaCodigoExpedientePostulacion>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosComite>());
+                servicios.AddSingleton(Substitute.For<IBorradorPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IProgramasClient>());
+                servicios.AddSingleton(Substitute.For<IBecasActivasClient>());
                 servicios.AddSingleton(Substitute.For<IConvocatoriaEvaluacionClient>());
                 servicios.AddSingleton(Substitute.For<IUnitOfWork>());
                 servicios.AddSingleton(TimeProvider.System);
@@ -395,6 +432,15 @@ public sealed class SwaggerApiTests : IClassFixture<WebApplicationFactory<Progra
                 servicios.AddSingleton(Substitute.For<IProveedorMontoEstimadoBeca>());
                 servicios.AddSingleton(Substitute.For<IPeriodoAcademicoClient>());
                 servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
+                servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
+                servicios.AddSingleton(Substitute.For<IAlmacenamientoArchivosBorrador>());
+                servicios.AddSingleton(Substitute.For<IPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosPostulacion>());
+                servicios.AddSingleton(Substitute.For<IConsultaCodigoExpedientePostulacion>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosComite>());
+                servicios.AddSingleton(Substitute.For<IBorradorPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IProgramasClient>());
+                servicios.AddSingleton(Substitute.For<IBecasActivasClient>());
                 servicios.AddSingleton(Substitute.For<IConvocatoriaEvaluacionClient>());
                 servicios.AddSingleton(Substitute.For<IUnitOfWork>());
                 servicios.AddSingleton(TimeProvider.System);
@@ -488,6 +534,15 @@ public sealed class SwaggerApiTests : IClassFixture<WebApplicationFactory<Progra
                 servicios.AddSingleton(Substitute.For<IProveedorMontoEstimadoBeca>());
                 servicios.AddSingleton(Substitute.For<IPeriodoAcademicoClient>());
                 servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
+                servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
+                servicios.AddSingleton(Substitute.For<IAlmacenamientoArchivosBorrador>());
+                servicios.AddSingleton(Substitute.For<IPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosPostulacion>());
+                servicios.AddSingleton(Substitute.For<IConsultaCodigoExpedientePostulacion>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosComite>());
+                servicios.AddSingleton(Substitute.For<IBorradorPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IProgramasClient>());
+                servicios.AddSingleton(Substitute.For<IBecasActivasClient>());
                 servicios.AddSingleton(Substitute.For<IConvocatoriaEvaluacionClient>());
                 servicios.AddSingleton(Substitute.For<IUnitOfWork>());
                 servicios.AddSingleton(TimeProvider.System);
@@ -569,6 +624,15 @@ public sealed class SwaggerApiTests : IClassFixture<WebApplicationFactory<Progra
                 servicios.AddSingleton(Substitute.For<IProveedorMontoEstimadoBeca>());
                 servicios.AddSingleton(Substitute.For<IPeriodoAcademicoClient>());
                 servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
+                servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
+                servicios.AddSingleton(Substitute.For<IAlmacenamientoArchivosBorrador>());
+                servicios.AddSingleton(Substitute.For<IPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosPostulacion>());
+                servicios.AddSingleton(Substitute.For<IConsultaCodigoExpedientePostulacion>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosComite>());
+                servicios.AddSingleton(Substitute.For<IBorradorPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IProgramasClient>());
+                servicios.AddSingleton(Substitute.For<IBecasActivasClient>());
                 servicios.AddSingleton(Substitute.For<IConvocatoriaEvaluacionClient>());
                 servicios.AddSingleton(Substitute.For<IUnitOfWork>());
                 servicios.AddSingleton(TimeProvider.System);
@@ -652,6 +716,15 @@ public sealed class SwaggerApiTests : IClassFixture<WebApplicationFactory<Progra
                 servicios.AddSingleton(Substitute.For<IProveedorMontoEstimadoBeca>());
                 servicios.AddSingleton(Substitute.For<IPeriodoAcademicoClient>());
                 servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
+                servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
+                servicios.AddSingleton(Substitute.For<IAlmacenamientoArchivosBorrador>());
+                servicios.AddSingleton(Substitute.For<IPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosPostulacion>());
+                servicios.AddSingleton(Substitute.For<IConsultaCodigoExpedientePostulacion>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosComite>());
+                servicios.AddSingleton(Substitute.For<IBorradorPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IProgramasClient>());
+                servicios.AddSingleton(Substitute.For<IBecasActivasClient>());
                 servicios.AddSingleton(Substitute.For<IConvocatoriaEvaluacionClient>());
                 servicios.AddSingleton(Substitute.For<IUnitOfWork>());
                 servicios.AddSingleton(TimeProvider.System);
@@ -746,6 +819,15 @@ public sealed class SwaggerApiTests : IClassFixture<WebApplicationFactory<Progra
                 servicios.AddSingleton(Substitute.For<IProveedorMontoEstimadoBeca>());
                 servicios.AddSingleton(Substitute.For<IPeriodoAcademicoClient>());
                 servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
+                servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
+                servicios.AddSingleton(Substitute.For<IAlmacenamientoArchivosBorrador>());
+                servicios.AddSingleton(Substitute.For<IPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosPostulacion>());
+                servicios.AddSingleton(Substitute.For<IConsultaCodigoExpedientePostulacion>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosComite>());
+                servicios.AddSingleton(Substitute.For<IBorradorPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IProgramasClient>());
+                servicios.AddSingleton(Substitute.For<IBecasActivasClient>());
                 servicios.AddSingleton(Substitute.For<IConvocatoriaEvaluacionClient>());
                 servicios.AddSingleton(Substitute.For<IUnitOfWork>());
                 servicios.AddSingleton(TimeProvider.System);
@@ -793,6 +875,275 @@ public sealed class SwaggerApiTests : IClassFixture<WebApplicationFactory<Progra
 
         esquemaRegistro.GetProperty("properties").TryGetProperty("ipOrigen", out _).Should().BeFalse();
         esquemaDto.GetProperty("properties").TryGetProperty("ipOrigen", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Debe_DocumentarEndpointsDeConvocatorias_Cuando_EntornoEsDevelopment()
+    {
+        using var fabrica = _fabricaBase.WithWebHostBuilder(constructor =>
+        {
+            constructor.UseEnvironment("Development");
+            constructor.ConfigureTestServices(servicios =>
+            {
+                servicios.AddSingleton(Substitute.For<IUsuarioActual>());
+                servicios.AddSingleton(Substitute.For<IRolesUsuarioActual>());
+                servicios.AddSingleton(Substitute.For<IPostulanteRepository>());
+                servicios.AddSingleton(Substitute.For<IRubricaRepository>());
+                servicios.AddSingleton(Substitute.For<IComiteEvaluadorRepository>());
+                servicios.AddSingleton(Substitute.For<IAsignacionEvaluacionRepository>());
+                servicios.AddSingleton(Substitute.For<IExcepcionEvaluadorUnicoRepository>());
+                servicios.AddSingleton(Substitute.For<IEvaluacionRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaAsignacionParaEvaluacionRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaRubricaParaEvaluacionRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaEvaluacionesCoevaluadoresRepository>());
+                servicios.AddSingleton(Substitute.For<IResultadoConsolidadoRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaDatosConsolidacionRepository>());
+                servicios.AddSingleton(Substitute.For<IProveedorParametrosConsolidacion>());
+                servicios.AddSingleton(Substitute.For<IRankingConvocatoriaRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaEstadoEvaluacionesConvocatoriaRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaJefaturaComiteRepository>());
+                servicios.AddSingleton(Substitute.For<IVerificadorConflictoInteresDecisor>());
+                servicios.AddSingleton(Substitute.For<IEntradaListaEsperaRepository>());
+                servicios.AddSingleton(Substitute.For<IGestorConcurrenciaListaEspera>());
+                servicios.AddSingleton(Substitute.For<IConflictoInteresRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaContextoConflictoInteresRepository>());
+                servicios.AddSingleton(Substitute.For<IPublicadorAuditoria>());
+                servicios.AddSingleton(Substitute.For<IRegistradorFalloAuditoria>());
+                servicios.AddSingleton(Substitute.For<IDisponibilidadRankingClient>());
+                servicios.AddSingleton(Substitute.For<IProveedorMontoEstimadoBeca>());
+                servicios.AddSingleton(Substitute.For<IPeriodoAcademicoClient>());
+                servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
+                servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
+                servicios.AddSingleton(Substitute.For<IAlmacenamientoArchivosBorrador>());
+                servicios.AddSingleton(Substitute.For<IPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosPostulacion>());
+                servicios.AddSingleton(Substitute.For<IConsultaCodigoExpedientePostulacion>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosComite>());
+                servicios.AddSingleton(Substitute.For<IBorradorPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IProgramasClient>());
+                servicios.AddSingleton(Substitute.For<IBecasActivasClient>());
+                servicios.AddSingleton(Substitute.For<IConvocatoriaEvaluacionClient>());
+                servicios.AddSingleton(Substitute.For<IUnitOfWork>());
+                servicios.AddSingleton(TimeProvider.System);
+            });
+        });
+        using var cliente = fabrica.CreateClient();
+
+        var respuesta = await cliente.GetAsync("/swagger/v1/swagger.json");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var documento = JsonDocument.Parse(await respuesta.Content.ReadAsStringAsync());
+        var raiz = documento.RootElement;
+        var rutas = raiz.GetProperty("paths");
+
+        var respuestasAbiertas = rutas
+            .GetProperty("/api/v1/convocatorias/abiertas")
+            .GetProperty("get")
+            .GetProperty("responses");
+        foreach (var codigo in new[] { "200", "401", "503" })
+        {
+            respuestasAbiertas.TryGetProperty(codigo, out _).Should().BeTrue();
+        }
+
+        VerificarRespuestasConEsquema(
+            rutas.GetProperty("/api/v1/convocatorias/{convocatoriaId}").GetProperty("get"),
+            "200",
+            ["200", "400", "401", "404", "503"],
+            "ConvocatoriaPublicaDto");
+
+        var esquemas = raiz.GetProperty("components").GetProperty("schemas");
+        esquemas.TryGetProperty("ConvocatoriaAbiertaDto", out _).Should().BeTrue();
+        esquemas.TryGetProperty("ConvocatoriaPublicaDto", out _).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Debe_DocumentarEndpointsDeBorradoresPostulacion_Cuando_EntornoEsDevelopment()
+    {
+        using var fabrica = _fabricaBase.WithWebHostBuilder(constructor =>
+        {
+            constructor.UseEnvironment("Development");
+            constructor.ConfigureTestServices(servicios =>
+            {
+                servicios.AddSingleton(Substitute.For<IUsuarioActual>());
+                servicios.AddSingleton(Substitute.For<IRolesUsuarioActual>());
+                servicios.AddSingleton(Substitute.For<IPostulanteRepository>());
+                servicios.AddSingleton(Substitute.For<IRubricaRepository>());
+                servicios.AddSingleton(Substitute.For<IComiteEvaluadorRepository>());
+                servicios.AddSingleton(Substitute.For<IAsignacionEvaluacionRepository>());
+                servicios.AddSingleton(Substitute.For<IExcepcionEvaluadorUnicoRepository>());
+                servicios.AddSingleton(Substitute.For<IEvaluacionRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaAsignacionParaEvaluacionRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaRubricaParaEvaluacionRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaEvaluacionesCoevaluadoresRepository>());
+                servicios.AddSingleton(Substitute.For<IResultadoConsolidadoRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaDatosConsolidacionRepository>());
+                servicios.AddSingleton(Substitute.For<IProveedorParametrosConsolidacion>());
+                servicios.AddSingleton(Substitute.For<IRankingConvocatoriaRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaEstadoEvaluacionesConvocatoriaRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaJefaturaComiteRepository>());
+                servicios.AddSingleton(Substitute.For<IVerificadorConflictoInteresDecisor>());
+                servicios.AddSingleton(Substitute.For<IEntradaListaEsperaRepository>());
+                servicios.AddSingleton(Substitute.For<IGestorConcurrenciaListaEspera>());
+                servicios.AddSingleton(Substitute.For<IConflictoInteresRepository>());
+                servicios.AddSingleton(Substitute.For<IConsultaContextoConflictoInteresRepository>());
+                servicios.AddSingleton(Substitute.For<IPublicadorAuditoria>());
+                servicios.AddSingleton(Substitute.For<IRegistradorFalloAuditoria>());
+                servicios.AddSingleton(Substitute.For<IDisponibilidadRankingClient>());
+                servicios.AddSingleton(Substitute.For<IProveedorMontoEstimadoBeca>());
+                servicios.AddSingleton(Substitute.For<IPeriodoAcademicoClient>());
+                servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
+                servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
+                servicios.AddSingleton(Substitute.For<IAlmacenamientoArchivosBorrador>());
+                servicios.AddSingleton(Substitute.For<IPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosPostulacion>());
+                servicios.AddSingleton(Substitute.For<IConsultaCodigoExpedientePostulacion>());
+                servicios.AddSingleton(Substitute.For<IPublicadorEventosComite>());
+                servicios.AddSingleton(Substitute.For<IBorradorPostulacionRepository>());
+                servicios.AddSingleton(Substitute.For<IProgramasClient>());
+                servicios.AddSingleton(Substitute.For<IBecasActivasClient>());
+                servicios.AddSingleton(Substitute.For<IConvocatoriaEvaluacionClient>());
+                servicios.AddSingleton(Substitute.For<IUnitOfWork>());
+                servicios.AddSingleton(TimeProvider.System);
+            });
+        });
+        using var cliente = fabrica.CreateClient();
+
+        var respuesta = await cliente.GetAsync("/swagger/v1/swagger.json");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var documento = JsonDocument.Parse(await respuesta.Content.ReadAsStringAsync());
+        var raiz = documento.RootElement;
+        var rutas = raiz.GetProperty("paths");
+
+        VerificarRespuestasConEsquema(
+            rutas.GetProperty("/api/v1/borradores-postulacion").GetProperty("post"),
+            "201",
+            ["200", "201", "400", "401", "404", "409", "422", "503"],
+            "BorradorPostulacionDto");
+
+        var respuestasMios = rutas
+            .GetProperty("/api/v1/borradores-postulacion/mios")
+            .GetProperty("get")
+            .GetProperty("responses");
+        foreach (var codigo in new[] { "200", "401" })
+        {
+            respuestasMios.TryGetProperty(codigo, out _).Should().BeTrue();
+        }
+
+        VerificarRespuestasConEsquema(
+            rutas.GetProperty("/api/v1/borradores-postulacion/{borradorId}").GetProperty("get"),
+            "200",
+            ["200", "400", "401", "404", "503"],
+            "BorradorPostulacionDto");
+
+        var rutaDocumentos = rutas.GetProperty("/api/v1/borradores-postulacion/{borradorId}/documentos/{documentoRequeridoId}");
+        VerificarRespuestasConEsquema(
+            rutaDocumentos.GetProperty("put"),
+            "200",
+            ["200", "400", "401", "404", "409", "422", "503"],
+            "DocumentoSoporteBorradorDto");
+
+        var respuestasEliminarDocumento = rutaDocumentos.GetProperty("delete").GetProperty("responses");
+        foreach (var codigo in new[] { "204", "400", "401", "404", "409", "422", "503" })
+        {
+            respuestasEliminarDocumento.TryGetProperty(codigo, out _).Should().BeTrue();
+        }
+
+        VerificarRespuestasConEsquema(
+            rutas.GetProperty("/api/v1/borradores-postulacion/{borradorId}/documentos/{documentoRequeridoId}/previsualizacion").GetProperty("get"),
+            "200",
+            ["200", "400", "401", "404", "503"],
+            "UrlPrevisualizacionDocumentoDto");
+
+        VerificarRespuestasConEsquema(
+            rutas.GetProperty("/api/v1/borradores-postulacion/{borradorId}/resumen-envio").GetProperty("get"),
+            "200",
+            ["200", "400", "401", "404", "503"],
+            "ResumenPrevioEnvioBorradorDto");
+
+        VerificarRespuestasConEsquema(
+            rutas.GetProperty("/api/v1/borradores-postulacion/{borradorId}/enviar").GetProperty("post"),
+            "201",
+            ["201", "400", "401", "404", "409", "422", "503"],
+            "PostulacionDto");
+
+        var respuestasPostulacionesMias = rutas
+            .GetProperty("/api/v1/postulaciones/mias")
+            .GetProperty("get")
+            .GetProperty("responses");
+        foreach (var codigo in new[] { "200", "401" })
+        {
+            respuestasPostulacionesMias.TryGetProperty(codigo, out _).Should().BeTrue();
+        }
+
+        VerificarRespuestasConEsquema(
+            rutas.GetProperty("/api/v1/postulaciones/{postulacionId}").GetProperty("get"),
+            "200",
+            ["200", "400", "401", "404"],
+            "PostulacionDto");
+
+        VerificarRespuestasConEsquema(
+            rutas.GetProperty("/api/v1/postulaciones/{postulacionId}/verificacion-elegibilidad").GetProperty("get"),
+            "200",
+            ["200", "400", "401", "403", "404"],
+            "VerificacionElegibilidadDto");
+
+        VerificarRespuestasConEsquema(
+            rutas.GetProperty("/api/v1/postulaciones/{postulacionId}/anular-elegibilidad").GetProperty("post"),
+            "200",
+            ["200", "400", "401", "403", "404", "409", "503"],
+            "PostulacionDto");
+
+        VerificarRespuestasConEsquema(
+            rutas.GetProperty("/api/v1/postulaciones/{postulacionId}/documentos/{documentoRequeridoId}/aprobar").GetProperty("post"),
+            "200",
+            ["200", "400", "401", "403", "404", "409", "503"],
+            "PostulacionDto");
+
+        VerificarRespuestasConEsquema(
+            rutas.GetProperty("/api/v1/postulaciones/{postulacionId}/documentos/{documentoRequeridoId}/rechazar").GetProperty("post"),
+            "200",
+            ["200", "400", "401", "403", "404", "409", "422", "503"],
+            "DocumentoPostulacionDto");
+
+        VerificarRespuestasConEsquema(
+            rutas.GetProperty("/api/v1/postulaciones/{postulacionId}/documentos/{documentoRequeridoId}/subsanar").GetProperty("put"),
+            "200",
+            ["200", "400", "401", "404", "409", "422", "503"],
+            "DocumentoPostulacionDto");
+
+        VerificarRespuestasConEsquema(
+            rutas.GetProperty("/api/v1/postulaciones/{postulacionId}/reabrir-subsanacion").GetProperty("post"),
+            "200",
+            ["200", "400", "401", "403", "404", "409", "422"],
+            "PostulacionDto");
+
+        VerificarRespuestasConEsquema(
+            rutas.GetProperty("/api/v1/postulaciones/{postulacionId}/retirar").GetProperty("post"),
+            "200",
+            ["200", "400", "401", "403", "404", "409"],
+            "PostulacionDto");
+
+        var esquemas = raiz.GetProperty("components").GetProperty("schemas");
+        esquemas.TryGetProperty("IniciarORetomarBorradorRequest", out _).Should().BeTrue();
+        esquemas.TryGetProperty("BorradorPostulacionDto", out _).Should().BeTrue();
+        esquemas.TryGetProperty("BorradorPostulacionResumenDto", out _).Should().BeTrue();
+        esquemas.TryGetProperty("DocumentoSoporteBorradorDto", out _).Should().BeTrue();
+        esquemas.TryGetProperty("UrlPrevisualizacionDocumentoDto", out _).Should().BeTrue();
+        esquemas.TryGetProperty("ResumenPrevioEnvioBorradorDto", out _).Should().BeTrue();
+        esquemas.TryGetProperty("PostulacionDto", out _).Should().BeTrue();
+        esquemas.TryGetProperty("PostulacionResumenDto", out _).Should().BeTrue();
+        esquemas.TryGetProperty("DocumentoPostulacionDto", out _).Should().BeTrue();
+        esquemas.TryGetProperty("HistorialDocumentoPostulacionDto", out _).Should().BeTrue();
+        esquemas.TryGetProperty("RechazarDocumentoPostulacionRequest", out _).Should().BeTrue();
+        esquemas.TryGetProperty("ReabrirSubsanacionDocumentalRequest", out _).Should().BeTrue();
+        esquemas.TryGetProperty("VerificacionElegibilidadDto", out _).Should().BeTrue();
+        esquemas.TryGetProperty("DetalleReglaEvaluadaDto", out _).Should().BeTrue();
+        esquemas.TryGetProperty("AnularElegibilidadRequest", out _).Should().BeTrue();
+        esquemas.TryGetProperty("RetirarPostulacionRequest", out _).Should().BeTrue();
+        esquemas.TryGetProperty("HistorialEstadoPostulacionDto", out _).Should().BeTrue();
     }
 
     private static void VerificarRespuestas(

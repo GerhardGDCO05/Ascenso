@@ -1,0 +1,3 @@
+namespace Ascenso.Plataforma.Application.Calendario.Consultas.ObtenerPeriodoAcademicoActual;
+
+public sealed record class ObtenerPeriodoAcademicoActualQuery;

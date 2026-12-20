@@ -32,7 +32,8 @@ internal static class PostulanteMapeador
             postulante.MiembrosFamiliares.Select(miembro => miembro.ADto()).ToArray(),
             postulante.EstadoPerfil.ACodigo(),
             postulante.AceptaTratamientoDatos,
-            postulante.FechaRegistro);
+            postulante.FechaRegistro,
+            postulante.FechaNacimiento);
 
     public static MiembroFamiliarDto ADto(this MiembroFamiliar miembro)
         => new(

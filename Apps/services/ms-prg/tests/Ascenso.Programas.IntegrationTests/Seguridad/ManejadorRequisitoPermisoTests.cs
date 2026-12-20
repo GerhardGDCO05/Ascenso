@@ -6,10 +6,14 @@ namespace Ascenso.Programas.IntegrationTests.Seguridad;
 
 public sealed class ManejadorRequisitoPermisoTests
 {
-    [Fact]
-    public async Task Debe_AutorizarCuandoPermisoEsElementoDelArreglo()
+    [Theory]
+    [InlineData(PermisosConvocatoria.Publicar)]
+    [InlineData(PermisosPrograma.Leer)]
+    [InlineData(PermisosPrograma.AsignarCupos)]
+    [InlineData(PermisosUniversidad.Leer)]
+    public async Task Debe_AutorizarCuandoPermisoEsElementoDelArreglo(string permiso)
     {
-        var contexto = CrearContexto("convocatorias:publicar");
+        var contexto = CrearContexto(permiso, permiso);
 
         await new ManejadorRequisitoPermiso().HandleAsync(contexto);
 
@@ -21,21 +25,21 @@ public sealed class ManejadorRequisitoPermisoTests
     [InlineData("convocatorias:leer,convocatorias:publicar")]
     public async Task Debe_RechazarCuandoPermisosNoSonElementosDelArreglo(string valor)
     {
-        var contexto = CrearContexto(valor);
+        var contexto = CrearContexto(valor, PermisosConvocatoria.Publicar);
 
         await new ManejadorRequisitoPermiso().HandleAsync(contexto);
 
         Assert.False(contexto.HasSucceeded);
     }
 
-    private static AuthorizationHandlerContext CrearContexto(string valorPermiso)
+    private static AuthorizationHandlerContext CrearContexto(string valorPermiso, string permisoRequerido)
     {
         var identidad = new ClaimsIdentity(
             [new Claim(PermisosConvocatoria.ClaimPermisos, valorPermiso)],
             "prueba");
 
         return new AuthorizationHandlerContext(
-            [new RequisitoPermiso(PermisosConvocatoria.Publicar)],
+            [new RequisitoPermiso(permisoRequerido)],
             new ClaimsPrincipal(identidad),
             resource: null);
     }

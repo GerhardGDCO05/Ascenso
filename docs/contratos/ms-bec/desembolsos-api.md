@@ -20,10 +20,10 @@ Los errores usan `application/problem+json` con `code` y `correlationId`.
 El cambio de datos de pago recibe `codigoOtp` en el cuerpo y
 `X-Autorizacion-OTP-Id` con el UUID de la autorización en el encabezado. La
 confirmación acepta la misma cabecera y un cuerpo con `codigoOtp`. El caso de
-uso comprueba primero la disponibilidad del movimiento contable; el adaptador
-productivo actual falla cerrado antes de consumir el OTP o modificar datos
-locales. Una autorización ausente o inválida produce `400`. Mientras MS-PRG
-no publique el contrato idempotente, la ruta devuelve
+uso comprueba primero que el contrato del movimiento contable esté habilitado;
+el cliente HTTP permanece deshabilitado por defecto antes de consumir el OTP o
+modificar datos locales. Una autorización ausente o inválida produce `400`.
+Mientras MS-PRG no acepte el contrato idempotente, la ruta devuelve
 `503 DEPENDENCIA_NO_DISPONIBLE`.
 
 Al registrar una ejecución destinada al becario, MS-BEC toma el número de la
@@ -35,6 +35,34 @@ oficial de cuotas, frecuencia, destinatario y fechas antes de activar la beca;
 el calendario se crea en la misma transacción local y nunca se inventan cuotas.
 Un job recurrente busca becas activas sin calendario y reintenta crearlo de
 forma idempotente desde el mismo plan oficial cuando la configuración llegue.
+
+Suspensión, reanudación y revocación usan un puerto de movimiento contable con
+claves de idempotencia estables. El cliente productivo falla cerrado mientras
+`Clientes:Programas:MovimientosPresupuestoContratoConfirmado` sea `false`
+(valor predeterminado). Para suspensión y reanudación, incluida la pausa y
+la suspensión por consecuencia académica, MS-BEC conserva una
+intención en una conexión independiente antes de llamar a MS-PRG y la elimina
+en el mismo commit que la transición local. Un job reintenta las intenciones
+pendientes con la misma clave tras una caída. Esta recuperación presupone que
+MS-PRG deduplica la clave y responde el mismo acuse; queda pendiente validar
+esa semántica con su equipo. Confirmación y revocación además consumen un OTP
+de un solo uso: su reejecución tras una caída no es segura sin una respuesta
+idempotente verificable de MS-PLT. Por eso 16.10 y 17.6 siguen abiertas.
+
+## Ciclo de vida administrativo
+
+| Operación | Ruta | Respuesta correcta |
+| :--- | :--- | :--- |
+| Suspender | `POST /api/v1/becas/{becaId}/suspender` | `200` con ID de suspensión |
+| Reanudar | `POST /api/v1/becas/{becaId}/reanudar` | `200` con ID de suspensión levantada |
+| Revocar | `POST /api/v1/becas/{becaId}/revocar` | `200` |
+
+Las tres rutas requieren `COORDINADOR_PROGRAMA` o `DIRECCION`, 2FA de Keycloak
+y alcance sobre el programa. La revocación requiere además
+`X-Autorizacion-OTP-Id` y `codigoOtp` en el cuerpo. Sus casos de uso exigen
+movimiento contable confirmado; el adaptador actual devuelve `503` sin
+transición local hasta acordar MS-PRG. Las rutas y la transmisión del OTP
+pueden verificarse con dobles del caso de uso.
 
 Los siguientes códigos de enumeración se usan en los DTO de MS-BEC. Salvo
 `EstadoDesembolso`, son decisiones locales: su compatibilidad con los

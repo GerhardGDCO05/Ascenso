@@ -67,10 +67,10 @@ public sealed class PeriodosAcademicosClient : IPeriodosAcademicosClient
             || periodo.FechaInicio == default
             || periodo.FechaFin < periodo.FechaInicio
             || !periodo.EsActual
-            || !string.Equals(periodo.Estado, "ACTIVO", StringComparison.OrdinalIgnoreCase))
+            || !ResultadoPeriodoAcademico.EsEstadoVigente(periodo.Estado))
         {
             throw new HttpRequestException(
-                "MS-PLT no devolvió un periodo académico activo y actual completo.",
+                "MS-PLT no devolvió un periodo académico vigente y actual completo.",
                 inner: null,
                 respuesta.StatusCode);
         }

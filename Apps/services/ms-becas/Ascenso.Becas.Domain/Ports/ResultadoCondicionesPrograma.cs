@@ -10,7 +10,13 @@ public sealed record ResultadoCondicionesPrograma(
     PoliticaCobertura PoliticaCobertura,
     CondicionesPermanencia CondicionesPermanencia,
     CostoMatriculaVigente CostoMatricula,
-    ConvenioVigente Convenio);
+    ConvenioVigente Convenio,
+    string Codigo,
+    string Nombre,
+    int DuracionPeriodos,
+    bool PermiteAcumulacion,
+    bool RequiereCompromisoFirmado,
+    string Estado);
 
 public sealed record CostoMatriculaVigente(
     Guid CostoMatriculaReferenciaId,

@@ -1,0 +1,3 @@
+namespace Ascenso.Plataforma.Application.Comunicaciones.Comandos.EnviarRecordatoriosPreventivos;
+
+public sealed record EnviarRecordatoriosPreventivosCommand;

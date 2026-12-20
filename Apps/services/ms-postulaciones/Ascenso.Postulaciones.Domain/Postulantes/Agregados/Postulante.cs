@@ -20,6 +20,7 @@ public sealed class Postulante : AggregateRoot
     private const decimal PromedioMinimo = 0m;
     private const decimal PromedioMaximo = 20m;
     private const int DecimalesMaximos = 2;
+    private static readonly TimeSpan _desfaseUtcMenosCuatro = TimeSpan.FromHours(-4);
 
     private readonly List<MiembroFamiliar> _miembrosFamiliares = [];
 
@@ -39,7 +40,8 @@ public sealed class Postulante : AggregateRoot
         Guid carreraId,
         Guid periodoActualId,
         CondicionAcademicaIngreso condicionAcademica,
-        DateTimeOffset fechaRegistro)
+        DateTimeOffset fechaRegistro,
+        DateOnly? fechaNacimiento)
         : base(UuidV7.Nuevo(), fechaRegistro, usuarioId)
     {
         PersonaId = personaId;
@@ -55,6 +57,7 @@ public sealed class Postulante : AggregateRoot
         AceptaTratamientoDatos = true;
         EstadoPerfil = EstadoPerfil.Incompleto;
         FechaRegistro = FechaCreacion;
+        FechaNacimiento = fechaNacimiento;
     }
 
     public Guid? PersonaId { get; private set; }
@@ -85,6 +88,8 @@ public sealed class Postulante : AggregateRoot
 
     public DateTimeOffset FechaRegistro { get; private set; }
 
+    public DateOnly? FechaNacimiento { get; private set; }
+
     public EstadoCivil? EstadoCivil { get; private set; }
 
     public decimal? PromedioActual { get; private set; }
@@ -113,7 +118,8 @@ public sealed class Postulante : AggregateRoot
         Guid periodoActualId,
         CondicionAcademicaIngreso condicionAcademica,
         bool aceptaTratamientoDatos,
-        DateTimeOffset fechaRegistro)
+        DateTimeOffset fechaRegistro,
+        DateOnly? fechaNacimiento = null)
     {
         if (usuarioId == Guid.Empty)
         {
@@ -158,6 +164,16 @@ public sealed class Postulante : AggregateRoot
                 422);
         }
 
+        if (fechaNacimiento.HasValue)
+        {
+            var hoyLocal = DateOnly.FromDateTime(fechaRegistro.ToOffset(_desfaseUtcMenosCuatro).DateTime);
+            if (fechaNacimiento.Value > hoyLocal)
+            {
+                throw new DatosPersonalesInvalidosException(
+                    "La fecha de nacimiento no puede ser posterior a la fecha actual.");
+            }
+        }
+
         return new Postulante(
             personaId == Guid.Empty ? null : personaId,
             usuarioId,
@@ -169,7 +185,25 @@ public sealed class Postulante : AggregateRoot
             carreraId,
             periodoActualId,
             condicionAcademica,
-            fechaRegistro.ToUniversalTime());
+            fechaRegistro.ToUniversalTime(),
+            fechaNacimiento);
+    }
+
+    public int? CalcularEdadEn(DateTimeOffset fechaReferenciaUtc)
+    {
+        if (!FechaNacimiento.HasValue)
+        {
+            return null;
+        }
+
+        var fechaLocal = DateOnly.FromDateTime(fechaReferenciaUtc.ToOffset(_desfaseUtcMenosCuatro).DateTime);
+        var edad = fechaLocal.Year - FechaNacimiento.Value.Year;
+        if (FechaNacimiento.Value > fechaLocal.AddYears(-edad))
+        {
+            edad--;
+        }
+
+        return edad;
     }
 
     public void RegistrarPerfilSocioeconomico(

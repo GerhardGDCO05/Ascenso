@@ -8,6 +8,7 @@ using Ascenso.Programas.Domain.Programas.Agregados;
 using Ascenso.Programas.Domain.Programas.Entidades;
 using Ascenso.Programas.Domain.Universidades.Agregados;
 using Ascenso.Programas.Domain.Universidades.Entidades;
+using Ascenso.Programas.Infrastructure.Persistence.Entidades;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -49,6 +50,8 @@ public sealed class ProgramasDbContext : DbContext, IUnitOfWork
     public DbSet<Convocatoria> Convocatorias => Set<Convocatoria>();
 
     public DbSet<DocumentoRequerido> DocumentosRequeridos => Set<DocumentoRequerido>();
+
+    public DbSet<RegistroIdempotencia> RegistrosIdempotencia => Set<RegistroIdempotencia>();
 
     public async Task<int> GuardarCambiosAsync(CancellationToken cancellationToken = default)
     {
@@ -96,6 +99,11 @@ public sealed class ProgramasDbContext : DbContext, IUnitOfWork
             if (string.Equals(pg.ConstraintName, "ux_convocatoria_codigo", StringComparison.OrdinalIgnoreCase))
             {
                 throw new CodigoConvocatoriaDuplicadoException(pg.Detail ?? "duplicado");
+            }
+
+            if (string.Equals(pg.ConstraintName, "ux_documentos_requeridos_convocatoria_nombre", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new DocumentoRequeridoDuplicadoException(Guid.Empty, pg.Detail ?? "duplicado");
             }
 
             throw;

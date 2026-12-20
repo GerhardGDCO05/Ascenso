@@ -43,7 +43,7 @@ Gestiona la declaración irreversible de conflictos de interés por evaluadores 
 
 #### Scenario: Postulación sin contexto de evaluación conocido
 
-- **GIVEN** una `postulacionId` sin asignaciones ni resultados consolidados en `MS-POS`
+- **GIVEN** una `postulacionId` sin asignaciones, sin resultados consolidados y sin registro en `postulaciones.postulaciones` en `MS-POS`
 - **WHEN** un usuario autorizado intenta declarar un conflicto
 - **THEN** el sistema responde `404 Not Found` con `codigo = POSTULACION_SIN_CONTEXTO_EVALUACION` y no persiste nada.
 

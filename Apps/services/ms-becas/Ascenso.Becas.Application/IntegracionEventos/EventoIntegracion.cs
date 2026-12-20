@@ -27,6 +27,12 @@ public sealed record class EventoIntegracion<T>
     [JsonPropertyName("aggregateVersion")]
     public int AggregateVersion { get; init; }
 
+    // Código de acción para los hitos que MS-PLT puede notificar. La plantilla,
+    // el destinatario y el envío pertenecen a MS-PLT.
+    [JsonPropertyName("accionEsperada")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AccionEsperada { get; init; }
+
     [JsonPropertyName("payload")]
     public T Payload { get; init; } = default!;
 }

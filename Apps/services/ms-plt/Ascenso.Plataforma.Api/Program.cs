@@ -1,0 +1,192 @@
+using Ascenso.Plataforma.Api.Configuracion;
+using Ascenso.Plataforma.Api.Hubs;
+using Ascenso.Plataforma.Api.Middlewares;
+using Ascenso.Plataforma.Api.Seguridad;
+using Ascenso.Plataforma.Application;
+using Ascenso.Plataforma.Application.Interfaces;
+using Ascenso.Plataforma.Application.Mensajeria.Interfaces;
+using Ascenso.Plataforma.Infrastructure;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddControllers();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddOpenApi();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "Ascenso Plataforma API",
+        Version = "v1",
+        Description = "API de plataforma, identidad/RBAC, calendario académico y comunicaciones (MS-PLT)."
+    });
+
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = "Access token emitido por Keycloak (sin prefijo Bearer)."
+    });
+
+    options.AddSecurityRequirement(_ => new OpenApiSecurityRequirement
+    {
+        [new OpenApiSecuritySchemeReference("Bearer")] = []
+    });
+});
+
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ManejadorExcepcionesDominio>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IUsuarioActual, UsuarioActualJwt>();
+builder.Services.AddSingleton(OpcionesSeguridadPlataforma.Leer(builder.Configuration));
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<IRegistroPresenciaConsultas, RegistroPresenciaConsultasEnMemoria>();
+builder.Services.AddScoped<INotificadorTiempoRealConsulta, NotificadorTiempoRealConsultasSignalR>();
+
+var keycloakAuthority = builder.Configuration["Keycloak:Authority"];
+var keycloakAudience = builder.Configuration["Keycloak:Audience"];
+var requireHttpsMetadata = builder.Configuration.GetValue<bool?>("Keycloak:RequireHttpsMetadata")
+    ?? !builder.Environment.IsDevelopment();
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false;
+        options.RequireHttpsMetadata = requireHttpsMetadata;
+
+        if (!string.IsNullOrWhiteSpace(keycloakAuthority))
+        {
+            options.Authority = keycloakAuthority;
+        }
+
+        if (!string.IsNullOrWhiteSpace(keycloakAudience))
+        {
+            options.Audience = keycloakAudience;
+        }
+
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            NameClaimType = "sub",
+            RoleClaimType = "roles",
+            ValidateIssuer = !string.IsNullOrWhiteSpace(keycloakAuthority),
+            ValidateAudience = !string.IsNullOrWhiteSpace(keycloakAudience)
+        };
+
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var ruta = context.HttpContext.Request.Path;
+
+                if (!string.IsNullOrEmpty(accessToken)
+                    && ruta.StartsWithSegments(ConsultasHub.Ruta, StringComparison.OrdinalIgnoreCase))
+                {
+                    context.Token = accessToken;
+                }
+
+                return Task.CompletedTask;
+            }
+        };
+    });
+
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(
+        PoliticasPermisosPlataforma.GestionRoles,
+        policy => policy.RequerirPermiso(PoliticasPermisosPlataforma.PermisoRolesGestionar));
+
+    options.AddPolicy(
+        PoliticasPermisosPlataforma.AsignacionRoles,
+        policy => policy.RequerirPermiso(PoliticasPermisosPlataforma.PermisoUsuariosAsignarRoles));
+
+    options.AddPolicy(
+        PoliticasPermisosPlataforma.AtencionPostulaciones,
+        policy => policy.RequerirPermiso(PoliticasPermisosPlataforma.PermisoMensajeriaAtenderPostulaciones));
+
+    options.AddPolicy(
+        PoliticasPermisosPlataforma.AtencionMensajeria,
+        policy => policy.RequerirAlgunoDePermisos(
+            PoliticasPermisosPlataforma.PermisoMensajeriaAtenderPostulaciones,
+            PoliticasPermisosPlataforma.PermisoMensajeriaAtenderBecas));
+
+    options.AddPolicy(
+        PoliticasPermisosPlataforma.GestionCalendario,
+        policy => policy.RequerirPermiso(PoliticasPermisosPlataforma.PermisoCalendarioGestionar));
+
+    options.AddPolicy(
+        PoliticasPermisosPlataforma.ActivacionPeriodoCalendario,
+        policy => policy.RequerirPermiso(PoliticasPermisosPlataforma.PermisoCalendarioActivarPeriodo));
+});
+
+builder.Services.AgregarAplicacionPlataforma();
+
+var cadenaConexionPlataforma = builder.Configuration.GetConnectionString("Plataforma");
+if (!string.IsNullOrWhiteSpace(cadenaConexionPlataforma))
+{
+    builder.Services.AgregarInfraestructuraPlataforma(
+        cadenaConexionPlataforma,
+        builder.Configuration);
+}
+
+builder.Services.AgregarHangfirePlataforma(cadenaConexionPlataforma, builder.Configuration);
+
+var allowedOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>() ?? [];
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("Frontend", policy =>
+    {
+        policy.WithOrigins(allowedOrigins)
+            .AllowAnyHeader()
+            .AllowAnyMethod();
+
+        if (allowedOrigins.Length > 0)
+        {
+            policy.AllowCredentials();
+        }
+    });
+});
+
+var app = builder.Build();
+
+app.UseExceptionHandler();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/swagger/v1/swagger.json", "Ascenso Plataforma API v1");
+        options.RoutePrefix = "swagger";
+    });
+    app.MapOpenApi();
+}
+
+app.UseCors("Frontend");
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapGet("/health", () => Results.Ok(new { estado = "saludable", servicio = "ms-plt" }))
+    .AllowAnonymous();
+
+app.MapControllers();
+app.MapHub<ConsultasHub>(ConsultasHub.Ruta);
+app.UsarHangfirePlataforma();
+
+app.Run();
+
+public partial class Program
+{
+}

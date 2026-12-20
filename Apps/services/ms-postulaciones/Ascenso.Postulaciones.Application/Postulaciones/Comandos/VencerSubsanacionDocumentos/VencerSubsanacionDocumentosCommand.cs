@@ -1,0 +1,3 @@
+namespace Ascenso.Postulaciones.Application.Postulaciones.Comandos.VencerSubsanacionDocumentos;
+
+public sealed record VencerSubsanacionDocumentosCommand;

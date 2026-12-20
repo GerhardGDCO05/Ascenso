@@ -1,0 +1,3 @@
+namespace Ascenso.Plataforma.Application.Calendario.Consultas.ObtenerEstadoActivacionCalendario;
+
+public sealed record class ObtenerEstadoActivacionCalendarioQuery;

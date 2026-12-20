@@ -88,7 +88,7 @@ public sealed class RankingsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<RankingConvocatoriaDto>> ResolverCasoLimiteRanking(
         [FromRoute] Guid convocatoriaId,
-        [FromBody] ResolverCasoLimiteRankingRequest request,
+        [FromBody] ResolverCasoLimiteRankingRequest? request = null,
         CancellationToken cancellationToken = default)
     {
         var resultado = await _resolverCasoLimiteHandler.HandleAsync(
@@ -105,6 +105,6 @@ public sealed class RankingsController : ControllerBase
         bool ConfirmarConAdvertenciaDiscrepancias = false);
 
     public sealed record class ResolverCasoLimiteRankingRequest(
-        IReadOnlyList<Guid> PostulacionesSeleccionadasIds,
-        string Justificacion);
+        IReadOnlyList<Guid>? PostulacionesSeleccionadasIds = null,
+        string? Justificacion = null);
 }

@@ -1,0 +1,3 @@
+namespace Ascenso.Postulaciones.Application.Postulaciones.Consultas.ListarMisPostulaciones;
+
+public sealed record ListarMisPostulacionesQuery;

@@ -7,11 +7,11 @@ public sealed class RankingOptions
 {
     public const string Seccion = "Ranking";
 
-    public const string RutaDisponibilidadProgramaPorDefecto = "api/v1/programas/{programaId}/balance";
+    public const string RutaDisponibilidadProgramaPorDefecto = "internal/v1/programas/{programaId}/disponibilidad";
 
     public const string RutaDetalleProgramaPorDefecto = "api/v1/programas/{programaId}";
 
-    public const decimal MontoEstimadoBecaReferenciaPorDefectoConstante = 1000.00m;
+    public static readonly decimal MontoEstimadoBecaReferenciaPorDefectoConstante = 1000.00m;
 
     public string RutaDisponibilidadPrograma { get; set; } = RutaDisponibilidadProgramaPorDefecto;
 

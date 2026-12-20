@@ -47,15 +47,12 @@ public sealed class AsignacionEvaluacionRepository : IAsignacionEvaluacionReposi
                 nameof(postulacionId));
         }
 
-        return await ConsultarVigentesPorPostulacion(postulacionId)
-            .ToListAsync(cancellationToken);
-    }
-
-    internal IQueryable<AsignacionEvaluacion> ConsultarVigentesPorPostulacion(Guid postulacionId)
-        => _contexto.AsignacionesEvaluacion
+        return await _contexto.AsignacionesEvaluacion
             .AsNoTracking()
             .Where(asignacion => asignacion.PostulacionId == postulacionId
-                && asignacion.Estado != EstadoAsignacionEvaluacion.ReasignadaPorConflicto);
+                && asignacion.Estado != EstadoAsignacionEvaluacion.ReasignadaPorConflicto)
+            .ToListAsync(cancellationToken);
+    }
 
     public async Task<IReadOnlyList<AsignacionEvaluacion>> ListarPorPostulacionAsync(
         Guid postulacionId,
@@ -68,16 +65,13 @@ public sealed class AsignacionEvaluacionRepository : IAsignacionEvaluacionReposi
                 nameof(postulacionId));
         }
 
-        return await ConsultarPorPostulacion(postulacionId)
-            .ToListAsync(cancellationToken);
-    }
-
-    internal IQueryable<AsignacionEvaluacion> ConsultarPorPostulacion(Guid postulacionId)
-        => _contexto.AsignacionesEvaluacion
+        return await _contexto.AsignacionesEvaluacion
             .AsNoTracking()
             .Where(asignacion => asignacion.PostulacionId == postulacionId)
             .OrderBy(asignacion => asignacion.FechaAsignacion)
-            .ThenBy(asignacion => asignacion.Id);
+            .ThenBy(asignacion => asignacion.Id)
+            .ToListAsync(cancellationToken);
+    }
 
     public async Task<IReadOnlyDictionary<Guid, int>> ObtenerCargaPorMiembroAsync(
         Guid comiteEvaluadorId,
@@ -90,7 +84,11 @@ public sealed class AsignacionEvaluacionRepository : IAsignacionEvaluacionReposi
                 nameof(comiteEvaluadorId));
         }
 
-        return await ConsultarAbiertasPorComite(comiteEvaluadorId)
+        return await _contexto.AsignacionesEvaluacion
+            .AsNoTracking()
+            .Where(asignacion => asignacion.ComiteEvaluadorId == comiteEvaluadorId
+                && (asignacion.Estado == EstadoAsignacionEvaluacion.Pendiente
+                    || asignacion.Estado == EstadoAsignacionEvaluacion.EnProgreso))
             .GroupBy(asignacion => asignacion.MiembroComiteId)
             .Select(grupo => new
             {
@@ -103,13 +101,6 @@ public sealed class AsignacionEvaluacionRepository : IAsignacionEvaluacionReposi
                 cancellationToken);
     }
 
-    internal IQueryable<AsignacionEvaluacion> ConsultarAbiertasPorComite(Guid comiteEvaluadorId)
-        => _contexto.AsignacionesEvaluacion
-            .AsNoTracking()
-            .Where(asignacion => asignacion.ComiteEvaluadorId == comiteEvaluadorId
-                && (asignacion.Estado == EstadoAsignacionEvaluacion.Pendiente
-                    || asignacion.Estado == EstadoAsignacionEvaluacion.EnProgreso));
-
     public async Task<PaginaResultado<AsignacionEvaluacion>> ListarPorEvaluadorAsync(
         Guid usuarioEvaluadorId,
         EstadoAsignacionEvaluacion? estado,
@@ -119,18 +110,6 @@ public sealed class AsignacionEvaluacionRepository : IAsignacionEvaluacionReposi
     {
         ValidarConsultaPorEvaluador(usuarioEvaluadorId, estado, pagina, tamano);
 
-        var consultaBase = ConsultarPorEvaluador(usuarioEvaluadorId, estado);
-        var total = await consultaBase.CountAsync(cancellationToken);
-        var items = await ConsultarPaginaPorEvaluador(usuarioEvaluadorId, estado, pagina, tamano)
-            .ToListAsync(cancellationToken);
-
-        return new PaginaResultado<AsignacionEvaluacion>(items, total);
-    }
-
-    internal IQueryable<AsignacionEvaluacion> ConsultarPorEvaluador(
-        Guid usuarioEvaluadorId,
-        EstadoAsignacionEvaluacion? estado)
-    {
         var consulta = _contexto.AsignacionesEvaluacion
             .AsNoTracking()
             .Where(asignacion => asignacion.UsuarioEvaluadorId == usuarioEvaluadorId);
@@ -141,19 +120,16 @@ public sealed class AsignacionEvaluacionRepository : IAsignacionEvaluacionReposi
             consulta = consulta.Where(asignacion => asignacion.Estado == estadoFiltro);
         }
 
-        return consulta;
-    }
-
-    internal IQueryable<AsignacionEvaluacion> ConsultarPaginaPorEvaluador(
-        Guid usuarioEvaluadorId,
-        EstadoAsignacionEvaluacion? estado,
-        int pagina,
-        int tamano)
-        => ConsultarPorEvaluador(usuarioEvaluadorId, estado)
+        var total = await consulta.CountAsync(cancellationToken);
+        var items = await consulta
             .OrderBy(asignacion => asignacion.FechaLimiteEvaluacion)
             .ThenBy(asignacion => asignacion.Id)
             .Skip((pagina - 1) * tamano)
-            .Take(tamano);
+            .Take(tamano)
+            .ToListAsync(cancellationToken);
+
+        return new PaginaResultado<AsignacionEvaluacion>(items, total);
+    }
 
     private static void ValidarConsultaPorEvaluador(
         Guid usuarioEvaluadorId,

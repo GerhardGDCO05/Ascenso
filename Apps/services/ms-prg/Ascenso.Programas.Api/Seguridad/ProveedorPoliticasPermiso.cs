@@ -5,7 +5,8 @@ namespace Ascenso.Programas.Api.Seguridad;
 
 /// <summary>
 /// Proveedor dinámico de políticas: resuelve primero las políticas nombradas y,
-/// si no existe, construye una política PBAC para los permisos <c>convocatorias:*</c>.
+/// si no existe, construye una política PBAC para los permisos <c>convocatorias:*</c>,
+/// <c>programas:*</c> y <c>universidades:*</c>.
 /// </summary>
 public sealed class ProveedorPoliticasPermiso : IAuthorizationPolicyProvider
 {
@@ -19,7 +20,7 @@ public sealed class ProveedorPoliticasPermiso : IAuthorizationPolicyProvider
 
     public Task<AuthorizationPolicy?> GetPolicyAsync(string policyName)
     {
-        if (!PermisosConvocatoria.EsPoliticaConvocatoria(policyName))
+        if (!EsPoliticaPbac(policyName))
         {
             return _proveedorPredeterminado.GetPolicyAsync(policyName);
         }
@@ -31,6 +32,11 @@ public sealed class ProveedorPoliticasPermiso : IAuthorizationPolicyProvider
 
         return Task.FromResult<AuthorizationPolicy?>(politica);
     }
+
+    internal static bool EsPoliticaPbac(string? policyName)
+        => PermisosConvocatoria.EsPoliticaConvocatoria(policyName)
+            || PermisosPrograma.EsPoliticaPrograma(policyName)
+            || PermisosUniversidad.EsPoliticaUniversidad(policyName);
 
     public Task<AuthorizationPolicy> GetDefaultPolicyAsync()
         => _proveedorPredeterminado.GetDefaultPolicyAsync();
