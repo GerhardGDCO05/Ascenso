@@ -792,6 +792,11 @@ public sealed class GestionUsuariosInternosApplicationTests
             PeriodoAcademicoActualizadoEvento evento,
             CancellationToken ct = default)
             => Task.CompletedTask;
+
+        public Task PublicarPeriodoAcademicoActivadoAsync(
+            PeriodoAcademicoActivadoEvento evento,
+            CancellationToken ct = default)
+            => Task.CompletedTask;
     }
 
     private sealed class SpyRegistradorFalloAuditoria : IRegistradorFalloAuditoria

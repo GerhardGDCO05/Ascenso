@@ -1,8 +1,10 @@
 using Ascenso.Plataforma.Api.Seguridad;
+using Ascenso.Plataforma.Application.Calendario.Comandos.ActivarPeriodoAcademico;
 using Ascenso.Plataforma.Application.Calendario.Comandos.ActualizarPeriodoAcademico;
 using Ascenso.Plataforma.Application.Calendario.Comandos.CrearPeriodoAcademico;
 using Ascenso.Plataforma.Application.Calendario.Comandos.EliminarPeriodoAcademico;
 using Ascenso.Plataforma.Application.Calendario.Consultas.ListarPeriodosAcademicos;
+using Ascenso.Plataforma.Application.Calendario.Consultas.ObtenerEstadoActivacionCalendario;
 using Ascenso.Plataforma.Application.Calendario.Consultas.ObtenerPeriodoAcademicoActual;
 using Ascenso.Plataforma.Application.Calendario.Consultas.ObtenerPeriodoAcademicoPorId;
 using Ascenso.Plataforma.Application.Calendario.DTOs;
@@ -19,30 +21,38 @@ public sealed class PeriodosAcademicosController : ControllerBase
     private readonly ListarPeriodosAcademicosQueryHandler _listarHandler;
     private readonly ObtenerPeriodoAcademicoPorIdQueryHandler _obtenerPorIdHandler;
     private readonly ObtenerPeriodoAcademicoActualQueryHandler _obtenerActualHandler;
+    private readonly ObtenerEstadoActivacionCalendarioQueryHandler _obtenerEstadoActivacionHandler;
     private readonly CrearPeriodoAcademicoCommandHandler _crearHandler;
     private readonly ActualizarPeriodoAcademicoCommandHandler _actualizarHandler;
+    private readonly ActivarPeriodoAcademicoCommandHandler _activarHandler;
     private readonly EliminarPeriodoAcademicoCommandHandler _eliminarHandler;
 
     public PeriodosAcademicosController(
         ListarPeriodosAcademicosQueryHandler listarHandler,
         ObtenerPeriodoAcademicoPorIdQueryHandler obtenerPorIdHandler,
         ObtenerPeriodoAcademicoActualQueryHandler obtenerActualHandler,
+        ObtenerEstadoActivacionCalendarioQueryHandler obtenerEstadoActivacionHandler,
         CrearPeriodoAcademicoCommandHandler crearHandler,
         ActualizarPeriodoAcademicoCommandHandler actualizarHandler,
+        ActivarPeriodoAcademicoCommandHandler activarHandler,
         EliminarPeriodoAcademicoCommandHandler eliminarHandler)
     {
         ArgumentNullException.ThrowIfNull(listarHandler);
         ArgumentNullException.ThrowIfNull(obtenerPorIdHandler);
         ArgumentNullException.ThrowIfNull(obtenerActualHandler);
+        ArgumentNullException.ThrowIfNull(obtenerEstadoActivacionHandler);
         ArgumentNullException.ThrowIfNull(crearHandler);
         ArgumentNullException.ThrowIfNull(actualizarHandler);
+        ArgumentNullException.ThrowIfNull(activarHandler);
         ArgumentNullException.ThrowIfNull(eliminarHandler);
 
         _listarHandler = listarHandler;
         _obtenerPorIdHandler = obtenerPorIdHandler;
         _obtenerActualHandler = obtenerActualHandler;
+        _obtenerEstadoActivacionHandler = obtenerEstadoActivacionHandler;
         _crearHandler = crearHandler;
         _actualizarHandler = actualizarHandler;
+        _activarHandler = activarHandler;
         _eliminarHandler = eliminarHandler;
     }
 
@@ -72,6 +82,24 @@ public sealed class PeriodosAcademicosController : ControllerBase
     {
         var periodo = await _obtenerActualHandler.EjecutarAsync(ct);
         return Ok(periodo);
+    }
+
+    /// <summary>
+    /// Consulta el estado de activación del calendario y alerta preventiva sin mutar el periodo vigente.
+    /// </summary>
+    [HttpGet("estado-activacion")]
+    [Authorize(Policy = PoliticasPermisosPlataforma.ActivacionPeriodoCalendario)]
+    [TypeFilter(typeof(FiltroSegundoFactorRequerido))]
+    [ProducesResponseType(typeof(EstadoActivacionCalendarioDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<EstadoActivacionCalendarioDto>> ObtenerEstadoActivacion(
+        CancellationToken ct = default)
+    {
+        var estado = await _obtenerEstadoActivacionHandler.EjecutarAsync(
+            new ObtenerEstadoActivacionCalendarioQuery(),
+            ct);
+        return Ok(estado);
     }
 
     /// <summary>
@@ -158,6 +186,36 @@ public sealed class PeriodosAcademicosController : ControllerBase
     }
 
     /// <summary>
+    /// Activa manualmente el siguiente periodo académico PROGRAMADO cerrando atómicamente el periodo vigente saliente.
+    /// </summary>
+    [HttpPost("{periodoAcademicoId:guid}/activar")]
+    [Authorize(Policy = PoliticasPermisosPlataforma.ActivacionPeriodoCalendario)]
+    [TypeFilter(typeof(FiltroSegundoFactorRequerido))]
+    [ProducesResponseType(typeof(ResultadoActivacionPeriodoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ResultadoActivacionPeriodoDto>> Activar(
+        Guid periodoAcademicoId,
+        [FromBody] ActivarPeriodoAcademicoRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var resultado = await _activarHandler.EjecutarAsync(
+            new ActivarPeriodoAcademicoCommand(
+                periodoAcademicoId,
+                request.ConfirmacionExplicita,
+                request.VersionEntrante,
+                request.VersionSaliente),
+            ct);
+
+        return Ok(resultado);
+    }
+
+    /// <summary>
     /// Elimina físicamente un periodo académico PROGRAMADO sin registros asociados en el ecosistema.
     /// </summary>
     [HttpDelete("{periodoAcademicoId:guid}")]
@@ -195,3 +253,8 @@ public sealed record class ActualizarPeriodoAcademicoRequest(
     DateOnly FechaFin,
     string? Motivo,
     int Version);
+
+public sealed record class ActivarPeriodoAcademicoRequest(
+    bool ConfirmacionExplicita,
+    int VersionEntrante,
+    int? VersionSaliente);

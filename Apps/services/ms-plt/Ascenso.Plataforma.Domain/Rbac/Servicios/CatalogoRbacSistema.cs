@@ -50,6 +50,7 @@ public static class CatalogoRbacSistema
     public const string PermisoMensajeriaAtenderPostulaciones = "mensajeria:atender_postulaciones";
     public const string PermisoMensajeriaAtenderBecas = "mensajeria:atender_becas";
     public const string PermisoCalendarioGestionar = "calendario:gestionar";
+    public const string PermisoCalendarioActivarPeriodo = "calendario:activar_periodo";
     public const string PermisoAuditoriaLeer = "auditoria:leer";
     public const string PermisoRolesGestionar = "roles:gestionar";
     public const string PermisoUsuariosAsignarRoles = "usuarios:asignar_roles";
@@ -113,7 +114,8 @@ public static class CatalogoRbacSistema
             Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000122"), PermisoCalendarioGestionar, "Gestionar calendario y plazos", "Permite administrar hitos de calendario y periodos académicos.", "Calendario", false, fecha, actor),
             Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000123"), PermisoAuditoriaLeer, "Consultar auditoría", "Permite consultar registros inmutables de auditoría.", "Auditoria", true, fecha, actor),
             Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000124"), PermisoRolesGestionar, "Gestionar roles y permisos", "Permite crear, modificar y eliminar roles personalizados y su matriz de permisos.", "Identidad", true, fecha, actor),
-            Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000125"), PermisoUsuariosAsignarRoles, "Asignar roles a usuarios", "Permite asignar o revocar roles sobre usuarios internos.", "Identidad", true, fecha, actor)
+            Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000125"), PermisoUsuariosAsignarRoles, "Asignar roles a usuarios", "Permite asignar o revocar roles sobre usuarios internos.", "Identidad", true, fecha, actor),
+            Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000126"), PermisoCalendarioActivarPeriodo, "Activar periodo académico vigente", "Permite activar manualmente el siguiente periodo académico institucional.", "Calendario", true, fecha, actor)
         ];
     }
 
@@ -155,6 +157,7 @@ public static class CatalogoRbacSistema
                     PermisoMensajeriaAtenderPostulaciones,
                     PermisoMensajeriaAtenderBecas,
                     PermisoCalendarioGestionar,
+                    PermisoCalendarioActivarPeriodo,
                     PermisoAuditoriaLeer,
                     PermisoRolesGestionar,
                     PermisoUsuariosAsignarRoles),

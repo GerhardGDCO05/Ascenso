@@ -172,3 +172,68 @@ public sealed record class PeriodoAcademicoActualizadoPayload
         };
     }
 }
+
+/// <summary>
+/// Carga útil del evento de integración <c>PeriodoAcademicoActivado</c> hacia MS-PRG, MS-POS, MS-BEC y MS-AUD.
+/// </summary>
+public sealed record class PeriodoAcademicoActivadoPayload
+{
+    public const string ProductorOficial = "ms-plt";
+    public const string AccionAuditoriaEsperada = "REGISTRAR_AUDITORIA_PERIODO_ACTIVADO";
+
+    [JsonPropertyName("periodoEntranteId")]
+    public Guid PeriodoEntranteId { get; init; }
+
+    [JsonPropertyName("codigoEntrante")]
+    public string CodigoEntrante { get; init; } = string.Empty;
+
+    [JsonPropertyName("nombreEntrante")]
+    public string NombreEntrante { get; init; } = string.Empty;
+
+    [JsonPropertyName("ordenSecuenciaEntrante")]
+    public int OrdenSecuenciaEntrante { get; init; }
+
+    [JsonPropertyName("periodoSalienteId")]
+    public Guid? PeriodoSalienteId { get; init; }
+
+    [JsonPropertyName("codigoSaliente")]
+    public string? CodigoSaliente { get; init; }
+
+    [JsonPropertyName("actorId")]
+    public Guid ActorId { get; init; }
+
+    [JsonPropertyName("fechaUtc")]
+    public DateTimeOffset FechaUtc { get; init; }
+
+    [JsonPropertyName("versionEntrante")]
+    public int VersionEntrante { get; init; }
+
+    public static EventoIntegracion<PeriodoAcademicoActivadoPayload> CrearSobreIntegracion(
+        PeriodoAcademicoActivadoEvento evento)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+
+        return new EventoIntegracion<PeriodoAcademicoActivadoPayload>
+        {
+            EventId = evento.EventId,
+            OccurredAt = evento.FechaUtc,
+            CorrelationId = evento.CorrelationId,
+            Producer = ProductorOficial,
+            AggregateId = evento.PeriodoEntranteId,
+            AggregateVersion = evento.VersionEntrante,
+            AccionEsperada = AccionAuditoriaEsperada,
+            Payload = new PeriodoAcademicoActivadoPayload
+            {
+                PeriodoEntranteId = evento.PeriodoEntranteId,
+                CodigoEntrante = evento.CodigoEntrante,
+                NombreEntrante = evento.NombreEntrante,
+                OrdenSecuenciaEntrante = evento.OrdenSecuenciaEntrante,
+                PeriodoSalienteId = evento.PeriodoSalienteId,
+                CodigoSaliente = evento.CodigoSaliente,
+                ActorId = evento.UsuarioActorId,
+                FechaUtc = evento.FechaUtc,
+                VersionEntrante = evento.VersionEntrante
+            }
+        };
+    }
+}

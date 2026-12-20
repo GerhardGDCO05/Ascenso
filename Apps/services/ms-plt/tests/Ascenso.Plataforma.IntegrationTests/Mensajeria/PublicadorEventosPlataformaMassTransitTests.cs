@@ -357,4 +357,57 @@ public sealed class PublicadorEventosPlataformaMassTransitTests
             await harness.Stop();
         }
     }
+
+    [Fact]
+    public async Task PublicarPeriodoAcademicoActivadoAsync_ConHarnessEnMemoria_PublicaSobreCompleto()
+    {
+        await using var proveedor = new ServiceCollection()
+            .AddMassTransitTestHarness()
+            .AddScoped<IPublicadorEventosPlataforma, PublicadorEventosPlataformaMassTransit>()
+            .BuildServiceProvider(true);
+
+        var harness = proveedor.GetRequiredService<ITestHarness>();
+        await harness.Start();
+
+        try
+        {
+            using var alcance = proveedor.CreateScope();
+            var publicador = alcance.ServiceProvider.GetRequiredService<IPublicadorEventosPlataforma>();
+
+            var salienteId = UuidV7.Nuevo(_ahoraUtc);
+            var entranteId = UuidV7.Nuevo(_ahoraUtc.AddSeconds(1));
+            var evento = new PeriodoAcademicoActivadoEvento(
+                entranteId,
+                "2026-2",
+                "Segundo Semestre 2026",
+                2,
+                salienteId,
+                "2026-1",
+                _actorId,
+                _ahoraUtc,
+                versionEntrante: 2);
+
+            await publicador.PublicarPeriodoAcademicoActivadoAsync(evento);
+
+            (await harness.Published.Any<EventoIntegracion<PeriodoAcademicoActivadoPayload>>()).Should().BeTrue();
+            var sobre = harness.Published.Select<EventoIntegracion<PeriodoAcademicoActivadoPayload>>()
+                .Single().Context.Message;
+
+            sobre.EventId.Should().Be(evento.EventId);
+            sobre.Producer.Should().Be("ms-plt");
+            sobre.AggregateId.Should().Be(entranteId);
+            sobre.AggregateVersion.Should().Be(2);
+            sobre.AccionEsperada.Should().Be("REGISTRAR_AUDITORIA_PERIODO_ACTIVADO");
+            sobre.Payload.PeriodoEntranteId.Should().Be(entranteId);
+            sobre.Payload.CodigoEntrante.Should().Be("2026-2");
+            sobre.Payload.PeriodoSalienteId.Should().Be(salienteId);
+            sobre.Payload.CodigoSaliente.Should().Be("2026-1");
+            sobre.Payload.ActorId.Should().Be(_actorId);
+            sobre.Payload.FechaUtc.Should().Be(new DateTimeOffset(2026, 12, 15, 22, 45, 0, TimeSpan.Zero));
+        }
+        finally
+        {
+            await harness.Stop();
+        }
+    }
 }

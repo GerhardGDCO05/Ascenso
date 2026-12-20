@@ -235,6 +235,152 @@ public sealed class CalendarioAcademicoPostgreSqlTests
         await accion.Should().ThrowAsync<ExcepcionConflictoConcurrencia>();
     }
 
+    [Fact]
+    public async Task EjecutarEnTransaccionAsync_ConEntranteDeIdMenorQueSaliente_TransicionaSinColisionarConIndiceActual()
+    {
+        await LimpiarPeriodosAsync();
+
+        var idMenorEntrante = Guid.Parse("01950000-0000-7000-8000-000000003801");
+        var idMayorSaliente = Guid.Parse("01950000-0000-7000-8000-000000003809");
+
+        var saliente = PeriodoAcademico.Crear(
+            idMayorSaliente,
+            "2026-1",
+            "Primer Semestre 2026",
+            1,
+            new DateOnly(2026, 1, 15),
+            new DateOnly(2026, 7, 15),
+            _instanteBaseUtc,
+            _actorId);
+        saliente.MarcarComoVigente(_instanteBaseUtc.AddMinutes(1), _actorId);
+
+        var entrante = PeriodoAcademico.Crear(
+            idMenorEntrante,
+            "2026-2",
+            "Segundo Semestre 2026",
+            2,
+            new DateOnly(2026, 6, 20),
+            new DateOnly(2026, 12, 15),
+            _instanteBaseUtc,
+            _actorId);
+
+        await using (var ctxSemilla = _fixture.CrearContexto())
+        {
+            var repo = new PeriodoAcademicoRepository(ctxSemilla);
+            await repo.AgregarAsync(saliente);
+            await repo.AgregarAsync(entrante);
+            await ctxSemilla.GuardarCambiosAsync();
+        }
+
+        await using (var ctxTransicion = _fixture.CrearContexto())
+        {
+            var repo = new PeriodoAcademicoRepository(ctxTransicion);
+            await ctxTransicion.EjecutarEnTransaccionAsync(async token =>
+            {
+                var salienteCargado = (await repo.ObtenerPorIdAsync(idMayorSaliente, token))!;
+                var entranteCargado = (await repo.ObtenerPorIdAsync(idMenorEntrante, token))!;
+
+                salienteCargado.MarcarComoFinalizado(_instanteBaseUtc.AddDays(1), _actorId);
+                await ctxTransicion.GuardarCambiosAsync(token);
+
+                entranteCargado.MarcarComoVigente(_instanteBaseUtc.AddDays(1), _actorId);
+                await ctxTransicion.GuardarCambiosAsync(token);
+            });
+        }
+
+        await using var ctxLectura = _fixture.CrearContexto();
+        var repoLectura = new PeriodoAcademicoRepository(ctxLectura);
+        var actual = await repoLectura.ObtenerActualAsync();
+        var historico = await repoLectura.ObtenerPorIdAsync(idMayorSaliente);
+
+        actual.Should().NotBeNull();
+        actual!.Id.Should().Be(idMenorEntrante);
+        actual.Estado.Should().Be(EstadoPeriodo.Vigente);
+        actual.EsActual.Should().BeTrue();
+        historico!.Estado.Should().Be(EstadoPeriodo.Finalizado);
+        historico.EsActual.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ActivacionConcurrente_ConDosAmbitosParalelos_SoloUnoTriunfaYQuedaUnUnicoVigente()
+    {
+        await LimpiarPeriodosAsync();
+
+        var idSaliente = UuidV7.Nuevo(_instanteBaseUtc);
+        var idEntrante = UuidV7.Nuevo(_instanteBaseUtc.AddSeconds(1));
+
+        var saliente = PeriodoAcademico.Crear(
+            idSaliente,
+            "2026-1",
+            "Primer Semestre 2026",
+            1,
+            new DateOnly(2026, 1, 15),
+            new DateOnly(2026, 7, 15),
+            _instanteBaseUtc,
+            _actorId);
+        saliente.MarcarComoVigente(_instanteBaseUtc.AddMinutes(1), _actorId);
+
+        var entrante = PeriodoAcademico.Crear(
+            idEntrante,
+            "2026-2",
+            "Segundo Semestre 2026",
+            2,
+            new DateOnly(2026, 6, 20),
+            new DateOnly(2026, 12, 15),
+            _instanteBaseUtc,
+            _actorId);
+
+        await using (var ctxSemilla = _fixture.CrearContexto())
+        {
+            var repo = new PeriodoAcademicoRepository(ctxSemilla);
+            await repo.AgregarAsync(saliente);
+            await repo.AgregarAsync(entrante);
+            await ctxSemilla.GuardarCambiosAsync();
+        }
+
+        await using var ctxA = _fixture.CrearContexto();
+        await using var ctxB = _fixture.CrearContexto();
+
+        var repoA = new PeriodoAcademicoRepository(ctxA);
+        var repoB = new PeriodoAcademicoRepository(ctxB);
+
+        var salienteA = (await repoA.ObtenerPorIdAsync(idSaliente))!;
+        var entranteA = (await repoA.ObtenerPorIdAsync(idEntrante))!;
+        var salienteB = (await repoB.ObtenerPorIdAsync(idSaliente))!;
+        var entranteB = (await repoB.ObtenerPorIdAsync(idEntrante))!;
+
+        var instanteActivacion = new DateTimeOffset(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
+
+        Task EjecutarTransicionAsync(
+            Infrastructure.Persistence.PlataformaDbContext ctx,
+            PeriodoAcademico s,
+            PeriodoAcademico e)
+            => ctx.EjecutarEnTransaccionAsync(async token =>
+            {
+                s.MarcarComoFinalizado(instanteActivacion, _actorId);
+                await ctx.GuardarCambiosAsync(token);
+
+                e.MarcarComoVigente(instanteActivacion, _actorId, s.Id, s.Codigo);
+                await ctx.GuardarCambiosAsync(token);
+            });
+
+        var excepciones = await Task.WhenAll(
+            Record.ExceptionAsync(() => EjecutarTransicionAsync(ctxA, salienteA, entranteA)),
+            Record.ExceptionAsync(() => EjecutarTransicionAsync(ctxB, salienteB, entranteB)));
+
+        excepciones.Where(e => e is null).Should().ContainSingle();
+        excepciones.Where(e => e is not null).Should().ContainSingle()
+            .Which.Should().Match<Exception>(ex =>
+                ex is ExcepcionConflictoConcurrencia || ex is PeriodoActualDuplicadoException);
+
+        await using var ctxVerificacion = _fixture.CrearContexto();
+        var vigentes = await ctxVerificacion.PeriodosAcademicos
+            .Where(p => p.EsActual)
+            .ToListAsync();
+
+        vigentes.Should().ContainSingle().Which.Id.Should().Be(idEntrante);
+    }
+
     private async Task LimpiarPeriodosAsync()
     {
         await using var ctx = _fixture.CrearContexto();

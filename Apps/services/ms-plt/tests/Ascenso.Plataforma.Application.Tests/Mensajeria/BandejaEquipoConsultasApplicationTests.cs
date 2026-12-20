@@ -1108,6 +1108,11 @@ public sealed class BandejaEquipoConsultasApplicationTests
             PeriodoAcademicoActualizadoEvento evento,
             CancellationToken ct = default)
             => Task.CompletedTask;
+
+        public Task PublicarPeriodoAcademicoActivadoAsync(
+            PeriodoAcademicoActivadoEvento evento,
+            CancellationToken ct = default)
+            => Task.CompletedTask;
     }
 
     private sealed class SpyDespachadorOffline(Action? alDespachar = null) : IDespachadorAvisoRespuestaOffline

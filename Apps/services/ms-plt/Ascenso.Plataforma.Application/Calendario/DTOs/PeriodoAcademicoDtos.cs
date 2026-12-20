@@ -35,6 +35,23 @@ public sealed record class PeriodoAcademicoInternoDto(
     string Estado,
     bool EsActual);
 
+/// <summary>
+/// Estado preventivo de activación del siguiente periodo académico (RF-38 / HU 38.2).
+/// </summary>
+public sealed record class EstadoActivacionCalendarioDto(
+    PeriodoAcademicoDto? PeriodoVigenteActual,
+    PeriodoAcademicoDto? SiguientePeriodoProgramado,
+    bool RequiereAlertaPreventiva,
+    int DiasTranscurridosDesdeFechaInicio,
+    DateOnly FechaReferenciaServidor);
+
+/// <summary>
+/// Resultado de la activación manual atómica del nuevo periodo académico vigente (RF-38 / HU 38.2 / C7).
+/// </summary>
+public sealed record class ResultadoActivacionPeriodoDto(
+    PeriodoAcademicoDto PeriodoActivado,
+    PeriodoAcademicoDto? PeriodoFinalizado);
+
 public static class PeriodoAcademicoMapeador
 {
     public static PeriodoAcademicoDto ADto(PeriodoAcademico periodo)

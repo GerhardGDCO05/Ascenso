@@ -453,7 +453,7 @@ public sealed class GestionRolesApplicationTests
         var accionInexistente = () => obtenerRol.EjecutarAsync(new ObtenerRolQuery(UuidV7.Nuevo(_ahoraUtc)));
 
         // Assert
-        permisos.Should().HaveCount(25);
+        permisos.Should().HaveCount(26);
         roles.Should().HaveCount(9);
         detalleDireccion.Codigo.Should().Be(CatalogoRbacSistema.RolDireccion);
         detalleDireccion.Exige2FA.Should().BeTrue();
@@ -760,6 +760,11 @@ public sealed class GestionRolesApplicationTests
 
         public Task PublicarPeriodoAcademicoActualizadoAsync(
             PeriodoAcademicoActualizadoEvento evento,
+            CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task PublicarPeriodoAcademicoActivadoAsync(
+            PeriodoAcademicoActivadoEvento evento,
             CancellationToken ct = default)
             => Task.CompletedTask;
     }

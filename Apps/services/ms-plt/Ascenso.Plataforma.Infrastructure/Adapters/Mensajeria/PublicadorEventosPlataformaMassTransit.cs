@@ -144,6 +144,22 @@ internal sealed partial class PublicadorEventosPlataformaMassTransit : IPublicad
             evento.PeriodoAcademicoId);
     }
 
+    public async Task PublicarPeriodoAcademicoActivadoAsync(
+        PeriodoAcademicoActivadoEvento evento,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+
+        var sobre = PeriodoAcademicoActivadoPayload.CrearSobreIntegracion(evento);
+        await _publishEndpoint.Publish(sobre, ct);
+
+        LogPeriodoEventoPublicado(
+            _logger,
+            nameof(PeriodoAcademicoActivadoPayload),
+            sobre.EventId,
+            evento.PeriodoEntranteId);
+    }
+
     [LoggerMessage(
         EventId = 3821,
         Level = LogLevel.Information,

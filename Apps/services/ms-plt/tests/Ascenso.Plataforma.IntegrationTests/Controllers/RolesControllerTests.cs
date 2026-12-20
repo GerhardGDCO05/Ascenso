@@ -47,7 +47,7 @@ public sealed class RolesControllerTests
         respPermisos.StatusCode.Should().Be(HttpStatusCode.OK);
         var permisos = await respPermisos.Content.ReadFromJsonAsync<List<PermisoDto>>();
         permisos.Should().NotBeNull();
-        permisos!.Should().HaveCount(25);
+        permisos!.Should().HaveCount(26);
 
         respRoles.StatusCode.Should().Be(HttpStatusCode.OK);
         var roles = await respRoles.Content.ReadFromJsonAsync<List<RolResumenDto>>();

@@ -14,6 +14,7 @@ internal static class CalendarioAplicacionHelper
     public const string EntidadTipoPeriodo = "PERIODO_ACADEMICO";
     public const string AccionCreado = "PERIODO_ACADEMICO_CREADO";
     public const string AccionActualizado = "PERIODO_ACADEMICO_ACTUALIZADO";
+    public const string AccionActivado = "PERIODO_ACADEMICO_ACTIVADO";
     public const string AccionEliminado = "PERIODO_ACADEMICO_ELIMINADO";
 
     private static readonly JsonSerializerOptions _opcionesJson = new(JsonSerializerDefaults.Web);
@@ -104,6 +105,52 @@ internal static class CalendarioAplicacionHelper
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             registradorFallos.RegistrarErrorPublicacion("BUS_" + AccionActualizado, evento.PeriodoAcademicoId, ex);
+        }
+    }
+
+    public static async Task PublicarActivadoPostCommitAsync(
+        PeriodoAcademicoActivadoEvento evento,
+        IPublicadorAuditoria publicadorAuditoria,
+        IPublicadorEventosPlataforma publicadorEventos,
+        IRegistradorFalloAuditoria registradorFallos,
+        CancellationToken ct)
+    {
+        var detalle = JsonSerializer.Serialize(new
+        {
+            evento.PeriodoEntranteId,
+            evento.CodigoEntrante,
+            evento.NombreEntrante,
+            evento.OrdenSecuenciaEntrante,
+            evento.PeriodoSalienteId,
+            evento.CodigoSaliente,
+            evento.VersionEntrante
+        }, _opcionesJson);
+
+        try
+        {
+            await publicadorAuditoria.PublicarEventoAsync(
+                new EventoAuditoriaPlataforma(
+                    evento.EventId,
+                    AccionActivado,
+                    EntidadTipoPeriodo,
+                    evento.PeriodoEntranteId,
+                    evento.UsuarioActorId,
+                    detalle,
+                    evento.FechaUtc),
+                ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            registradorFallos.RegistrarErrorPublicacion(AccionActivado, evento.PeriodoEntranteId, ex);
+        }
+
+        try
+        {
+            await publicadorEventos.PublicarPeriodoAcademicoActivadoAsync(evento, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            registradorFallos.RegistrarErrorPublicacion("BUS_" + AccionActivado, evento.PeriodoEntranteId, ex);
         }
     }
 
