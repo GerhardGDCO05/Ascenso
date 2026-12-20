@@ -51,6 +51,11 @@ public sealed class SwaggerApiTests : IClassFixture<PlataformaWebApplicationFact
         paths.TryGetProperty("/api/v1/equipo/consultas/{consultaId}", out _).Should().BeTrue();
         paths.TryGetProperty("/api/v1/equipo/consultas/{consultaId}/respuestas", out _).Should().BeTrue();
         paths.TryGetProperty("/api/v1/equipo/consultas/{consultaId}/cerrar", out _).Should().BeTrue();
+        paths.TryGetProperty("/api/v1/periodos-academicos", out _).Should().BeTrue();
+        paths.TryGetProperty("/api/v1/periodos-academicos/actual", out _).Should().BeTrue();
+        paths.TryGetProperty("/api/v1/periodos-academicos/{periodoAcademicoId}", out _).Should().BeTrue();
+        paths.TryGetProperty("/internal/v1/periodos-academicos/actual", out _).Should().BeTrue();
+        paths.TryGetProperty("/internal/v1/periodos-academicos/{periodoAcademicoId}", out _).Should().BeTrue();
 
         var schemas = documento.RootElement.GetProperty("components").GetProperty("schemas");
         schemas.TryGetProperty("CrearRolRequest", out _).Should().BeTrue();
@@ -65,5 +70,9 @@ public sealed class SwaggerApiTests : IClassFixture<PlataformaWebApplicationFact
         schemas.TryGetProperty("ConsultaDetalleEquipoDto", out _).Should().BeTrue();
         schemas.TryGetProperty("ResponderConsultaEquipoSolicitud", out _).Should().BeTrue();
         schemas.TryGetProperty("CerrarConsultaSolicitud", out _).Should().BeTrue();
+        schemas.TryGetProperty("CrearPeriodoAcademicoRequest", out _).Should().BeTrue();
+        schemas.TryGetProperty("ActualizarPeriodoAcademicoRequest", out _).Should().BeTrue();
+        schemas.TryGetProperty("PeriodoAcademicoDto", out _).Should().BeTrue();
+        schemas.TryGetProperty("PeriodoAcademicoInternoDto", out _).Should().BeTrue();
     }
 }

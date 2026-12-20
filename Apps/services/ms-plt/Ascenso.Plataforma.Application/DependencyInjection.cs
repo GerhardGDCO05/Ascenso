@@ -1,3 +1,9 @@
+using Ascenso.Plataforma.Application.Calendario.Comandos.ActualizarPeriodoAcademico;
+using Ascenso.Plataforma.Application.Calendario.Comandos.CrearPeriodoAcademico;
+using Ascenso.Plataforma.Application.Calendario.Comandos.EliminarPeriodoAcademico;
+using Ascenso.Plataforma.Application.Calendario.Consultas.ListarPeriodosAcademicos;
+using Ascenso.Plataforma.Application.Calendario.Consultas.ObtenerPeriodoAcademicoActual;
+using Ascenso.Plataforma.Application.Calendario.Consultas.ObtenerPeriodoAcademicoPorId;
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.ConfigurarRecordatoriosComite;
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.EnviarRecordatoriosPreventivos;
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.MarcarNotificacionLeida;
@@ -78,6 +84,13 @@ public static class DependencyInjection
         services.AddScoped<ObtenerConsultaEquipoQueryHandler>();
         services.AddScoped<ResponderConsultaEquipoCommandHandler>();
         services.AddScoped<CerrarConsultaCommandHandler>();
+
+        services.AddScoped<CrearPeriodoAcademicoCommandHandler>();
+        services.AddScoped<ActualizarPeriodoAcademicoCommandHandler>();
+        services.AddScoped<EliminarPeriodoAcademicoCommandHandler>();
+        services.AddScoped<ListarPeriodosAcademicosQueryHandler>();
+        services.AddScoped<ObtenerPeriodoAcademicoPorIdQueryHandler>();
+        services.AddScoped<ObtenerPeriodoAcademicoActualQueryHandler>();
 
         return services;
     }

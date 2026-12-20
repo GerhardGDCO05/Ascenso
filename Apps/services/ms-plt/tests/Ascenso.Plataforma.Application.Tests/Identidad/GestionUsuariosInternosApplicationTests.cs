@@ -10,6 +10,7 @@ using Ascenso.Plataforma.Application.Identidad.Consultas.ObtenerUsuarioInterno;
 using Ascenso.Plataforma.Application.Identidad.DTOs;
 using Ascenso.Plataforma.Application.IntegracionEventos;
 using Ascenso.Plataforma.Application.Interfaces;
+using Ascenso.Plataforma.Domain.Calendario.Eventos;
 using Ascenso.Plataforma.Domain.Comun;
 using Ascenso.Plataforma.Domain.Excepciones;
 using Ascenso.Plataforma.Domain.Identidad.Agregados;
@@ -780,6 +781,16 @@ public sealed class GestionUsuariosInternosApplicationTests
             => Task.CompletedTask;
 
         public Task PublicarConsultaCerradaAsync(ConsultaCerradaEvento evento, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task PublicarPeriodoAcademicoCreadoAsync(
+            PeriodoAcademicoCreadoEvento evento,
+            CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task PublicarPeriodoAcademicoActualizadoAsync(
+            PeriodoAcademicoActualizadoEvento evento,
+            CancellationToken ct = default)
             => Task.CompletedTask;
     }
 

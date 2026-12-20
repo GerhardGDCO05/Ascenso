@@ -32,6 +32,24 @@ internal static class TraductorExcepcionesPersistencia
                 "Ya existe un usuario registrado con el mismo correo electrónico o sujeto de identidad.");
         }
 
+        if (string.Equals(pg.ConstraintName, "ux_periodos_academicos_codigo", StringComparison.OrdinalIgnoreCase))
+        {
+            return new CodigoPeriodoDuplicadoException(
+                "Ya existe un periodo académico registrado con el mismo código.");
+        }
+
+        if (string.Equals(pg.ConstraintName, "ux_periodos_academicos_orden_secuencia", StringComparison.OrdinalIgnoreCase))
+        {
+            return new OrdenSecuenciaPeriodoDuplicadoException(
+                "Ya existe un periodo académico registrado con el mismo orden de secuencia.");
+        }
+
+        if (string.Equals(pg.ConstraintName, "ux_periodos_academicos_unico_actual", StringComparison.OrdinalIgnoreCase))
+        {
+            return new PeriodoActualDuplicadoException(
+                "Ya existe un periodo académico marcado como actual (RN-PLT-04).");
+        }
+
         return new ExcepcionConflictoConcurrencia(
             "Ya existe un registro con los mismos datos únicos.",
             ExcepcionConflictoConcurrencia.CodigoRestriccionUnicidad);

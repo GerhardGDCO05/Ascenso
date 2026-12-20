@@ -1,4 +1,5 @@
 using Ascenso.Plataforma.Application.IntegracionEventos;
+using Ascenso.Plataforma.Domain.Calendario.Eventos;
 using Ascenso.Plataforma.Domain.Identidad.Eventos;
 using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Domain.Mensajeria.Eventos;
@@ -114,6 +115,44 @@ internal sealed partial class PublicadorEventosPlataformaMassTransit : IPublicad
 
         LogConsultaEventoPublicado(_logger, nameof(ConsultaCerradaPayload), sobre.EventId, evento.ConsultaId);
     }
+
+    public async Task PublicarPeriodoAcademicoCreadoAsync(
+        PeriodoAcademicoCreadoEvento evento,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+
+        var sobre = PeriodoAcademicoCreadoPayload.CrearSobreIntegracion(evento);
+        await _publishEndpoint.Publish(sobre, ct);
+
+        LogPeriodoEventoPublicado(_logger, nameof(PeriodoAcademicoCreadoPayload), sobre.EventId, evento.PeriodoAcademicoId);
+    }
+
+    public async Task PublicarPeriodoAcademicoActualizadoAsync(
+        PeriodoAcademicoActualizadoEvento evento,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+
+        var sobre = PeriodoAcademicoActualizadoPayload.CrearSobreIntegracion(evento);
+        await _publishEndpoint.Publish(sobre, ct);
+
+        LogPeriodoEventoPublicado(
+            _logger,
+            nameof(PeriodoAcademicoActualizadoPayload),
+            sobre.EventId,
+            evento.PeriodoAcademicoId);
+    }
+
+    [LoggerMessage(
+        EventId = 3821,
+        Level = LogLevel.Information,
+        Message = "Evento de integración {EventType} ({EventId}) publicado para el periodo académico {PeriodoAcademicoId}.")]
+    private static partial void LogPeriodoEventoPublicado(
+        ILogger logger,
+        string eventType,
+        Guid eventId,
+        Guid periodoAcademicoId);
 
     [LoggerMessage(
         EventId = 3721,

@@ -118,6 +118,10 @@ builder.Services.AddAuthorization(options =>
         policy => policy.RequerirAlgunoDePermisos(
             PoliticasPermisosPlataforma.PermisoMensajeriaAtenderPostulaciones,
             PoliticasPermisosPlataforma.PermisoMensajeriaAtenderBecas));
+
+    options.AddPolicy(
+        PoliticasPermisosPlataforma.GestionCalendario,
+        policy => policy.RequerirPermiso(PoliticasPermisosPlataforma.PermisoCalendarioGestionar));
 });
 
 builder.Services.AgregarAplicacionPlataforma();

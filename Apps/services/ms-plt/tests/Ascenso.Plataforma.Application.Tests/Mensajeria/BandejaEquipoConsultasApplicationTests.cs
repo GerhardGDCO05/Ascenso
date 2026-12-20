@@ -8,6 +8,7 @@ using Ascenso.Plataforma.Application.Mensajeria.Consultas.ObtenerConsultaEquipo;
 using Ascenso.Plataforma.Application.Mensajeria.DTOs;
 using Ascenso.Plataforma.Application.Mensajeria.Interfaces;
 using Ascenso.Plataforma.Application.Mensajeria.Opciones;
+using Ascenso.Plataforma.Domain.Calendario.Eventos;
 using Ascenso.Plataforma.Domain.Excepciones;
 using Ascenso.Plataforma.Domain.Identidad.Eventos;
 using Ascenso.Plataforma.Domain.Interfaces;
@@ -1097,6 +1098,16 @@ public sealed class BandejaEquipoConsultasApplicationTests
             ConsultasCerradas.Add(evento);
             return Task.CompletedTask;
         }
+
+        public Task PublicarPeriodoAcademicoCreadoAsync(
+            PeriodoAcademicoCreadoEvento evento,
+            CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task PublicarPeriodoAcademicoActualizadoAsync(
+            PeriodoAcademicoActualizadoEvento evento,
+            CancellationToken ct = default)
+            => Task.CompletedTask;
     }
 
     private sealed class SpyDespachadorOffline(Action? alDespachar = null) : IDespachadorAvisoRespuestaOffline

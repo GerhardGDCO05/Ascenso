@@ -9,6 +9,7 @@ using Ascenso.Plataforma.Application.Rbac.Comandos.EliminarRol;
 using Ascenso.Plataforma.Application.Rbac.Consultas.ListarPermisos;
 using Ascenso.Plataforma.Application.Rbac.Consultas.ListarRoles;
 using Ascenso.Plataforma.Application.Rbac.Consultas.ObtenerRol;
+using Ascenso.Plataforma.Domain.Calendario.Eventos;
 using Ascenso.Plataforma.Domain.Comun;
 using Ascenso.Plataforma.Domain.Excepciones;
 using Ascenso.Plataforma.Domain.Identidad.Eventos;
@@ -750,6 +751,16 @@ public sealed class GestionRolesApplicationTests
             => Task.CompletedTask;
 
         public Task PublicarConsultaCerradaAsync(ConsultaCerradaEvento evento, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task PublicarPeriodoAcademicoCreadoAsync(
+            PeriodoAcademicoCreadoEvento evento,
+            CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task PublicarPeriodoAcademicoActualizadoAsync(
+            PeriodoAcademicoActualizadoEvento evento,
+            CancellationToken ct = default)
             => Task.CompletedTask;
     }
 

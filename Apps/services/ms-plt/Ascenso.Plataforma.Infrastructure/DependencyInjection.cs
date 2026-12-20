@@ -5,6 +5,7 @@ using Ascenso.Plataforma.Application.Mensajeria.Interfaces;
 using Ascenso.Plataforma.Application.Mensajeria.Opciones;
 using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Infrastructure.Adapters.Auditoria;
+using Ascenso.Plataforma.Infrastructure.Adapters.Calendario;
 using Ascenso.Plataforma.Infrastructure.Adapters.Correo;
 using Ascenso.Plataforma.Infrastructure.Adapters.Keycloak;
 using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria;
@@ -63,6 +64,8 @@ public static class DependencyInjection
         services.AddScoped<EnviarRecordatoriosPreventivosJob>();
         services.AddScoped<IConsultaRepository, ConsultaRepository>();
         services.AddScoped<IDespachadorAvisoRespuestaOffline, DespachadorAvisoRespuestaOffline>();
+        services.AddScoped<IPeriodoAcademicoRepository, PeriodoAcademicoRepository>();
+        services.AddScoped<IVerificadorUsoPeriodoAcademico, VerificadorUsoPeriodoAcademicoSinOperacion>();
 
         RegistrarComunicaciones(services, configuration);
         RegistrarMensajeriaConsultas(services, configuration);
