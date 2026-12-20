@@ -1,7 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 
-const RUTAS_PROTEGIDAS = ["/programas", "/presupuesto", "/donantes", "/universidades"];
+const RUTAS_PROTEGIDAS = [
+  "/programas",
+  "/presupuesto",
+  "/donantes",
+  "/universidades",
+  "/rubricas",
+  "/comites",
+];
 
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
@@ -28,5 +35,12 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/programas/:path*", "/presupuesto/:path*", "/donantes/:path*", "/universidades/:path*"],
+  matcher: [
+    "/programas/:path*",
+    "/presupuesto/:path*",
+    "/donantes/:path*",
+    "/universidades/:path*",
+    "/rubricas/:path*",
+    "/comites/:path*",
+  ],
 };

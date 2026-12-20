@@ -10,6 +10,7 @@ import {
   HeartHandshake,
   LogOut,
   Menu,
+  Scale,
   ShieldCheck,
   TrendingUp,
   Wallet,
@@ -27,6 +28,7 @@ interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
+  matchPrefixes?: readonly string[];
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -35,7 +37,18 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/universidades", label: "Universidades y Convenios", icon: Building2 },
   { href: "/programas", label: "Programas de Becas", icon: GraduationCap },
   { href: "/presupuesto", label: "Control Presupuestario", icon: Wallet },
+  {
+    href: "/rubricas",
+    label: "Evaluación y Comité",
+    icon: Scale,
+    matchPrefixes: ["/rubricas", "/comites"],
+  },
 ];
+
+function esNavItemActivo(pathname: string, item: NavItem): boolean {
+  const prefijos = item.matchPrefixes ?? [item.href];
+  return prefijos.some((prefijo) => pathname === prefijo || pathname.startsWith(`${prefijo}/`));
+}
 
 export function Topbar() {
   const pathname = usePathname();
@@ -95,8 +108,9 @@ export function Topbar() {
             className="hidden min-w-0 items-center gap-1 overflow-hidden 2xl:flex"
             aria-label="Navegación principal"
           >
-            {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-              const activo = pathname === href || pathname.startsWith(`${href}/`);
+            {NAV_ITEMS.map((item) => {
+              const { href, label, icon: Icon } = item;
+              const activo = esNavItemActivo(pathname, item);
               return (
                 <Link
                   key={href}
@@ -158,8 +172,9 @@ export function Topbar() {
       {menuMovilAbierto && (
         <div className="border-b border-[#E2E8F0] bg-white px-4 py-3 shadow-lg 2xl:hidden">
           <nav className="flex flex-col gap-1" aria-label="Navegación móvil">
-            {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-              const activo = pathname === href || pathname.startsWith(`${href}/`);
+            {NAV_ITEMS.map((item) => {
+              const { href, label, icon: Icon } = item;
+              const activo = esNavItemActivo(pathname, item);
               return (
                 <Link
                   key={href}

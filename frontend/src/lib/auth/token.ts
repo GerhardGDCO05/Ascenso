@@ -12,7 +12,9 @@ const ROLES_TECNICOS = new Set(["exige_2fa", "offline_access", "uma_authorizatio
 const ETIQUETAS_ROLES: Record<string, string> = {
   ADMINISTRADOR_SISTEMA: "Administrador del Sistema",
   DIRECTOR_BECAS: "Director de Becas",
+  DIRECCION: "Dirección",
   COORDINADOR_PROGRAMA: "Coordinador de Programa",
+  MIEMBRO_COMITE: "Miembro del Comité",
   ANALISTA_EVALUADOR: "Analista Evaluador",
   AUDITOR_LECTURA: "Auditor",
   POSTULANTE: "Postulante",

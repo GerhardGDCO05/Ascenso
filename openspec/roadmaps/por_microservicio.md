@@ -102,3 +102,4 @@
 *Interfaz web institucional construida con Next.js (App Router), React 19, TypeScript y Tailwind CSS.*
 
 - [x] **Bootstrap base frontend** (`bootstrap-frontend-nextjs`, 2026-12-19): migración a Next.js (App Router) + React 19 + TypeScript + Tailwind CSS, autenticación OIDC BFF con Keycloak (`ascenso-web`), proxy BFF multi-microservicio con parseo de `ProblemDetails`, adaptador encapsulado de Firebase Storage y shell base con rutas placeholder para FR-11 a FR-14.
+- [x] **RF-07 y RF-06 en Frontend — Rúbricas de Evaluación y Comités Evaluadores** (`pantallas-rf07-rf06-int2-frontend`, 2026-12-20): pantallas operativas `/rubricas` (HU 7.1–7.3) y `/comites` (HU 6.1–6.3) conectadas 1:1 a `ms-postulaciones` vía proxy BFF `"postulaciones"`, con `RoleGate` RBAC (`COORDINADOR_PROGRAMA`, `DIRECCION`, `MIEMBRO_COMITE`), sub-navegación compartida `EvaluacionSubnav` y entrada aditiva `Evaluación y Comité` en `Topbar`.
