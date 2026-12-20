@@ -1,0 +1,1029 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  BarChart3,
+  Check,
+  CheckCircle2,
+  Copy,
+  History,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  UserMinus,
+  UserPlus,
+  Users,
+} from "lucide-react";
+import { useSession } from "next-auth/react";
+import { RoleGate } from "@/components/auth/role-gate";
+import { AgregarMiembroModal } from "@/components/comites/agregar-miembro-modal";
+import { AsignarEvaluadoresPanel } from "@/components/comites/asignar-evaluadores-panel";
+import { CrearComiteModal } from "@/components/comites/crear-comite-modal";
+import { ExcepcionEvaluadorUnicoPanel } from "@/components/comites/excepcion-evaluador-unico-panel";
+import { EvaluacionSubnav } from "@/components/evaluacion/evaluacion-subnav";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { KpiCard } from "@/components/ui/kpi-card";
+import { Modal } from "@/components/ui/modal";
+import { ProblemAlert } from "@/components/ui/problem-alert";
+import { Skeleton } from "@/components/ui/skeleton";
+import { obtenerCargaEvaluadoresComite } from "@/lib/api/ms-pos/asignaciones.service";
+import {
+  cargarConvocatoriasAuxiliares,
+  cargarProgramasAuxiliares,
+} from "@/lib/api/ms-pos/catalogos-auxiliares.service";
+import {
+  desvincularMiembroComite,
+  obtenerComiteEvaluadorPorId,
+  obtenerComitePorProgramaYConvocatoria,
+} from "@/lib/api/ms-pos/comites.service";
+import type {
+  CargaEvaluadorDto,
+  ComiteEvaluadorDto,
+  ConvocatoriaAuxiliarOption,
+  ExcepcionEvaluadorUnicoDto,
+  MiembroComiteDto,
+  ProgramaAuxiliarOption,
+} from "@/lib/api/ms-pos/types";
+import { esGuidValido, formatearFecha, truncarGuid } from "@/lib/api/ms-prg/formatters";
+import { ApiProblemError } from "@/lib/api/problem-details";
+import { tieneRol } from "@/lib/auth/permissions";
+import { formatearNombreRol } from "@/lib/auth/token";
+
+export interface ComitesViewProps {
+  initialComiteId?: string;
+}
+
+export function ComitesView({ initialComiteId }: ComitesViewProps) {
+  const { data: session } = useSession();
+  const roles = session?.user?.roles ?? [];
+  const usuarioActualId = session?.user?.id;
+  const esCoordinador = tieneRol(roles, "COORDINADOR_PROGRAMA");
+  const esDireccion = tieneRol(roles, "DIRECCION");
+  const tieneAlgunRol = esCoordinador || esDireccion;
+
+  const [programas, setProgramas] = useState<ProgramaAuxiliarOption[]>([]);
+  const [convocatorias, setConvocatorias] = useState<ConvocatoriaAuxiliarOption[]>([]);
+
+  const [modoConsulta, setModoConsulta] = useState<"programaConvocatoria" | "id">(
+    initialComiteId ? "id" : "programaConvocatoria",
+  );
+  const [programaConsultaId, setProgramaConsultaId] = useState("");
+  const [convocatoriaConsultaId, setConvocatoriaConsultaId] = useState("");
+  const [modoManualPrograma, setModoManualPrograma] = useState(false);
+  const [modoManualConvocatoria, setModoManualConvocatoria] = useState(false);
+  const [comiteIdInput, setComiteIdInput] = useState(initialComiteId ?? "");
+
+  const [comite, setComite] = useState<ComiteEvaluadorDto | null>(null);
+  const [carga, setCarga] = useState<CargaEvaluadorDto[]>([]);
+  const [historialComites, setHistorialComites] = useState<ComiteEvaluadorDto[]>([]);
+  const [cargandoComite, setCargandoComite] = useState(false);
+  const [cargandoCarga, setCargandoCarga] = useState(false);
+  const [errorCarga, setErrorCarga] = useState<unknown>(null);
+  const [errorBusqueda, setErrorBusqueda] = useState<string | null>(null);
+  const [errorApi, setErrorApi] = useState<unknown>(null);
+  const [comiteNoEncontradoEnContexto, setComiteNoEncontradoEnContexto] = useState(false);
+  const [mensajeExito, setMensajeExito] = useState<string | null>(null);
+  const [copiadoKey, setCopiadoKey] = useState<string | null>(null);
+
+  const [modalCrearAbierto, setModalCrearAbierto] = useState(false);
+  const [modalAgregarMiembroAbierto, setModalAgregarMiembroAbierto] = useState(false);
+  const [miembroDesvincular, setMiembroDesvincular] = useState<MiembroComiteDto | null>(null);
+  const [desvinculando, setDesvinculando] = useState(false);
+  const [errorDesvincular, setErrorDesvincular] = useState<unknown>(null);
+
+  const [postulacionCompartidaId, setPostulacionCompartidaId] = useState<string | undefined>(
+    undefined,
+  );
+  const [excepcionRecienAutorizada, setExcepcionRecienAutorizada] =
+    useState<ExcepcionEvaluadorUnicoDto | null>(null);
+
+  const programasPorId = useMemo(
+    () => new Map(programas.map((p) => [p.id, p])),
+    [programas],
+  );
+  const convocatoriasPorId = useMemo(
+    () => new Map(convocatorias.map((c) => [c.id, c])),
+    [convocatorias],
+  );
+  const convocatoriasFiltradasConsulta = useMemo(() => {
+    if (!programaConsultaId.trim()) return convocatorias;
+    return convocatorias.filter((c) => c.programaBecaId === programaConsultaId.trim());
+  }, [convocatorias, programaConsultaId]);
+
+  const registrarComiteEnHistorial = useCallback((item: ComiteEvaluadorDto) => {
+    setHistorialComites((prev) => {
+      const restantes = prev.filter((c) => c.id !== item.id);
+      return [item, ...restantes].slice(0, 10);
+    });
+  }, []);
+
+  const cargarCargaComite = useCallback(async (comiteId: string) => {
+    setCargandoCarga(true);
+    setErrorCarga(null);
+    try {
+      const datosCarga = await obtenerCargaEvaluadoresComite(comiteId);
+      setCarga(datosCarga);
+    } catch (err) {
+      setCarga([]);
+      setErrorCarga(err);
+    } finally {
+      setCargandoCarga(false);
+    }
+  }, []);
+
+  const aplicarComiteCargado = useCallback(
+    async (data: ComiteEvaluadorDto) => {
+      setComite(data);
+      setComiteIdInput(data.id);
+      setProgramaConsultaId(data.programaBecaId);
+      setConvocatoriaConsultaId(data.convocatoriaId);
+      setComiteNoEncontradoEnContexto(false);
+      registrarComiteEnHistorial(data);
+      await cargarCargaComite(data.id);
+    },
+    [cargarCargaComite, registrarComiteEnHistorial],
+  );
+
+  const buscarComitePorId = useCallback(
+    async (id: string) => {
+      const limpio = id.trim();
+      if (!esGuidValido(limpio)) {
+        setErrorBusqueda("Ingresa un UUID válido de Comité Evaluador.");
+        return;
+      }
+
+      setCargandoComite(true);
+      setErrorBusqueda(null);
+      setErrorApi(null);
+      setComiteNoEncontradoEnContexto(false);
+      setMensajeExito(null);
+
+      try {
+        const data = await obtenerComiteEvaluadorPorId(limpio);
+        await aplicarComiteCargado(data);
+      } catch (err) {
+        setErrorApi(err);
+      } finally {
+        setCargandoComite(false);
+      }
+    },
+    [aplicarComiteCargado],
+  );
+
+  const buscarComitePorProgramaYConvocatoria = useCallback(
+    async (progId: string, convId: string) => {
+      const progTrim = progId.trim();
+      const convTrim = convId.trim();
+
+      if (!esGuidValido(progTrim)) {
+        setErrorBusqueda("Selecciona o ingresa un UUID válido para el Programa de Beca.");
+        return;
+      }
+      if (!esGuidValido(convTrim)) {
+        setErrorBusqueda("Selecciona o ingresa un UUID válido para la Convocatoria.");
+        return;
+      }
+
+      setCargandoComite(true);
+      setErrorBusqueda(null);
+      setErrorApi(null);
+      setComiteNoEncontradoEnContexto(false);
+      setMensajeExito(null);
+
+      try {
+        const data = await obtenerComitePorProgramaYConvocatoria(progTrim, convTrim);
+        await aplicarComiteCargado(data);
+      } catch (err) {
+        if (err instanceof ApiProblemError && err.status === 404) {
+          setComite(null);
+          setCarga([]);
+          setErrorCarga(null);
+          setComiteNoEncontradoEnContexto(true);
+        } else {
+          setErrorApi(err);
+        }
+      } finally {
+        setCargandoComite(false);
+      }
+    },
+    [aplicarComiteCargado],
+  );
+
+  useEffect(() => {
+    if (!esCoordinador) return;
+    let cancelado = false;
+    Promise.all([cargarProgramasAuxiliares(), cargarConvocatoriasAuxiliares()]).then(
+      ([progs, convs]) => {
+        if (cancelado) return;
+        setProgramas(progs);
+        setConvocatorias(convs);
+        if (progs.length === 0) setModoManualPrograma(true);
+        if (convs.length === 0) setModoManualConvocatoria(true);
+      },
+    );
+    return () => {
+      cancelado = true;
+    };
+  }, [esCoordinador]);
+
+  useEffect(() => {
+    if (initialComiteId && esGuidValido(initialComiteId) && esCoordinador) {
+      void buscarComitePorId(initialComiteId);
+    }
+  }, [initialComiteId, esCoordinador, buscarComitePorId]);
+
+  function manejarSubmitConsulta(event: FormEvent) {
+    event.preventDefault();
+    if (modoConsulta === "id") {
+      void buscarComitePorId(comiteIdInput);
+    } else {
+      void buscarComitePorProgramaYConvocatoria(programaConsultaId, convocatoriaConsultaId);
+    }
+  }
+
+  async function confirmarDesvincularMiembro() {
+    if (!comite || !miembroDesvincular) return;
+    setDesvinculando(true);
+    setErrorDesvincular(null);
+    try {
+      const actualizado = await desvincularMiembroComite(comite.id, miembroDesvincular.id);
+      await aplicarComiteCargado(actualizado);
+      setMensajeExito(
+        `Miembro ${truncarGuid(miembroDesvincular.usuarioEvaluadorId)} desvinculado del comité.`,
+      );
+      setMiembroDesvincular(null);
+    } catch (err) {
+      setErrorDesvincular(err);
+    } finally {
+      setDesvinculando(false);
+    }
+  }
+
+  function copiar(clave: string, valor: string) {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      void navigator.clipboard.writeText(valor);
+      setCopiadoKey(clave);
+      setTimeout(() => setCopiadoKey((actual) => (actual === clave ? null : actual)), 1600);
+    }
+  }
+
+  const miembrosActivos = useMemo(
+    () => (comite ? comite.miembros.filter((m) => m.activo) : []),
+    [comite],
+  );
+  const internosActivos = useMemo(
+    () => miembrosActivos.filter((m) => m.tipo === "INTERNO").length,
+    [miembrosActivos],
+  );
+  const externosActivos = useMemo(
+    () => miembrosActivos.filter((m) => m.tipo === "EXTERNO").length,
+    [miembrosActivos],
+  );
+  const cargaOrdenada = useMemo(
+    () => [...carga].sort((a, b) => a.asignacionesAbiertas - b.asignacionesAbiertas),
+    [carga],
+  );
+  const cargaTotalAbierta = useMemo(
+    () => carga.reduce((acum, item) => acum + item.asignacionesAbiertas, 0),
+    [carga],
+  );
+  const cargaMaxima = useMemo(
+    () => Math.max(1, ...carga.map((item) => item.asignacionesAbiertas)),
+    [carga],
+  );
+
+  const programaActual = comite ? programasPorId.get(comite.programaBecaId) : undefined;
+  const convocatoriaActual = comite ? convocatoriasPorId.get(comite.convocatoriaId) : undefined;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#EA580C]">
+            Evaluación y Comité · RF-06
+          </span>
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
+            Comités Evaluadores y Asignaciones
+          </h1>
+          <p className="mt-1 text-sm text-[#475569]">
+            Conforma comités evaluadores con su Jefatura, gestiona miembros internos/externos,
+            supervisa la carga abierta y asigna postulaciones en evaluación.
+          </p>
+        </div>
+
+        <RoleGate role="COORDINADOR_PROGRAMA">
+          <button
+            type="button"
+            onClick={() => setModalCrearAbierto(true)}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#F97316] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C]"
+          >
+            <Plus className="h-4 w-4" />
+            Conformar Comité
+          </button>
+        </RoleGate>
+      </div>
+
+      <EvaluacionSubnav />
+
+      {!tieneAlgunRol && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] p-4 text-sm text-[#92400E]"
+        >
+          <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#D97706]" />
+          <div>
+            <p className="font-semibold">Acceso restringido por rol</p>
+            <p className="mt-1 text-xs leading-relaxed">
+              La conformación de comités y asignación de evaluadores requiere el rol{" "}
+              <strong>{formatearNombreRol("COORDINADOR_PROGRAMA")}</strong>. La autorización de
+              Excepción de Evaluador Único requiere el rol{" "}
+              <strong>{formatearNombreRol("DIRECCION")}</strong>.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {esDireccion && !esCoordinador && (
+        <div className="flex items-center gap-2.5 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] px-4 py-3 text-xs text-[#9A3412]">
+          <ShieldAlert className="h-4 w-4 shrink-0 text-[#EA580C]" />
+          <span>
+            Sesión de <strong>{formatearNombreRol("DIRECCION")}</strong>: el panel de{" "}
+            <strong>Excepción de Evaluador Único (HU 6.3)</strong> está habilitado de forma
+            independiente por identificador de postulación. La gestión operativa del comité
+            corresponde a <strong>{formatearNombreRol("COORDINADOR_PROGRAMA")}</strong>.
+          </span>
+        </div>
+      )}
+
+      {mensajeExito && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-4 py-3 text-sm text-[#166534]">
+          <span className="flex items-center gap-2 font-medium">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#10B981]" />
+            {mensajeExito}
+          </span>
+          <button
+            type="button"
+            onClick={() => setMensajeExito(null)}
+            className="text-xs font-semibold text-[#166534] hover:underline"
+          >
+            Ocultar
+          </button>
+        </div>
+      )}
+
+      {/* Bloque exclusivo de COORDINADOR_PROGRAMA (HU 6.1 y HU 6.2) */}
+      <RoleGate role="COORDINADOR_PROGRAMA">
+        <div className="space-y-6">
+          {/* Consulta de Comité Evaluador */}
+          <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F1F5F9] pb-3">
+              <h2 className="font-display text-sm font-bold text-[#0F172A]">
+                Consultar Comité Evaluador
+              </h2>
+              <div className="inline-flex rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setModoConsulta("programaConvocatoria")}
+                  className={`rounded-md px-3 py-1 font-semibold transition-colors ${
+                    modoConsulta === "programaConvocatoria"
+                      ? "bg-white text-[#EA580C] shadow-2xs"
+                      : "text-[#475569] hover:text-[#0F172A]"
+                  }`}
+                >
+                  Por Programa y Convocatoria
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModoConsulta("id")}
+                  className={`rounded-md px-3 py-1 font-semibold transition-colors ${
+                    modoConsulta === "id"
+                      ? "bg-white text-[#EA580C] shadow-2xs"
+                      : "text-[#475569] hover:text-[#0F172A]"
+                  }`}
+                >
+                  Por ID de Comité
+                </button>
+              </div>
+            </div>
+
+            <form onSubmit={manejarSubmitConsulta} className="mt-4 space-y-3">
+              {modoConsulta === "programaConvocatoria" ? (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <div>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label
+                        htmlFor="comite-consulta-programa"
+                        className="text-xs font-semibold text-[#0F172A]"
+                      >
+                        Programa de Beca
+                      </label>
+                      {programas.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setModoManualPrograma((prev) => !prev)}
+                          className="text-[11px] font-medium text-[#EA580C] hover:underline"
+                        >
+                          {modoManualPrograma ? "Usar selector" : "UUID manual"}
+                        </button>
+                      )}
+                    </div>
+                    {!modoManualPrograma && programas.length > 0 ? (
+                      <select
+                        id="comite-consulta-programa"
+                        value={programaConsultaId}
+                        onChange={(e) => {
+                          setProgramaConsultaId(e.target.value);
+                          if (!modoManualConvocatoria) setConvocatoriaConsultaId("");
+                        }}
+                        className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                      >
+                        <option value="">Selecciona un Programa de Beca...</option>
+                        {programas.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.codigo} — {p.nombre}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        id="comite-consulta-programa"
+                        type="text"
+                        value={programaConsultaId}
+                        onChange={(e) => setProgramaConsultaId(e.target.value)}
+                        placeholder="UUID del Programa de Beca"
+                        className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 font-mono text-xs text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                      />
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label
+                        htmlFor="comite-consulta-convocatoria"
+                        className="text-xs font-semibold text-[#0F172A]"
+                      >
+                        Convocatoria
+                      </label>
+                      {convocatorias.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setModoManualConvocatoria((prev) => !prev)}
+                          className="text-[11px] font-medium text-[#EA580C] hover:underline"
+                        >
+                          {modoManualConvocatoria ? "Usar selector" : "UUID manual"}
+                        </button>
+                      )}
+                    </div>
+                    {!modoManualConvocatoria && convocatoriasFiltradasConsulta.length > 0 ? (
+                      <select
+                        id="comite-consulta-convocatoria"
+                        value={convocatoriaConsultaId}
+                        onChange={(e) => {
+                          const idElegido = e.target.value;
+                          setConvocatoriaConsultaId(idElegido);
+                          const conv = convocatoriasFiltradasConsulta.find(
+                            (c) => c.id === idElegido,
+                          );
+                          if (conv && !programaConsultaId) {
+                            setProgramaConsultaId(conv.programaBecaId);
+                          }
+                        }}
+                        className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                      >
+                        <option value="">Selecciona una Convocatoria...</option>
+                        {convocatoriasFiltradasConsulta.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.codigo} — {c.nombre} ({c.estado})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        id="comite-consulta-convocatoria"
+                        type="text"
+                        value={convocatoriaConsultaId}
+                        onChange={(e) => setConvocatoriaConsultaId(e.target.value)}
+                        placeholder="UUID de la Convocatoria"
+                        className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 font-mono text-xs text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                      />
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <label
+                    htmlFor="comite-consulta-id"
+                    className="mb-1 block text-xs font-semibold text-[#0F172A]"
+                  >
+                    Identificador del Comité Evaluador (UUID)
+                  </label>
+                  <input
+                    id="comite-consulta-id"
+                    type="text"
+                    value={comiteIdInput}
+                    onChange={(e) => setComiteIdInput(e.target.value)}
+                    placeholder="Pega el UUID del comité evaluador"
+                    className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 font-mono text-xs text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="submit"
+                  disabled={cargandoComite}
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#0F172A] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1E293B] disabled:opacity-60"
+                >
+                  <Search className="h-3.5 w-3.5" />
+                  {cargandoComite ? "Consultando..." : "Buscar Comité"}
+                </button>
+
+                {comite && (
+                  <button
+                    type="button"
+                    onClick={() => void buscarComitePorId(comite.id)}
+                    disabled={cargandoComite}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC]"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${cargandoComite ? "animate-spin" : ""}`} />
+                    Refrescar
+                  </button>
+                )}
+              </div>
+
+              {errorBusqueda && (
+                <p className="text-xs font-medium text-[#D97706]">{errorBusqueda}</p>
+              )}
+            </form>
+
+            {historialComites.length > 0 && (
+              <div className="mt-4 border-t border-[#F1F5F9] pt-3">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569]">
+                  <History className="h-3.5 w-3.5 text-[#F97316]" />
+                  Comités recientes en esta sesión
+                </span>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {historialComites.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => void buscarComitePorId(item.id)}
+                      className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition-colors ${
+                        comite?.id === item.id
+                          ? "border-[#FED7AA] bg-[#FFF7ED] font-semibold text-[#9A3412]"
+                          : "border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:bg-white"
+                      }`}
+                    >
+                      <span className="max-w-[180px] truncate">{item.nombre}</span>
+                      <Badge variant={item.activo ? "success" : "neutral"}>
+                        {item.miembros.filter((m) => m.activo).length} activos
+                      </Badge>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+
+          <ProblemAlert error={errorApi} onDismiss={() => setErrorApi(null)} />
+
+          {cargandoComite && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <Skeleton className="h-28 w-full rounded-xl" />
+                <Skeleton className="h-28 w-full rounded-xl" />
+                <Skeleton className="h-28 w-full rounded-xl" />
+                <Skeleton className="h-28 w-full rounded-xl" />
+              </div>
+              <Skeleton className="h-60 w-full rounded-xl" />
+            </div>
+          )}
+
+          {!cargandoComite && !comite && comiteNoEncontradoEnContexto && (
+            <EmptyState
+              icon={<Users className="h-6 w-6 text-[#F97316]" />}
+              title="Aún no existe un Comité Evaluador para esta convocatoria"
+              description="No se encontró un comité conformado para la combinación de Programa de Beca y Convocatoria consultada. Puedes conformarlo ahora mismo."
+              action={
+                <button
+                  type="button"
+                  onClick={() => setModalCrearAbierto(true)}
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#F97316] px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C]"
+                >
+                  <Plus className="h-4 w-4" />
+                  Conformar Comité para esta Convocatoria
+                </button>
+              }
+            />
+          )}
+
+          {!cargandoComite && !comite && !comiteNoEncontradoEnContexto && (
+            <EmptyState
+              icon={<Users className="h-6 w-6 text-[#F97316]" />}
+              title="Ningún Comité Evaluador cargado"
+              description="Consulta un comité existente por Programa y Convocatoria (o por su UUID) o conforma un nuevo Comité Evaluador."
+              action={
+                <button
+                  type="button"
+                  onClick={() => setModalCrearAbierto(true)}
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#F97316] px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C]"
+                >
+                  <Plus className="h-4 w-4" />
+                  Conformar Comité Evaluador
+                </button>
+              }
+            />
+          )}
+
+          {!cargandoComite && comite && (
+            <div className="space-y-6">
+              {/* Encabezado ficha comité */}
+              <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <h2 className="font-display text-xl font-bold text-[#0F172A]">
+                        {comite.nombre}
+                      </h2>
+                      <Badge variant={comite.activo ? "success" : "neutral"} dot>
+                        {comite.activo ? "Activo" : "Inactivo"}
+                      </Badge>
+                      <Badge variant="neutral">v{comite.version}</Badge>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#475569]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <strong className="text-[#0F172A]">ID Comité:</strong>
+                        <code className="rounded bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[11px]">
+                          {truncarGuid(comite.id)}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => copiar("comite", comite.id)}
+                          className="text-[#64748B] hover:text-[#EA580C]"
+                          title="Copiar UUID completo del comité"
+                        >
+                          {copiadoKey === "comite" ? (
+                            <Check className="h-3.5 w-3.5 text-[#10B981]" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </span>
+                      <span>
+                        <strong className="text-[#0F172A]">Programa de Beca:</strong>{" "}
+                        {programaActual
+                          ? `${programaActual.codigo} — ${programaActual.nombre}`
+                          : truncarGuid(comite.programaBecaId)}
+                      </span>
+                      <span>
+                        <strong className="text-[#0F172A]">Convocatoria:</strong>{" "}
+                        {convocatoriaActual
+                          ? `${convocatoriaActual.codigo} — ${convocatoriaActual.nombre}`
+                          : truncarGuid(comite.convocatoriaId)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setModalAgregarMiembroAbierto(true)}
+                    disabled={!comite.activo}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#F97316] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    Agregar Miembro
+                  </button>
+                </div>
+              </section>
+
+              {/* KPIs del comité */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <KpiCard
+                  label="Estado del Comité"
+                  value={comite.activo ? "Activo" : "Inactivo"}
+                  accentColor={comite.activo ? "emerald" : "slate"}
+                  footer={
+                    <span className="text-[#64748B]">
+                      Versión de conformación: <strong>v{comite.version}</strong>
+                    </span>
+                  }
+                />
+
+                <KpiCard
+                  label="Miembros Activos"
+                  value={String(miembrosActivos.length)}
+                  unit={`/ ${comite.miembros.length} total`}
+                  accentColor="orange"
+                  footer={
+                    <span className="text-[#475569]">
+                      {internosActivos} Internos · {externosActivos} Externos
+                    </span>
+                  }
+                />
+
+                <KpiCard
+                  label="Carga Total Abierta"
+                  value={String(cargaTotalAbierta)}
+                  unit="asignaciones"
+                  accentColor="blue"
+                  footer={
+                    <span className="text-[#64748B]">
+                      Evaluaciones pendientes o en progreso
+                    </span>
+                  }
+                />
+
+                <KpiCard
+                  label="Fecha de Conformación"
+                  value={formatearFecha(comite.fechaConformacion)}
+                  accentColor="slate"
+                  footer={
+                    <span className="text-[#64748B]">
+                      Jefatura: <code className="font-mono">{truncarGuid(comite.jefaturaUsuarioId)}</code>
+                    </span>
+                  }
+                />
+              </div>
+
+              {/* Miembros + Carga en cuadrícula */}
+              <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+                {/* Tabla de Miembros (HU 6.1) */}
+                <section className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-xs xl:col-span-7">
+                  <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
+                    <div>
+                      <h3 className="font-display text-base font-bold text-[#0F172A]">
+                        Miembros del Comité ({comite.miembros.length})
+                      </h3>
+                      <p className="text-xs text-[#64748B]">
+                        Jefatura y evaluadores internos/externos vinculados a esta convocatoria.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-xs">
+                      <thead className="bg-[#F8FAFC] text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                        <tr>
+                          <th className="px-4 py-3">Usuario (UUID)</th>
+                          <th className="px-4 py-3">Rol / Tipo</th>
+                          <th className="px-4 py-3">Estado</th>
+                          <th className="px-4 py-3">Vigencia</th>
+                          <th className="px-4 py-3 text-right">Acción</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#F1F5F9]">
+                        {comite.miembros.map((miembro) => {
+                          const esJefatura = miembro.rol === "JEFATURA";
+                          return (
+                            <tr key={miembro.id} className="hover:bg-[#F8FAFC]/70">
+                              <td className="px-4 py-3 font-mono text-[#0F172A]">
+                                <span className="inline-flex items-center gap-1.5">
+                                  {truncarGuid(miembro.usuarioEvaluadorId)}
+                                  {usuarioActualId === miembro.usuarioEvaluadorId && (
+                                    <Badge variant="primary">Tú</Badge>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => copiar(miembro.id, miembro.usuarioEvaluadorId)}
+                                    className="text-[#94A3B8] hover:text-[#EA580C]"
+                                    title="Copiar UUID completo"
+                                  >
+                                    {copiadoKey === miembro.id ? (
+                                      <Check className="h-3.5 w-3.5 text-[#10B981]" />
+                                    ) : (
+                                      <Copy className="h-3.5 w-3.5" />
+                                    )}
+                                  </button>
+                                </span>
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <Badge variant={esJefatura ? "dark" : "neutral"}>
+                                    {esJefatura ? "Jefatura" : "Evaluador"}
+                                  </Badge>
+                                  <Badge variant={miembro.tipo === "INTERNO" ? "info" : "primary"}>
+                                    {miembro.tipo === "INTERNO" ? "Interno" : "Externo"}
+                                  </Badge>
+                                </div>
+                              </td>
+                              <td className="px-4 py-3">
+                                <Badge variant={miembro.activo ? "success" : "neutral"} dot>
+                                  {miembro.activo ? "Activo" : "Desvinculado"}
+                                </Badge>
+                              </td>
+                              <td className="px-4 py-3 text-[#475569]">
+                                <span className="block">
+                                  Alta: {formatearFecha(miembro.fechaAsignacion)}
+                                </span>
+                                {miembro.fechaDesvinculacion && (
+                                  <span className="block text-[11px] text-[#94A3B8]">
+                                    Baja: {formatearFecha(miembro.fechaDesvinculacion)}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                {miembro.activo && !esJefatura ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setErrorDesvincular(null);
+                                      setMiembroDesvincular(miembro);
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-md border border-[#FECACA] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#B91C1C] hover:bg-[#FEF2F2]"
+                                  >
+                                    <UserMinus className="h-3.5 w-3.5" />
+                                    Desvincular
+                                  </button>
+                                ) : (
+                                  <span className="text-[11px] text-[#94A3B8]">
+                                    {esJefatura ? "Protegida" : "—"}
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+
+                {/* Tabla de Carga de Evaluadores (HU 6.2) */}
+                <section className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-xs xl:col-span-5">
+                  <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
+                    <div>
+                      <h3 className="flex items-center gap-1.5 font-display text-base font-bold text-[#0F172A]">
+                        <BarChart3 className="h-4 w-4 text-[#F97316]" />
+                        Carga Actual de Evaluadores
+                      </h3>
+                      <p className="text-xs text-[#64748B]">
+                        Ordenada de menor a mayor carga abierta.
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => void cargarCargaComite(comite.id)}
+                      disabled={cargandoCarga}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC]"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${cargandoCarga ? "animate-spin" : ""}`} />
+                      Actualizar
+                    </button>
+                  </div>
+
+                  {cargandoCarga ? (
+                    <div className="space-y-2.5 p-5">
+                      <Skeleton className="h-10 w-full rounded-lg" />
+                      <Skeleton className="h-10 w-full rounded-lg" />
+                      <Skeleton className="h-10 w-full rounded-lg" />
+                    </div>
+                  ) : errorCarga ? (
+                    <div className="p-5">
+                      <ProblemAlert error={errorCarga} onDismiss={() => setErrorCarga(null)} />
+                    </div>
+                  ) : cargaOrdenada.length === 0 ? (
+                    <div className="p-5">
+                      <EmptyState
+                        title="Sin datos de carga disponibles"
+                        description="Los miembros activos del comité aparecerán aquí con sus asignaciones abiertas."
+                      />
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[#F1F5F9]">
+                      {cargaOrdenada.map((item) => {
+                        const ancho = Math.min(
+                          100,
+                          Math.round((item.asignacionesAbiertas / cargaMaxima) * 100),
+                        );
+                        return (
+                          <div key={item.miembroComiteId} className="px-5 py-3">
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <div className="min-w-0">
+                                <p className="truncate font-mono font-semibold text-[#0F172A]">
+                                  {truncarGuid(item.usuarioEvaluadorId)}
+                                </p>
+                                <p className="text-[11px] text-[#64748B]">
+                                  {item.rol === "JEFATURA" ? "Jefatura" : "Evaluador"} ·{" "}
+                                  {item.tipo === "INTERNO" ? "Interno" : "Externo"}
+                                </p>
+                              </div>
+                              <Badge variant={item.asignacionesAbiertas > 5 ? "warning" : "info"}>
+                                {item.asignacionesAbiertas} abiertas
+                              </Badge>
+                            </div>
+                            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+                              <div
+                                className="h-full rounded-full bg-[#F97316] transition-all"
+                                style={{
+                                  width: `${item.asignacionesAbiertas === 0 ? 4 : ancho}%`,
+                                }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              </div>
+
+              {/* Panel de Asignación de Evaluadores (HU 6.2) */}
+              <AsignarEvaluadoresPanel
+                comite={comite}
+                carga={carga}
+                usuarioActualId={usuarioActualId}
+                excepcionRecienAutorizada={excepcionRecienAutorizada}
+                onPostulacionSeleccionada={(id) => setPostulacionCompartidaId(id)}
+                onAsignacionExitosa={() => void cargarCargaComite(comite.id)}
+              />
+            </div>
+          )}
+        </div>
+      </RoleGate>
+
+      {/* Panel independiente exclusivo de DIRECCION (HU 6.3) */}
+      <RoleGate role="DIRECCION">
+        <ExcepcionEvaluadorUnicoPanel
+          postulacionIdSugerida={postulacionCompartidaId}
+          onAuthorized={(exc) => setExcepcionRecienAutorizada(exc)}
+        />
+      </RoleGate>
+
+      {/* Modales de Comité Evaluador */}
+      <CrearComiteModal
+        open={modalCrearAbierto}
+        onClose={() => setModalCrearAbierto(false)}
+        programas={programas}
+        convocatorias={convocatorias}
+        usuarioActualId={usuarioActualId}
+        initialProgramaBecaId={programaConsultaId}
+        initialConvocatoriaId={convocatoriaConsultaId}
+        onCreated={(creado) => {
+          void aplicarComiteCargado(creado);
+          setMensajeExito(`Comité Evaluador "${creado.nombre}" conformado correctamente.`);
+        }}
+      />
+
+      {comite && (
+        <AgregarMiembroModal
+          open={modalAgregarMiembroAbierto}
+          onClose={() => setModalAgregarMiembroAbierto(false)}
+          comiteId={comite.id}
+          nombreComite={comite.nombre}
+          usuarioActualId={usuarioActualId}
+          onAdded={(actualizado) => {
+            void aplicarComiteCargado(actualizado);
+            setMensajeExito("Nuevo miembro incorporado al Comité Evaluador.");
+          }}
+        />
+      )}
+
+      {/* Modal de confirmación de desvinculación */}
+      <Modal
+        open={miembroDesvincular !== null}
+        onClose={() => setMiembroDesvincular(null)}
+        eyebrow="Confirmar desvinculación · RF-06"
+        title="Desvincular Miembro del Comité"
+        subtitle="El miembro pasará a estado inactivo y conservará su fecha de desvinculación para auditoría."
+        maxWidthClass="max-w-md"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setMiembroDesvincular(null)}
+              disabled={desvinculando}
+              className="rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-medium text-[#475569] hover:bg-[#F8FAFC]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={confirmarDesvincularMiembro}
+              disabled={desvinculando}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#EF4444] px-4 py-2 text-sm font-semibold text-white hover:bg-[#DC2626] disabled:opacity-60"
+            >
+              <UserMinus className="h-4 w-4" />
+              {desvinculando ? "Desvinculando..." : "Confirmar Desvinculación"}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <ProblemAlert error={errorDesvincular} onDismiss={() => setErrorDesvincular(null)} />
+          {miembroDesvincular && (
+            <p className="text-sm text-[#334155]">
+              ¿Deseas desvincular al evaluador{" "}
+              <code className="rounded bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-xs text-[#0F172A]">
+                {miembroDesvincular.usuarioEvaluadorId}
+              </code>{" "}
+              ({miembroDesvincular.tipo === "INTERNO" ? "Evaluador Interno" : "Evaluador Externo"}) del comité?
+            </p>
+          )}
+        </div>
+      </Modal>
+    </div>
+  );
+}
