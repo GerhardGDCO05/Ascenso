@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Building2,
+  ClipboardList,
   GraduationCap,
   HeartHandshake,
   LogOut,
@@ -29,6 +30,7 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
+  { href: "/becas", label: "Panel de Becas", icon: ClipboardList },
   { href: "/donantes", label: "Donantes y Aportes", icon: HeartHandshake },
   { href: "/universidades", label: "Universidades y Convenios", icon: Building2 },
   { href: "/programas", label: "Programas de Becas", icon: GraduationCap },
@@ -74,7 +76,7 @@ export function Topbar() {
   return (
     <header className="fixed inset-x-0 top-0 z-40 h-16 border-b border-[#E2E8F0] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
       <div className="mx-auto flex h-full w-full max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-5 lg:gap-7">
+        <div className="flex min-w-0 flex-1 items-center gap-5 lg:gap-7">
           <Link href="/donantes" className="flex shrink-0 items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F97316] text-white shadow-xs">
               <TrendingUp className="h-5 w-5" />
@@ -89,7 +91,10 @@ export function Topbar() {
             </span>
           </Link>
 
-          <nav className="hidden items-center gap-1 xl:flex" aria-label="Navegación principal">
+          <nav
+            className="hidden min-w-0 items-center gap-1 overflow-hidden 2xl:flex"
+            aria-label="Navegación principal"
+          >
             {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
               const activo = pathname === href || pathname.startsWith(`${href}/`);
               return (
@@ -112,7 +117,7 @@ export function Topbar() {
         </div>
 
         <div className="flex shrink-0 items-center gap-3">
-          <div className="hidden items-center gap-2.5 sm:flex">
+          <div className="hidden items-center gap-2.5 xl:flex">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F97316] text-xs font-bold text-white">
               {iniciales}
             </span>
@@ -141,7 +146,7 @@ export function Topbar() {
           <button
             type="button"
             onClick={() => setMenuMovilAbierto((prev) => !prev)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC] xl:hidden"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC] 2xl:hidden"
             aria-label={menuMovilAbierto ? "Cerrar menú" : "Abrir menú"}
             aria-expanded={menuMovilAbierto}
           >
@@ -151,7 +156,7 @@ export function Topbar() {
       </div>
 
       {menuMovilAbierto && (
-        <div className="border-b border-[#E2E8F0] bg-white px-4 py-3 shadow-lg xl:hidden">
+        <div className="border-b border-[#E2E8F0] bg-white px-4 py-3 shadow-lg 2xl:hidden">
           <nav className="flex flex-col gap-1" aria-label="Navegación móvil">
             {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
               const activo = pathname === href || pathname.startsWith(`${href}/`);
