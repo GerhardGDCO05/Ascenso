@@ -12,19 +12,6 @@ namespace Ascenso.Auditoria.Infrastructure.Persistence.Configuraciones;
 /// </summary>
 public sealed class RegistroAuditoriaConfiguracion : IEntityTypeConfiguration<RegistroAuditoria>
 {
-    private static readonly Dictionary<TipoAccionAuditoria, string> _codigosTipoAccion = new()
-    {
-        [TipoAccionAuditoria.Aprobacion] = "APROBACION",
-        [TipoAccionAuditoria.Rechazo] = "RECHAZO",
-        [TipoAccionAuditoria.Otorgamiento] = "OTORGAMIENTO",
-        [TipoAccionAuditoria.Activacion] = "ACTIVACION",
-        [TipoAccionAuditoria.Suspension] = "SUSPENSION",
-        [TipoAccionAuditoria.Reanudacion] = "REANUDACION",
-        [TipoAccionAuditoria.Revocacion] = "REVOCACION",
-        [TipoAccionAuditoria.Renovacion] = "RENOVACION",
-        [TipoAccionAuditoria.CierreOferta] = "CIERRE_OFERTA"
-    };
-
     public void Configure(EntityTypeBuilder<RegistroAuditoria> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -46,8 +33,8 @@ public sealed class RegistroAuditoriaConfiguracion : IEntityTypeConfiguration<Re
             .HasColumnName("tipo_accion")
             .HasMaxLength(30)
             .HasConversion(new ValueConverter<TipoAccionAuditoria, string>(
-                valor => _codigosTipoAccion[valor],
-                codigo => _codigosTipoAccion.Single(par => par.Value == codigo).Key))
+                valor => valor.ACodigo(),
+                codigo => CodigoTipoAccionAuditoria.DesdeCodigo(codigo)))
             .IsRequired();
         builder.Property(r => r.EntidadAfectada).HasColumnName("entidad_afectada").HasMaxLength(80).IsRequired();
         builder.Property(r => r.IdEntidadAfectada).HasColumnName("id_entidad_afectada").IsRequired();
