@@ -9,7 +9,7 @@ namespace Ascenso.Auditoria.IntegrationTests.Persistencia;
 /// </summary>
 public sealed class PostgreSqlAuditoriaFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
+    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine").Build();
 
     public string CadenaConexion => _postgres.GetConnectionString();
 
