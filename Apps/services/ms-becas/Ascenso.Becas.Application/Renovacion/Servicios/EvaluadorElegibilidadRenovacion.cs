@@ -72,8 +72,7 @@ public sealed class EvaluadorElegibilidadRenovacion
         }
         if (periodoActual is null || periodoActual.PeriodoAcademicoId == Guid.Empty
             || !periodoActual.EsActual
-            || !string.Equals(periodoActual.Estado, "ACTIVO",
-                StringComparison.OrdinalIgnoreCase)
+            || !ResultadoPeriodoAcademico.EsEstadoVigente(periodoActual.Estado)
             || periodoActual.PeriodoAcademicoId != beca.PeriodoVigenteActualId
             || periodoActual.PeriodoAcademicoId == periodoSolicitadoId)
             throw new DependenciaNoDisponibleException("MS-PLT",
