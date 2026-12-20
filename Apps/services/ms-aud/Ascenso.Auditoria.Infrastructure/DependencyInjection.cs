@@ -1,8 +1,12 @@
 using Ascenso.Auditoria.Application.Auditoria.Comandos.RegistrarDecisionAuditada;
+using Ascenso.Auditoria.Application.Auditoria.Consultas.ObtenerRegistrosAuditoria;
+using Ascenso.Auditoria.Application.Auditoria.Consultas.VerificarIntegridadCadena;
+using Ascenso.Auditoria.Application.Auditoria.Puertos;
 using Ascenso.Auditoria.Domain.Excepciones;
 using Ascenso.Auditoria.Domain.Interfaces;
 using Ascenso.Auditoria.Infrastructure.Mensajeria;
 using Ascenso.Auditoria.Infrastructure.Persistence;
+using Ascenso.Auditoria.Infrastructure.Persistence.Lecturas;
 using Ascenso.Auditoria.Infrastructure.Persistence.Repositorios;
 using Ascenso.Contratos.Auditoria;
 using MassTransit;
@@ -28,7 +32,10 @@ public static class DependencyInjection
             npgsql => npgsql.MigrationsHistoryTable("__ef_migrations_history", AuditoriaDbContext.Esquema)));
         services.AddScoped<IRegistroAuditoriaRepository, RegistroAuditoriaRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IRegistroAuditoriaLectura, RegistroAuditoriaLectura>();
         services.AddScoped<RegistrarDecisionAuditadaCommandHandler>();
+        services.AddScoped<ObtenerRegistrosAuditoriaQueryHandler>();
+        services.AddScoped<VerificarIntegridadCadenaQueryHandler>();
         services.AddSingleton(TimeProvider.System);
 
         return services;
