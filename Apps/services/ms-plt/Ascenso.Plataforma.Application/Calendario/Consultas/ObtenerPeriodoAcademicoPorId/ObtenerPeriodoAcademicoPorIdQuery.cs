@@ -1,0 +1,3 @@
+namespace Ascenso.Plataforma.Application.Calendario.Consultas.ObtenerPeriodoAcademicoPorId;
+
+public sealed record class ObtenerPeriodoAcademicoPorIdQuery(Guid PeriodoAcademicoId);

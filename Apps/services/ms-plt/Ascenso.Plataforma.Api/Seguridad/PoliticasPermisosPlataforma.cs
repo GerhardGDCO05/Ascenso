@@ -15,11 +15,13 @@ public static class PoliticasPermisosPlataforma
     public const string AsignacionRoles = "PoliticaAsignacionRoles";
     public const string AtencionPostulaciones = "PoliticaAtencionPostulaciones";
     public const string AtencionMensajeria = "PoliticaAtencionMensajeria";
+    public const string GestionCalendario = "PoliticaGestionCalendario";
 
     public const string PermisoRolesGestionar = "roles:gestionar";
     public const string PermisoUsuariosAsignarRoles = "usuarios:asignar_roles";
     public const string PermisoMensajeriaAtenderPostulaciones = "mensajeria:atender_postulaciones";
     public const string PermisoMensajeriaAtenderBecas = "mensajeria:atender_becas";
+    public const string PermisoCalendarioGestionar = "calendario:gestionar";
 
     public static AuthorizationPolicyBuilder RequerirPermiso(
         this AuthorizationPolicyBuilder builder,

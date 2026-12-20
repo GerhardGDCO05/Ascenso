@@ -1,3 +1,4 @@
+using Ascenso.Plataforma.Domain.Calendario.Agregados;
 using Ascenso.Plataforma.Domain.Comunicaciones.Agregados;
 using Ascenso.Plataforma.Domain.Comunicaciones.Entidades;
 using Ascenso.Plataforma.Domain.Excepciones;
@@ -48,6 +49,8 @@ public sealed class PlataformaDbContext : DbContext, IUnitOfWork
     public DbSet<Consulta> Consultas => Set<Consulta>();
 
     public DbSet<MensajeConsulta> MensajesConsulta => Set<MensajeConsulta>();
+
+    public DbSet<PeriodoAcademico> PeriodosAcademicos => Set<PeriodoAcademico>();
 
     public async Task<int> GuardarCambiosAsync(CancellationToken cancellationToken = default)
     {

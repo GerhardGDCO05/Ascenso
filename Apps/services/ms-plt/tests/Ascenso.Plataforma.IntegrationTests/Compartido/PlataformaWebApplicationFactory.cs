@@ -221,6 +221,8 @@ public sealed class PlataformaWebApplicationFactory : WebApplicationFactory<Prog
         ReemplazarServicio(servicios, Substitute.For<IServicioCorreoElectronico>());
         ReemplazarServicio(servicios, Substitute.For<IConsultaRepository>());
         ReemplazarServicio(servicios, Substitute.For<IDespachadorAvisoRespuestaOffline>());
+        ReemplazarServicio(servicios, Substitute.For<IPeriodoAcademicoRepository>());
+        ReemplazarServicio(servicios, Substitute.For<IVerificadorUsoPeriodoAcademico>());
 
         var verificadorTitularidad = Substitute.For<IVerificadorTitularidadReferenciaClient>();
         verificadorTitularidad

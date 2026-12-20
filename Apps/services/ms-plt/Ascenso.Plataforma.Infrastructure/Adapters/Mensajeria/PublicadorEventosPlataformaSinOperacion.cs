@@ -1,3 +1,4 @@
+using Ascenso.Plataforma.Domain.Calendario.Eventos;
 using Ascenso.Plataforma.Domain.Identidad.Eventos;
 using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Domain.Mensajeria.Eventos;
@@ -42,6 +43,16 @@ internal sealed class PublicadorEventosPlataformaSinOperacion : IPublicadorEvent
 
     public Task PublicarConsultaCerradaAsync(
         ConsultaCerradaEvento evento,
+        CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    public Task PublicarPeriodoAcademicoCreadoAsync(
+        PeriodoAcademicoCreadoEvento evento,
+        CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    public Task PublicarPeriodoAcademicoActualizadoAsync(
+        PeriodoAcademicoActualizadoEvento evento,
         CancellationToken ct = default)
         => Task.CompletedTask;
 }

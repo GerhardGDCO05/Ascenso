@@ -23,6 +23,95 @@ namespace Ascenso.Plataforma.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Ascenso.Plataforma.Domain.Calendario.Agregados.PeriodoAcademico", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("codigo");
+
+                    b.Property<bool>("EsActual")
+                        .HasColumnType("boolean")
+                        .HasColumnName("es_actual");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("estado");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateOnly>("FechaFin")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_fin");
+
+                    b.Property<DateOnly>("FechaInicio")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_inicio");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<string>("MotivoUltimaExtension")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("motivo_ultima_extension");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("nombre");
+
+                    b.Property<int>("OrdenSecuencia")
+                        .HasColumnType("integer")
+                        .HasColumnName("orden_secuencia");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Codigo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_periodos_academicos_codigo");
+
+                    b.HasIndex("EsActual")
+                        .IsUnique()
+                        .HasDatabaseName("ux_periodos_academicos_unico_actual")
+                        .HasFilter("es_actual = true");
+
+                    b.HasIndex("OrdenSecuencia")
+                        .IsUnique()
+                        .HasDatabaseName("ux_periodos_academicos_orden_secuencia");
+
+                    b.ToTable("periodos_academicos", "plataforma", t =>
+                        {
+                            t.HasCheckConstraint("ck_periodos_academicos_orden_positivo", "orden_secuencia > 0");
+
+                            t.HasCheckConstraint("ck_periodos_academicos_rango_fechas", "fecha_inicio < fecha_fin");
+                        });
+                });
+
             modelBuilder.Entity("Ascenso.Plataforma.Domain.Comunicaciones.Agregados.ConfiguracionRecordatorio", b =>
                 {
                     b.Property<Guid>("Id")

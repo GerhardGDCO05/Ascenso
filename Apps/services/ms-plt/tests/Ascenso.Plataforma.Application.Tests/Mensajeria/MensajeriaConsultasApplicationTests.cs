@@ -8,6 +8,7 @@ using Ascenso.Plataforma.Application.Mensajeria.Consultas.SincronizarMensajesCon
 using Ascenso.Plataforma.Application.Mensajeria.DTOs;
 using Ascenso.Plataforma.Application.Mensajeria.Interfaces;
 using Ascenso.Plataforma.Application.Mensajeria.Opciones;
+using Ascenso.Plataforma.Domain.Calendario.Eventos;
 using Ascenso.Plataforma.Domain.Excepciones;
 using Ascenso.Plataforma.Domain.Identidad.Eventos;
 using Ascenso.Plataforma.Domain.Interfaces;
@@ -887,6 +888,16 @@ public sealed class MensajeriaConsultasApplicationTests
         }
 
         public Task PublicarConsultaCerradaAsync(ConsultaCerradaEvento evento, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task PublicarPeriodoAcademicoCreadoAsync(
+            PeriodoAcademicoCreadoEvento evento,
+            CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task PublicarPeriodoAcademicoActualizadoAsync(
+            PeriodoAcademicoActualizadoEvento evento,
+            CancellationToken ct = default)
             => Task.CompletedTask;
     }
 

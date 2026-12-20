@@ -1,4 +1,6 @@
 using Ascenso.Plataforma.Application.IntegracionEventos;
+using Ascenso.Plataforma.Domain.Calendario.Enums;
+using Ascenso.Plataforma.Domain.Calendario.Eventos;
 using Ascenso.Plataforma.Domain.Comun;
 using Ascenso.Plataforma.Domain.Identidad.Enums;
 using Ascenso.Plataforma.Domain.Identidad.Eventos;
@@ -271,6 +273,84 @@ public sealed class PublicadorEventosPlataformaMassTransitTests
             sobre.Payload.EstadoActual.Should().Be("CERRADA");
             sobre.Payload.TieneNotaInterna.Should().BeTrue();
             sobre.Payload.FechaCierreUtc.Should().Be(new DateTimeOffset(2026, 12, 15, 22, 45, 0, TimeSpan.Zero));
+        }
+        finally
+        {
+            await harness.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task PublicarEventosPeriodoAcademico_ConHarnessEnMemoria_PublicaSobresCreadoYActualizado()
+    {
+        await using var proveedor = new ServiceCollection()
+            .AddMassTransitTestHarness()
+            .AddScoped<IPublicadorEventosPlataforma, PublicadorEventosPlataformaMassTransit>()
+            .BuildServiceProvider(true);
+
+        var harness = proveedor.GetRequiredService<ITestHarness>();
+        await harness.Start();
+
+        try
+        {
+            using var alcance = proveedor.CreateScope();
+            var publicador = alcance.ServiceProvider.GetRequiredService<IPublicadorEventosPlataforma>();
+
+            var periodoId = UuidV7.Nuevo(_ahoraUtc);
+            var creado = new PeriodoAcademicoCreadoEvento(
+                periodoId,
+                "2026-1",
+                "Primer Semestre 2026",
+                1,
+                new DateOnly(2026, 1, 15),
+                new DateOnly(2026, 7, 15),
+                EstadoPeriodo.Programado,
+                esActual: false,
+                _actorId,
+                _ahoraUtc);
+
+            var actualizado = new PeriodoAcademicoActualizadoEvento(
+                periodoId,
+                new SnapshotPeriodoAcademico(
+                    "2026-1",
+                    "Primer Semestre 2026",
+                    1,
+                    new DateOnly(2026, 1, 15),
+                    new DateOnly(2026, 7, 15),
+                    EstadoPeriodo.Vigente,
+                    EsActual: true),
+                new SnapshotPeriodoAcademico(
+                    "2026-1",
+                    "Primer Semestre 2026",
+                    1,
+                    new DateOnly(2026, 1, 15),
+                    new DateOnly(2026, 8, 15),
+                    EstadoPeriodo.Vigente,
+                    EsActual: true),
+                "Extensión por universidad aliada",
+                _actorId,
+                _ahoraUtc.AddMinutes(10),
+                version: 3);
+
+            await publicador.PublicarPeriodoAcademicoCreadoAsync(creado);
+            await publicador.PublicarPeriodoAcademicoActualizadoAsync(actualizado);
+
+            (await harness.Published.Any<EventoIntegracion<PeriodoAcademicoCreadoPayload>>()).Should().BeTrue();
+            (await harness.Published.Any<EventoIntegracion<PeriodoAcademicoActualizadoPayload>>()).Should().BeTrue();
+
+            var sobreCreado = harness.Published.Select<EventoIntegracion<PeriodoAcademicoCreadoPayload>>()
+                .Single().Context.Message;
+            sobreCreado.Producer.Should().Be("ms-plt");
+            sobreCreado.AggregateId.Should().Be(periodoId);
+            sobreCreado.Payload.Codigo.Should().Be("2026-1");
+            sobreCreado.Payload.Estado.Should().Be("PROGRAMADO");
+
+            var sobreActualizado = harness.Published.Select<EventoIntegracion<PeriodoAcademicoActualizadoPayload>>()
+                .Single().Context.Message;
+            sobreActualizado.AggregateVersion.Should().Be(3);
+            sobreActualizado.Payload.EstadoAntes.FechaFin.Should().Be(new DateOnly(2026, 7, 15));
+            sobreActualizado.Payload.EstadoDespues.FechaFin.Should().Be(new DateOnly(2026, 8, 15));
+            sobreActualizado.Payload.Motivo.Should().Be("Extensión por universidad aliada");
         }
         finally
         {

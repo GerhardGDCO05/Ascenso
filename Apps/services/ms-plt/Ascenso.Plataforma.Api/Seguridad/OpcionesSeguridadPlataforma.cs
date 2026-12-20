@@ -9,6 +9,8 @@ public sealed class OpcionesSeguridadPlataforma
 
     public bool Validar2Fa { get; set; } = true;
 
+    public bool ExigirAutenticacionContratosInternos { get; set; }
+
     public static OpcionesSeguridadPlataforma Leer(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
