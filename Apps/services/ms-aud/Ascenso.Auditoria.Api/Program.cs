@@ -1,6 +1,21 @@
+using Ascenso.Auditoria.Infrastructure;
+using Ascenso.Auditoria.Infrastructure.Mensajeria;
+using Ascenso.Auditoria.Infrastructure.Persistence;
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
+
+var cadenaConexion = builder.Configuration.GetConnectionString("Auditoria")
+    ?? AuditoriaDbContextFactory.CadenaConexionPorDefecto;
+builder.Services.AgregarPersistenciaAuditoria(cadenaConexion);
+
+// Permite levantar la API sin RabbitMQ (por ejemplo, en desarrollo local).
+if (builder.Configuration.GetValue("Mensajeria:Habilitada", defaultValue: true))
+{
+    var opcionesRabbitMq = builder.Configuration.GetSection("RabbitMq").Get<OpcionesRabbitMq>() ?? new OpcionesRabbitMq();
+    builder.Services.AgregarMensajeriaAuditoria(opcionesRabbitMq);
+}
 
 var app = builder.Build();
 

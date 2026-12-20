@@ -1,0 +1,77 @@
+using Ascenso.Auditoria.Application.Auditoria.Comandos.RegistrarDecisionAuditada;
+using Ascenso.Auditoria.Domain.Excepciones;
+using Ascenso.Auditoria.Domain.Interfaces;
+using Ascenso.Auditoria.Infrastructure.Mensajeria;
+using Ascenso.Auditoria.Infrastructure.Persistence;
+using Ascenso.Auditoria.Infrastructure.Persistence.Repositorios;
+using Ascenso.Contratos.Auditoria;
+using MassTransit;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Ascenso.Auditoria.Infrastructure;
+
+/// <summary>
+/// Registro de los adaptadores de infraestructura de MS-AUD.
+/// </summary>
+public static class DependencyInjection
+{
+    public static IServiceCollection AgregarPersistenciaAuditoria(
+        this IServiceCollection services,
+        string cadenaConexion)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cadenaConexion);
+
+        services.AddDbContext<AuditoriaDbContext>(opciones => opciones.UseNpgsql(
+            cadenaConexion,
+            npgsql => npgsql.MigrationsHistoryTable("__ef_migrations_history", AuditoriaDbContext.Esquema)));
+        services.AddScoped<IRegistroAuditoriaRepository, RegistroAuditoriaRepository>();
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<RegistrarDecisionAuditadaCommandHandler>();
+        services.AddSingleton(TimeProvider.System);
+
+        return services;
+    }
+
+    /// <summary>
+    /// Configura MassTransit sobre RabbitMQ para recibir <see cref="DecisionAuditable"/>.
+    /// Las decisiones inválidas no se reintentan: pasan directo a la cola de error.
+    /// </summary>
+    public static IServiceCollection AgregarMensajeriaAuditoria(
+        this IServiceCollection services,
+        OpcionesRabbitMq opciones)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(opciones);
+
+        services.AddMassTransit(bus =>
+        {
+            bus.AddConsumer<DecisionAuditableConsumidor>();
+
+            bus.UsingRabbitMq((contexto, transporte) =>
+            {
+                transporte.Host(opciones.Host, opciones.Puerto, opciones.VirtualHost, host =>
+                {
+                    host.Username(opciones.Usuario);
+                    host.Password(opciones.Clave);
+                });
+
+                transporte.Message<EventoIntegracion<DecisionAuditable>>(
+                    mensaje => mensaje.SetEntityName(NombresMensajeria.IntercambioDecisionAuditable));
+
+                transporte.ReceiveEndpoint(NombresMensajeria.ColaRegistroAuditoria, endpoint =>
+                {
+                    endpoint.UseMessageRetry(reintentos =>
+                    {
+                        reintentos.Ignore<DecisionAuditadaInvalidaException>();
+                        reintentos.Exponential(5, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5));
+                    });
+                    endpoint.ConfigureConsumer<DecisionAuditableConsumidor>(contexto);
+                });
+            });
+        });
+
+        return services;
+    }
+}
