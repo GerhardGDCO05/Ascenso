@@ -238,8 +238,7 @@ public sealed class CasosUsoPausa :
             || periodoActual.PeriodoAcademicoId == Guid.Empty
             || periodoActual.PeriodoAcademicoId != periodoBecaId
             || !periodoActual.EsActual
-            || !string.Equals(periodoActual.Estado, "ACTIVO",
-                StringComparison.OrdinalIgnoreCase))
+            || !ResultadoPeriodoAcademico.EsEstadoVigente(periodoActual.Estado))
         {
             throw new DependenciaNoDisponibleException("MS-PLT",
                 new InvalidOperationException(

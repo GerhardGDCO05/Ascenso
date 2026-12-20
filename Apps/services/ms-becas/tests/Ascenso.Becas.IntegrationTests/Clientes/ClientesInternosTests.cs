@@ -715,6 +715,81 @@ public sealed class ClientesInternosTests
     }
 
     [Fact]
+    public async Task Debe_ObtenerElPeriodoActual_Cuando_MS_PLTRespondeConUnPeriodoVigente()
+    {
+        using var servidor = WireMockServer.Start();
+        var periodoId = Guid.CreateVersion7();
+
+        servidor
+            .Given(Request.Create()
+                .WithPath("/internal/v1/periodos-academicos/actual")
+                .UsingGet())
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(JsonSerializer.Serialize(new
+                {
+                    id = periodoId,
+                    periodoAcademicoId = periodoId,
+                    codigo = "2026-2",
+                    nombre = "Segundo periodo 2026",
+                    ordenSecuencia = 2,
+                    fechaInicio = new DateOnly(2026, 7, 1),
+                    fechaFin = new DateOnly(2026, 12, 31),
+                    estado = "VIGENTE",
+                    esActual = true
+                })));
+
+        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        var resultado = await new PeriodosAcademicosClient(cliente, new CorrelacionFija())
+            .ObtenerActualAsync();
+
+        resultado.PeriodoAcademicoId.Should().Be(periodoId);
+        resultado.Codigo.Should().Be("2026-2");
+        resultado.Estado.Should().Be("VIGENTE");
+        resultado.EsActual.Should().BeTrue();
+
+        var peticion = servidor.LogEntries.Should().ContainSingle().Subject.RequestMessage!;
+        peticion.Headers![CorrelacionConstantes.Encabezado]!.Single().Should().Be(Correlacion);
+    }
+
+    [Theory]
+    [InlineData("PROGRAMADO")]
+    [InlineData("FINALIZADO")]
+    public async Task Debe_FallarCerrado_Cuando_MS_PLTRespondeConPeriodoNoVigente(string estadoNoVigente)
+    {
+        using var servidor = WireMockServer.Start();
+        var periodoId = Guid.CreateVersion7();
+
+        servidor
+            .Given(Request.Create()
+                .WithPath("/internal/v1/periodos-academicos/actual")
+                .UsingGet())
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(JsonSerializer.Serialize(new
+                {
+                    id = periodoId,
+                    periodoAcademicoId = periodoId,
+                    codigo = "2026-1",
+                    nombre = "Primer periodo 2026",
+                    ordenSecuencia = 1,
+                    fechaInicio = new DateOnly(2026, 1, 15),
+                    fechaFin = new DateOnly(2026, 7, 15),
+                    estado = estadoNoVigente,
+                    esActual = true
+                })));
+
+        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+
+        var accion = () => new PeriodosAcademicosClient(cliente, new CorrelacionFija())
+            .ObtenerActualAsync();
+
+        await accion.Should().ThrowAsync<HttpRequestException>();
+    }
+
+    [Fact]
     public async Task Debe_ObtenerElPeriodoActual_Cuando_MS_PLTRespondeConUnPeriodoActivo()
     {
         using var servidor = WireMockServer.Start();
