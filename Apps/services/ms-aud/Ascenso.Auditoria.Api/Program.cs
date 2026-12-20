@@ -1,3 +1,5 @@
+using Ascenso.Auditoria.Api.Errores;
+using Ascenso.Auditoria.Api.Seguridad;
 using Ascenso.Auditoria.Infrastructure;
 using Ascenso.Auditoria.Infrastructure.Mensajeria;
 using Ascenso.Auditoria.Infrastructure.Persistence;
@@ -5,6 +7,10 @@ using Ascenso.Auditoria.Infrastructure.Persistence;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
+builder.Services.AddControllers();
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ManejadorExcepciones>();
+builder.Services.AgregarSeguridadAuditoria(builder.Configuration);
 
 var cadenaConexion = builder.Configuration.GetConnectionString("Auditoria")
     ?? AuditoriaDbContextFactory.CadenaConexionPorDefecto;
@@ -19,12 +25,18 @@ if (builder.Configuration.GetValue("Mensajeria:Habilitada", defaultValue: true))
 
 var app = builder.Build();
 
+app.UseExceptionHandler();
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
 
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapGet("/health", () => Results.Ok(new { servicio = "ms-aud", estado = "ok" }));
+app.MapControllers();
 
 app.Run();
 
