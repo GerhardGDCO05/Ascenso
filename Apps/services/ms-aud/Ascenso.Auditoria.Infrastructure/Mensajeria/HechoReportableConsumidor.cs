@@ -46,7 +46,10 @@ public sealed class HechoReportableConsumidor : IConsumer<EventoIntegracion<Hech
                 hecho.PostulanteEstudianteId,
                 hecho.BecaId,
                 hecho.Monto,
-                hecho.Moneda),
+                hecho.Moneda,
+                hecho.DonanteId,
+                hecho.RangoIngresoFamiliar,
+                hecho.PromedioAcademico),
             context.CancellationToken);
     }
 }

@@ -167,6 +167,86 @@ namespace Ascenso.Auditoria.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ascenso.Auditoria.Domain.Consentimientos.Agregados.ConsentimientoDatosBecario", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AlcanceConsentimiento")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("alcance_consentimiento");
+
+                    b.Property<Guid>("BecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("beca_id");
+
+                    b.Property<Guid>("DonanteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("donante_id");
+
+                    b.Property<DateTimeOffset>("FechaConsentimiento")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_consentimiento");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateTimeOffset?>("FechaRevocacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_revocacion");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<bool>("PermiteDatosIndividuales")
+                        .HasColumnType("boolean")
+                        .HasColumnName("permite_datos_individuales");
+
+                    b.Property<Guid>("PostulanteEstudianteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("postulante_estudiante_id");
+
+                    b.Property<bool>("Revocado")
+                        .HasColumnType("boolean")
+                        .HasColumnName("revocado");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DonanteId")
+                        .HasDatabaseName("ix_consentimiento_donante");
+
+                    b.HasIndex("PostulanteEstudianteId")
+                        .HasDatabaseName("ix_consentimiento_postulante");
+
+                    b.HasIndex("BecaId", "DonanteId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_consentimiento_vigente_beca_donante")
+                        .HasFilter("revocado = false");
+
+                    b.ToTable("consentimiento_datos_becario", "audit", t =>
+                        {
+                            t.HasCheckConstraint("ck_consentimiento_revocacion_coherente", "(revocado = false AND fecha_revocacion IS NULL) OR (revocado = true AND fecha_revocacion IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Ascenso.Auditoria.Domain.Historial.Agregados.EventoHistorialBecario", b =>
                 {
                     b.Property<Guid>("Id")
@@ -349,6 +429,10 @@ namespace Ascenso.Auditoria.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("correlacion_id");
 
+                    b.Property<Guid?>("DonanteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("donante_id");
+
                     b.Property<Guid>("EventoOrigenId")
                         .HasColumnType("uuid")
                         .HasColumnName("evento_origen_id");
@@ -390,6 +474,16 @@ namespace Ascenso.Auditoria.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("programa_beca_id");
 
+                    b.Property<decimal?>("PromedioAcademico")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("promedio_academico");
+
+                    b.Property<string>("RangoIngresoFamiliar")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("rango_ingreso_familiar");
+
                     b.Property<string>("TipoHecho")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -409,6 +503,9 @@ namespace Ascenso.Auditoria.Infrastructure.Persistence.Migrations
                     b.HasIndex("BecaId")
                         .HasDatabaseName("ix_hecho_reporte_beca");
 
+                    b.HasIndex("DonanteId")
+                        .HasDatabaseName("ix_hecho_reporte_donante");
+
                     b.HasIndex("EventoOrigenId")
                         .IsUnique()
                         .HasDatabaseName("ux_hecho_reporte_evento_origen");
@@ -422,6 +519,8 @@ namespace Ascenso.Auditoria.Infrastructure.Persistence.Migrations
                     b.ToTable("hecho_reporte_institucional", "audit", t =>
                         {
                             t.HasCheckConstraint("ck_hecho_reporte_monto_no_negativo", "monto >= 0");
+
+                            t.HasCheckConstraint("ck_hecho_reporte_promedio_rango", "promedio_academico IS NULL OR promedio_academico BETWEEN 0 AND 20");
                         });
                 });
 #pragma warning restore 612, 618

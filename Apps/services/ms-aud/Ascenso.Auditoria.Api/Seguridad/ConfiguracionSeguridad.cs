@@ -66,7 +66,15 @@ public static class ConfiguracionSeguridad
                 .RequireClaim(PermisosAuditoria.ClaimPermisos, PoliticasHistorial.Leer))
             .AddPolicy(PermisosReportes.LeerInstitucional, politica => politica
                 .RequireAuthenticatedUser()
-                .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosReportes.LeerInstitucional));
+                .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosReportes.LeerInstitucional))
+            .AddPolicy(PermisosReportes.LeerImpactoDonante, politica => politica
+                .RequireAuthenticatedUser()
+                .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosReportes.LeerImpactoDonante))
+            .AddPolicy(PermisosReportes.GestionarConsentimientoPropio, politica => politica
+                .RequireAuthenticatedUser()
+                .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosReportes.GestionarConsentimientoPropio)
+                .RequireClaim(PoliticasHistorial.ClaimPostulante)
+                .RequireClaim(PoliticasHistorial.ClaimUsuario));
 
         return services;
     }

@@ -1,4 +1,5 @@
 using Ascenso.Auditoria.Domain.Auditoria.Agregados;
+using Ascenso.Auditoria.Domain.Consentimientos.Agregados;
 using Ascenso.Auditoria.Domain.Historial.Agregados;
 using Ascenso.Auditoria.Domain.Reportes.Agregados;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +25,8 @@ public sealed class AuditoriaDbContext : DbContext
     public DbSet<RegistroAccesoConsulta> RegistrosAccesoConsulta => Set<RegistroAccesoConsulta>();
 
     public DbSet<HechoReporteInstitucional> HechosReporte => Set<HechoReporteInstitucional>();
+
+    public DbSet<ConsentimientoDatosBecario> ConsentimientosDatosBecario => Set<ConsentimientoDatosBecario>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
