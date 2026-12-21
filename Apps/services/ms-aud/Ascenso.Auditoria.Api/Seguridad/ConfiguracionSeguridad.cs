@@ -57,9 +57,9 @@ public static class ConfiguracionSeguridad
             .AddPolicy(PermisosAuditoria.Leer, politica => politica
                 .RequireAuthenticatedUser()
                 .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosAuditoria.Leer))
-            .AddPolicy(PoliticasHistorial.Propio, politica => politica
+            .AddPolicy(PoliticasHistorial.LeerPropio, politica => politica
                 .RequireAuthenticatedUser()
-                .RequireRole(PoliticasHistorial.RolBecario)
+                .RequireClaim(PermisosAuditoria.ClaimPermisos, PoliticasHistorial.LeerPropio)
                 .RequireClaim(PoliticasHistorial.ClaimPostulante));
 
         return services;

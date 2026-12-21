@@ -40,7 +40,7 @@ El historial del becario SHALL ser append-only: el motor de base de datos SHALL 
 
 ### Requirement: Línea de tiempo propia del becario
 
-Un usuario autenticado con el rol `BECARIO` y el claim `postulante_id` SHALL consultar su historial paginado, ordenado de forma descendente por fecha del hecho, mostrando el estado de cada hecho. El postulante consultado SHALL ser siempre el del token y la vista SHALL ser de solo lectura.
+Un usuario autenticado con el permiso `historial:leer_propio` (asignado por defecto a `BECARIO`) y el claim `postulante_id` SHALL consultar su historial paginado, ordenado de forma descendente por fecha del hecho, mostrando el estado de cada hecho. El postulante consultado SHALL ser siempre el del token y la vista SHALL ser de solo lectura.
 
 #### Scenario: Consulta del historial propio
 
@@ -50,7 +50,7 @@ Un usuario autenticado con el rol `BECARIO` y el claim `postulante_id` SHALL con
 
 #### Scenario: Usuario sin rol de becario o sin postulante
 
-- **GIVEN** un usuario sin el rol `BECARIO`, o un becario sin el claim `postulante_id`
+- **GIVEN** un usuario sin el permiso `historial:leer_propio`, o sin el claim `postulante_id`
 - **WHEN** consulta su historial
 - **THEN** el acceso es denegado con `403`, y sin autenticación con `401`
 

@@ -16,7 +16,7 @@
 
 ## 4. API
 
-- [x] 4.1 Exponer `GET /api/v1/historial/mi-historial` con la política `historial:propio`, verificando `401`, `403` sin rol o sin `postulante_id`, `200` con el postulante del token y `405` para `DELETE`.
+- [x] 4.1 Exponer `GET /api/v1/historial/mi-historial` con el permiso `historial:leer_propio`, verificando `401`, `403` sin el permiso o sin `postulante_id`, `200` con el postulante del token y `405` para `DELETE`.
 
 ## 5. Verificación y cierre
 

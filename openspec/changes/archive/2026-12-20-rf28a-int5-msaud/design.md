@@ -16,7 +16,7 @@
 2. **Topología.** La cola `ms-aud.historial-becario` desactiva la topología automática y se enlaza al intercambio `Ascenso.Becas:HechoHistorialBecario`. Un `HechoHistorialInvalidoException` no se reintenta.
 3. **Read model.** `EventoHistorialBecario` hereda de `EntidadInmutable`; `fecha_recepcion` se guarda aparte de `fecha_hecho`. Índices: único por `evento_origen_id`, y compuestos por `(postulante, fecha)` y `(programa, periodo)`.
 4. **Inmutabilidad.** Función `audit.bloquear_modificacion_historial()` con triggers por fila y por sentencia.
-5. **Seguridad.** Política `historial:propio`: rol `BECARIO` y claim `postulante_id`. El controlador no acepta el postulante por parámetro.
+5. **Seguridad (PBAC).** Permiso `historial:leer_propio` en el claim `permissions` y claim `postulante_id`; no se valida el nombre del rol, según `docs/est_ndar_de_permisos_y_realm.md`. El controlador no acepta el postulante por parámetro.
 6. **Paginación.** `ValidacionPaginacion` centraliza las reglas: página ≥ 1 y tamaño entre 1 y 100.
 
 ## Risks / Trade-offs

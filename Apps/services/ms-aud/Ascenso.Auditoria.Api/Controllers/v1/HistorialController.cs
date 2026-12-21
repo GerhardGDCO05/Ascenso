@@ -26,7 +26,7 @@ public sealed class HistorialController : ControllerBase
     /// El postulante se toma del claim <c>postulante_id</c>, nunca de la URL.
     /// </summary>
     [HttpGet("mi-historial")]
-    [Authorize(Policy = PoliticasHistorial.Propio)]
+    [Authorize(Policy = PoliticasHistorial.LeerPropio)]
     [ProducesResponseType(typeof(PaginaResultado<HechoHistorialDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

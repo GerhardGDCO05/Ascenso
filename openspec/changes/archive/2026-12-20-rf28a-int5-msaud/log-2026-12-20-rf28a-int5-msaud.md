@@ -11,7 +11,7 @@
 1. **Dominio:** `EventoHistorialBecario`, `HechoHistorialInvalidoException`, `IEventoHistorialBecarioRepository`.
 2. **Aplicación:** `RegistrarHechoHistorialCommand`, `ObtenerMiHistorialQuery`, `IHistorialBecarioLectura`, `ValidacionPaginacion`.
 3. **Infraestructura:** migración `HistorialBecario` con triggers, repositorio, lectura y `HechoHistorialBecarioConsumidor` enlazado a `Ascenso.Becas:HechoHistorialBecario`.
-4. **API:** `GET /api/v1/historial/mi-historial` con la política `historial:propio`.
+4. **API:** `GET /api/v1/historial/mi-historial` con el permiso PBAC `historial:leer_propio`.
 5. **Documentación:** contrato consumido en `docs/contratos/ms-aud/eventos.md`.
 
 ## Validación Ejecutada (Salidas Reales)

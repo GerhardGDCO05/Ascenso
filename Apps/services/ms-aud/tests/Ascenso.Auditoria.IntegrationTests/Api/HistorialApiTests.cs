@@ -9,8 +9,8 @@ using NSubstitute;
 namespace Ascenso.Auditoria.IntegrationTests.Api;
 
 /// <summary>
-/// Verifica la vista del becario (HU-28A): solo el rol BECARIO con <c>postulante_id</c>
-/// accede, y siempre a su propio historial.
+/// Verifica la vista del becario (HU-28A): solo con el permiso <c>historial:leer_propio</c>
+/// y el claim <c>postulante_id</c> se accede, y siempre al historial propio.
 /// </summary>
 public sealed class HistorialApiTests : IDisposable
 {
@@ -39,9 +39,9 @@ public sealed class HistorialApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Debe_Responder403_Cuando_ElUsuarioNoEsBecario()
+    public async Task Debe_Responder403_Cuando_ElUsuarioNoTieneElPermisoLeerPropio()
     {
-        using var cliente = CrearCliente("COORDINADOR_PROGRAMA", Guid.NewGuid().ToString());
+        using var cliente = CrearCliente("auditoria:leer", Guid.NewGuid().ToString());
 
         var respuesta = await cliente.GetAsync(new Uri(Ruta, UriKind.Relative));
 
@@ -49,9 +49,9 @@ public sealed class HistorialApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Debe_Responder403_Cuando_ElBecarioNoTienePostulanteEnElToken()
+    public async Task Debe_Responder403_Cuando_ElUsuarioNoTienePostulanteEnElToken()
     {
-        using var cliente = CrearCliente("BECARIO", postulante: null);
+        using var cliente = CrearCliente("historial:leer_propio", postulante: null);
 
         var respuesta = await cliente.GetAsync(new Uri(Ruta, UriKind.Relative));
 
@@ -62,7 +62,7 @@ public sealed class HistorialApiTests : IDisposable
     public async Task Debe_ConsultarElPostulanteDelToken_Cuando_ElBecarioPideSuHistorial()
     {
         var propio = Guid.NewGuid();
-        using var cliente = CrearCliente("BECARIO", propio.ToString());
+        using var cliente = CrearCliente("historial:leer_propio", propio.ToString());
 
         var respuesta = await cliente.GetAsync(new Uri($"{Ruta}?postulanteId={Guid.NewGuid()}", UriKind.Relative));
 
@@ -73,18 +73,19 @@ public sealed class HistorialApiTests : IDisposable
     [Fact]
     public async Task Debe_Responder405_Cuando_SeIntentaModificarElHistorial()
     {
-        using var cliente = CrearCliente("BECARIO", Guid.NewGuid().ToString());
+        using var cliente = CrearCliente("historial:leer_propio", Guid.NewGuid().ToString());
 
         var respuesta = await cliente.DeleteAsync(new Uri(Ruta, UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.MethodNotAllowed, respuesta.StatusCode);
     }
 
-    private HttpClient CrearCliente(string roles, string? postulante)
+    private HttpClient CrearCliente(string permisos, string? postulante)
     {
         var cliente = _fabrica.CreateClient();
         cliente.DefaultRequestHeaders.Add(AutenticacionDePrueba.CabeceraUsuario, Guid.NewGuid().ToString());
-        cliente.DefaultRequestHeaders.Add(AutenticacionDePrueba.CabeceraRoles, roles);
+        cliente.DefaultRequestHeaders.Add(AutenticacionDePrueba.CabeceraRoles, "BECARIO");
+        cliente.DefaultRequestHeaders.Add(AutenticacionDePrueba.CabeceraPermisos, permisos);
         if (postulante is not null)
         {
             cliente.DefaultRequestHeaders.Add(AutenticacionDePrueba.CabeceraPostulante, postulante);
