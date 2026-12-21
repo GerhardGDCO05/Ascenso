@@ -2,6 +2,8 @@ using Ascenso.Auditoria.Application.Auditoria.Comandos.RegistrarDecisionAuditada
 using Ascenso.Auditoria.Application.Auditoria.Consultas.ObtenerRegistrosAuditoria;
 using Ascenso.Auditoria.Application.Auditoria.Consultas.VerificarIntegridadCadena;
 using Ascenso.Auditoria.Application.Auditoria.Puertos;
+using Ascenso.Auditoria.Application.AuditoriaExterna.Comandos;
+using Ascenso.Auditoria.Application.AuditoriaExterna.Consultas;
 using Ascenso.Auditoria.Application.Consentimientos.Comandos.OtorgarConsentimiento;
 using Ascenso.Auditoria.Application.Consentimientos.Comandos.RevocarConsentimiento;
 using Ascenso.Auditoria.Application.Consentimientos.Consultas;
@@ -72,6 +74,9 @@ public static class DependencyInjection
         services.AddSingleton<IGeneradorDocumentoImpacto, GeneradorDocumentoImpacto>();
         services.AddScoped<ExportarReporteImpactoCommandHandler>();
         services.AddScoped<ObtenerExportacionQueryHandler>();
+        services.AddScoped<IPlantillaExportacionRepository, PlantillaExportacionRepository>();
+        services.AddScoped<PlantillasExportacionCommandHandler>();
+        services.AddScoped<PlantillasExportacionQueryHandler>();
         services.AddSingleton(TimeProvider.System);
         services.AgregarReporteriaAislada(cadenaConexion, opcionesReporteria ?? new OpcionesReporteria());
 

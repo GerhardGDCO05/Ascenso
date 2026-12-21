@@ -103,6 +103,7 @@
   - [x] HU-35A: Registro automático e inmutable de bitácora de decisiones (2026-12-02)
   - [x] HU-35B: Búsqueda y auditoría de la bitácora por la Dirección (2026-12-20)
 - [ ] **RF-36**: Exportación de paquetes para auditorías externas
+  - [x] HU-36A: Parámetros de exportación para auditorías externas (2026-12-21)
 - [ ] **RF-40**: Panel de indicadores para dirección en tiempo real
 
 ## 🖥️ Frontend (Portal Web Next.js)
