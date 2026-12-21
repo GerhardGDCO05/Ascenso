@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
 import {
   Check,
   CheckCircle2,
@@ -17,7 +18,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useSession } from "next-auth/react";
-import { RoleGate } from "@/components/auth/role-gate";
+import { PermissionGate } from "@/components/auth/permission-gate";
 import { EvaluacionSubnav } from "@/components/evaluacion/evaluacion-subnav";
 import { ClonarRubricaModal } from "@/components/rubricas/clonar-rubrica-modal";
 import { CrearRubricaModal } from "@/components/rubricas/crear-rubrica-modal";
@@ -44,8 +45,11 @@ import type {
   RubricaDto,
 } from "@/lib/api/ms-pos/types";
 import { esGuidValido, formatearFechaHora, truncarGuid } from "@/lib/api/ms-prg/formatters";
-import { tieneRol } from "@/lib/auth/permissions";
-import { formatearNombreRol } from "@/lib/auth/token";
+import { tieneAlgunPermiso, tienePermiso } from "@/lib/auth/permissions";
+
+const PERMISO_GESTIONAR_RUBRICAS = "rubricas:gestionar";
+const PERMISOS_LECTURA_RUBRICA = ["rubricas:gestionar", "evaluaciones:calificar"] as const;
+const PERMISOS_ACCESO_COMITES = ["comites:gestionar", "asignaciones:autorizar_excepcion"] as const;
 
 export interface RubricasViewProps {
   initialRubricaId?: string;
@@ -75,10 +79,11 @@ function traducirMotivoBloqueo(motivo: string | null | undefined): string {
 
 export function RubricasView({ initialRubricaId }: RubricasViewProps) {
   const { data: session } = useSession();
-  const roles = session?.user?.roles ?? [];
-  const esCoordinador = tieneRol(roles, "COORDINADOR_PROGRAMA");
-  const esMiembroComite = tieneRol(roles, "MIEMBRO_COMITE");
-  const puedeLeerRubrica = esCoordinador || esMiembroComite;
+  const permissions = session?.user?.permissions ?? [];
+  const puedeGestionarRubricas = tienePermiso(permissions, PERMISO_GESTIONAR_RUBRICAS);
+  const puedeLeerRubrica = tieneAlgunPermiso(permissions, PERMISOS_LECTURA_RUBRICA);
+  const esSoloLecturaPorPermiso = puedeLeerRubrica && !puedeGestionarRubricas;
+  const puedeAccederComites = tieneAlgunPermiso(permissions, PERMISOS_ACCESO_COMITES);
 
   const [programas, setProgramas] = useState<ProgramaAuxiliarOption[]>([]);
   const [convocatorias, setConvocatorias] = useState<ConvocatoriaAuxiliarOption[]>([]);
@@ -146,7 +151,7 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
   );
 
   useEffect(() => {
-    if (!esCoordinador) return;
+    if (!puedeGestionarRubricas) return;
     let cancelado = false;
     Promise.all([cargarProgramasAuxiliares(), cargarConvocatoriasAuxiliares()]).then(
       ([progs, convs]) => {
@@ -158,7 +163,7 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
     return () => {
       cancelado = true;
     };
-  }, [esCoordinador]);
+  }, [puedeGestionarRubricas]);
 
   useEffect(() => {
     if (initialRubricaId && esGuidValido(initialRubricaId) && puedeLeerRubrica) {
@@ -214,9 +219,11 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
 
   const esBloqueada = Boolean(rubrica && (rubrica.soloLectura || rubrica.estado === "BLOQUEADA"));
   const esEditable = Boolean(rubrica && !rubrica.soloLectura && rubrica.estado !== "BLOQUEADA");
-  const puedePublicar = Boolean(esCoordinador && esEditable && rubrica?.estado === "BORRADOR");
+  const puedePublicar = Boolean(
+    puedeGestionarRubricas && esEditable && rubrica?.estado === "BORRADOR",
+  );
   const puedeClonar = Boolean(
-    esCoordinador &&
+    puedeGestionarRubricas &&
       rubrica &&
       (rubrica.estado === "PUBLICADA" || rubrica.estado === "BLOQUEADA"),
   );
@@ -247,7 +254,7 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
           </p>
         </div>
 
-        <RoleGate role="COORDINADOR_PROGRAMA">
+        <PermissionGate permission={PERMISO_GESTIONAR_RUBRICAS}>
           <button
             type="button"
             onClick={() => setModalCrearAbierto(true)}
@@ -256,40 +263,50 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
             <Plus className="h-4 w-4" />
             Nueva Rúbrica
           </button>
-        </RoleGate>
+        </PermissionGate>
       </div>
 
       <EvaluacionSubnav />
 
-      {!puedeLeerRubrica && (
-        <div
-          role="alert"
-          className="flex items-start gap-3 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] p-4 text-sm text-[#92400E]"
-        >
-          <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#D97706]" />
-          <div>
-            <p className="font-semibold">Acceso restringido por rol</p>
-            <p className="mt-1 text-xs leading-relaxed">
-              Las consultas de Rúbricas de Evaluación requieren el rol{" "}
-              <strong>{formatearNombreRol("COORDINADOR_PROGRAMA")}</strong> (gestión completa) o{" "}
-              <strong>{formatearNombreRol("MIEMBRO_COMITE")}</strong> (consulta de solo lectura). Si
-              necesitas gestionar excepciones como{" "}
-              <strong>{formatearNombreRol("DIRECCION")}</strong>, utiliza la pestaña{" "}
-              <strong>Comités y Asignaciones</strong>.
-            </p>
+      <PermissionGate
+        anyOf={PERMISOS_LECTURA_RUBRICA}
+        fallback={
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] p-4 text-sm text-[#92400E]"
+          >
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#D97706]" />
+            <div className="space-y-2">
+              <p className="font-semibold">Acceso restringido</p>
+              <p className="text-xs leading-relaxed">
+                Tu cuenta no dispone de los permisos habilitados para consultar ni administrar
+                Rúbricas de Evaluación.
+                {puedeAccederComites &&
+                  " Si necesitas gestionar comités, asignaciones o excepciones, continúa en la pestaña Comités y Asignaciones."}
+              </p>
+              {puedeAccederComites && (
+                <Link
+                  href="/comites"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#F59E0B] bg-white px-3 py-1.5 text-xs font-semibold text-[#92400E] transition-colors hover:bg-[#FFFBEB]"
+                >
+                  Ir a Comités y Asignaciones
+                </Link>
+              )}
+            </div>
           </div>
-        </div>
-      )}
-
-      {esMiembroComite && !esCoordinador && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-3 text-xs text-[#1E40AF]">
-          <ClipboardCheck className="h-4 w-4 shrink-0" />
-          <span>
-            Sesión de <strong>Miembro del Comité</strong>: puedes consultar los criterios y escalas
-            de la Rúbrica de Evaluación en modo solo lectura.
-          </span>
-        </div>
-      )}
+        }
+      >
+        <div className="space-y-6">
+          {esSoloLecturaPorPermiso && (
+            <div className="flex items-center gap-2.5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-3 text-xs text-[#1E40AF]">
+              <ClipboardCheck className="h-4 w-4 shrink-0" />
+              <span>
+                <strong>Modo de solo lectura:</strong> puedes consultar los criterios, pesos
+                porcentuales y escalas de la Rúbrica de Evaluación, sin acciones de edición ni
+                publicación.
+              </span>
+            </div>
+          )}
 
       {mensajeExito && (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-4 py-3 text-sm text-[#166534]">
@@ -439,7 +456,7 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
           title="Ninguna Rúbrica de Evaluación cargada"
           description="Ingresa el UUID de una rúbrica existente para consultarla o crea una nueva rúbrica en estado Borrador asociada a un Programa de Beca y una Convocatoria."
           action={
-            <RoleGate role="COORDINADOR_PROGRAMA">
+            <PermissionGate permission={PERMISO_GESTIONAR_RUBRICAS}>
               <button
                 type="button"
                 onClick={() => setModalCrearAbierto(true)}
@@ -448,7 +465,7 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
                 <Plus className="h-4 w-4" />
                 Crear primera Rúbrica
               </button>
-            </RoleGate>
+            </PermissionGate>
           }
         />
       )}
@@ -483,7 +500,7 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
                 </div>
               </div>
 
-              <RoleGate role="COORDINADOR_PROGRAMA">
+              <PermissionGate permission={PERMISO_GESTIONAR_RUBRICAS}>
                 <button
                   type="button"
                   onClick={() => setModalClonarAbierto(true)}
@@ -492,7 +509,7 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
                   <Copy className="h-3.5 w-3.5" />
                   Clonar a nueva convocatoria
                 </button>
-              </RoleGate>
+              </PermissionGate>
             </div>
           )}
 
@@ -553,7 +570,7 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
                 </div>
               </div>
 
-              <RoleGate role="COORDINADOR_PROGRAMA">
+              <PermissionGate permission={PERMISO_GESTIONAR_RUBRICAS}>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
@@ -603,7 +620,7 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
                     Clonar Rúbrica
                   </button>
                 </div>
-              </RoleGate>
+              </PermissionGate>
             </div>
           </section>
 
@@ -641,7 +658,9 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
               accentColor="blue"
               footer={
                 <span className="text-[#64748B]">
-                  {esEditable ? "Edición habilitada" : "Modo solo lectura"}
+                  {puedeGestionarRubricas && esEditable
+                    ? "Edición habilitada"
+                    : "Modo solo lectura"}
                 </span>
               }
             />
@@ -740,7 +759,7 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
                 </p>
               </div>
 
-              {esCoordinador && esEditable && (
+              {puedeGestionarRubricas && esEditable && (
                 <button
                   type="button"
                   onClick={() => {
@@ -772,7 +791,7 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
                       <th className="px-5 py-3">Criterio y Descripción</th>
                       <th className="px-5 py-3 text-right">Peso (%)</th>
                       <th className="px-5 py-3 text-right">Escala de Puntaje</th>
-                      {esCoordinador && esEditable && (
+                      {puedeGestionarRubricas && esEditable && (
                         <th className="px-5 py-3 text-right">Acciones</th>
                       )}
                     </tr>
@@ -799,7 +818,7 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
                         <td className="px-5 py-3.5 text-right align-top font-mono text-xs text-[#334155] tabular-nums">
                           {criterio.puntajeMinimo.toFixed(2)} — {criterio.puntajeMaximo.toFixed(2)}
                         </td>
-                        {esCoordinador && esEditable && (
+                        {puedeGestionarRubricas && esEditable && (
                           <td className="px-5 py-3.5 text-right align-top">
                             <div className="inline-flex items-center justify-end gap-1.5">
                               <button
@@ -836,6 +855,8 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
           </section>
         </div>
       )}
+        </div>
+      </PermissionGate>
 
       {/* Modales */}
       <CrearRubricaModal

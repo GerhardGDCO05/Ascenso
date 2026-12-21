@@ -186,7 +186,7 @@ export function AsignarEvaluadoresPanel({
     [onPostulacionSeleccionada, registrarPostulacionReciente],
   );
 
-  // Sincroniza si DIRECCION acaba de autorizar la excepción para esta misma postulación
+  // Sincroniza si se acaba de autorizar la excepción para esta misma postulación
   useEffect(() => {
     if (
       excepcionRecienAutorizada &&
