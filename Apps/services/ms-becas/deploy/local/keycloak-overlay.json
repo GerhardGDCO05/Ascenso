@@ -30,7 +30,80 @@
           "convocatorias:crear",
           "convocatorias:leer",
           "convocatorias:editar",
-          "convocatorias:publicar"
+          "convocatorias:publicar",
+          "programas:leer",
+          "postulaciones:revisar_documentos",
+          "rubricas:gestionar",
+          "comites:gestionar",
+          "asignaciones:autorizar_excepcion",
+          "evaluaciones:leer_resultados",
+          "evaluaciones:consolidar",
+          "conflictos_interes:gestionar"
+        ]
+      }
+    },
+    {
+      "username": "miembro-comite.local",
+      "enabled": true,
+      "firstName": "Miembro",
+      "lastName": "Comite",
+      "email": "miembro-comite.local@example.invalid",
+      "emailVerified": true,
+      "attributes": {
+        "programa_ids": [
+          "11111111-1111-4111-8111-111111111111"
+        ]
+      },
+      "realmRoles": [
+        "MIEMBRO_COMITE"
+      ],
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "MiembroComite_Becas_Local_Only_2026!",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "ascenso-permissions": [
+          "evaluaciones:calificar",
+          "convocatorias:leer",
+          "programas:leer"
+        ]
+      }
+    },
+    {
+      "username": "direccion.local",
+      "enabled": true,
+      "firstName": "Direccion",
+      "lastName": "Local",
+      "email": "direccion.local@example.invalid",
+      "emailVerified": true,
+      "realmRoles": [
+        "DIRECCION"
+      ],
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Direccion_Becas_Local_Only_2026!",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "ascenso-permissions": [
+          "rubricas:gestionar",
+          "asignaciones:autorizar_excepcion",
+          "evaluaciones:leer_resultados",
+          "evaluaciones:consolidar",
+          "conflictos_interes:gestionar",
+          "convocatorias:leer",
+          "programas:leer"
         ]
       }
     },

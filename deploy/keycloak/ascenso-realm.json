@@ -356,6 +356,24 @@
           "name": "evaluaciones:rechazar_beca"
         },
         {
+          "name": "rubricas:gestionar"
+        },
+        {
+          "name": "comites:gestionar"
+        },
+        {
+          "name": "asignaciones:autorizar_excepcion"
+        },
+        {
+          "name": "evaluaciones:leer_resultados"
+        },
+        {
+          "name": "evaluaciones:consolidar"
+        },
+        {
+          "name": "conflictos_interes:gestionar"
+        },
+        {
           "name": "roles:gestionar"
         },
         {
