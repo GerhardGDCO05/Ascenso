@@ -36,7 +36,7 @@ Se mantiene `roles` intacto y se agrega `permissions` como un **arreglo real de 
 * **`ms-evaluaciones`:** `evaluaciones:calificar`, `evaluaciones:registrar_propia`, `evaluaciones:aprobar_beca`, `evaluaciones:rechazar_beca`, `rubricas:gestionar` (excluido de `ADMIN_FINANCIERO`).
 * **`ms-becas` / Finanzas:** `desembolsos:confirmar`.
 * **`ms-plt` (Identidad, Mensajería y Calendario):** `roles:gestionar`, `usuarios:asignar_roles`, `mensajeria:atender_postulaciones`, `mensajeria:atender_becas`, `calendario:gestionar`, `calendario:activar_periodo`.
-* **`ms-aud` (Auditoría):** `auditoria:leer`, `historial:leer_propio` (`BECARIO`, HU-28A), `historial:leer` (`COORDINADOR_PROGRAMA`, `ADMIN_FINANCIERO`, `DIRECCION`; HU-28B).
+* **`ms-aud` (Auditoría):** `auditoria:leer`, `historial:leer_propio` (`BECARIO`, HU-28A), `historial:leer` (`COORDINADOR_PROGRAMA`, `ADMIN_FINANCIERO`, `DIRECCION`; HU-28B), `reportes:leer_institucional` (`DIRECCION`; HU-34A).
 
 ### Roles base protegidos en `MS-PLT` (RF-37 / RN-PLT-01)
 La fuente de verdad del catálogo de roles y permisos dinámicos vive en `MS-PLT` (`CatalogoRbacSistema` y `openspec/specs/ms-plt/rbac/spec.md`), con 9 roles base no eliminables (`EsSistema = true`):

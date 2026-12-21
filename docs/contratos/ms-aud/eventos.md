@@ -70,10 +70,42 @@ sin compartir ensamblados.
 - Son obligatorios todos los identificadores, `tipoEntidad`, `estadoNuevo` y
   `motivoJustificado`. `estadoAnterior` y `autorizacionOtpId` son opcionales.
 
+### `HechoReportable`
+
+Hechos de negocio que alimentan la reportería institucional. Se publican con el
+sobre `EventoIntegracion<HechoReportable>` del espacio de nombres
+`Ascenso.Contratos.Auditoria`, igual que `DecisionAuditable`. `occurredAt` es
+la fecha del hecho y `eventId` evita contarlo dos veces.
+
+| `tipoHecho`             | Productor | Obligatorios además de programa y periodo |
+| :---------------------- | :-------- | :---------------------------------------- |
+| `POSTULACION_RECIBIDA`  | MS-POS    | `postulanteEstudianteId`                  |
+| `BECA_ACTIVADA`         | MS-BEC    | `becaId`                                  |
+| `BECA_FINALIZADA`       | MS-BEC    | `becaId` (concluida, revocada o cerrada)  |
+| `PRESUPUESTO_ASIGNADO`  | MS-PRG    | `monto` > 0 y `moneda` ISO 4217           |
+| `DESEMBOLSO_CONFIRMADO` | MS-BEC    | `becaId`, `monto` > 0 y `moneda`          |
+| `DESEMBOLSO_REVERTIDO`  | MS-BEC    | `becaId`, `monto` > 0 y `moneda`          |
+
+| Campo                    | Tipo      | Obligatorio | Descripción                                    |
+| :----------------------- | :-------- | :---------- | :--------------------------------------------- |
+| `tipoHecho`              | `string`  | Sí          | Uno de los códigos de la tabla anterior        |
+| `programaBecaId`         | `uuid`    | Sí          | Programa de becas                              |
+| `periodoAcademicoId`     | `uuid`    | Sí          | Periodo académico                              |
+| `universidadAliadaId`    | `uuid`    | No          | Universidad aliada, si aplica                  |
+| `carreraId`              | `uuid`    | No          | Carrera, si aplica                             |
+| `postulanteEstudianteId` | `uuid`    | Según tipo  | Postulante (solo identificador, sin datos PII) |
+| `becaId`                 | `uuid`    | Según tipo  | Beca                                           |
+| `monto`                  | `decimal` | Según tipo  | Monto con dos decimales                        |
+| `moneda`                 | `string`  | Según tipo  | Código ISO 4217 (`USD`, `VES`, …)              |
+
+Un presupuesto publicado sin universidad ni carrera solo se suma cuando el
+panel no filtra por esas dimensiones.
+
 ### Errores
 
 Una decisión sin campos obligatorios o con un `tipoAccion` desconocido no se
 reintenta: pasa directamente a la cola de error `ms-aud.registro-auditoria_error`
 para su revisión. Lo mismo ocurre con un `HechoHistorialBecario` incompleto, que
-pasa a `ms-aud.historial-becario_error`. Los demás fallos se reintentan con espera exponencial
+pasa a `ms-aud.historial-becario_error`, y con un `HechoReportable` incompleto
+o de tipo desconocido, que pasa a `ms-aud.reporte-institucional_error`. Los demás fallos se reintentan con espera exponencial
 (5 intentos, de 1 a 30 segundos).

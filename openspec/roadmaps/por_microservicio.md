@@ -95,6 +95,7 @@
   - [x] HU-28B: Auditoría del historial integral por la Fundación (2026-12-21)
 - [ ] **RF-33**: Reporte de impacto anonimizado para donantes
 - [ ] **RF-34**: Reporte consolidado institucional
+  - [x] HU-34A: Visualización del cuadro de mando consolidado institucional (2026-12-21)
 - [x] **RF-35**: Trazabilidad inmutable y auditoría de decisiones
   - [x] HU-35A: Registro automático e inmutable de bitácora de decisiones (2026-12-02)
   - [x] HU-35B: Búsqueda y auditoría de la bitácora por la Dirección (2026-12-20)

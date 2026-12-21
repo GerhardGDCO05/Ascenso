@@ -330,6 +330,100 @@ namespace Ascenso.Auditoria.Infrastructure.Persistence.Migrations
 
                     b.ToTable("registro_acceso_consulta", "audit");
                 });
+
+            modelBuilder.Entity("Ascenso.Auditoria.Domain.Reportes.Agregados.HechoReporteInstitucional", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("BecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("beca_id");
+
+                    b.Property<Guid?>("CarreraId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("carrera_id");
+
+                    b.Property<Guid>("CorrelacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correlacion_id");
+
+                    b.Property<Guid>("EventoOrigenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("evento_origen_id");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_recepcion");
+
+                    b.Property<DateTimeOffset>("FechaHecho")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_hecho");
+
+                    b.Property<string>("MicroservicioOrigen")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("microservicio_origen");
+
+                    b.Property<string>("Moneda")
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasColumnName("moneda")
+                        .IsFixedLength();
+
+                    b.Property<decimal>("Monto")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("monto");
+
+                    b.Property<Guid>("PeriodoAcademicoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("periodo_academico_id");
+
+                    b.Property<Guid?>("PostulanteEstudianteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("postulante_estudiante_id");
+
+                    b.Property<Guid>("ProgramaBecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("programa_beca_id");
+
+                    b.Property<string>("TipoHecho")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("tipo_hecho");
+
+                    b.Property<Guid?>("UniversidadAliadaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("universidad_aliada_id");
+
+                    b.Property<Guid>("UsuarioAutorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_autor_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BecaId")
+                        .HasDatabaseName("ix_hecho_reporte_beca");
+
+                    b.HasIndex("EventoOrigenId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_hecho_reporte_evento_origen");
+
+                    b.HasIndex("UniversidadAliadaId", "CarreraId")
+                        .HasDatabaseName("ix_hecho_reporte_universidad_carrera");
+
+                    b.HasIndex("TipoHecho", "PeriodoAcademicoId", "ProgramaBecaId")
+                        .HasDatabaseName("ix_hecho_reporte_tipo_periodo_programa");
+
+                    b.ToTable("hecho_reporte_institucional", "audit", t =>
+                        {
+                            t.HasCheckConstraint("ck_hecho_reporte_monto_no_negativo", "monto >= 0");
+                        });
+                });
 #pragma warning restore 612, 618
         }
     }

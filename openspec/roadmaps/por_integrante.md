@@ -85,6 +85,7 @@
 - [ ] **RF-30**: Recordatorios preventivos antes de un vencimiento (Microservicio PLT)
 - [ ] **RF-33**: Reporte de impacto anonimizado para donantes (Microservicio AUD)
 - [ ] **RF-34**: Reporte consolidado institucional (Microservicio AUD)
+  - [x] HU-34A: Visualización del cuadro de mando consolidado institucional (2026-12-21)
 - [x] **RF-35**: Trazabilidad inmutable y auditoría de decisiones (Microservicio AUD)
   - [x] HU-35A: Registro automático e inmutable de bitácora de decisiones (2026-12-02)
   - [x] HU-35B: Búsqueda y auditoría de la bitácora por la Dirección (2026-12-20)
