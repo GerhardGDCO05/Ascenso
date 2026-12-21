@@ -49,6 +49,7 @@ public static class DependencyInjection
         services.AddScoped<IUniversidadInternaReader, UniversidadInternaReader>();
         services.AddScoped<IIdempotenciaOperacionStore, IdempotenciaOperacionStore>();
         services.AddScoped<CerrarConvocatoriasVencidasJob>();
+        services.AddScoped<ExpirarReservasPendientesJob>();
         services.AddScoped<IIntegrationEventPublisher, MassTransitIntegrationEventPublisher>();
 
         if (configuration is not null)
@@ -67,6 +68,30 @@ public static class DependencyInjection
             cliente.Timeout = TimeSpan.FromSeconds(opciones.TimeoutSegundos > 0 ? opciones.TimeoutSegundos : 10);
         });
 
+        var opcionesMensajeria = new OpcionesMensajeriaProgramas();
+        configuration?.GetSection(OpcionesMensajeriaProgramas.Seccion).Bind(opcionesMensajeria);
+
+        var transporte = string.IsNullOrWhiteSpace(opcionesMensajeria.Transporte)
+            ? OpcionesMensajeriaProgramas.TransporteInMemory
+            : opcionesMensajeria.Transporte.Trim();
+
+        var opcionesRabbitMq = new OpcionesRabbitMqProgramas();
+        configuration?.GetSection(OpcionesRabbitMqProgramas.Seccion).Bind(opcionesRabbitMq);
+
+        if (string.Equals(transporte, OpcionesMensajeriaProgramas.TransporteRabbitMq, StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(opcionesRabbitMq.Host))
+            {
+                throw new InvalidOperationException(
+                    "La configuración 'RabbitMq:Host' es obligatoria cuando 'Mensajeria:Transporte' es 'RabbitMq'.");
+            }
+        }
+        else if (!string.Equals(transporte, OpcionesMensajeriaProgramas.TransporteInMemory, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"El transporte de mensajería '{transporte}' no es válido. Valores permitidos: 'RabbitMq' o 'InMemory'.");
+        }
+
         services.AddMassTransit(bus =>
         {
             bus.AddEntityFrameworkOutbox<ProgramasDbContext>(outbox =>
@@ -75,10 +100,37 @@ public static class DependencyInjection
                 outbox.UseBusOutbox();
             });
 
-            bus.UsingInMemory((contexto, configuracion) =>
+            if (string.Equals(transporte, OpcionesMensajeriaProgramas.TransporteRabbitMq, StringComparison.OrdinalIgnoreCase))
             {
-                configuracion.ConfigureEndpoints(contexto);
-            });
+                bus.UsingRabbitMq((contexto, configuracion) =>
+                {
+                    var virtualHost = string.IsNullOrWhiteSpace(opcionesRabbitMq.VirtualHost)
+                        ? "/"
+                        : opcionesRabbitMq.VirtualHost.Trim();
+
+                    configuracion.Host(
+                        opcionesRabbitMq.Host.Trim(),
+                        opcionesRabbitMq.Port > 0 ? opcionesRabbitMq.Port : (ushort)5672,
+                        virtualHost,
+                        host =>
+                        {
+                            if (!string.IsNullOrWhiteSpace(opcionesRabbitMq.Username))
+                            {
+                                host.Username(opcionesRabbitMq.Username);
+                                host.Password(opcionesRabbitMq.Password);
+                            }
+                        });
+
+                    configuracion.ConfigureEndpoints(contexto);
+                });
+            }
+            else
+            {
+                bus.UsingInMemory((contexto, configuracion) =>
+                {
+                    configuracion.ConfigureEndpoints(contexto);
+                });
+            }
         });
 
         return services;

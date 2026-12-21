@@ -46,6 +46,7 @@ public sealed class ProgramaBeca : AggregateRoot
         CupoTotal = cupoTotal;
         CuposReservados = 0;
         CuposOcupados = 0;
+        CuposSuspendidos = 0;
         DuracionPeriodos = duracionPeriodos;
         PeriodoInicialId = periodoInicialId;
         VigenciaDesde = vigenciaDesde;
@@ -56,6 +57,7 @@ public sealed class ProgramaBeca : AggregateRoot
         PresupuestoTotalAsignado = 0.00m;
         PresupuestoReservado = 0.00m;
         ComprometidoBecasActivas = 0.00m;
+        ComprometidoBecasSuspendidas = 0.00m;
         PresupuestoEjecutado = 0.00m;
         Moneda = "USD";
         Estado = EstadoProgramaBeca.Borrador;
@@ -75,7 +77,9 @@ public sealed class ProgramaBeca : AggregateRoot
 
     public int CuposOcupados { get; private set; }
 
-    public int CuposDisponibles => CupoTotal - CuposReservados - CuposOcupados;
+    public int CuposSuspendidos { get; private set; }
+
+    public int CuposDisponibles => CupoTotal - CuposReservados - CuposOcupados - CuposSuspendidos;
 
     public int DuracionPeriodos { get; private set; }
 
@@ -97,10 +101,16 @@ public sealed class ProgramaBeca : AggregateRoot
 
     public decimal ComprometidoBecasActivas { get; private set; }
 
+    public decimal ComprometidoBecasSuspendidas { get; private set; }
+
     public decimal PresupuestoEjecutado { get; private set; }
 
     public decimal PresupuestoDisponible => decimal.Round(
-        PresupuestoTotalAsignado - PresupuestoReservado - ComprometidoBecasActivas - PresupuestoEjecutado,
+        PresupuestoTotalAsignado
+            - PresupuestoReservado
+            - ComprometidoBecasActivas
+            - ComprometidoBecasSuspendidas
+            - PresupuestoEjecutado,
         2,
         MidpointRounding.AwayFromZero);
 
@@ -292,7 +302,8 @@ public sealed class ProgramaBeca : AggregateRoot
             2,
             MidpointRounding.AwayFromZero);
 
-        if (nuevoPresupuestoTotal < PresupuestoReservado + ComprometidoBecasActivas + PresupuestoEjecutado)
+        if (nuevoPresupuestoTotal
+            < PresupuestoReservado + ComprometidoBecasActivas + ComprometidoBecasSuspendidas + PresupuestoEjecutado)
         {
             throw new PresupuestoEnEjecucionException(Id);
         }
@@ -935,4 +946,355 @@ public sealed class ProgramaBeca : AggregateRoot
 
         return (reserva, movimiento);
     }
+
+    public MovimientoPresupuestario RegistrarDesembolsoConfirmado(
+        Guid becaId,
+        Guid referenciaId,
+        string periodoAcademicoId,
+        decimal monto,
+        Guid usuarioAutorId,
+        DateTimeOffset? fechaMovimiento = null,
+        Guid? correlacionId = null)
+    {
+        ValidarParametrosMovimientoExterno(becaId, referenciaId, periodoAcademicoId, usuarioAutorId);
+
+        var montoRedondeado = decimal.Round(monto, 2, MidpointRounding.AwayFromZero);
+        if (montoRedondeado <= 0.00m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(monto), "El monto de un desembolso confirmado debe ser mayor que cero.");
+        }
+
+        if (ComprometidoBecasActivas < montoRedondeado)
+        {
+            throw new SaldoComprometidoInsuficienteException(Id, montoRedondeado, ComprometidoBecasActivas);
+        }
+
+        var fechaEfectiva = (fechaMovimiento ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        var correlacionEfectiva = ResolverCorrelacion(correlacionId, fechaEfectiva);
+
+        ComprometidoBecasActivas = decimal.Round(
+            ComprometidoBecasActivas - montoRedondeado,
+            2,
+            MidpointRounding.AwayFromZero);
+        PresupuestoEjecutado = decimal.Round(
+            PresupuestoEjecutado + montoRedondeado,
+            2,
+            MidpointRounding.AwayFromZero);
+
+        var movimiento = MovimientoPresupuestario.Crear(
+            Id,
+            TipoMovimientoPresupuestario.ConfirmacionDesembolso,
+            montoRedondeado,
+            periodoAcademicoId.Trim(),
+            $"Desembolso confirmado de beca '{becaId}' (referencia '{referenciaId}').",
+            usuarioAutorId,
+            referenciaId,
+            fechaEfectiva,
+            correlacionEfectiva,
+            becaId);
+
+        _movimientosPresupuestarios.Add(movimiento);
+        ActualizarAuditoria(usuarioAutorId, fechaEfectiva);
+
+        return movimiento;
+    }
+
+    public MovimientoPresupuestario RegistrarSuspensionBeca(
+        Guid becaId,
+        Guid referenciaId,
+        string periodoAcademicoId,
+        decimal monto,
+        Guid usuarioAutorId,
+        DateTimeOffset? fechaMovimiento = null,
+        Guid? correlacionId = null)
+    {
+        ValidarParametrosMovimientoExterno(becaId, referenciaId, periodoAcademicoId, usuarioAutorId);
+
+        var montoRedondeado = decimal.Round(monto, 2, MidpointRounding.AwayFromZero);
+        if (montoRedondeado < 0.00m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(monto), "El monto de suspensión no puede ser negativo.");
+        }
+
+        if (CuposOcupados < 1)
+        {
+            throw new CupoComprometidoInsuficienteException(Id, CuposOcupados);
+        }
+
+        if (ComprometidoBecasActivas < montoRedondeado)
+        {
+            throw new SaldoComprometidoInsuficienteException(Id, montoRedondeado, ComprometidoBecasActivas);
+        }
+
+        var fechaEfectiva = (fechaMovimiento ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        var correlacionEfectiva = ResolverCorrelacion(correlacionId, fechaEfectiva);
+
+        ComprometidoBecasActivas = decimal.Round(
+            ComprometidoBecasActivas - montoRedondeado,
+            2,
+            MidpointRounding.AwayFromZero);
+        ComprometidoBecasSuspendidas = decimal.Round(
+            ComprometidoBecasSuspendidas + montoRedondeado,
+            2,
+            MidpointRounding.AwayFromZero);
+        CuposOcupados -= 1;
+        CuposSuspendidos += 1;
+
+        var movimiento = MovimientoPresupuestario.Crear(
+            Id,
+            TipoMovimientoPresupuestario.SuspensionBeca,
+            montoRedondeado,
+            periodoAcademicoId.Trim(),
+            $"Suspensión temporal de beca '{becaId}' (referencia '{referenciaId}').",
+            usuarioAutorId,
+            referenciaId,
+            fechaEfectiva,
+            correlacionEfectiva,
+            becaId);
+
+        _movimientosPresupuestarios.Add(movimiento);
+        ActualizarAuditoria(usuarioAutorId, fechaEfectiva);
+
+        return movimiento;
+    }
+
+    public MovimientoPresupuestario RegistrarReanudacionBeca(
+        Guid becaId,
+        Guid referenciaId,
+        string periodoAcademicoId,
+        decimal monto,
+        Guid usuarioAutorId,
+        DateTimeOffset? fechaMovimiento = null,
+        Guid? correlacionId = null)
+    {
+        ValidarParametrosMovimientoExterno(becaId, referenciaId, periodoAcademicoId, usuarioAutorId);
+
+        var montoRedondeado = decimal.Round(monto, 2, MidpointRounding.AwayFromZero);
+        if (montoRedondeado < 0.00m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(monto), "El monto de reanudación no puede ser negativo.");
+        }
+
+        if (CuposSuspendidos < 1)
+        {
+            throw new CupoSuspendidoInsuficienteException(Id, CuposSuspendidos);
+        }
+
+        if (ComprometidoBecasSuspendidas < montoRedondeado)
+        {
+            throw new SaldoSuspendidoInsuficienteException(Id, montoRedondeado, ComprometidoBecasSuspendidas);
+        }
+
+        var fechaEfectiva = (fechaMovimiento ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        var correlacionEfectiva = ResolverCorrelacion(correlacionId, fechaEfectiva);
+
+        ComprometidoBecasSuspendidas = decimal.Round(
+            ComprometidoBecasSuspendidas - montoRedondeado,
+            2,
+            MidpointRounding.AwayFromZero);
+        ComprometidoBecasActivas = decimal.Round(
+            ComprometidoBecasActivas + montoRedondeado,
+            2,
+            MidpointRounding.AwayFromZero);
+        CuposSuspendidos -= 1;
+        CuposOcupados += 1;
+
+        var movimiento = MovimientoPresupuestario.Crear(
+            Id,
+            TipoMovimientoPresupuestario.ReanudacionBeca,
+            montoRedondeado,
+            periodoAcademicoId.Trim(),
+            $"Reanudación de beca '{becaId}' (referencia '{referenciaId}').",
+            usuarioAutorId,
+            referenciaId,
+            fechaEfectiva,
+            correlacionEfectiva,
+            becaId);
+
+        _movimientosPresupuestarios.Add(movimiento);
+        ActualizarAuditoria(usuarioAutorId, fechaEfectiva);
+
+        return movimiento;
+    }
+
+    public MovimientoPresupuestario RegistrarRevocacionBeca(
+        Guid becaId,
+        Guid referenciaId,
+        string periodoAcademicoId,
+        decimal monto,
+        bool desdeBolsaSuspendida,
+        Guid usuarioAutorId,
+        DateTimeOffset? fechaMovimiento = null,
+        Guid? correlacionId = null)
+    {
+        ValidarParametrosMovimientoExterno(becaId, referenciaId, periodoAcademicoId, usuarioAutorId);
+
+        var montoRedondeado = decimal.Round(monto, 2, MidpointRounding.AwayFromZero);
+        if (montoRedondeado < 0.00m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(monto), "El monto de revocación no puede ser negativo.");
+        }
+
+        if (desdeBolsaSuspendida)
+        {
+            if (CuposSuspendidos < 1)
+            {
+                throw new CupoSuspendidoInsuficienteException(Id, CuposSuspendidos);
+            }
+
+            if (ComprometidoBecasSuspendidas < montoRedondeado)
+            {
+                throw new SaldoSuspendidoInsuficienteException(Id, montoRedondeado, ComprometidoBecasSuspendidas);
+            }
+
+            ComprometidoBecasSuspendidas = decimal.Round(
+                ComprometidoBecasSuspendidas - montoRedondeado,
+                2,
+                MidpointRounding.AwayFromZero);
+            CuposSuspendidos -= 1;
+        }
+        else
+        {
+            if (CuposOcupados < 1)
+            {
+                throw new CupoComprometidoInsuficienteException(Id, CuposOcupados);
+            }
+
+            if (ComprometidoBecasActivas < montoRedondeado)
+            {
+                throw new SaldoComprometidoInsuficienteException(Id, montoRedondeado, ComprometidoBecasActivas);
+            }
+
+            ComprometidoBecasActivas = decimal.Round(
+                ComprometidoBecasActivas - montoRedondeado,
+                2,
+                MidpointRounding.AwayFromZero);
+            CuposOcupados -= 1;
+        }
+
+        var fechaEfectiva = (fechaMovimiento ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        var correlacionEfectiva = ResolverCorrelacion(correlacionId, fechaEfectiva);
+
+        var bolsaOrigen = desdeBolsaSuspendida ? "suspendida" : "activa";
+        var movimiento = MovimientoPresupuestario.Crear(
+            Id,
+            TipoMovimientoPresupuestario.RevocacionBeca,
+            montoRedondeado,
+            periodoAcademicoId.Trim(),
+            $"Revocación definitiva de beca '{becaId}' desde bolsa {bolsaOrigen} (referencia '{referenciaId}').",
+            usuarioAutorId,
+            referenciaId,
+            fechaEfectiva,
+            correlacionEfectiva,
+            becaId);
+
+        _movimientosPresupuestarios.Add(movimiento);
+        ActualizarAuditoria(usuarioAutorId, fechaEfectiva);
+
+        return movimiento;
+    }
+
+    public (ReservaPresupuestaria Reserva, MovimientoPresupuestario Movimiento)? ExpirarReservaPendiente(
+        Guid reservaId,
+        Guid usuarioSistemaId,
+        DateTimeOffset fechaExpiracion,
+        Guid? correlacionId = null)
+    {
+        if (reservaId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador de la reserva es obligatorio.", nameof(reservaId));
+        }
+
+        if (usuarioSistemaId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del usuario de sistema es obligatorio.", nameof(usuarioSistemaId));
+        }
+
+        var reserva = _reservasPresupuestarias.SingleOrDefault(item => item.Id == reservaId);
+        if (reserva is null)
+        {
+            return null;
+        }
+
+        var fechaEfectiva = fechaExpiracion.ToUniversalTime();
+        if (reserva.Estado != EstadoReservaPresupuestaria.Reservada || reserva.ExpiraEn > fechaEfectiva)
+        {
+            return null;
+        }
+
+        if (PresupuestoReservado < reserva.Monto || CuposReservados < reserva.Cupos)
+        {
+            throw new InvalidOperationException(
+                $"Los acumuladores reservados del programa '{Id}' son insuficientes para expirar la reserva '{reserva.Id}'.");
+        }
+
+        var correlacionEfectiva = ResolverCorrelacion(correlacionId, fechaEfectiva);
+        reserva.ExpirarPorTtl(usuarioSistemaId, fechaEfectiva);
+
+        PresupuestoReservado = decimal.Round(
+            PresupuestoReservado - reserva.Monto,
+            2,
+            MidpointRounding.AwayFromZero);
+        CuposReservados -= reserva.Cupos;
+
+        var movimiento = MovimientoPresupuestario.Crear(
+            Id,
+            TipoMovimientoPresupuestario.ExpiracionReserva,
+            reserva.Monto,
+            reserva.PeriodoAcademicoId,
+            $"Expiración automática por TTL de reserva '{reserva.Id}' (referencia '{reserva.ReferenciaExternaId}').",
+            usuarioSistemaId,
+            reserva.ReferenciaExternaId,
+            fechaEfectiva,
+            correlacionEfectiva);
+
+        _movimientosPresupuestarios.Add(movimiento);
+        ActualizarAuditoria(usuarioSistemaId, fechaEfectiva);
+
+        RegistrarEventoDominio(new ReservaPresupuestoLiberadaDominioEvent(
+            Id,
+            reserva.Id,
+            reserva.ReferenciaExternaId,
+            reserva.PeriodoAcademicoId,
+            reserva.Monto,
+            reserva.MotivoLiberacion!,
+            PresupuestoDisponible,
+            CuposDisponibles,
+            correlacionEfectiva,
+            fechaEfectiva));
+
+        return (reserva, movimiento);
+    }
+
+    private static void ValidarParametrosMovimientoExterno(
+        Guid becaId,
+        Guid referenciaId,
+        string periodoAcademicoId,
+        Guid usuarioAutorId)
+    {
+        if (becaId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador de la beca es obligatorio.", nameof(becaId));
+        }
+
+        if (referenciaId == Guid.Empty)
+        {
+            throw new ArgumentException("La referencia externa del movimiento es obligatoria.", nameof(referenciaId));
+        }
+
+        if (string.IsNullOrWhiteSpace(periodoAcademicoId))
+        {
+            throw new ArgumentException("El período académico es obligatorio.", nameof(periodoAcademicoId));
+        }
+
+        if (usuarioAutorId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del usuario autor es obligatorio.", nameof(usuarioAutorId));
+        }
+    }
+
+    private static Guid ResolverCorrelacion(Guid? correlacionId, DateTimeOffset fechaEfectiva)
+        => correlacionId.HasValue && correlacionId.Value != Guid.Empty
+            ? correlacionId.Value
+            : UuidV7.Nuevo(fechaEfectiva);
 }

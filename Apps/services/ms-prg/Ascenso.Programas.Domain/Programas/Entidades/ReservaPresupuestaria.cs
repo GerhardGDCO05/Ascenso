@@ -237,4 +237,27 @@ public sealed class ReservaPresupuestaria : EntidadAuditable<Guid>
         FechaResolucion = fechaUtc;
         ActualizarAuditoria(usuarioModificacionId, fechaUtc);
     }
+
+    internal void ExpirarPorTtl(Guid usuarioSistemaId, DateTimeOffset fechaExpiracion)
+    {
+        if (Estado != EstadoReservaPresupuestaria.Reservada)
+        {
+            throw new TransicionEstadoReservaInvalidaException(
+                Id,
+                Estado,
+                EstadoReservaPresupuestaria.Liberada);
+        }
+
+        var fechaUtc = fechaExpiracion.ToUniversalTime();
+        if (ExpiraEn > fechaUtc)
+        {
+            throw new InvalidOperationException(
+                $"La reserva '{Id}' aún no ha vencido (expira en '{ExpiraEn:O}').");
+        }
+
+        Estado = EstadoReservaPresupuestaria.Liberada;
+        MotivoLiberacion = "EXPIRACION_AUTOMATICA_TTL";
+        FechaResolucion = fechaUtc;
+        ActualizarAuditoria(usuarioSistemaId, fechaUtc);
+    }
 }

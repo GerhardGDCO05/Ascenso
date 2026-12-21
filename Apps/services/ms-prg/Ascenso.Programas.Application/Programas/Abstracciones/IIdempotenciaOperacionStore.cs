@@ -26,7 +26,7 @@ public interface IIdempotenciaOperacionStore
 
 public static class HuellaIdempotencia
 {
-    public const int LongitudMaximaClave = 128;
+    public const int LongitudMaximaClave = 200;
 
     public static string NormalizarClave(string? clave)
     {
@@ -40,6 +40,12 @@ public static class HuellaIdempotencia
         {
             throw new IdempotencyKeyRequeridaException(
                 $"El encabezado 'Idempotency-Key' no puede superar los {LongitudMaximaClave} caracteres.");
+        }
+
+        if (normalizada.Any(char.IsControl))
+        {
+            throw new IdempotencyKeyRequeridaException(
+                "El encabezado 'Idempotency-Key' no puede contener caracteres de control.");
         }
 
         return normalizada;

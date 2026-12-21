@@ -280,16 +280,17 @@ public sealed class ConvocatoriasApiIntegrationTests : IClassFixture<Convocatori
         _fixture.ConfigurarPeriodoVigente(periodoId);
 
         using var cliente = _fixture.CrearCliente();
+        var fechaApertura = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30));
         var solicitudCrear = new CrearConvocatoriaRequest(
             programaId,
             periodoId.ToString("D"),
             $"HU31-{Guid.NewGuid():N}"[..16],
             "Convocatoria HU 3.1 API",
-            new DateOnly(2026, 12, 10),
-            new DateOnly(2026, 12, 20),
-            new DateOnly(2026, 12, 22),
-            new DateOnly(2026, 12, 23),
-            new DateOnly(2026, 12, 30),
+            fechaApertura,
+            fechaApertura.AddDays(10),
+            fechaApertura.AddDays(12),
+            fechaApertura.AddDays(13),
+            fechaApertura.AddDays(20),
             true,
             3,
             new CriteriosElegibilidadCicloDto(15.00m, 17, 35, 1200.00m, [universidadId], [carreraId]),
@@ -554,6 +555,8 @@ public sealed class ConvocatoriasApiFixture : IAsyncLifetime
         EstablecerVariableEntorno("ServiciosExternos__PeriodoAcademico__UrlBase", urlPeriodos);
         EstablecerVariableEntorno("Hangfire__Habilitado", "true");
         EstablecerVariableEntorno("Hangfire__IntervaloCierre", "*/1 * * * *");
+        EstablecerVariableEntorno("Hangfire__IntervaloExpiracionReservas", "*/1 * * * *");
+        EstablecerVariableEntorno("Mensajeria__Transporte", "InMemory");
 
         try
         {
@@ -568,7 +571,9 @@ public sealed class ConvocatoriasApiFixture : IAsyncLifetime
                         ["Keycloak:RequireHttpsMetadata"] = "false",
                         ["ServiciosExternos:PeriodoAcademico:UrlBase"] = urlPeriodos,
                         ["Hangfire:Habilitado"] = "true",
-                        ["Hangfire:IntervaloCierre"] = "*/1 * * * *"
+                        ["Hangfire:IntervaloCierre"] = "*/1 * * * *",
+                        ["Hangfire:IntervaloExpiracionReservas"] = "*/1 * * * *",
+                        ["Mensajeria:Transporte"] = "InMemory"
                     }));
 
                 builder.ConfigureTestServices(servicios =>
