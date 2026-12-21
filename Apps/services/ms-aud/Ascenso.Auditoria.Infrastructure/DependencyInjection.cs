@@ -10,7 +10,9 @@ using Ascenso.Auditoria.Application.Historial.Consultas.BuscarBecarios;
 using Ascenso.Auditoria.Application.Historial.Consultas.ObtenerHistorialIntegral;
 using Ascenso.Auditoria.Application.Historial.Consultas.ObtenerMiHistorial;
 using Ascenso.Auditoria.Application.Historial.Puertos;
+using Ascenso.Auditoria.Application.Reportes.Comandos.ExportarReporteImpacto;
 using Ascenso.Auditoria.Application.Reportes.Comandos.RegistrarHechoReporte;
+using Ascenso.Auditoria.Application.Reportes.Consultas.ObtenerExportacion;
 using Ascenso.Auditoria.Application.Reportes.Consultas.ObtenerPanelInstitucional;
 using Ascenso.Auditoria.Application.Reportes.Consultas.ObtenerReporteImpactoDonante;
 using Ascenso.Auditoria.Application.Reportes.Puertos;
@@ -66,6 +68,10 @@ public static class DependencyInjection
         services.AddScoped<RevocarConsentimientoCommandHandler>();
         services.AddScoped<ObtenerMisConsentimientosQueryHandler>();
         services.AddScoped<ObtenerReporteImpactoDonanteQueryHandler>();
+        services.AddScoped<IExportacionReporteRepository, ExportacionReporteRepository>();
+        services.AddSingleton<IGeneradorDocumentoImpacto, GeneradorDocumentoImpacto>();
+        services.AddScoped<ExportarReporteImpactoCommandHandler>();
+        services.AddScoped<ObtenerExportacionQueryHandler>();
         services.AddSingleton(TimeProvider.System);
         services.AgregarReporteriaAislada(cadenaConexion, opcionesReporteria ?? new OpcionesReporteria());
 
