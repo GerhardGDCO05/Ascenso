@@ -8,7 +8,7 @@ namespace Ascenso.Auditoria.IntegrationTests.Api;
 
 /// <summary>
 /// Esquema de autenticación para pruebas: toma el usuario, los roles y los permisos
-/// de cabeceras HTTP. Sin la cabecera <c>X-Usuario</c> la petición no se autentica.
+/// de cabeceras HTTP (<c>X-Amr</c> simula el claim de segundo factor). Sin la cabecera <c>X-Usuario</c> la petición no se autentica.
 /// </summary>
 public sealed class AutenticacionDePrueba : AuthenticationHandler<AuthenticationSchemeOptions>
 {
@@ -17,6 +17,7 @@ public sealed class AutenticacionDePrueba : AuthenticationHandler<Authentication
     public const string CabeceraRoles = "X-Roles";
     public const string CabeceraPermisos = "X-Permisos";
     public const string CabeceraPostulante = "X-Postulante";
+    public const string CabeceraAmr = "X-Amr";
 
     public AutenticacionDePrueba(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -39,6 +40,11 @@ public sealed class AutenticacionDePrueba : AuthenticationHandler<Authentication
         if (Request.Headers.TryGetValue(CabeceraPostulante, out var postulante))
         {
             claims.Add(new Claim("postulante_id", postulante.ToString()));
+        }
+
+        if (Request.Headers.TryGetValue(CabeceraAmr, out var amr))
+        {
+            claims.Add(new Claim("amr", amr.ToString()));
         }
 
         var identidad = new ClaimsIdentity(claims, Esquema, "preferred_username", "roles");
