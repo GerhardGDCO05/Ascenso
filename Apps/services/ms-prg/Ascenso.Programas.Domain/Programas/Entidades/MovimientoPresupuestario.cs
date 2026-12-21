@@ -19,6 +19,7 @@ public sealed class MovimientoPresupuestario : EntidadInmutable
         decimal monto,
         string moneda,
         Guid? referenciaExternaId,
+        Guid? becaId,
         string periodoAcademicoId,
         string descripcion,
         DateTimeOffset fechaMovimiento,
@@ -32,6 +33,7 @@ public sealed class MovimientoPresupuestario : EntidadInmutable
         Monto = monto;
         Moneda = moneda;
         ReferenciaExternaId = referenciaExternaId;
+        BecaId = becaId;
         PeriodoAcademicoId = periodoAcademicoId;
         Descripcion = descripcion;
         FechaMovimiento = fechaMovimiento;
@@ -46,6 +48,8 @@ public sealed class MovimientoPresupuestario : EntidadInmutable
     public string Moneda { get; private set; } = "USD";
 
     public Guid? ReferenciaExternaId { get; private set; }
+
+    public Guid? BecaId { get; private set; }
 
     public string PeriodoAcademicoId { get; private set; } = string.Empty;
 
@@ -62,11 +66,17 @@ public sealed class MovimientoPresupuestario : EntidadInmutable
         Guid usuarioAutorId,
         Guid? referenciaExternaId = null,
         DateTimeOffset? fechaMovimiento = null,
-        Guid? correlacionId = null)
+        Guid? correlacionId = null,
+        Guid? becaId = null)
     {
         if (programaBecaId == Guid.Empty)
         {
             throw new ArgumentException("El identificador del programa es obligatorio.", nameof(programaBecaId));
+        }
+
+        if (becaId.HasValue && becaId.Value == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador de la beca no puede ser vacío.", nameof(becaId));
         }
 
         if (!Enum.IsDefined(tipoMovimiento))
@@ -74,10 +84,17 @@ public sealed class MovimientoPresupuestario : EntidadInmutable
             throw new ArgumentOutOfRangeException(nameof(tipoMovimiento), "El tipo de movimiento presupuestario no es válido.");
         }
 
+        var permiteMontoCero = tipoMovimiento is TipoMovimientoPresupuestario.CierrePeriodo
+            or TipoMovimientoPresupuestario.SuspensionBeca
+            or TipoMovimientoPresupuestario.ReanudacionBeca
+            or TipoMovimientoPresupuestario.RevocacionBeca;
+
         var montoRedondeado = decimal.Round(monto, 2, MidpointRounding.AwayFromZero);
-        if (montoRedondeado < 0.00m || (tipoMovimiento != TipoMovimientoPresupuestario.CierrePeriodo && montoRedondeado <= 0.00m))
+        if (montoRedondeado < 0.00m || (!permiteMontoCero && montoRedondeado <= 0.00m))
         {
-            throw new ArgumentOutOfRangeException(nameof(monto), "El monto del movimiento presupuestario debe ser mayor que cero (o mayor o igual a cero en cierre de período).");
+            throw new ArgumentOutOfRangeException(
+                nameof(monto),
+                "El monto del movimiento presupuestario debe ser mayor que cero (o mayor o igual a cero en cierre de período, suspensión, reanudación o revocación).");
         }
 
         if (string.IsNullOrWhiteSpace(periodoAcademicoId))
@@ -107,6 +124,7 @@ public sealed class MovimientoPresupuestario : EntidadInmutable
             montoRedondeado,
             "USD",
             referenciaExternaId,
+            becaId,
             periodoAcademicoId.Trim(),
             descripcion.Trim(),
             fechaUtc,

@@ -21,7 +21,7 @@ internal sealed class RegistroIdempotenciaConfiguracion : IEntityTypeConfigurati
 
         builder.Property(registro => registro.ClaveIdempotencia)
             .HasColumnName("clave_idempotencia")
-            .HasMaxLength(128)
+            .HasMaxLength(200)
             .IsRequired();
 
         builder.Property(registro => registro.Operacion)

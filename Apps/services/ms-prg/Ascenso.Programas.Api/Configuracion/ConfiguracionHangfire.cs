@@ -10,6 +10,7 @@ namespace Ascenso.Programas.Api.Configuracion;
 public static class ConfiguracionHangfire
 {
     public const string IdJobCierre = "cerrar-convocatorias-vencidas";
+    public const string IdJobExpiracionReservas = "expirar-reservas-pendientes";
 
     public static IServiceCollection AgregarHangfireProgramas(
         this IServiceCollection services,
@@ -46,14 +47,21 @@ public static class ConfiguracionHangfire
         }
 
         var intervalo = app.Configuration["Hangfire:IntervaloCierre"] ?? Cron.Minutely();
+        var intervaloExpiracion = app.Configuration["Hangfire:IntervaloExpiracionReservas"] ?? Cron.Minutely();
 
-        app.Services
-            .GetRequiredService<IRecurringJobManager>()
-            .AddOrUpdate<CerrarConvocatoriasVencidasJob>(
-                IdJobCierre,
-                trabajo => trabajo.EjecutarAsync(CancellationToken.None),
-                intervalo,
-                new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+        var gestorTrabajos = app.Services.GetRequiredService<IRecurringJobManager>();
+
+        gestorTrabajos.AddOrUpdate<CerrarConvocatoriasVencidasJob>(
+            IdJobCierre,
+            trabajo => trabajo.EjecutarAsync(CancellationToken.None),
+            intervalo,
+            new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+
+        gestorTrabajos.AddOrUpdate<ExpirarReservasPendientesJob>(
+            IdJobExpiracionReservas,
+            trabajo => trabajo.EjecutarAsync(CancellationToken.None),
+            intervaloExpiracion,
+            new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
 
         return app;
     }

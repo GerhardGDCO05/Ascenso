@@ -372,6 +372,7 @@ public sealed class ModeloPersistenciaProgramasTests
         idempotencia.GetTableName().Should().Be("idempotencia_operaciones");
         idempotencia.FindProperty(nameof(RegistroIdempotencia.Id))!.ValueGenerated.Should().Be(ValueGenerated.Never);
         idempotencia.FindProperty(nameof(RegistroIdempotencia.RespuestaJson))!.GetColumnType().Should().Be("jsonb");
+        idempotencia.FindProperty(nameof(RegistroIdempotencia.ClaveIdempotencia))!.GetMaxLength().Should().Be(200);
         idempotencia.GetIndexes()
             .Should().Contain(indice => indice.IsUnique
                 && indice.GetDatabaseName() == "ux_idempotencia_operaciones_clave_operacion");
@@ -382,26 +383,55 @@ public sealed class ModeloPersistenciaProgramasTests
         comprometidoActivas!.GetColumnName().Should().Be("comprometido_becas_activas");
         comprometidoActivas.GetPrecision().Should().Be(18);
         comprometidoActivas.GetScale().Should().Be(2);
+
+        var comprometidoSuspendidas = programa.FindProperty(nameof(ProgramaBeca.ComprometidoBecasSuspendidas));
+        comprometidoSuspendidas.Should().NotBeNull();
+        comprometidoSuspendidas!.GetColumnName().Should().Be("comprometido_becas_suspendidas");
+        comprometidoSuspendidas.GetPrecision().Should().Be(18);
+        comprometidoSuspendidas.GetScale().Should().Be(2);
+
+        var cuposSuspendidos = programa.FindProperty(nameof(ProgramaBeca.CuposSuspendidos));
+        cuposSuspendidos.Should().NotBeNull();
+        cuposSuspendidos!.GetColumnName().Should().Be("cupos_suspendidos");
+
         programa.GetCheckConstraints().Select(restriccion => restriccion.Name)
             .Should().Contain([
                 "ck_programa_beca_comprometido_activas_no_negativo",
+                "ck_programa_beca_comprometido_suspendidas_no_negativo",
+                "ck_programa_beca_cupos_suspendidos_no_negativo",
+                "ck_programa_beca_cupos_dentro_de_limite",
                 "ck_programa_beca_presupuesto_dentro_de_limite"
             ]);
+        programa.GetCheckConstraints()
+            .Single(restriccion => restriccion.Name == "ck_programa_beca_presupuesto_dentro_de_limite")
+            .Sql.Should().Contain("comprometido_becas_suspendidas");
+        programa.GetCheckConstraints()
+            .Single(restriccion => restriccion.Name == "ck_programa_beca_cupos_dentro_de_limite")
+            .Sql.Should().Contain("cupos_suspendidos");
 
         var reserva = modelo.FindEntityType(typeof(ReservaPresupuestaria))!;
         reserva.FindProperty(nameof(ReservaPresupuestaria.TipoReserva))!.GetColumnName().Should().Be("tipo_reserva");
         reserva.FindProperty(nameof(ReservaPresupuestaria.Cupos))!.GetColumnName().Should().Be("cupos");
         reserva.FindProperty(nameof(ReservaPresupuestaria.ExpiraEn))!.GetColumnType().Should().Be("timestamptz");
+        reserva.GetIndexes()
+            .Should().Contain(indice => indice.GetDatabaseName() == "ix_reservas_presupuestarias_estado_expira_en");
         reserva.GetCheckConstraints()
             .Single(restriccion => restriccion.Name == "ck_reserva_presupuestaria_estado_valido")
             .Sql.Should().Contain("ACTIVADA");
 
         var movimiento = modelo.FindEntityType(typeof(MovimientoPresupuestario))!;
+        movimiento.FindProperty(nameof(MovimientoPresupuestario.BecaId))!.GetColumnName().Should().Be("beca_id");
+        movimiento.GetIndexes()
+            .Should().Contain(indice => indice.GetDatabaseName() == "ix_movimiento_presupuestario_programa_beca");
         var sqlTipoMovimiento = movimiento.GetCheckConstraints()
             .Single(restriccion => restriccion.Name == "ck_movimiento_presupuestario_tipo_valido")
             .Sql;
         sqlTipoMovimiento.Should().Contain("CONFIRMACION_RESERVA");
         sqlTipoMovimiento.Should().Contain("ACTIVACION_BECA");
+        sqlTipoMovimiento.Should().Contain("SUSPENSION_BECA");
+        sqlTipoMovimiento.Should().Contain("REANUDACION_BECA");
+        sqlTipoMovimiento.Should().Contain("REVOCACION_BECA");
+        sqlTipoMovimiento.Should().Contain("EXPIRACION_RESERVA");
     }
 
     private static IProperty ObtenerPropiedad(

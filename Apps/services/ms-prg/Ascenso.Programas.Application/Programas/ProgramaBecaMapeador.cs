@@ -69,7 +69,10 @@ internal static class ProgramaBecaMapeador
             programa.CuposReservados,
             programa.CuposOcupados,
             programa.CuposDisponibles,
-            programa.FechaUltimaModificacion);
+            programa.FechaUltimaModificacion,
+            programa.ComprometidoBecasActivas,
+            programa.ComprometidoBecasSuspendidas,
+            programa.CuposSuspendidos);
 
     public static MovimientoPresupuestarioResponse AMovimientoResponse(MovimientoPresupuestario movimiento)
         => new(

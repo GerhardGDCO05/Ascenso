@@ -20,14 +20,16 @@ internal sealed class ProgramaBecaConfiguracion : IEntityTypeConfiguration<Progr
             tabla.HasCheckConstraint("ck_programa_beca_cupo_positivo", "cupo_total > 0");
             tabla.HasCheckConstraint("ck_programa_beca_cupos_reservados_no_negativo", "cupos_reservados >= 0");
             tabla.HasCheckConstraint("ck_programa_beca_cupos_ocupados_no_negativo", "cupos_ocupados >= 0");
-            tabla.HasCheckConstraint("ck_programa_beca_cupos_dentro_de_limite", "cupos_reservados + cupos_ocupados <= cupo_total");
+            tabla.HasCheckConstraint("ck_programa_beca_cupos_suspendidos_no_negativo", "cupos_suspendidos >= 0");
+            tabla.HasCheckConstraint("ck_programa_beca_cupos_dentro_de_limite", "cupos_reservados + cupos_ocupados + cupos_suspendidos <= cupo_total");
             tabla.HasCheckConstraint("ck_programa_beca_duracion_positiva", "duracion_periodos > 0");
             tabla.HasCheckConstraint("ck_programa_beca_fechas_vigencia", "vigencia_hasta > vigencia_desde");
             tabla.HasCheckConstraint("ck_programa_beca_presupuesto_no_negativo", "presupuesto_total_asignado >= 0");
             tabla.HasCheckConstraint("ck_programa_beca_presupuesto_reservado_no_negativo", "presupuesto_reservado >= 0");
             tabla.HasCheckConstraint("ck_programa_beca_comprometido_activas_no_negativo", "comprometido_becas_activas >= 0");
+            tabla.HasCheckConstraint("ck_programa_beca_comprometido_suspendidas_no_negativo", "comprometido_becas_suspendidas >= 0");
             tabla.HasCheckConstraint("ck_programa_beca_presupuesto_ejecutado_no_negativo", "presupuesto_ejecutado >= 0");
-            tabla.HasCheckConstraint("ck_programa_beca_presupuesto_dentro_de_limite", "presupuesto_reservado + comprometido_becas_activas + presupuesto_ejecutado <= presupuesto_total_asignado");
+            tabla.HasCheckConstraint("ck_programa_beca_presupuesto_dentro_de_limite", "presupuesto_reservado + comprometido_becas_activas + comprometido_becas_suspendidas + presupuesto_ejecutado <= presupuesto_total_asignado");
         });
 
         builder.HasKey(programa => programa.Id).HasName("pk_programas_beca");
@@ -87,6 +89,11 @@ internal sealed class ProgramaBecaConfiguracion : IEntityTypeConfiguration<Progr
             .HasColumnName("cupos_ocupados")
             .IsRequired();
 
+        builder.Property(programa => programa.CuposSuspendidos)
+            .HasColumnName("cupos_suspendidos")
+            .HasDefaultValue(0)
+            .IsRequired();
+
         builder.Property(programa => programa.DuracionPeriodos)
             .HasColumnName("duracion_periodos")
             .IsRequired();
@@ -128,6 +135,11 @@ internal sealed class ProgramaBecaConfiguracion : IEntityTypeConfiguration<Progr
 
         builder.Property(programa => programa.ComprometidoBecasActivas)
             .ComoDinero("comprometido_becas_activas")
+            .HasDefaultValue(0.00m)
+            .IsRequired();
+
+        builder.Property(programa => programa.ComprometidoBecasSuspendidas)
+            .ComoDinero("comprometido_becas_suspendidas")
             .HasDefaultValue(0.00m)
             .IsRequired();
 

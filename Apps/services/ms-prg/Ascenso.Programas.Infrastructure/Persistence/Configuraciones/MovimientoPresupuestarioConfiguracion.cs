@@ -49,6 +49,10 @@ internal sealed class MovimientoPresupuestarioConfiguracion : IEntityTypeConfigu
             .HasColumnName("referencia_externa_id")
             .HasColumnType("uuid");
 
+        builder.Property(movimiento => movimiento.BecaId)
+            .HasColumnName("beca_id")
+            .HasColumnType("uuid");
+
         builder.Property(movimiento => movimiento.PeriodoAcademicoId)
             .HasColumnName("periodo_academico_id")
             .HasMaxLength(40)
@@ -85,5 +89,10 @@ internal sealed class MovimientoPresupuestarioConfiguracion : IEntityTypeConfigu
 
         builder.HasIndex(movimiento => new { movimiento.ProgramaBecaId, movimiento.PeriodoAcademicoId })
             .HasDatabaseName("ix_movimiento_presupuestario_programa_periodo");
+
+        builder.HasIndex(movimiento => new { movimiento.ProgramaBecaId, movimiento.BecaId, movimiento.FechaMovimiento })
+            .IsDescending(false, false, true)
+            .HasFilter("beca_id IS NOT NULL")
+            .HasDatabaseName("ix_movimiento_presupuestario_programa_beca");
     }
 }
