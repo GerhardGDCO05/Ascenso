@@ -20,6 +20,8 @@ public sealed class AuditoriaDbContext : DbContext
 
     public DbSet<EventoHistorialBecario> EventosHistorialBecario => Set<EventoHistorialBecario>();
 
+    public DbSet<RegistroAccesoConsulta> RegistrosAccesoConsulta => Set<RegistroAccesoConsulta>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

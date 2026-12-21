@@ -3,6 +3,8 @@ using Ascenso.Auditoria.Application.Auditoria.Consultas.ObtenerRegistrosAuditori
 using Ascenso.Auditoria.Application.Auditoria.Consultas.VerificarIntegridadCadena;
 using Ascenso.Auditoria.Application.Auditoria.Puertos;
 using Ascenso.Auditoria.Application.Historial.Comandos.RegistrarHechoHistorial;
+using Ascenso.Auditoria.Application.Historial.Consultas.BuscarBecarios;
+using Ascenso.Auditoria.Application.Historial.Consultas.ObtenerHistorialIntegral;
 using Ascenso.Auditoria.Application.Historial.Consultas.ObtenerMiHistorial;
 using Ascenso.Auditoria.Application.Historial.Puertos;
 using Ascenso.Auditoria.Domain.Excepciones;
@@ -43,6 +45,9 @@ public static class DependencyInjection
         services.AddScoped<IHistorialBecarioLectura, HistorialBecarioLectura>();
         services.AddScoped<RegistrarHechoHistorialCommandHandler>();
         services.AddScoped<ObtenerMiHistorialQueryHandler>();
+        services.AddScoped<IRegistroAccesoConsultaRepository, RegistroAccesoConsultaRepository>();
+        services.AddScoped<ObtenerHistorialIntegralQueryHandler>();
+        services.AddScoped<BuscarBecariosQueryHandler>();
         services.AddSingleton(TimeProvider.System);
 
         return services;

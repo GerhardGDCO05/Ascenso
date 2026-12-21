@@ -11,4 +11,15 @@ public static class PoliticasHistorial
 
     /// <summary>HU-28A: consultar el historial propio (asignado por defecto a <c>BECARIO</c>).</summary>
     public const string LeerPropio = "historial:leer_propio";
+
+    /// <summary>
+    /// HU-28B: consultar el historial de cualquier persona (asignado por defecto a
+    /// <c>COORDINADOR_PROGRAMA</c>, <c>ADMIN_FINANCIERO</c> y <c>DIRECCION</c>).
+    /// </summary>
+    public const string Leer = "historial:leer";
+
+    /// <summary>Claim con el identificador del usuario en Keycloak.</summary>
+    public const string ClaimUsuario = "sub";
+
+    public const string ClaimRoles = "roles";
 }
