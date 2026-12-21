@@ -276,6 +276,60 @@ namespace Ascenso.Auditoria.Infrastructure.Persistence.Migrations
 
                     b.ToTable("evento_historial_becario", "audit");
                 });
+
+            modelBuilder.Entity("Ascenso.Auditoria.Domain.Historial.Agregados.RegistroAccesoConsulta", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CorrelacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correlacion_id");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_consulta");
+
+                    b.Property<string>("Filtros")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("filtros");
+
+                    b.Property<Guid?>("PostulanteConsultadoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("postulante_consultado_id");
+
+                    b.Property<string>("Recurso")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("recurso");
+
+                    b.Property<string>("RolesConsultor")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("roles_consultor");
+
+                    b.Property<Guid>("UsuarioAutorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("consultor_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FechaCreacion")
+                        .HasDatabaseName("ix_registro_acceso_consulta_fecha");
+
+                    b.HasIndex("PostulanteConsultadoId")
+                        .HasDatabaseName("ix_registro_acceso_consulta_postulante");
+
+                    b.HasIndex("UsuarioAutorId")
+                        .HasDatabaseName("ix_registro_acceso_consulta_consultor");
+
+                    b.ToTable("registro_acceso_consulta", "audit");
+                });
 #pragma warning restore 612, 618
         }
     }

@@ -17,4 +17,21 @@ public interface IHistorialBecarioLectura
         int pagina,
         int tamanoPagina,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Todas las becas de la persona, en cualquier programa y periodo, con su último estado.
+    /// </summary>
+    Task<IReadOnlyList<EstadoBecaDto>> ObtenerEstadosBecasAsync(
+        Guid postulanteEstudianteId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Becas de un programa y/o periodo con su último estado, paginadas.
+    /// </summary>
+    Task<PaginaResultado<EstadoBecaDto>> BuscarBecasAsync(
+        Guid? programaBecaId,
+        Guid? periodoAcademicoId,
+        int pagina,
+        int tamanoPagina,
+        CancellationToken cancellationToken = default);
 }
