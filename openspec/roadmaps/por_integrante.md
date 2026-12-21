@@ -93,3 +93,4 @@
   - [x] HU-35A: Registro automático e inmutable de bitácora de decisiones (2026-12-02)
   - [x] HU-35B: Búsqueda y auditoría de la bitácora por la Dirección (2026-12-20)
 - [ ] **RF-36**: Exportación de paquetes para auditorías externas (Microservicio AUD)
+  - [x] HU-36A: Parámetros de exportación para auditorías externas (2026-12-21)
