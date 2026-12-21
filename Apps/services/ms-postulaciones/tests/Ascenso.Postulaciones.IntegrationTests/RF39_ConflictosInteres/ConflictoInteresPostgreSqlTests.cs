@@ -684,7 +684,11 @@ public sealed class ConflictoInteresPostgreSqlTests
         });
 
         await using var contextoHandler = CrearContextoConInterceptor(interceptor);
-        var handler = CrearRegistrarHandler(contextoHandler, evaluadorA, ["MIEMBRO_COMITE"], _fechaBaseUtc.AddMinutes(30));
+        var handler = CrearRegistrarHandler(
+            contextoHandler,
+            evaluadorA,
+            [RegistrarConflictoInteresCommandHandler.PermisoEvaluacionesCalificar],
+            _fechaBaseUtc.AddMinutes(30));
 
         // Act
         var accion = () => handler.HandleAsync(new RegistrarConflictoInteresCommand(
@@ -725,8 +729,18 @@ public sealed class ConflictoInteresPostgreSqlTests
 
         // Act
         var resultados = await Task.WhenAll(
-            EjecutarRegistroEnScopeAsync(proveedor, coordinadorId, ["COORDINADOR_PROGRAMA"], postulacionId, "Declaración concurrente 1 del coordinador."),
-            EjecutarRegistroEnScopeAsync(proveedor, coordinadorId, ["COORDINADOR_PROGRAMA"], postulacionId, "Declaración concurrente 2 del coordinador."));
+            EjecutarRegistroEnScopeAsync(
+                proveedor,
+                coordinadorId,
+                [RegistrarConflictoInteresCommandHandler.PermisoComitesGestionar],
+                postulacionId,
+                "Declaración concurrente 1 del coordinador."),
+            EjecutarRegistroEnScopeAsync(
+                proveedor,
+                coordinadorId,
+                [RegistrarConflictoInteresCommandHandler.PermisoComitesGestionar],
+                postulacionId,
+                "Declaración concurrente 2 del coordinador."));
 
         // Assert
         resultados.Count(r => r.Exito).Should().Be(1);
@@ -764,14 +778,28 @@ public sealed class ConflictoInteresPostgreSqlTests
 
         // Act
         var resultados = await Task.WhenAll(
-            EjecutarRegistroEnScopeAsync(proveedor, evaluadorA, ["MIEMBRO_COMITE"], postulacionId, "Declaración simultánea del evaluador A por el suplente C."),
-            EjecutarRegistroEnScopeAsync(proveedor, evaluadorB, ["MIEMBRO_COMITE"], postulacionId, "Declaración simultánea del evaluador B por el suplente C."));
+            EjecutarRegistroEnScopeAsync(
+                proveedor,
+                evaluadorA,
+                [RegistrarConflictoInteresCommandHandler.PermisoEvaluacionesCalificar],
+                postulacionId,
+                "Declaración simultánea del evaluador A por el suplente C."),
+            EjecutarRegistroEnScopeAsync(
+                proveedor,
+                evaluadorB,
+                [RegistrarConflictoInteresCommandHandler.PermisoEvaluacionesCalificar],
+                postulacionId,
+                "Declaración simultánea del evaluador B por el suplente C."));
 
         var ganador = resultados.Single(r => r.Exito);
         var perdedor = resultados.Single(r => !r.Exito);
 
         await using var contextoReintento = _fixture.CrearContexto();
-        var handlerReintento = CrearRegistrarHandler(contextoReintento, perdedor.UsuarioId, ["MIEMBRO_COMITE"], _fechaBaseUtc.AddMinutes(25));
+        var handlerReintento = CrearRegistrarHandler(
+            contextoReintento,
+            perdedor.UsuarioId,
+            [RegistrarConflictoInteresCommandHandler.PermisoEvaluacionesCalificar],
+            _fechaBaseUtc.AddMinutes(25));
         var reintentoDto = await handlerReintento.HandleAsync(new RegistrarConflictoInteresCommand(
             postulacionId,
             "Reintento posterior de la declaración perdedora tras 409."));
@@ -1159,7 +1187,7 @@ public sealed class ConflictoInteresPostgreSqlTests
         EjecutarRegistroEnScopeAsync(
             IServiceProvider proveedor,
             Guid usuarioId,
-            string[] roles,
+            string[] permisos,
             Guid postulacionId,
             string motivo)
     {
@@ -1167,7 +1195,7 @@ public sealed class ConflictoInteresPostgreSqlTests
         var sp = scope.ServiceProvider;
         var handler = new RegistrarConflictoInteresCommandHandler(
             new UsuarioActualFijo(usuarioId),
-            new RolesUsuarioActualFijo(roles),
+            new PermisosUsuarioActualFijo(permisos),
             sp.GetRequiredService<IConflictoInteresRepository>(),
             sp.GetRequiredService<IConsultaContextoConflictoInteresRepository>(),
             sp.GetRequiredService<IAsignacionEvaluacionRepository>(),
@@ -1234,11 +1262,11 @@ public sealed class ConflictoInteresPostgreSqlTests
     private static RegistrarConflictoInteresCommandHandler CrearRegistrarHandler(
         PostulacionesDbContext contexto,
         Guid usuarioId,
-        string[] roles,
+        string[] permisos,
         DateTimeOffset instanteUtc)
         => new(
             new UsuarioActualFijo(usuarioId),
-            new RolesUsuarioActualFijo(roles),
+            new PermisosUsuarioActualFijo(permisos),
             new ConflictoInteresRepository(contexto),
             new ConsultaContextoConflictoInteresRepository(contexto),
             new AsignacionEvaluacionRepository(contexto),
@@ -1305,9 +1333,9 @@ public sealed class ConflictoInteresPostgreSqlTests
         public bool EstaAutenticado => true;
     }
 
-    private sealed class RolesUsuarioActualFijo(string[] rolesActivos) : IRolesUsuarioActual
+    private sealed class PermisosUsuarioActualFijo(string[] permisosActivos) : IPermisosUsuarioActual
     {
-        public bool TieneRol(string rol)
-            => rolesActivos.Any(r => string.Equals(r, rol, StringComparison.Ordinal));
+        public bool TienePermiso(string permiso)
+            => permisosActivos.Any(p => string.Equals(p, permiso, StringComparison.OrdinalIgnoreCase));
     }
 }

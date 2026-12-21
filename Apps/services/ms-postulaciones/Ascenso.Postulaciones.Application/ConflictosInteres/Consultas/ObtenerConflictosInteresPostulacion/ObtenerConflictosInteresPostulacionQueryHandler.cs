@@ -8,23 +8,21 @@ namespace Ascenso.Postulaciones.Application.ConflictosInteres.Consultas.ObtenerC
 
 public sealed class ObtenerConflictosInteresPostulacionQueryHandler
 {
-    public const string RolCoordinadorPrograma = "COORDINADOR_PROGRAMA";
-
-    public const string RolDireccion = "DIRECCION";
+    public const string PermisoConflictosInteresGestionar = "conflictos_interes:gestionar";
 
     private readonly IUsuarioActual _usuarioActual;
-    private readonly IRolesUsuarioActual _rolesUsuarioActual;
+    private readonly IPermisosUsuarioActual _permisosUsuarioActual;
     private readonly IConflictoInteresRepository _conflictoRepository;
     private readonly IValidator<ObtenerConflictosInteresPostulacionQuery> _validator;
 
     public ObtenerConflictosInteresPostulacionQueryHandler(
         IUsuarioActual usuarioActual,
-        IRolesUsuarioActual rolesUsuarioActual,
+        IPermisosUsuarioActual permisosUsuarioActual,
         IConflictoInteresRepository conflictoRepository,
         IValidator<ObtenerConflictosInteresPostulacionQuery> validator)
     {
         _usuarioActual = usuarioActual ?? throw new ArgumentNullException(nameof(usuarioActual));
-        _rolesUsuarioActual = rolesUsuarioActual ?? throw new ArgumentNullException(nameof(rolesUsuarioActual));
+        _permisosUsuarioActual = permisosUsuarioActual ?? throw new ArgumentNullException(nameof(permisosUsuarioActual));
         _conflictoRepository = conflictoRepository ?? throw new ArgumentNullException(nameof(conflictoRepository));
         _validator = validator ?? throw new ArgumentNullException(nameof(validator));
     }
@@ -42,8 +40,7 @@ public sealed class ObtenerConflictosInteresPostulacionQueryHandler
         var conflictos = await _conflictoRepository
             .ListarPorPostulacionAsync(query.PostulacionId, cancellationToken);
 
-        var puedeVerTodos = _rolesUsuarioActual.TieneRol(RolCoordinadorPrograma)
-            || _rolesUsuarioActual.TieneRol(RolDireccion);
+        var puedeVerTodos = _permisosUsuarioActual.TienePermiso(PermisoConflictosInteresGestionar);
 
         var visibles = puedeVerTodos
             ? conflictos

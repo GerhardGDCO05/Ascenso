@@ -186,7 +186,7 @@ public sealed class ListaEsperaPostgreSqlTests
             var relojResolver = new FakeTimeProvider(_fechaBaseUtc.AddMinutes(20));
             var resolverHandler = new ResolverCasoLimiteRankingCommandHandler(
                 new UsuarioActualFijo(coordinadorId),
-                new RolesUsuarioFijo("COORDINADOR_PROGRAMA"),
+                new PermisosUsuarioFijo(ResolverCasoLimiteRankingCommandHandler.PermisoEvaluacionesConsolidar),
                 new ConsultaJefaturaComiteRepository(contextoResolver),
                 new VerificadorConflictoInteresDecisor(contextoResolver),
                 new RankingConvocatoriaRepository(contextoResolver),
@@ -831,8 +831,8 @@ public sealed class ListaEsperaPostgreSqlTests
         public bool EstaAutenticado => true;
     }
 
-    private sealed class RolesUsuarioFijo(params string[] roles) : IRolesUsuarioActual
+    private sealed class PermisosUsuarioFijo(params string[] permisos) : IPermisosUsuarioActual
     {
-        public bool TieneRol(string rol) => roles.Contains(rol, StringComparer.OrdinalIgnoreCase);
+        public bool TienePermiso(string permiso) => permisos.Contains(permiso, StringComparer.OrdinalIgnoreCase);
     }
 }

@@ -41,7 +41,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ManejadorExcepcionesDominio>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IUsuarioActual, UsuarioActualJwt>();
-builder.Services.AddScoped<IRolesUsuarioActual, RolesUsuarioActualJwt>();
+builder.Services.AddScoped<IPermisosUsuarioActual, PermisosUsuarioActualJwt>();
 
 var keycloakAuthority = builder.Configuration["Keycloak:Authority"];
 var keycloakAudience = builder.Configuration["Keycloak:Audience"];
@@ -78,56 +78,57 @@ builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy(
         PoliticasAutorizacionRubricas.CoordinadorPrograma,
-        policy => policy.RequireRole(PoliticasAutorizacionRubricas.RolCoordinadorPrograma));
+        policy => policy.RequerirPermiso(PoliticasAutorizacionRubricas.PermisoGestionarRubricas));
 
     options.AddPolicy(
         PoliticasAutorizacionRubricas.LecturaRubrica,
-        policy => policy.RequireRole(
-            PoliticasAutorizacionRubricas.RolCoordinadorPrograma,
-            PoliticasAutorizacionRubricas.RolMiembroComite));
+        policy => policy.RequerirAlgunoDePermisos(
+            PoliticasAutorizacionRubricas.PermisoGestionarRubricas,
+            PoliticasAutorizacionRubricas.PermisoCalificarEvaluaciones));
 
     options.AddPolicy(
         PoliticasAutorizacionComites.GestionComitesEvaluadores,
-        policy => policy.RequireRole(PoliticasAutorizacionComites.RolCoordinadorPrograma));
+        policy => policy.RequerirPermiso(PoliticasAutorizacionComites.PermisoGestionarComites));
 
     options.AddPolicy(
         PoliticasAutorizacionAsignaciones.GestionAsignacionesEvaluacion,
-        policy => policy.RequireRole(PoliticasAutorizacionAsignaciones.RolCoordinadorPrograma));
+        policy => policy.RequerirPermiso(PoliticasAutorizacionAsignaciones.PermisoGestionarComites));
 
     options.AddPolicy(
         PoliticasAutorizacionAsignaciones.AutorizacionExcepcionEvaluadorUnico,
-        policy => policy.RequireRole(
-            PoliticasAutorizacionAsignaciones.RolCoordinadorPrograma,
-            PoliticasAutorizacionAsignaciones.RolDireccion));
+        policy => policy.RequerirPermiso(PoliticasAutorizacionAsignaciones.PermisoAutorizarExcepcion));
+
+    options.AddPolicy(
+        PoliticasAutorizacionAsignaciones.ConsultaExcepcionEvaluadorUnico,
+        policy => policy.RequerirAlgunoDePermisos(
+            PoliticasAutorizacionAsignaciones.PermisoGestionarComites,
+            PoliticasAutorizacionAsignaciones.PermisoAutorizarExcepcion));
 
     options.AddPolicy(
         PoliticasAutorizacionAsignaciones.ConsultaMisAsignaciones,
-        policy => policy.RequireRole(PoliticasAutorizacionAsignaciones.RolMiembroComite));
+        policy => policy.RequerirPermiso(PoliticasAutorizacionAsignaciones.PermisoCalificarEvaluaciones));
 
     options.AddPolicy(
         PoliticasAutorizacionEvaluaciones.GestionMisEvaluaciones,
-        policy => policy.RequireRole(PoliticasAutorizacionEvaluaciones.RolMiembroComite));
+        policy => policy.RequerirPermiso(PoliticasAutorizacionEvaluaciones.PermisoCalificarEvaluaciones));
 
     options.AddPolicy(
         PoliticasAutorizacionEvaluaciones.SupervisionEvaluaciones,
-        policy => policy.RequireRole(PoliticasAutorizacionEvaluaciones.RolCoordinadorPrograma));
+        policy => policy.RequerirPermiso(PoliticasAutorizacionEvaluaciones.PermisoGestionarComites));
 
     options.AddPolicy(
         PoliticasAutorizacionConsolidacion.ConsultaConsolidacion,
-        policy => policy.RequireRole(
-            PoliticasAutorizacionConsolidacion.RolCoordinadorPrograma,
-            PoliticasAutorizacionConsolidacion.RolDireccion));
+        policy => policy.RequerirPermiso(PoliticasAutorizacionConsolidacion.PermisoLeerResultados));
 
     options.AddPolicy(
         PoliticasAutorizacionConsolidacion.GestionConsolidacion,
-        policy => policy.RequireRole(PoliticasAutorizacionConsolidacion.RolCoordinadorPrograma));
+        policy => policy.RequerirPermiso(PoliticasAutorizacionConsolidacion.PermisoConsolidarEvaluaciones));
 
     options.AddPolicy(
         PoliticasAutorizacionConsolidacion.ResolucionCasosLimiteRanking,
-        policy => policy.RequireRole(
-            PoliticasAutorizacionConsolidacion.RolCoordinadorPrograma,
-            PoliticasAutorizacionConsolidacion.RolDireccion,
-            PoliticasAutorizacionConsolidacion.RolMiembroComite));
+        policy => policy.RequerirAlgunoDePermisos(
+            PoliticasAutorizacionConsolidacion.PermisoConsolidarEvaluaciones,
+            PoliticasAutorizacionConsolidacion.PermisoCalificarEvaluaciones));
 
     options.AddPolicy(
         PoliticasAutorizacionConsolidacion.ConsultaAdjudicabilidadInterna,
@@ -146,13 +147,11 @@ builder.Services.AddAuthorization(options =>
 
     options.AddPolicy(
         PoliticasAutorizacionListaEspera.ConsultaListaEspera,
-        policy => policy.RequireRole(
-            PoliticasAutorizacionListaEspera.RolCoordinadorPrograma,
-            PoliticasAutorizacionListaEspera.RolDireccion));
+        policy => policy.RequerirPermiso(PoliticasAutorizacionListaEspera.PermisoLeerResultados));
 
     options.AddPolicy(
         PoliticasAutorizacionListaEspera.GestionListaEspera,
-        policy => policy.RequireRole(PoliticasAutorizacionListaEspera.RolCoordinadorPrograma));
+        policy => policy.RequerirPermiso(PoliticasAutorizacionListaEspera.PermisoConsolidarEvaluaciones));
 
     options.AddPolicy(
         PoliticasAutorizacionListaEspera.RegistroVacanteListaEsperaInterna,
@@ -170,28 +169,23 @@ builder.Services.AddAuthorization(options =>
 
     options.AddPolicy(
         PoliticasAutorizacionConflictosInteres.RegistroConflictoInteres,
-        policy => policy.RequireRole(
-            PoliticasAutorizacionConflictosInteres.RolMiembroComite,
-            PoliticasAutorizacionConflictosInteres.RolCoordinadorPrograma));
+        policy => policy.RequerirAlgunoDePermisos(
+            PoliticasAutorizacionConflictosInteres.PermisoCalificarEvaluaciones,
+            PoliticasAutorizacionConflictosInteres.PermisoGestionarComites));
 
     options.AddPolicy(
         PoliticasAutorizacionConflictosInteres.ConsultaConflictosInteresPostulacion,
-        policy => policy.RequireRole(
-            PoliticasAutorizacionConflictosInteres.RolMiembroComite,
-            PoliticasAutorizacionConflictosInteres.RolCoordinadorPrograma,
-            PoliticasAutorizacionConflictosInteres.RolDireccion));
+        policy => policy.RequerirAlgunoDePermisos(
+            PoliticasAutorizacionConflictosInteres.PermisoCalificarEvaluaciones,
+            PoliticasAutorizacionConflictosInteres.PermisoGestionarConflictosInteres));
 
     options.AddPolicy(
         PoliticasAutorizacionConflictosInteres.ListadoAlertasConflictosInteres,
-        policy => policy.RequireRole(
-            PoliticasAutorizacionConflictosInteres.RolCoordinadorPrograma,
-            PoliticasAutorizacionConflictosInteres.RolDireccion));
+        policy => policy.RequerirPermiso(PoliticasAutorizacionConflictosInteres.PermisoGestionarConflictosInteres));
 
     options.AddPolicy(
         PoliticasAutorizacionConflictosInteres.GestionDelegacionConflictoInteres,
-        policy => policy.RequireRole(
-            PoliticasAutorizacionConflictosInteres.RolCoordinadorPrograma,
-            PoliticasAutorizacionConflictosInteres.RolDireccion));
+        policy => policy.RequerirPermiso(PoliticasAutorizacionConflictosInteres.PermisoGestionarConflictosInteres));
 
     options.AddPolicy(
         PoliticasAutorizacionElegibilidad.AnulacionElegibilidad,

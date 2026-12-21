@@ -16,15 +16,15 @@ namespace Ascenso.Postulaciones.Application.ConflictosInteres.Comandos.Registrar
 
 public sealed class RegistrarConflictoInteresCommandHandler
 {
-    public const string RolMiembroComite = "MIEMBRO_COMITE";
+    public const string PermisoEvaluacionesCalificar = "evaluaciones:calificar";
 
-    public const string RolCoordinadorPrograma = "COORDINADOR_PROGRAMA";
+    public const string PermisoComitesGestionar = "comites:gestionar";
 
     private static readonly IReadOnlyDictionary<Guid, int> _cargaVacia =
         new Dictionary<Guid, int>();
 
     private readonly IUsuarioActual _usuarioActual;
-    private readonly IRolesUsuarioActual _rolesUsuarioActual;
+    private readonly IPermisosUsuarioActual _permisosUsuarioActual;
     private readonly IConflictoInteresRepository _conflictoRepository;
     private readonly IConsultaContextoConflictoInteresRepository _consultaContextoRepository;
     private readonly IAsignacionEvaluacionRepository _asignacionRepository;
@@ -43,7 +43,7 @@ public sealed class RegistrarConflictoInteresCommandHandler
 
     public RegistrarConflictoInteresCommandHandler(
         IUsuarioActual usuarioActual,
-        IRolesUsuarioActual rolesUsuarioActual,
+        IPermisosUsuarioActual permisosUsuarioActual,
         IConflictoInteresRepository conflictoRepository,
         IConsultaContextoConflictoInteresRepository consultaContextoRepository,
         IAsignacionEvaluacionRepository asignacionRepository,
@@ -61,7 +61,7 @@ public sealed class RegistrarConflictoInteresCommandHandler
         TimeProvider timeProvider)
     {
         _usuarioActual = usuarioActual ?? throw new ArgumentNullException(nameof(usuarioActual));
-        _rolesUsuarioActual = rolesUsuarioActual ?? throw new ArgumentNullException(nameof(rolesUsuarioActual));
+        _permisosUsuarioActual = permisosUsuarioActual ?? throw new ArgumentNullException(nameof(permisosUsuarioActual));
         _conflictoRepository = conflictoRepository ?? throw new ArgumentNullException(nameof(conflictoRepository));
         _consultaContextoRepository = consultaContextoRepository
             ?? throw new ArgumentNullException(nameof(consultaContextoRepository));
@@ -96,9 +96,12 @@ public sealed class RegistrarConflictoInteresCommandHandler
 
         var usuarioDeclaranteId = _usuarioActual.ObtenerUsuarioIdRequerido();
 
+        var puedeDeclararComoEvaluador = _permisosUsuarioActual.TienePermiso(PermisoEvaluacionesCalificar);
+        var puedeDeclararComoCoordinador = _permisosUsuarioActual.TienePermiso(PermisoComitesGestionar);
+
         var rolDeclarante = ServicioRegistroConflictoInteres.ResolverRolDeclarante(
-            _rolesUsuarioActual.TieneRol(RolMiembroComite),
-            _rolesUsuarioActual.TieneRol(RolCoordinadorPrograma),
+            puedeDeclararComoEvaluador,
+            puedeDeclararComoCoordinador,
             command.RolDeclaranteSolicitado);
 
         var convocatoriaId = await _consultaContextoRepository

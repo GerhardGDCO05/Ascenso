@@ -6,6 +6,9 @@ public static class PoliticasAutorizacionConsolidacion
     public const string GestionConsolidacion = "GestionConsolidacion";
     public const string ResolucionCasosLimiteRanking = "ResolucionCasosLimiteRanking";
     public const string ConsultaAdjudicabilidadInterna = "ConsultaAdjudicabilidadInterna";
+    public const string PermisoLeerResultados = "evaluaciones:leer_resultados";
+    public const string PermisoConsolidarEvaluaciones = "evaluaciones:consolidar";
+    public const string PermisoCalificarEvaluaciones = "evaluaciones:calificar";
     public const string RolCoordinadorPrograma = PoliticasAutorizacionRubricas.RolCoordinadorPrograma;
     public const string RolMiembroComite = PoliticasAutorizacionRubricas.RolMiembroComite;
     public const string RolDireccion = "DIRECCION";

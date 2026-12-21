@@ -26,7 +26,7 @@ public sealed class ResolverCasoLimiteRankingCommandHandlerTests
 
     private static ResolverCasoLimiteRankingCommandHandler CrearSut(
         IUsuarioActual? usuario = null,
-        IRolesUsuarioActual? roles = null,
+        IPermisosUsuarioActual? permisos = null,
         IConsultaJefaturaComiteRepository? consultaJefatura = null,
         IVerificadorConflictoInteresDecisor? verificadorConflicto = null,
         IRankingConvocatoriaRepository? rankingRepo = null,
@@ -37,7 +37,7 @@ public sealed class ResolverCasoLimiteRankingCommandHandlerTests
         IUnitOfWork? uow = null)
         => new(
             usuario ?? ResultadoConsolidadoMother.UsuarioAutenticado(),
-            roles ?? CrearRoles(ResolverCasoLimiteRankingCommandHandler.RolCoordinadorPrograma),
+            permisos ?? CrearPermisos(ResolverCasoLimiteRankingCommandHandler.PermisoEvaluacionesConsolidar),
             consultaJefatura ?? Substitute.For<IConsultaJefaturaComiteRepository>(),
             verificadorConflicto ?? CrearVerificadorSinConflicto(),
             rankingRepo ?? Substitute.For<IRankingConvocatoriaRepository>(),
@@ -83,11 +83,11 @@ public sealed class ResolverCasoLimiteRankingCommandHandlerTests
         await uow.DidNotReceiveWithAnyArgs().GuardarCambiosAsync(default);
     }
 
-    // HU 10.1 (RF-10): Usuario sin rol COORDINADOR_PROGRAMA ni DIRECCION ni jefatura activa recibe 403 PERMISO_DENEGADO sin persistir.
+    // HU 10.1 (RF-10 / HU 37.1): Usuario sin permiso evaluaciones:consolidar ni jefatura activa recibe 403 PERMISO_DENEGADO sin persistir.
     [Fact]
-    public async Task ResolverCasoLimite_CuandoNoEsCoordinadorDireccionNiJefatura_LanzaPermisoDenegadoYNoPersiste()
+    public async Task ResolverCasoLimite_SinPermisoConsolidarNiJefaturaActiva_LanzaPermisoDenegadoYNoPersiste()
     {
-        // Arrange (Stubs de autorización + Mock de salida)
+        // Arrange (Stubs de autorización PBAC + Mock de salida)
         var convocatoriaId = UuidV7.Nuevo();
         var miembroId = UuidV7.Nuevo();
         var consultaJefatura = Substitute.For<IConsultaJefaturaComiteRepository>();
@@ -96,7 +96,7 @@ public sealed class ResolverCasoLimiteRankingCommandHandlerTests
         var uow = Substitute.For<IUnitOfWork>();
         var sut = CrearSut(
             usuario: ResultadoConsolidadoMother.UsuarioAutenticado(miembroId),
-            roles: CrearRoles(),
+            permisos: CrearPermisos("evaluaciones:calificar"),
             consultaJefatura: consultaJefatura,
             uow: uow);
 
@@ -112,20 +112,22 @@ public sealed class ResolverCasoLimiteRankingCommandHandlerTests
         await uow.DidNotReceiveWithAnyArgs().GuardarCambiosAsync(default);
     }
 
-    // HU 10.1 (RF-10 / RN-POS-06): Usuario con rol DIRECCION resuelve caso límite sin requerir jefatura de comité y persiste.
+    // HU 10.1 (RF-10 / RN-POS-06 / HU 37.1): Usuario con permiso evaluaciones:consolidar resuelve caso límite directo sin consultar jefatura y persiste.
     [Fact]
-    public async Task ResolverCasoLimite_PorDireccionSinConflicto_ResuelveYPersisteSinRequerirJefatura()
+    public async Task ResolverCasoLimite_ConPermisoEvaluacionesConsolidarSinConflicto_ResuelveYPersisteSinConsultarJefatura()
     {
-        // Arrange (Stubs de entrada + Mock de salida)
+        // Arrange (Stubs de entrada + Dummy de jefatura + Mock de salida)
         var convocatoriaId = UuidV7.Nuevo();
-        var direccionId = UuidV7.Nuevo();
+        var decisorId = UuidV7.Nuevo();
         var (r1, r2, r3, montos, disponibilidad) = CrearEscenarioEmpatePorCupo(convocatoriaId);
         var (rankingRepo, estadoRepo, convClient, dispClient, montoProv) =
             ConfigurarPrecondiciones(convocatoriaId, [r1, r2, r3], disponibilidad, montos);
+        var consultaJefatura = Substitute.For<IConsultaJefaturaComiteRepository>();
         var uow = Substitute.For<IUnitOfWork>();
         var sut = CrearSut(
-            usuario: ResultadoConsolidadoMother.UsuarioAutenticado(direccionId),
-            roles: CrearRoles(ResolverCasoLimiteRankingCommandHandler.RolDireccion),
+            usuario: ResultadoConsolidadoMother.UsuarioAutenticado(decisorId),
+            permisos: CrearPermisos(ResolverCasoLimiteRankingCommandHandler.PermisoEvaluacionesConsolidar),
+            consultaJefatura: consultaJefatura,
             rankingRepo: rankingRepo,
             estadoEvaluacionesRepo: estadoRepo,
             convocatoriaClient: convClient,
@@ -141,14 +143,15 @@ public sealed class ResolverCasoLimiteRankingCommandHandlerTests
         // Assert
         dto.TieneEmpateEnLineaDeCorte.Should().BeFalse();
         dto.TieneCasoLimiteResuelto.Should().BeTrue();
-        r3.DecididoPorUsuarioId.Should().Be(direccionId);
+        r3.DecididoPorUsuarioId.Should().Be(decisorId);
         r3.SeleccionadoEnCasoLimite.Should().BeTrue();
+        consultaJefatura.ReceivedCalls().Should().BeEmpty();
         await uow.Received(1).GuardarCambiosAsync(Arg.Any<CancellationToken>());
     }
 
-    // HU 10.1 (RF-10 / RN-POS-06): Usuario con rol DIRECCION con conflicto de interés sobre el grupo afectado recibe 403 sin persistir.
+    // HU 10.1 (RF-10 / RN-POS-06 / HU 37.1): Decisor con evaluaciones:consolidar y conflicto de interés sobre el grupo afectado recibe 403 sin persistir.
     [Fact]
-    public async Task ResolverCasoLimite_PorDireccionConConflictoInteres_Lanza403YNoPersiste()
+    public async Task ResolverCasoLimite_ConPermisoConsolidarYConflictoInteres_Lanza403YNoPersiste()
     {
         // Arrange (Stubs de entrada + conflicto activo + Mock de salida)
         var convocatoriaId = UuidV7.Nuevo();
@@ -166,7 +169,7 @@ public sealed class ResolverCasoLimiteRankingCommandHandlerTests
         var uow = Substitute.For<IUnitOfWork>();
         var sut = CrearSut(
             usuario: ResultadoConsolidadoMother.UsuarioAutenticado(direccionId),
-            roles: CrearRoles(ResolverCasoLimiteRankingCommandHandler.RolDireccion),
+            permisos: CrearPermisos(ResolverCasoLimiteRankingCommandHandler.PermisoEvaluacionesConsolidar),
             verificadorConflicto: verificador,
             rankingRepo: rankingRepo,
             estadoEvaluacionesRepo: estadoRepo,
@@ -548,7 +551,7 @@ public sealed class ResolverCasoLimiteRankingCommandHandlerTests
         var uow = Substitute.For<IUnitOfWork>();
         var sut = CrearSut(
             usuario: ResultadoConsolidadoMother.UsuarioAutenticado(jefaturaId),
-            roles: CrearRoles(),
+            permisos: CrearPermisos("evaluaciones:calificar"),
             consultaJefatura: consultaJefatura,
             rankingRepo: rankingRepo,
             estadoEvaluacionesRepo: estadoRepo,
@@ -613,11 +616,11 @@ public sealed class ResolverCasoLimiteRankingCommandHandlerTests
         await uow.Received(1).GuardarCambiosAsync(Arg.Any<CancellationToken>());
     }
 
-    private static IRolesUsuarioActual CrearRoles(params string[] rolesActivos)
+    private static IPermisosUsuarioActual CrearPermisos(params string[] permisosActivos)
     {
-        var roles = Substitute.For<IRolesUsuarioActual>();
-        roles.TieneRol(Arg.Any<string>()).Returns(call => rolesActivos.Contains(call.Arg<string>()));
-        return roles;
+        var permisos = Substitute.For<IPermisosUsuarioActual>();
+        permisos.TienePermiso(Arg.Any<string>()).Returns(call => permisosActivos.Contains(call.Arg<string>()));
+        return permisos;
     }
 
     private static IVerificadorConflictoInteresDecisor CrearVerificadorSinConflicto()

@@ -19,7 +19,7 @@ using NSubstitute;
 
 namespace Ascenso.Postulaciones.IntegrationTests.RF06_Comites;
 
-// RF-06 (HU 6.2 y HU 6.3): Integración HTTP de AsignacionesEvaluacionController — contratos, evaluación ciega, excepciones, delegación RN-POS-06 y RBAC.
+// RF-06 (HU 6.2, HU 6.3 y HU 37.1): Integración HTTP de AsignacionesEvaluacionController — contratos, evaluación ciega, excepciones, delegación RN-POS-06 y PBAC.
 public sealed class AsignacionesApiIntegrationTests : IClassFixture<PostulacionesWebApplicationFactory>
 {
     private const string CodigoValidacionFallida = "VALIDACION_FALLIDA";
@@ -27,6 +27,11 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
     private const string RolMiembroComite = PoliticasAutorizacionAsignaciones.RolMiembroComite;
     private const string RolDireccion = PoliticasAutorizacionAsignaciones.RolDireccion;
     private const string RolAdminFinanciero = "ADMIN_FINANCIERO";
+    private const string RolPersonalizadoOcp = "GESTOR_EVALUACION_CUSTOM";
+    private const string PermisoGestionarComites = PoliticasAutorizacionAsignaciones.PermisoGestionarComites;
+    private const string PermisoCalificarEvaluaciones = PoliticasAutorizacionAsignaciones.PermisoCalificarEvaluaciones;
+    private const string PermisoAutorizarExcepcion = PoliticasAutorizacionAsignaciones.PermisoAutorizarExcepcion;
+    private const string PermisoRegistrarPropia = "evaluaciones:registrar_propia";
 
     private static readonly DateTimeOffset _fechaBaseUtc = new(2026, 11, 24, 15, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset _fechaLimiteValidaUtc = new(2026, 12, 4, 15, 0, 0, TimeSpan.Zero);
@@ -86,7 +91,11 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
             },
             new FakeTimeProvider(_fechaBaseUtc));
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarComites]);
 
         // Act
         var respuesta = await cliente.PostAsJsonAsync(
@@ -173,7 +182,11 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
             },
             new FakeTimeProvider(_fechaBaseUtc));
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarComites]);
 
         // Act
         var respuesta = await cliente.PostAsJsonAsync(
@@ -240,7 +253,11 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
             PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoComites);
             PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoAsignaciones);
         });
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarComites]);
 
         // Act
         var respPostulacion = await cliente.GetAsync($"/api/v1/asignaciones-evaluacion/postulaciones/{postulacionId}");
@@ -303,7 +320,11 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
 
         using var fabrica = _fabricaBase.ConConfiguracion(
             servicios => PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoAsignaciones));
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, evaluadorId, RolMiembroComite);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            evaluadorId,
+            roles: [RolMiembroComite],
+            permisos: [PermisoCalificarEvaluaciones]);
 
         // Act
         var respuesta = await cliente.GetAsync(
@@ -365,7 +386,11 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
             },
             new FakeTimeProvider(_fechaBaseUtc));
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [RolCoordinador],
+            permisos: [PermisoAutorizarExcepcion]);
 
         // Act
         var respuesta = await cliente.PostAsJsonAsync(
@@ -413,7 +438,11 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
 
         using var fabrica = _fabricaBase.ConConfiguracion(
             servicios => PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoExcepciones));
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarComites]);
 
         // Act
         var respuesta = await cliente.GetAsync(
@@ -474,7 +503,11 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoExcepciones);
             },
             new FakeTimeProvider(_fechaBaseUtc));
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarComites, PermisoAutorizarExcepcion]);
 
         // Act
         var respSinExcepcion = await cliente.PostAsJsonAsync(
@@ -516,21 +549,27 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
         dtoAsignacion.Asignaciones[0].Estado.Should().Be("PENDIENTE");
     }
 
-    // HU 6.3 (RF-06 / RN-POS-06): DIRECCION puede autorizar excepción por delegación (201 Created) cuando el coordinador tiene conflicto.
+    // HU 6.3 y HU 37.1 (RF-06 / RN-POS-06 / PBAC): Usuario con solo asignaciones:autorizar_excepcion (sin comites:gestionar) autoriza (201) y sigue Location con GET recibiendo 200 OK.
     [Fact]
-    public async Task AutorizarExcepcionHttp_ComoDireccionPorDelegacionRnPos06_Retorna201Created()
+    public async Task AutorizarExcepcionHttp_ConSoloPermisoAutorizarExcepcionYSeguirLocation_Retorna201Y200Ok()
     {
-        // Arrange (Stubs sin excepción previa + Mock de unidad de trabajo)
+        // Arrange (Fake en memoria para excepción + Mock de unidad de trabajo + cliente sin comites:gestionar)
         var direccionId = UuidV7.Nuevo();
         var postulacion = SemillaPostulacionEvaluacionHelper.CrearEnMemoria(UuidV7.Nuevo());
         var postulacionId = postulacion.Id;
+        AutorizacionExcepcionEvaluadorUnico? excepcionGuardada = null;
+
         var repoPostulaciones = CrearRepoPostulaciones(postulacion);
         var repoExcepciones = Substitute.For<IExcepcionEvaluadorUnicoRepository>();
         var repoAsignaciones = Substitute.For<IAsignacionEvaluacionRepository>();
         var uow = Substitute.For<IUnitOfWork>();
 
         repoExcepciones.ObtenerPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
-            .Returns((AutorizacionExcepcionEvaluadorUnico?)null);
+            .Returns(_ => excepcionGuardada);
+        repoExcepciones.AgregarAsync(
+                Arg.Do<AutorizacionExcepcionEvaluadorUnico>(autorizacion => excepcionGuardada = autorizacion),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
         repoAsignaciones.ListarVigentesPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
             .Returns([]);
 
@@ -543,18 +582,31 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
             },
             new FakeTimeProvider(_fechaBaseUtc));
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, direccionId, RolDireccion);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            direccionId,
+            roles: [RolDireccion],
+            permisos: [PermisoAutorizarExcepcion]);
 
         // Act
-        var respuesta = await cliente.PostAsJsonAsync(
+        var respPost = await cliente.PostAsJsonAsync(
             $"/api/v1/asignaciones-evaluacion/postulaciones/{postulacionId}/excepcion-evaluador-unico",
             new { justificacion = "Autorización delegada a Dirección ante conflicto de interés del coordinador." });
-        var dto = await respuesta.Content.ReadFromJsonAsync<ExcepcionEvaluadorUnicoDto>();
+        var dtoCreado = await respPost.Content.ReadFromJsonAsync<ExcepcionEvaluadorUnicoDto>();
+        var respGetLocation = await cliente.GetAsync(respPost.Headers.Location);
+        var dtoConsultado = await respGetLocation.Content.ReadFromJsonAsync<ExcepcionEvaluadorUnicoDto>();
 
         // Assert
-        respuesta.StatusCode.Should().Be(HttpStatusCode.Created);
-        dto.Should().NotBeNull();
-        dto!.UsuarioAutorizadorId.Should().Be(direccionId);
+        respPost.StatusCode.Should().Be(HttpStatusCode.Created);
+        respPost.Headers.Location.Should().NotBeNull();
+        dtoCreado.Should().NotBeNull();
+        dtoCreado!.UsuarioAutorizadorId.Should().Be(direccionId);
+
+        respGetLocation.StatusCode.Should().Be(HttpStatusCode.OK);
+        dtoConsultado.Should().NotBeNull();
+        dtoConsultado!.Id.Should().Be(dtoCreado.Id);
+        dtoConsultado.PostulacionId.Should().Be(postulacionId);
+        dtoConsultado.UsuarioAutorizadorId.Should().Be(direccionId);
         await uow.Received(1).GuardarCambiosAsync(Arg.Any<CancellationToken>());
     }
 
@@ -596,7 +648,11 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
             PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, verificadorConflicto);
             PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
         });
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [RolCoordinador],
+            permisos: [PermisoAutorizarExcepcion]);
 
         // Act
         var respuesta = await cliente.PostAsJsonAsync(
@@ -613,7 +669,7 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
     [Theory]
     [MemberData(nameof(SolicitudesConValidacionFallida))]
     public async Task ValidacionHttp_ConPayloadEstadoJustificacionORutaInvalida_Retorna400ConCodigoContractual(
-        string rol,
+        string permiso,
         string metodoHttp,
         string ruta,
         string? jsonPayload,
@@ -623,7 +679,11 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
         var uow = Substitute.For<IUnitOfWork>();
         using var fabrica = _fabricaBase.ConConfiguracion(
             servicios => PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow));
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), rol);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolPersonalizadoOcp],
+            permisos: [permiso]);
         using var solicitud = CrearSolicitudHttp(metodoHttp, ruta, jsonPayload);
 
         // Act
@@ -756,7 +816,11 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
             },
             new FakeTimeProvider(_fechaBaseUtc));
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarComites, PermisoAutorizarExcepcion]);
 
         var marcadores = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -806,17 +870,20 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
         respuesta.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
-    // HU 6.2 y HU 6.3 (RF-06 / RBAC / RN-POS-06): Cada rol no autorizado recibe 403 PERMISO_DENEGADO, incluida consulta GET para DIRECCION.
+    // HU 6.2, HU 6.3 y HU 37.1 (RF-06 / PBAC): Roles legados sin permissions, permisos cruzados y evaluaciones:registrar_propia reciben 403 PERMISO_DENEGADO.
     [Theory]
-    [MemberData(nameof(RutasDenegadasPorRol))]
-    public async Task AutorizacionHttp_ConRolNoAutorizadoEnRutasDeAsignaciones_Retorna403PermisoDenegado(
+    [MemberData(nameof(EscenariosDenegadosPorPbac))]
+    public async Task AutorizacionHttp_SinPermisoPbacRequeridoEnRutasDeAsignaciones_Retorna403PermisoDenegado(
         string rol,
+        string[] permisos,
         string metodoHttp,
         string ruta,
         string? jsonPayload)
     {
         // Arrange
-        using var cliente = _fabricaBase.CrearClienteAutenticado(UuidV7.Nuevo(), rol);
+        using var cliente = permisos.Length == 0
+            ? _fabricaBase.CrearClienteAutenticado(UuidV7.Nuevo(), rol)
+            : _fabricaBase.CrearClienteConClaims(UuidV7.Nuevo(), roles: [rol], permisos: permisos);
         using var solicitud = CrearSolicitudHttp(metodoHttp, ruta, jsonPayload);
 
         // Act
@@ -827,25 +894,91 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
         await VerificarCodigoErrorAsync(respuesta, ManejadorResultadoAutorizacionRubricas.CodigoPermisoDenegado);
     }
 
+    // HU 37.1 (RF-06 / OCP): Roles personalizados portando comites:gestionar, evaluaciones:calificar o asignaciones:autorizar_excepcion acceden a sus rutas correspondientes.
+    [Fact]
+    public async Task AutorizacionPbacHttp_ConRolPersonalizadoOcpYPermisosDeAsignaciones_ConcedeAcceso()
+    {
+        // Arrange (Stubs mínimos + tres clientes con rol personalizado OCP)
+        var postulacion = SemillaPostulacionEvaluacionHelper.CrearEnMemoria(UuidV7.Nuevo());
+        var evaluadorOcpId = UuidV7.Nuevo();
+        AutorizacionExcepcionEvaluadorUnico? excepcionGuardada = null;
+
+        var repoPostulaciones = CrearRepoPostulaciones(postulacion);
+        var repoAsignaciones = Substitute.For<IAsignacionEvaluacionRepository>();
+        repoAsignaciones.ListarPorPostulacionAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns([]);
+        repoAsignaciones.ListarVigentesPorPostulacionAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns([]);
+        repoAsignaciones.ListarPorEvaluadorAsync(evaluadorOcpId, null, 1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PaginaResultado<AsignacionEvaluacion>([], 0));
+
+        var repoExcepciones = Substitute.For<IExcepcionEvaluadorUnicoRepository>();
+        repoExcepciones.ObtenerPorPostulacionAsync(postulacion.Id, Arg.Any<CancellationToken>())
+            .Returns(_ => excepcionGuardada);
+        repoExcepciones.AgregarAsync(
+                Arg.Do<AutorizacionExcepcionEvaluadorUnico>(excepcion => excepcionGuardada = excepcion),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        using var fabrica = _fabricaBase.ConConfiguracion(
+            servicios =>
+            {
+                PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoPostulaciones);
+                PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoAsignaciones);
+                PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoExcepciones);
+            },
+            new FakeTimeProvider(_fechaBaseUtc));
+
+        using var clienteComitesOcp = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolPersonalizadoOcp],
+            permisos: [PermisoGestionarComites]);
+        using var clienteEvaluadorOcp = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            evaluadorOcpId,
+            roles: [RolPersonalizadoOcp],
+            permisos: [PermisoCalificarEvaluaciones]);
+        using var clienteExcepcionOcp = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolPersonalizadoOcp],
+            permisos: [PermisoAutorizarExcepcion]);
+
+        // Act
+        var respPostulacion = await clienteComitesOcp.GetAsync($"/api/v1/asignaciones-evaluacion/postulaciones/{postulacion.Id}");
+        var respMisAsignaciones = await clienteEvaluadorOcp.GetAsync("/api/v1/asignaciones-evaluacion/mis-asignaciones");
+        var respPostExcepcion = await clienteExcepcionOcp.PostAsJsonAsync(
+            $"/api/v1/asignaciones-evaluacion/postulaciones/{postulacion.Id}/excepcion-evaluador-unico",
+            new { justificacion = "Autorización por rol personalizado OCP con permiso de excepción." });
+        var respGetExcepcionPorAutorizador = await clienteExcepcionOcp.GetAsync(respPostExcepcion.Headers.Location);
+        var respGetExcepcionPorComites = await clienteComitesOcp.GetAsync(respPostExcepcion.Headers.Location);
+
+        // Assert
+        respPostulacion.StatusCode.Should().Be(HttpStatusCode.OK);
+        respMisAsignaciones.StatusCode.Should().Be(HttpStatusCode.OK);
+        respPostExcepcion.StatusCode.Should().Be(HttpStatusCode.Created);
+        respGetExcepcionPorAutorizador.StatusCode.Should().Be(HttpStatusCode.OK);
+        respGetExcepcionPorComites.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
     public static TheoryData<string, string, string, string?, string> SolicitudesConValidacionFallida()
         => new()
         {
-            { RolCoordinador, "POST", "/api/v1/asignaciones-evaluacion", """{"comiteId":"00000000-0000-0000-0000-000000000000","postulacionId":"00000000-0000-0000-0000-000000000000","fechaLimiteEvaluacion":"0001-01-01T00:00:00Z"}""", CodigoValidacionFallida },
-            { RolCoordinador, "POST", "/api/v1/asignaciones-evaluacion", $$"""{"comiteId":"{{_idComiteRuta}}","postulacionId":"{{_idPostulacionRuta}}","fechaLimiteEvaluacion":"2026-12-04T15:00:00Z","usuariosEvaluadoresIds":["{{_idEvaluador1Ruta}}"],"cantidadEvaluadores":2}""", CodigoValidacionFallida },
-            { RolCoordinador, "GET", "/api/v1/asignaciones-evaluacion/postulaciones/00000000-0000-0000-0000-000000000000", null, CodigoValidacionFallida },
-            { RolCoordinador, "GET", "/api/v1/asignaciones-evaluacion/comites/00000000-0000-0000-0000-000000000000/carga", null, CodigoValidacionFallida },
-            { RolMiembroComite, "GET", "/api/v1/asignaciones-evaluacion/mis-asignaciones?estado=INVALIDO", null, CodigoValidacionFallida },
-            { RolMiembroComite, "GET", "/api/v1/asignaciones-evaluacion/mis-asignaciones?pagina=0", null, CodigoValidacionFallida },
-            { RolMiembroComite, "GET", "/api/v1/asignaciones-evaluacion/mis-asignaciones?tamano=0", null, CodigoValidacionFallida },
-            { RolMiembroComite, "GET", "/api/v1/asignaciones-evaluacion/mis-asignaciones?tamano=101", null, CodigoValidacionFallida },
-            { RolCoordinador, "POST", "/api/v1/asignaciones-evaluacion/postulaciones/00000000-0000-0000-0000-000000000000/excepcion-evaluador-unico", PayloadExcepcionValidoJson, CodigoValidacionFallida },
-            { RolCoordinador, "GET", "/api/v1/asignaciones-evaluacion/postulaciones/00000000-0000-0000-0000-000000000000/excepcion-evaluador-unico", null, CodigoValidacionFallida },
-            { RolCoordinador, "POST", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", """{"justificacion":null}""", JustificacionExcepcionInvalidaException.CodigoError },
-            { RolCoordinador, "POST", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", "{}", JustificacionExcepcionInvalidaException.CodigoError },
-            { RolCoordinador, "POST", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", """{"justificacion":""}""", JustificacionExcepcionInvalidaException.CodigoError },
-            { RolCoordinador, "POST", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", """{"justificacion":"     "}""", JustificacionExcepcionInvalidaException.CodigoError },
-            { RolCoordinador, "POST", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", """{"justificacion":"123456789"}""", JustificacionExcepcionInvalidaException.CodigoError },
-            { RolCoordinador, "POST", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", $$"""{"justificacion":"{{new string('x', AutorizacionExcepcionEvaluadorUnico.LongitudMaximaJustificacion + 1)}}"}""", JustificacionExcepcionInvalidaException.CodigoError }
+            { PermisoGestionarComites, "POST", "/api/v1/asignaciones-evaluacion", """{"comiteId":"00000000-0000-0000-0000-000000000000","postulacionId":"00000000-0000-0000-0000-000000000000","fechaLimiteEvaluacion":"0001-01-01T00:00:00Z"}""", CodigoValidacionFallida },
+            { PermisoGestionarComites, "POST", "/api/v1/asignaciones-evaluacion", $$"""{"comiteId":"{{_idComiteRuta}}","postulacionId":"{{_idPostulacionRuta}}","fechaLimiteEvaluacion":"2026-12-04T15:00:00Z","usuariosEvaluadoresIds":["{{_idEvaluador1Ruta}}"],"cantidadEvaluadores":2}""", CodigoValidacionFallida },
+            { PermisoGestionarComites, "GET", "/api/v1/asignaciones-evaluacion/postulaciones/00000000-0000-0000-0000-000000000000", null, CodigoValidacionFallida },
+            { PermisoGestionarComites, "GET", "/api/v1/asignaciones-evaluacion/comites/00000000-0000-0000-0000-000000000000/carga", null, CodigoValidacionFallida },
+            { PermisoCalificarEvaluaciones, "GET", "/api/v1/asignaciones-evaluacion/mis-asignaciones?estado=INVALIDO", null, CodigoValidacionFallida },
+            { PermisoCalificarEvaluaciones, "GET", "/api/v1/asignaciones-evaluacion/mis-asignaciones?pagina=0", null, CodigoValidacionFallida },
+            { PermisoCalificarEvaluaciones, "GET", "/api/v1/asignaciones-evaluacion/mis-asignaciones?tamano=0", null, CodigoValidacionFallida },
+            { PermisoCalificarEvaluaciones, "GET", "/api/v1/asignaciones-evaluacion/mis-asignaciones?tamano=101", null, CodigoValidacionFallida },
+            { PermisoAutorizarExcepcion, "POST", "/api/v1/asignaciones-evaluacion/postulaciones/00000000-0000-0000-0000-000000000000/excepcion-evaluador-unico", PayloadExcepcionValidoJson, CodigoValidacionFallida },
+            { PermisoGestionarComites, "GET", "/api/v1/asignaciones-evaluacion/postulaciones/00000000-0000-0000-0000-000000000000/excepcion-evaluador-unico", null, CodigoValidacionFallida },
+            { PermisoAutorizarExcepcion, "POST", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", """{"justificacion":null}""", JustificacionExcepcionInvalidaException.CodigoError },
+            { PermisoAutorizarExcepcion, "POST", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", "{}", JustificacionExcepcionInvalidaException.CodigoError },
+            { PermisoAutorizarExcepcion, "POST", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", """{"justificacion":""}""", JustificacionExcepcionInvalidaException.CodigoError },
+            { PermisoAutorizarExcepcion, "POST", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", """{"justificacion":"     "}""", JustificacionExcepcionInvalidaException.CodigoError },
+            { PermisoAutorizarExcepcion, "POST", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", """{"justificacion":"123456789"}""", JustificacionExcepcionInvalidaException.CodigoError },
+            { PermisoAutorizarExcepcion, "POST", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", $$"""{"justificacion":"{{new string('x', AutorizacionExcepcionEvaluadorUnico.LongitudMaximaJustificacion + 1)}}"}""", JustificacionExcepcionInvalidaException.CodigoError }
         };
 
     public static TheoryData<string, string, string?, HttpStatusCode, string> EscenariosTraduccionErroresDominio()
@@ -880,26 +1013,33 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
             { "GET", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", null }
         };
 
-    public static TheoryData<string, string, string, string?> RutasDenegadasPorRol()
+    public static TheoryData<string, string[], string, string, string?> EscenariosDenegadosPorPbac()
         => new()
         {
-            { RolAdminFinanciero, "POST", "/api/v1/asignaciones-evaluacion", PayloadAsignarValidoJson },
-            { RolAdminFinanciero, "GET", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}", null },
-            { RolAdminFinanciero, "GET", $"/api/v1/asignaciones-evaluacion/comites/{_idComiteRuta}/carga", null },
-            { RolAdminFinanciero, "GET", "/api/v1/asignaciones-evaluacion/mis-asignaciones", null },
-            { RolAdminFinanciero, "POST", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", PayloadExcepcionValidoJson },
-            { RolAdminFinanciero, "GET", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", null },
-            { RolMiembroComite, "POST", "/api/v1/asignaciones-evaluacion", PayloadAsignarValidoJson },
-            { RolMiembroComite, "GET", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}", null },
-            { RolMiembroComite, "GET", $"/api/v1/asignaciones-evaluacion/comites/{_idComiteRuta}/carga", null },
-            { RolMiembroComite, "POST", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", PayloadExcepcionValidoJson },
-            { RolMiembroComite, "GET", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", null },
-            { RolCoordinador, "GET", "/api/v1/asignaciones-evaluacion/mis-asignaciones", null },
-            { RolDireccion, "POST", "/api/v1/asignaciones-evaluacion", PayloadAsignarValidoJson },
-            { RolDireccion, "GET", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}", null },
-            { RolDireccion, "GET", $"/api/v1/asignaciones-evaluacion/comites/{_idComiteRuta}/carga", null },
-            { RolDireccion, "GET", "/api/v1/asignaciones-evaluacion/mis-asignaciones", null },
-            { RolDireccion, "GET", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", null }
+            { RolAdminFinanciero, [], "POST", "/api/v1/asignaciones-evaluacion", PayloadAsignarValidoJson },
+            { RolAdminFinanciero, [], "GET", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}", null },
+            { RolAdminFinanciero, [], "GET", $"/api/v1/asignaciones-evaluacion/comites/{_idComiteRuta}/carga", null },
+            { RolAdminFinanciero, [], "GET", "/api/v1/asignaciones-evaluacion/mis-asignaciones", null },
+            { RolAdminFinanciero, [], "POST", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", PayloadExcepcionValidoJson },
+            { RolAdminFinanciero, [], "GET", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", null },
+            { RolCoordinador, [], "POST", "/api/v1/asignaciones-evaluacion", PayloadAsignarValidoJson },
+            { RolCoordinador, [], "GET", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}", null },
+            { RolCoordinador, [], "POST", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", PayloadExcepcionValidoJson },
+            { RolMiembroComite, [], "GET", "/api/v1/asignaciones-evaluacion/mis-asignaciones", null },
+            { RolDireccion, [], "POST", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", PayloadExcepcionValidoJson },
+            { RolDireccion, [], "GET", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", null },
+            { RolMiembroComite, [PermisoCalificarEvaluaciones], "POST", "/api/v1/asignaciones-evaluacion", PayloadAsignarValidoJson },
+            { RolMiembroComite, [PermisoCalificarEvaluaciones], "GET", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}", null },
+            { RolMiembroComite, [PermisoCalificarEvaluaciones], "GET", $"/api/v1/asignaciones-evaluacion/comites/{_idComiteRuta}/carga", null },
+            { RolMiembroComite, [PermisoCalificarEvaluaciones], "POST", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", PayloadExcepcionValidoJson },
+            { RolMiembroComite, [PermisoCalificarEvaluaciones], "GET", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", null },
+            { RolCoordinador, [PermisoGestionarComites], "GET", "/api/v1/asignaciones-evaluacion/mis-asignaciones", null },
+            { RolCoordinador, [PermisoGestionarComites], "POST", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}/excepcion-evaluador-unico", PayloadExcepcionValidoJson },
+            { RolDireccion, [PermisoAutorizarExcepcion], "POST", "/api/v1/asignaciones-evaluacion", PayloadAsignarValidoJson },
+            { RolDireccion, [PermisoAutorizarExcepcion], "GET", $"/api/v1/asignaciones-evaluacion/postulaciones/{_idPostulacionRuta}", null },
+            { RolDireccion, [PermisoAutorizarExcepcion], "GET", $"/api/v1/asignaciones-evaluacion/comites/{_idComiteRuta}/carga", null },
+            { RolDireccion, [PermisoAutorizarExcepcion], "GET", "/api/v1/asignaciones-evaluacion/mis-asignaciones", null },
+            { RolPersonalizadoOcp, [PermisoRegistrarPropia], "GET", "/api/v1/asignaciones-evaluacion/mis-asignaciones", null }
         };
 
     private static IPostulacionRepository CrearRepoPostulaciones(params Postulacion[] postulaciones)
