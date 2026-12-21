@@ -77,26 +77,35 @@ sobre `EventoIntegracion<HechoReportable>` del espacio de nombres
 `Ascenso.Contratos.Auditoria`, igual que `DecisionAuditable`. `occurredAt` es
 la fecha del hecho y `eventId` evita contarlo dos veces.
 
-| `tipoHecho`             | Productor | Obligatorios además de programa y periodo |
-| :---------------------- | :-------- | :---------------------------------------- |
-| `POSTULACION_RECIBIDA`  | MS-POS    | `postulanteEstudianteId`                  |
-| `BECA_ACTIVADA`         | MS-BEC    | `becaId`                                  |
-| `BECA_FINALIZADA`       | MS-BEC    | `becaId` (concluida, revocada o cerrada)  |
-| `PRESUPUESTO_ASIGNADO`  | MS-PRG    | `monto` > 0 y `moneda` ISO 4217           |
-| `DESEMBOLSO_CONFIRMADO` | MS-BEC    | `becaId`, `monto` > 0 y `moneda`          |
-| `DESEMBOLSO_REVERTIDO`  | MS-BEC    | `becaId`, `monto` > 0 y `moneda`          |
+| `tipoHecho`                      | Productor | Obligatorios además de programa y periodo         |
+| :------------------------------- | :-------- | :------------------------------------------------ |
+| `POSTULACION_RECIBIDA`           | MS-POS    | `postulanteEstudianteId`                          |
+| `BECA_ACTIVADA`                  | MS-BEC    | `becaId`                                          |
+| `BECA_FINALIZADA`                | MS-BEC    | `becaId` (concluida, revocada o cerrada)          |
+| `PRESUPUESTO_ASIGNADO`           | MS-PRG    | `monto` > 0 y `moneda` ISO 4217                   |
+| `DESEMBOLSO_CONFIRMADO`          | MS-BEC    | `becaId`, `monto` > 0 y `moneda`                  |
+| `DESEMBOLSO_REVERTIDO`           | MS-BEC    | `becaId`, `monto` > 0 y `moneda`                  |
+| `FONDO_DONANTE_ASIGNADO`         | MS-PRG    | `donanteId`, `monto` > 0 y `moneda` (HU-33A)      |
+| `RESULTADO_ACADEMICO_REGISTRADO` | MS-BEC    | `becaId` y `promedioAcademico` de 0 a 20 (HU-33A) |
 
-| Campo                    | Tipo      | Obligatorio | Descripción                                    |
-| :----------------------- | :-------- | :---------- | :--------------------------------------------- |
-| `tipoHecho`              | `string`  | Sí          | Uno de los códigos de la tabla anterior        |
-| `programaBecaId`         | `uuid`    | Sí          | Programa de becas                              |
-| `periodoAcademicoId`     | `uuid`    | Sí          | Periodo académico                              |
-| `universidadAliadaId`    | `uuid`    | No          | Universidad aliada, si aplica                  |
-| `carreraId`              | `uuid`    | No          | Carrera, si aplica                             |
-| `postulanteEstudianteId` | `uuid`    | Según tipo  | Postulante (solo identificador, sin datos PII) |
-| `becaId`                 | `uuid`    | Según tipo  | Beca                                           |
-| `monto`                  | `decimal` | Según tipo  | Monto con dos decimales                        |
-| `moneda`                 | `string`  | Según tipo  | Código ISO 4217 (`USD`, `VES`, …)              |
+| Campo                    | Tipo      | Obligatorio | Descripción                                                                         |
+| :----------------------- | :-------- | :---------- | :---------------------------------------------------------------------------------- |
+| `tipoHecho`              | `string`  | Sí          | Uno de los códigos de la tabla anterior                                             |
+| `programaBecaId`         | `uuid`    | Sí          | Programa de becas                                                                   |
+| `periodoAcademicoId`     | `uuid`    | Sí          | Periodo académico                                                                   |
+| `universidadAliadaId`    | `uuid`    | No          | Universidad aliada, si aplica                                                       |
+| `carreraId`              | `uuid`    | No          | Carrera, si aplica                                                                  |
+| `postulanteEstudianteId` | `uuid`    | Según tipo  | Postulante (solo identificador, sin datos PII)                                      |
+| `becaId`                 | `uuid`    | Según tipo  | Beca                                                                                |
+| `monto`                  | `decimal` | Según tipo  | Monto con dos decimales                                                             |
+| `moneda`                 | `string`  | Según tipo  | Código ISO 4217 (`USD`, `VES`, …)                                                   |
+| `donanteId`              | `uuid`    | Según tipo  | Donante del fondo (`FONDO_DONANTE_ASIGNADO`)                                        |
+| `rangoIngresoFamiliar`   | `string`  | No          | Código del rango que define MS-POS, solo en `BECA_ACTIVADA` (por ejemplo `RANGO_2`) |
+| `promedioAcademico`      | `decimal` | Según tipo  | Promedio del periodo en escala de 0 a 20                                            |
+
+`rangoIngresoFamiliar` es un código, nunca un monto: MS-AUD rechaza valores que
+empiecen por un dígito o que tengan espacios o puntos, porque el ingreso exacto no
+debe salir de MS-POS (`RN-AUD-02`).
 
 Un presupuesto publicado sin universidad ni carrera solo se suma cuando el
 panel no filtra por esas dimensiones.
