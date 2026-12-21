@@ -25,6 +25,7 @@ public sealed class FabricaApiAuditoria : WebApplicationFactory<Program>
 
         builder.UseSetting("Mensajeria:Habilitada", "false");
         builder.UseSetting("Keycloak:Authority", string.Empty);
+        builder.UseSetting("Reporteria:ActualizacionHabilitada", "false");
         builder.ConfigureTestServices(servicios =>
         {
             servicios.AddAuthentication(AutenticacionDePrueba.Esquema)
