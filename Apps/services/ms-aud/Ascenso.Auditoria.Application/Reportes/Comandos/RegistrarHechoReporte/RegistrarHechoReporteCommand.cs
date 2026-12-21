@@ -3,7 +3,7 @@ using Ascenso.Auditoria.Domain.Reportes.Enums;
 namespace Ascenso.Auditoria.Application.Reportes.Comandos.RegistrarHechoReporte;
 
 /// <summary>
-/// Hecho de reportería recibido de otro microservicio (RF-34).
+/// Hecho de reportería recibido de otro microservicio (RF-33 y RF-34).
 /// </summary>
 public sealed record RegistrarHechoReporteCommand(
     Guid EventoOrigenId,
@@ -18,4 +18,7 @@ public sealed record RegistrarHechoReporteCommand(
     Guid? PostulanteEstudianteId,
     Guid? BecaId,
     decimal? Monto,
-    string? Moneda);
+    string? Moneda,
+    Guid? DonanteId = null,
+    string? RangoIngresoFamiliar = null,
+    decimal? PromedioAcademico = null);

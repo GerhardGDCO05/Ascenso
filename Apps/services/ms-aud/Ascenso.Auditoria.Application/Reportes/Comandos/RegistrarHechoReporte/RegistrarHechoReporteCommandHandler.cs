@@ -41,7 +41,10 @@ public sealed class RegistrarHechoReporteCommandHandler
             command.BecaId,
             command.Monto,
             command.Moneda,
-            _timeProvider.GetUtcNow());
+            _timeProvider.GetUtcNow(),
+            command.DonanteId,
+            command.RangoIngresoFamiliar,
+            command.PromedioAcademico);
 
         var registrado = false;
         await _unitOfWork.EjecutarEnTransaccionAsync(
