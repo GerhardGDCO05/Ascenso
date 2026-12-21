@@ -3,6 +3,7 @@ using Ascenso.Auditoria.Api.Seguridad;
 using Ascenso.Auditoria.Infrastructure;
 using Ascenso.Auditoria.Infrastructure.Mensajeria;
 using Ascenso.Auditoria.Infrastructure.Persistence;
+using Ascenso.Auditoria.Infrastructure.Reporteria;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,7 +15,11 @@ builder.Services.AgregarSeguridadAuditoria(builder.Configuration);
 
 var cadenaConexion = builder.Configuration.GetConnectionString("Auditoria")
     ?? AuditoriaDbContextFactory.CadenaConexionPorDefecto;
-builder.Services.AgregarPersistenciaAuditoria(cadenaConexion);
+var opcionesReporteria = (builder.Configuration.GetSection("Reporteria").Get<OpcionesReporteria>() ?? new OpcionesReporteria()) with
+{
+    CadenaConexionLectura = builder.Configuration.GetConnectionString("AuditoriaReportes"),
+};
+builder.Services.AgregarPersistenciaAuditoria(cadenaConexion, opcionesReporteria);
 
 // Permite levantar la API sin RabbitMQ (por ejemplo, en desarrollo local).
 if (builder.Configuration.GetValue("Mensajeria:Habilitada", defaultValue: true))

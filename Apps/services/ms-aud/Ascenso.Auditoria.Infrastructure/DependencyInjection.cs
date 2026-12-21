@@ -16,6 +16,7 @@ using Ascenso.Auditoria.Infrastructure.Mensajeria;
 using Ascenso.Auditoria.Infrastructure.Persistence;
 using Ascenso.Auditoria.Infrastructure.Persistence.Lecturas;
 using Ascenso.Auditoria.Infrastructure.Persistence.Repositorios;
+using Ascenso.Auditoria.Infrastructure.Reporteria;
 using Ascenso.Contratos.Auditoria;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
@@ -30,7 +31,8 @@ public static class DependencyInjection
 {
     public static IServiceCollection AgregarPersistenciaAuditoria(
         this IServiceCollection services,
-        string cadenaConexion)
+        string cadenaConexion,
+        OpcionesReporteria? opcionesReporteria = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(cadenaConexion);
@@ -52,12 +54,45 @@ public static class DependencyInjection
         services.AddScoped<ObtenerHistorialIntegralQueryHandler>();
         services.AddScoped<BuscarBecariosQueryHandler>();
         services.AddScoped<IHechoReporteRepository, HechoReporteRepository>();
-        services.AddScoped<IReporteInstitucionalLectura, ReporteInstitucionalLectura>();
         services.AddScoped<RegistrarHechoReporteCommandHandler>();
         services.AddScoped<ObtenerPanelInstitucionalQueryHandler>();
         services.AddSingleton(TimeProvider.System);
+        services.AgregarReporteriaAislada(cadenaConexion, opcionesReporteria ?? new OpcionesReporteria());
 
         return services;
+    }
+
+    /// <summary>
+    /// HU-34B: el panel se sirve desde cortes precalculados, con un pool de conexiones
+    /// propio, de solo lectura y con tiempo máximo por consulta.
+    /// </summary>
+    private static void AgregarReporteriaAislada(
+        this IServiceCollection services,
+        string cadenaConexion,
+        OpcionesReporteria opciones)
+    {
+        opciones.Validar();
+
+        services.AddSingleton(opciones);
+        services.AddSingleton(new FabricaContextoReportes(opciones.CadenaConexionLectura ?? cadenaConexion, opciones));
+        services.AddSingleton<CalculoPanelInstitucional>(proveedor =>
+        {
+            var fabrica = proveedor.GetRequiredService<FabricaContextoReportes>();
+            return async (filtro, fechaCorte, cancellationToken) =>
+            {
+                await using var dbContext = fabrica.Crear();
+                return await new ReporteInstitucionalLectura(dbContext)
+                    .ObtenerPanelAsync(filtro, fechaCorte, cancellationToken)
+                    .ConfigureAwait(false);
+            };
+        });
+        services.AddSingleton<CorteReporteInstitucional>();
+        services.AddSingleton<IReporteInstitucionalLectura>(proveedor => proveedor.GetRequiredService<CorteReporteInstitucional>());
+
+        if (opciones.ActualizacionHabilitada)
+        {
+            services.AddHostedService<ActualizadorCorteInstitucional>();
+        }
     }
 
     /// <summary>
