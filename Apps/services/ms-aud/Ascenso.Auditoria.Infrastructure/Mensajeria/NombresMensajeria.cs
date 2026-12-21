@@ -8,4 +8,9 @@ public static class NombresMensajeria
     public const string IntercambioDecisionAuditable = "Ascenso.Auditoria:DecisionAuditable";
 
     public const string ColaRegistroAuditoria = "ms-aud.registro-auditoria";
+
+    /// <summary>Intercambio publicado por MS-BEC con cada hecho del historial (RF-28).</summary>
+    public const string IntercambioHechoHistorialBecario = "Ascenso.Becas:HechoHistorialBecario";
+
+    public const string ColaHistorialBecario = "ms-aud.historial-becario";
 }

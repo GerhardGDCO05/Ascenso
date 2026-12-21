@@ -1,4 +1,5 @@
 using Ascenso.Auditoria.Domain.Auditoria.Agregados;
+using Ascenso.Auditoria.Domain.Historial.Agregados;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ascenso.Auditoria.Infrastructure.Persistence;
@@ -16,6 +17,8 @@ public sealed class AuditoriaDbContext : DbContext
     }
 
     public DbSet<RegistroAuditoria> RegistrosAuditoria => Set<RegistroAuditoria>();
+
+    public DbSet<EventoHistorialBecario> EventosHistorialBecario => Set<EventoHistorialBecario>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
