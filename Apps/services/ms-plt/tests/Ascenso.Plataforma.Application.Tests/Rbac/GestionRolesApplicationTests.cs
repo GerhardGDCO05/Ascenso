@@ -453,7 +453,7 @@ public sealed class GestionRolesApplicationTests
         var accionInexistente = () => obtenerRol.EjecutarAsync(new ObtenerRolQuery(UuidV7.Nuevo(_ahoraUtc)));
 
         // Assert
-        permisos.Should().HaveCount(26);
+        permisos.Should().HaveCount(31);
         roles.Should().HaveCount(9);
         detalleDireccion.Codigo.Should().Be(CatalogoRbacSistema.RolDireccion);
         detalleDireccion.Exige2FA.Should().BeTrue();

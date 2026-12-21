@@ -23,7 +23,7 @@ public sealed class RbacPostgreSqlTests
     }
 
     [Fact]
-    public async Task InicializadorSemillaRbac_AlEjecutarseDosVeces_EsIdempotenteYSembra26PermisosY9RolesBase()
+    public async Task InicializadorSemillaRbac_AlEjecutarseDosVeces_EsIdempotenteYSembra31PermisosY9RolesBase()
     {
         // Arrange
         await using var contexto = _fixture.CrearContexto();
@@ -36,7 +36,7 @@ public sealed class RbacPostgreSqlTests
         var totalPermisos = await contexto.Permisos.CountAsync();
         var rolesSistema = await contexto.Roles.Where(r => r.EsSistema).ToListAsync();
 
-        totalPermisos.Should().Be(26);
+        totalPermisos.Should().Be(31);
         rolesSistema.Should().HaveCount(9);
         rolesSistema.Count(r => r.Exige2FA).Should().Be(6);
         rolesSistema.Count(r => !r.Exige2FA).Should().Be(3);
@@ -91,6 +91,121 @@ public sealed class RbacPostgreSqlTests
             .Should().Contain(CatalogoRbacSistema.PermisoCalendarioActivarPeriodo);
         coordinador.Permisos.Select(p => p.CodigoPermiso)
             .Should().NotContain(CatalogoRbacSistema.PermisoCalendarioActivarPeriodo);
+        finanzas.Permisos.Select(p => p.CodigoPermiso)
+            .Should().NotContain(CatalogoRbacSistema.PermisoCalendarioGestionar);
+
+        var permisoGestionar = await ctxVerificacion.Permisos
+            .SingleAsync(p => p.Codigo == CatalogoRbacSistema.PermisoCalendarioGestionar);
+        finanzas.AsegurarPermisoSemilla(permisoGestionar, CatalogoRbacSistema.FechaSemillaUtc);
+        await ctxVerificacion.SaveChangesAsync();
+    }
+
+    // PBAC Evaluaciones (RF-37 / RN-PLT-02): Evolución idempotente desde 26 a 31 permisos preservando revocaciones previas.
+    [Fact]
+    public async Task InicializadorSemillaRbac_ConCatalogoPrevioDe26Permisos_Agrega5PermisosEvaluacionesPropagaSegunMatrizYPreservaRevocacionesPrevias()
+    {
+        // Arrange: simular BD previa con 26 permisos (sin los 5 nuevos de evaluaciones) y una revocación legítima en ADMIN_FINANCIERO
+        string[] nuevosPermisosEvaluaciones =
+        [
+            CatalogoRbacSistema.PermisoComitesGestionar,
+            CatalogoRbacSistema.PermisoAsignacionesAutorizarExcepcion,
+            CatalogoRbacSistema.PermisoEvaluacionesLeerResultados,
+            CatalogoRbacSistema.PermisoEvaluacionesConsolidar,
+            CatalogoRbacSistema.PermisoConflictosInteresGestionar
+        ];
+
+        await using (var ctxBase = _fixture.CrearContexto())
+        {
+            await InicializadorSemillaRbac.SembrarAsync(ctxBase);
+            await ctxBase.Database.ExecuteSqlRawAsync(
+                """
+                DELETE FROM plataforma.roles_permisos rp
+                USING plataforma.permisos p
+                WHERE rp.permiso_id = p.id
+                  AND p.codigo IN (
+                    'comites:gestionar',
+                    'asignaciones:autorizar_excepcion',
+                    'evaluaciones:leer_resultados',
+                    'evaluaciones:consolidar',
+                    'conflictos_interes:gestionar'
+                  );
+
+                DELETE FROM plataforma.permisos
+                WHERE codigo IN (
+                    'comites:gestionar',
+                    'asignaciones:autorizar_excepcion',
+                    'evaluaciones:leer_resultados',
+                    'evaluaciones:consolidar',
+                    'conflictos_interes:gestionar'
+                );
+
+                DELETE FROM plataforma.roles_permisos rp
+                USING plataforma.roles r, plataforma.permisos p
+                WHERE rp.rol_id = r.id
+                  AND rp.permiso_id = p.id
+                  AND r.codigo = 'ADMIN_FINANCIERO'
+                  AND p.codigo = 'calendario:gestionar';
+                """);
+        }
+
+        // Act
+        await using (var ctxSiembra = _fixture.CrearContexto())
+        {
+            await InicializadorSemillaRbac.SembrarAsync(ctxSiembra);
+            await InicializadorSemillaRbac.SembrarAsync(ctxSiembra);
+        }
+
+        // Assert
+        await using var ctxVerificacion = _fixture.CrearContexto();
+        var totalPermisos = await ctxVerificacion.Permisos.CountAsync();
+        totalPermisos.Should().Be(31);
+
+        var rolesSistema = await ctxVerificacion.Roles
+            .Include(r => r.Permisos)
+            .Where(r => r.EsSistema)
+            .ToDictionaryAsync(r => r.Codigo, StringComparer.Ordinal);
+
+        rolesSistema[CatalogoRbacSistema.RolCoordinadorPrograma].Permisos
+            .Select(p => p.CodigoPermiso)
+            .Should().Contain(nuevosPermisosEvaluaciones);
+
+        var permisosDireccion = rolesSistema[CatalogoRbacSistema.RolDireccion].Permisos
+            .Select(p => p.CodigoPermiso)
+            .ToArray();
+        permisosDireccion.Should().Contain(
+        [
+            CatalogoRbacSistema.PermisoAsignacionesAutorizarExcepcion,
+            CatalogoRbacSistema.PermisoEvaluacionesLeerResultados,
+            CatalogoRbacSistema.PermisoEvaluacionesConsolidar,
+            CatalogoRbacSistema.PermisoConflictosInteresGestionar
+        ]);
+        permisosDireccion.Should().NotContain(CatalogoRbacSistema.PermisoComitesGestionar);
+
+        var permisosAuditorInterno = rolesSistema[CatalogoRbacSistema.RolAuditorInterno].Permisos
+            .Select(p => p.CodigoPermiso)
+            .ToArray();
+        permisosAuditorInterno.Should().Contain(CatalogoRbacSistema.PermisoEvaluacionesLeerResultados);
+        permisosAuditorInterno.Should().NotContain(
+        [
+            CatalogoRbacSistema.PermisoComitesGestionar,
+            CatalogoRbacSistema.PermisoAsignacionesAutorizarExcepcion,
+            CatalogoRbacSistema.PermisoEvaluacionesConsolidar,
+            CatalogoRbacSistema.PermisoConflictosInteresGestionar
+        ]);
+
+        var permisosRolesExcluidos = new[]
+        {
+            CatalogoRbacSistema.RolAdminFinanciero,
+            CatalogoRbacSistema.RolMiembroComite,
+            CatalogoRbacSistema.RolAuditorExterno,
+            CatalogoRbacSistema.RolEnlaceUniversidad,
+            CatalogoRbacSistema.RolPostulante,
+            CatalogoRbacSistema.RolBecario
+        }.SelectMany(codigo => rolesSistema[codigo].Permisos.Select(p => p.CodigoPermiso)).ToArray();
+
+        permisosRolesExcluidos.Should().NotContain(nuevosPermisosEvaluaciones);
+
+        var finanzas = rolesSistema[CatalogoRbacSistema.RolAdminFinanciero];
         finanzas.Permisos.Select(p => p.CodigoPermiso)
             .Should().NotContain(CatalogoRbacSistema.PermisoCalendarioGestionar);
 
