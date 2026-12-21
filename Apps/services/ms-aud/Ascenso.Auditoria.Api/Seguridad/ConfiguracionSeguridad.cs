@@ -70,6 +70,10 @@ public static class ConfiguracionSeguridad
             .AddPolicy(PermisosReportes.LeerImpactoDonante, politica => politica
                 .RequireAuthenticatedUser()
                 .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosReportes.LeerImpactoDonante))
+            .AddPolicy(PermisosReportes.ExportarImpactoDonante, politica => politica
+                .RequireAuthenticatedUser()
+                .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosReportes.ExportarImpactoDonante)
+                .RequireClaim(PoliticasHistorial.ClaimUsuario))
             .AddPolicy(PermisosReportes.GestionarConsentimientoPropio, politica => politica
                 .RequireAuthenticatedUser()
                 .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosReportes.GestionarConsentimientoPropio)

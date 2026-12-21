@@ -28,6 +28,8 @@ public sealed class AuditoriaDbContext : DbContext
 
     public DbSet<ConsentimientoDatosBecario> ConsentimientosDatosBecario => Set<ConsentimientoDatosBecario>();
 
+    public DbSet<ExportacionReporteImpacto> ExportacionesReporteImpacto => Set<ExportacionReporteImpacto>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

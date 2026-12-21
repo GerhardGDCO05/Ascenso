@@ -411,6 +411,80 @@ namespace Ascenso.Auditoria.Infrastructure.Persistence.Migrations
                     b.ToTable("registro_acceso_consulta", "audit");
                 });
 
+            modelBuilder.Entity("Ascenso.Auditoria.Domain.Reportes.Agregados.ExportacionReporteImpacto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CorrelacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correlacion_id");
+
+                    b.Property<Guid>("DonanteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("donante_id");
+
+                    b.Property<DateTimeOffset>("FechaCorteDatos")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_corte_datos");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_generacion");
+
+                    b.Property<string>("Formato")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("formato");
+
+                    b.Property<string>("HashSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("hash_sha256")
+                        .IsFixedLength();
+
+                    b.Property<bool>("IncluyeCasosIndividuales")
+                        .HasColumnType("boolean")
+                        .HasColumnName("incluye_casos_individuales");
+
+                    b.Property<long>("NumeroBecarios")
+                        .HasColumnType("bigint")
+                        .HasColumnName("numero_becarios");
+
+                    b.Property<Guid?>("PeriodoAcademicoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("periodo_academico_id");
+
+                    b.Property<Guid?>("ProgramaBecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("programa_beca_id");
+
+                    b.Property<bool>("SelloInstitucionalIncluido")
+                        .HasColumnType("boolean")
+                        .HasColumnName("sello_institucional_incluido");
+
+                    b.Property<long>("TamanioBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("tamanio_bytes");
+
+                    b.Property<Guid>("UsuarioAutorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("generado_por_usuario_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UsuarioAutorId")
+                        .HasDatabaseName("ix_exportacion_impacto_usuario");
+
+                    b.HasIndex("DonanteId", "FechaCreacion")
+                        .HasDatabaseName("ix_exportacion_impacto_donante_fecha");
+
+                    b.ToTable("exportacion_reporte_impacto", "audit");
+                });
+
             modelBuilder.Entity("Ascenso.Auditoria.Domain.Reportes.Agregados.HechoReporteInstitucional", b =>
                 {
                     b.Property<Guid>("Id")

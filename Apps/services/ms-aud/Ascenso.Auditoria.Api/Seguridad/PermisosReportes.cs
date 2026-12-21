@@ -15,6 +15,12 @@ public static class PermisosReportes
     public const string LeerImpactoDonante = "reportes:leer_impacto_donante";
 
     /// <summary>
+    /// HU-33B: exportar el reporte de impacto a PDF o Excel con sello institucional
+    /// (asignado por defecto a <c>COORDINADOR_PROGRAMA</c> y <c>DIRECCION</c>).
+    /// </summary>
+    public const string ExportarImpactoDonante = "reportes:exportar_impacto_donante";
+
+    /// <summary>
     /// HU-33A: el becario otorga, consulta y revoca su consentimiento de datos
     /// individuales (asignado por defecto a <c>BECARIO</c>).
     /// </summary>
