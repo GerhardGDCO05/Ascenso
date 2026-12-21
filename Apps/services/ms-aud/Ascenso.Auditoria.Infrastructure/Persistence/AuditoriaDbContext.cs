@@ -1,4 +1,5 @@
 using Ascenso.Auditoria.Domain.Auditoria.Agregados;
+using Ascenso.Auditoria.Domain.AuditoriaExterna.Agregados;
 using Ascenso.Auditoria.Domain.Consentimientos.Agregados;
 using Ascenso.Auditoria.Domain.Historial.Agregados;
 using Ascenso.Auditoria.Domain.Reportes.Agregados;
@@ -29,6 +30,8 @@ public sealed class AuditoriaDbContext : DbContext
     public DbSet<ConsentimientoDatosBecario> ConsentimientosDatosBecario => Set<ConsentimientoDatosBecario>();
 
     public DbSet<ExportacionReporteImpacto> ExportacionesReporteImpacto => Set<ExportacionReporteImpacto>();
+
+    public DbSet<PlantillaExportacionAuditoria> PlantillasExportacion => Set<PlantillaExportacionAuditoria>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

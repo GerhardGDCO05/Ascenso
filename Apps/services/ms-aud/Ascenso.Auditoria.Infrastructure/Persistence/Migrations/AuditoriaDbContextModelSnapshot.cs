@@ -167,6 +167,94 @@ namespace Ascenso.Auditoria.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ascenso.Auditoria.Domain.AuditoriaExterna.Agregados.PlantillaExportacionAuditoria", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activa")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activa");
+
+                    b.PrimitiveCollection<Guid[]>("DonantesIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("donantes_ids");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<string>("FormatoPreferido")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("formato_preferido");
+
+                    b.Property<bool>("IncluirNominasBecarios")
+                        .HasColumnType("boolean")
+                        .HasColumnName("incluir_nominas_becarios");
+
+                    b.Property<bool>("IncluirRespaldosContables")
+                        .HasColumnType("boolean")
+                        .HasColumnName("incluir_respaldos_contables");
+
+                    b.Property<bool>("IncluirResumenFondosDesembolsados")
+                        .HasColumnType("boolean")
+                        .HasColumnName("incluir_resumen_fondos_desembolsados");
+
+                    b.Property<string>("NombrePlantilla")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("nombre_plantilla");
+
+                    b.PrimitiveCollection<Guid[]>("PeriodosAcademicosIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("periodos_academicos_ids");
+
+                    b.PrimitiveCollection<Guid[]>("ProgramasIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("programas_ids");
+
+                    b.PrimitiveCollection<Guid[]>("UniversidadesIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("universidades_ids");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("creado_por_usuario_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NombrePlantilla")
+                        .IsUnique()
+                        .HasDatabaseName("ux_plantilla_exportacion_nombre_activa")
+                        .HasFilter("activa = true");
+
+                    b.ToTable("plantilla_exportacion_auditoria", "audit", t =>
+                        {
+                            t.HasCheckConstraint("ck_plantilla_exportacion_con_periodo", "cardinality(periodos_academicos_ids) > 0");
+                        });
+                });
+
             modelBuilder.Entity("Ascenso.Auditoria.Domain.Consentimientos.Agregados.ConsentimientoDatosBecario", b =>
                 {
                     b.Property<Guid>("Id")

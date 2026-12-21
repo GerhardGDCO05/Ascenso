@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 
 namespace Ascenso.Auditoria.Api.Seguridad;
@@ -53,6 +54,9 @@ public static class ConfiguracionSeguridad
                 });
         }
 
+        services.AddSingleton<IAuthorizationHandler, Requiere2FAHandler>();
+        services.AddSingleton<IAuthorizationMiddlewareResultHandler, AutorizacionResultadoHandler>();
+
         services.AddAuthorizationBuilder()
             .AddPolicy(PermisosAuditoria.Leer, politica => politica
                 .RequireAuthenticatedUser()
@@ -74,6 +78,11 @@ public static class ConfiguracionSeguridad
                 .RequireAuthenticatedUser()
                 .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosReportes.ExportarImpactoDonante)
                 .RequireClaim(PoliticasHistorial.ClaimUsuario))
+            .AddPolicy(PermisosAuditoriaExterna.Exportar, politica => politica
+                .RequireAuthenticatedUser()
+                .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosAuditoriaExterna.Exportar)
+                .RequireClaim(PoliticasHistorial.ClaimUsuario)
+                .AddRequirements(new Requiere2FARequirement()))
             .AddPolicy(PermisosReportes.GestionarConsentimientoPropio, politica => politica
                 .RequireAuthenticatedUser()
                 .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosReportes.GestionarConsentimientoPropio)
