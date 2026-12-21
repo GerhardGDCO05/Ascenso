@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
 import {
   BarChart3,
   Check,
@@ -16,7 +17,7 @@ import {
   Users,
 } from "lucide-react";
 import { useSession } from "next-auth/react";
-import { RoleGate } from "@/components/auth/role-gate";
+import { PermissionGate } from "@/components/auth/permission-gate";
 import { AgregarMiembroModal } from "@/components/comites/agregar-miembro-modal";
 import { AsignarEvaluadoresPanel } from "@/components/comites/asignar-evaluadores-panel";
 import { CrearComiteModal } from "@/components/comites/crear-comite-modal";
@@ -48,8 +49,15 @@ import type {
 } from "@/lib/api/ms-pos/types";
 import { esGuidValido, formatearFecha, truncarGuid } from "@/lib/api/ms-prg/formatters";
 import { ApiProblemError } from "@/lib/api/problem-details";
-import { tieneRol } from "@/lib/auth/permissions";
-import { formatearNombreRol } from "@/lib/auth/token";
+import { tieneAlgunPermiso, tienePermiso } from "@/lib/auth/permissions";
+
+const PERMISO_GESTIONAR_COMITES = "comites:gestionar";
+const PERMISO_AUTORIZAR_EXCEPCION = "asignaciones:autorizar_excepcion";
+const PERMISOS_CONSULTA_EXCEPCION = [
+  PERMISO_GESTIONAR_COMITES,
+  PERMISO_AUTORIZAR_EXCEPCION,
+] as const;
+const PERMISOS_ACCESO_RUBRICAS = ["rubricas:gestionar", "evaluaciones:calificar"] as const;
 
 export interface ComitesViewProps {
   initialComiteId?: string;
@@ -57,11 +65,12 @@ export interface ComitesViewProps {
 
 export function ComitesView({ initialComiteId }: ComitesViewProps) {
   const { data: session } = useSession();
-  const roles = session?.user?.roles ?? [];
+  const permissions = session?.user?.permissions ?? [];
   const usuarioActualId = session?.user?.id;
-  const esCoordinador = tieneRol(roles, "COORDINADOR_PROGRAMA");
-  const esDireccion = tieneRol(roles, "DIRECCION");
-  const tieneAlgunRol = esCoordinador || esDireccion;
+  const puedeGestionarComites = tienePermiso(permissions, PERMISO_GESTIONAR_COMITES);
+  const puedeAutorizarExcepcion = tienePermiso(permissions, PERMISO_AUTORIZAR_EXCEPCION);
+  const puedeConsultarExcepcion = tieneAlgunPermiso(permissions, PERMISOS_CONSULTA_EXCEPCION);
+  const puedeAccederRubricas = tieneAlgunPermiso(permissions, PERMISOS_ACCESO_RUBRICAS);
 
   const [programas, setProgramas] = useState<ProgramaAuxiliarOption[]>([]);
   const [convocatorias, setConvocatorias] = useState<ConvocatoriaAuxiliarOption[]>([]);
@@ -212,7 +221,7 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
   );
 
   useEffect(() => {
-    if (!esCoordinador) return;
+    if (!puedeGestionarComites) return;
     let cancelado = false;
     Promise.all([cargarProgramasAuxiliares(), cargarConvocatoriasAuxiliares()]).then(
       ([progs, convs]) => {
@@ -226,13 +235,13 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
     return () => {
       cancelado = true;
     };
-  }, [esCoordinador]);
+  }, [puedeGestionarComites]);
 
   useEffect(() => {
-    if (initialComiteId && esGuidValido(initialComiteId) && esCoordinador) {
+    if (initialComiteId && esGuidValido(initialComiteId) && puedeGestionarComites) {
       void buscarComitePorId(initialComiteId);
     }
-  }, [initialComiteId, esCoordinador, buscarComitePorId]);
+  }, [initialComiteId, puedeGestionarComites, buscarComitePorId]);
 
   function manejarSubmitConsulta(event: FormEvent) {
     event.preventDefault();
@@ -313,7 +322,7 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
           </p>
         </div>
 
-        <RoleGate role="COORDINADOR_PROGRAMA">
+        <PermissionGate permission={PERMISO_GESTIONAR_COMITES}>
           <button
             type="button"
             onClick={() => setModalCrearAbierto(true)}
@@ -322,37 +331,44 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
             <Plus className="h-4 w-4" />
             Conformar Comité
           </button>
-        </RoleGate>
+        </PermissionGate>
       </div>
 
       <EvaluacionSubnav />
 
-      {!tieneAlgunRol && (
+      {!puedeConsultarExcepcion && (
         <div
           role="alert"
           className="flex items-start gap-3 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] p-4 text-sm text-[#92400E]"
         >
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#D97706]" />
-          <div>
-            <p className="font-semibold">Acceso restringido por rol</p>
-            <p className="mt-1 text-xs leading-relaxed">
-              La conformación de comités y asignación de evaluadores requiere el rol{" "}
-              <strong>{formatearNombreRol("COORDINADOR_PROGRAMA")}</strong>. La autorización de
-              Excepción de Evaluador Único requiere el rol{" "}
-              <strong>{formatearNombreRol("DIRECCION")}</strong>.
+          <div className="space-y-2">
+            <p className="font-semibold">Acceso restringido</p>
+            <p className="text-xs leading-relaxed">
+              Tu cuenta no dispone de los permisos habilitados para gestionar Comités Evaluadores,
+              asignar evaluadores ni consultar o autorizar Excepciones de Evaluador Único.
+              {puedeAccederRubricas &&
+                " Si cuentas con acceso a Rúbricas de Evaluación, continúa desde esa pestaña."}
             </p>
+            {puedeAccederRubricas && (
+              <Link
+                href="/rubricas"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#F59E0B] bg-white px-3 py-1.5 text-xs font-semibold text-[#92400E] transition-colors hover:bg-[#FFFBEB]"
+              >
+                Ir a Rúbricas de Evaluación
+              </Link>
+            )}
           </div>
         </div>
       )}
 
-      {esDireccion && !esCoordinador && (
+      {puedeAutorizarExcepcion && !puedeGestionarComites && (
         <div className="flex items-center gap-2.5 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] px-4 py-3 text-xs text-[#9A3412]">
           <ShieldAlert className="h-4 w-4 shrink-0 text-[#EA580C]" />
           <span>
-            Sesión de <strong>{formatearNombreRol("DIRECCION")}</strong>: el panel de{" "}
-            <strong>Excepción de Evaluador Único (HU 6.3)</strong> está habilitado de forma
-            independiente por identificador de postulación. La gestión operativa del comité
-            corresponde a <strong>{formatearNombreRol("COORDINADOR_PROGRAMA")}</strong>.
+            El panel de <strong>Excepción de Evaluador Único (HU 6.3)</strong> está habilitado de
+            forma independiente para consultar y autorizar excepciones por identificador de
+            postulación.
           </span>
         </div>
       )}
@@ -373,8 +389,8 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
         </div>
       )}
 
-      {/* Bloque exclusivo de COORDINADOR_PROGRAMA (HU 6.1 y HU 6.2) */}
-      <RoleGate role="COORDINADOR_PROGRAMA">
+      {/* Bloque de gestión de comités y asignaciones (HU 6.1 y HU 6.2) */}
+      <PermissionGate permission={PERMISO_GESTIONAR_COMITES}>
         <div className="space-y-6">
           {/* Consulta de Comité Evaluador */}
           <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
@@ -942,15 +958,15 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
             </div>
           )}
         </div>
-      </RoleGate>
+      </PermissionGate>
 
-      {/* Panel independiente exclusivo de DIRECCION (HU 6.3) */}
-      <RoleGate role="DIRECCION">
+      {/* Panel independiente de consulta y autorización de Excepción de Evaluador Único (HU 6.3) */}
+      <PermissionGate anyOf={PERMISOS_CONSULTA_EXCEPCION}>
         <ExcepcionEvaluadorUnicoPanel
           postulacionIdSugerida={postulacionCompartidaId}
           onAuthorized={(exc) => setExcepcionRecienAutorizada(exc)}
         />
-      </RoleGate>
+      </PermissionGate>
 
       {/* Modales de Comité Evaluador */}
       <CrearComiteModal
