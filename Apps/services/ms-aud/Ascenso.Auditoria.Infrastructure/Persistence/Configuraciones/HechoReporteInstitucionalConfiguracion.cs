@@ -40,13 +40,21 @@ public sealed class HechoReporteInstitucionalConfiguracion : IEntityTypeConfigur
         builder.Property(h => h.BecaId).HasColumnName("beca_id");
         builder.Property(h => h.Monto).HasColumnName("monto").HasPrecision(18, 2).IsRequired();
         builder.Property(h => h.Moneda).HasColumnName("moneda").HasMaxLength(3).IsFixedLength();
+        builder.Property(h => h.DonanteId).HasColumnName("donante_id");
+        builder.Property(h => h.RangoIngresoFamiliar).HasColumnName("rango_ingreso_familiar").HasMaxLength(HechoReporteInstitucional.LongitudMaximaRango);
+        builder.Property(h => h.PromedioAcademico).HasColumnName("promedio_academico").HasPrecision(5, 2);
 
         builder.HasIndex(h => h.EventoOrigenId).IsUnique().HasDatabaseName("ux_hecho_reporte_evento_origen");
         builder.HasIndex(h => new { h.TipoHecho, h.PeriodoAcademicoId, h.ProgramaBecaId })
             .HasDatabaseName("ix_hecho_reporte_tipo_periodo_programa");
         builder.HasIndex(h => new { h.UniversidadAliadaId, h.CarreraId }).HasDatabaseName("ix_hecho_reporte_universidad_carrera");
         builder.HasIndex(h => h.BecaId).HasDatabaseName("ix_hecho_reporte_beca");
+        builder.HasIndex(h => h.DonanteId).HasDatabaseName("ix_hecho_reporte_donante");
 
-        builder.ToTable(tabla => tabla.HasCheckConstraint("ck_hecho_reporte_monto_no_negativo", "monto >= 0"));
+        builder.ToTable(tabla =>
+        {
+            tabla.HasCheckConstraint("ck_hecho_reporte_monto_no_negativo", "monto >= 0");
+            tabla.HasCheckConstraint("ck_hecho_reporte_promedio_rango", "promedio_academico IS NULL OR promedio_academico BETWEEN 0 AND 20");
+        });
     }
 }

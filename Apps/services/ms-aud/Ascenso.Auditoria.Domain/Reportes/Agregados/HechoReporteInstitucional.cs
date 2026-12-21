@@ -5,8 +5,9 @@ using Ascenso.Auditoria.Domain.Reportes.Enums;
 namespace Ascenso.Auditoria.Domain.Reportes.Agregados;
 
 /// <summary>
-/// Hecho append-only de la proyección de reportería institucional (RF-34). Solo
-/// guarda identificadores, dimensiones y montos: ningún dato personal.
+/// Hecho append-only de la proyección de reportería institucional (RF-34) y de impacto
+/// a donantes (RF-33). Solo guarda identificadores, dimensiones, montos, el rango de
+/// ingreso familiar y el promedio académico: nunca el ingreso exacto ni datos personales.
 /// </summary>
 public sealed class HechoReporteInstitucional : EntidadInmutable
 {
@@ -31,7 +32,10 @@ public sealed class HechoReporteInstitucional : EntidadInmutable
         Guid? postulanteEstudianteId,
         Guid? becaId,
         decimal monto,
-        string? moneda)
+        string? moneda,
+        Guid? donanteId,
+        string? rangoIngresoFamiliar,
+        decimal? promedioAcademico)
         : base(id, fechaRecepcion, SistemaId, correlacionId)
     {
         EventoOrigenId = eventoOrigenId;
@@ -46,7 +50,16 @@ public sealed class HechoReporteInstitucional : EntidadInmutable
         BecaId = becaId;
         Monto = monto;
         Moneda = moneda;
+        DonanteId = donanteId;
+        RangoIngresoFamiliar = rangoIngresoFamiliar;
+        PromedioAcademico = promedioAcademico;
     }
+
+    /// <summary>Promedio máximo de la escala académica venezolana (0 a 20).</summary>
+    public const decimal PromedioMaximo = 20m;
+
+    /// <summary>Longitud máxima del código de rango de ingreso familiar.</summary>
+    public const int LongitudMaximaRango = 30;
 
     /// <summary>Autor técnico de los hechos proyectados (no son decisiones de un usuario).</summary>
     public static readonly Guid SistemaId = new("00000000-0000-0000-0000-000000000034");
@@ -77,6 +90,18 @@ public sealed class HechoReporteInstitucional : EntidadInmutable
     /// <summary>Código ISO 4217 del monto (por ejemplo <c>USD</c>).</summary>
     public string? Moneda { get; }
 
+    /// <summary>Donante que aporta el fondo (solo en <c>FONDO_DONANTE_ASIGNADO</c>).</summary>
+    public Guid? DonanteId { get; }
+
+    /// <summary>
+    /// Código del rango de ingreso familiar definido por MS-POS (por ejemplo <c>RANGO_2</c>).
+    /// Nunca un monto: el ingreso exacto no sale de MS-POS.
+    /// </summary>
+    public string? RangoIngresoFamiliar { get; }
+
+    /// <summary>Promedio académico del periodo (solo en <c>RESULTADO_ACADEMICO_REGISTRADO</c>).</summary>
+    public decimal? PromedioAcademico { get; }
+
     public static HechoReporteInstitucional Registrar(
         Guid eventoOrigenId,
         Guid correlacionId,
@@ -91,7 +116,10 @@ public sealed class HechoReporteInstitucional : EntidadInmutable
         Guid? becaId,
         decimal? monto,
         string? moneda,
-        DateTimeOffset fechaRecepcion)
+        DateTimeOffset fechaRecepcion,
+        Guid? donanteId = null,
+        string? rangoIngresoFamiliar = null,
+        decimal? promedioAcademico = null)
     {
         Exigir(eventoOrigenId != Guid.Empty, "eventId", "es obligatorio");
         Exigir(!string.IsNullOrWhiteSpace(microservicioOrigen), "producer", "es obligatorio");
@@ -108,7 +136,17 @@ public sealed class HechoReporteInstitucional : EntidadInmutable
             case TipoHechoReporte.BecaFinalizada:
                 Exigir(becaId is { } b && b != Guid.Empty, "becaId", "es obligatorio para un hecho de beca");
                 break;
+            case TipoHechoReporte.FondoDonanteAsignado:
+                Exigir(donanteId is { } d && d != Guid.Empty, "donanteId", "es obligatorio para un fondo de donante");
+                break;
+            case TipoHechoReporte.ResultadoAcademicoRegistrado:
+                Exigir(becaId is { } r && r != Guid.Empty, "becaId", "es obligatorio para un resultado académico");
+                Exigir(promedioAcademico is >= 0 and <= PromedioMaximo, "promedioAcademico", "debe estar entre 0 y 20");
+                break;
         }
+
+        var rango = string.IsNullOrWhiteSpace(rangoIngresoFamiliar) ? null : rangoIngresoFamiliar.Trim().ToUpperInvariant();
+        Exigir(rango is null || EsCodigoRango(rango), "rangoIngresoFamiliar", "debe ser un código de rango (letras, dígitos y '_', empezando por letra), nunca un monto");
 
         string? monedaNormalizada = null;
         if (tipoHecho.EsMonetario())
@@ -135,8 +173,16 @@ public sealed class HechoReporteInstitucional : EntidadInmutable
             postulanteEstudianteId,
             becaId,
             tipoHecho.EsMonetario() ? decimal.Round(monto!.Value, 2) : 0m,
-            monedaNormalizada);
+            monedaNormalizada,
+            tipoHecho == TipoHechoReporte.FondoDonanteAsignado ? donanteId : null,
+            tipoHecho == TipoHechoReporte.BecaActivada ? rango : null,
+            tipoHecho == TipoHechoReporte.ResultadoAcademicoRegistrado ? decimal.Round(promedioAcademico!.Value, 2) : null);
     }
+
+    private static bool EsCodigoRango(string codigo)
+        => codigo.Length <= LongitudMaximaRango
+            && char.IsAsciiLetterUpper(codigo[0])
+            && codigo.All(c => char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c) || c == '_');
 
     private static void Exigir(bool condicion, string campo, string motivo)
     {

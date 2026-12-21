@@ -84,6 +84,7 @@
 - [ ] **RF-29**: Notificaciones automáticas de hitos clave (Microservicio PLT)
 - [ ] **RF-30**: Recordatorios preventivos antes de un vencimiento (Microservicio PLT)
 - [ ] **RF-33**: Reporte de impacto anonimizado para donantes (Microservicio AUD)
+  - [x] HU-33A: Reporte de impacto anonimizado para donantes (2026-12-21)
 - [x] **RF-34**: Reporte consolidado institucional (Microservicio AUD)
   - [x] HU-34A: Visualización del cuadro de mando consolidado institucional (2026-12-21)
   - [x] HU-34B: Procesamiento de reportes en segundo plano (2026-12-21)

@@ -94,6 +94,7 @@
   - [x] HU-28A: Consulta personal del historial de beca (2026-12-20)
   - [x] HU-28B: Auditoría del historial integral por la Fundación (2026-12-21)
 - [ ] **RF-33**: Reporte de impacto anonimizado para donantes
+  - [x] HU-33A: Reporte de impacto anonimizado para donantes (2026-12-21)
 - [x] **RF-34**: Reporte consolidado institucional
   - [x] HU-34A: Visualización del cuadro de mando consolidado institucional (2026-12-21)
   - [x] HU-34B: Procesamiento de reportes en segundo plano (2026-12-21)

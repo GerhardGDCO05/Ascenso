@@ -1,7 +1,8 @@
 namespace Ascenso.Auditoria.Domain.Reportes.Enums;
 
 /// <summary>
-/// Hechos de negocio que alimentan la reportería institucional (RF-34).
+/// Hechos de negocio que alimentan la reportería institucional (RF-34) y el
+/// reporte de impacto para donantes (RF-33).
 /// </summary>
 public enum TipoHechoReporte
 {
@@ -11,6 +12,8 @@ public enum TipoHechoReporte
     PresupuestoAsignado = 4,
     DesembolsoConfirmado = 5,
     DesembolsoRevertido = 6,
+    FondoDonanteAsignado = 7,
+    ResultadoAcademicoRegistrado = 8,
 }
 
 /// <summary>
@@ -26,6 +29,8 @@ public static class CodigoTipoHechoReporte
         [TipoHechoReporte.PresupuestoAsignado] = "PRESUPUESTO_ASIGNADO",
         [TipoHechoReporte.DesembolsoConfirmado] = "DESEMBOLSO_CONFIRMADO",
         [TipoHechoReporte.DesembolsoRevertido] = "DESEMBOLSO_REVERTIDO",
+        [TipoHechoReporte.FondoDonanteAsignado] = "FONDO_DONANTE_ASIGNADO",
+        [TipoHechoReporte.ResultadoAcademicoRegistrado] = "RESULTADO_ACADEMICO_REGISTRADO",
     };
 
     private static readonly Dictionary<string, TipoHechoReporte> _tipos =
@@ -48,5 +53,6 @@ public static class CodigoTipoHechoReporte
     public static bool EsMonetario(this TipoHechoReporte tipo)
         => tipo is TipoHechoReporte.PresupuestoAsignado
             or TipoHechoReporte.DesembolsoConfirmado
-            or TipoHechoReporte.DesembolsoRevertido;
+            or TipoHechoReporte.DesembolsoRevertido
+            or TipoHechoReporte.FondoDonanteAsignado;
 }

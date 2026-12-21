@@ -2,6 +2,9 @@ using Ascenso.Auditoria.Application.Auditoria.Comandos.RegistrarDecisionAuditada
 using Ascenso.Auditoria.Application.Auditoria.Consultas.ObtenerRegistrosAuditoria;
 using Ascenso.Auditoria.Application.Auditoria.Consultas.VerificarIntegridadCadena;
 using Ascenso.Auditoria.Application.Auditoria.Puertos;
+using Ascenso.Auditoria.Application.Consentimientos.Comandos.OtorgarConsentimiento;
+using Ascenso.Auditoria.Application.Consentimientos.Comandos.RevocarConsentimiento;
+using Ascenso.Auditoria.Application.Consentimientos.Consultas;
 using Ascenso.Auditoria.Application.Historial.Comandos.RegistrarHechoHistorial;
 using Ascenso.Auditoria.Application.Historial.Consultas.BuscarBecarios;
 using Ascenso.Auditoria.Application.Historial.Consultas.ObtenerHistorialIntegral;
@@ -9,6 +12,7 @@ using Ascenso.Auditoria.Application.Historial.Consultas.ObtenerMiHistorial;
 using Ascenso.Auditoria.Application.Historial.Puertos;
 using Ascenso.Auditoria.Application.Reportes.Comandos.RegistrarHechoReporte;
 using Ascenso.Auditoria.Application.Reportes.Consultas.ObtenerPanelInstitucional;
+using Ascenso.Auditoria.Application.Reportes.Consultas.ObtenerReporteImpactoDonante;
 using Ascenso.Auditoria.Application.Reportes.Puertos;
 using Ascenso.Auditoria.Domain.Excepciones;
 using Ascenso.Auditoria.Domain.Interfaces;
@@ -56,6 +60,12 @@ public static class DependencyInjection
         services.AddScoped<IHechoReporteRepository, HechoReporteRepository>();
         services.AddScoped<RegistrarHechoReporteCommandHandler>();
         services.AddScoped<ObtenerPanelInstitucionalQueryHandler>();
+        services.AddScoped<IConsentimientoDatosBecarioRepository, ConsentimientoDatosBecarioRepository>();
+        services.AddScoped<IImpactoDonanteLectura, ImpactoDonanteLectura>();
+        services.AddScoped<OtorgarConsentimientoCommandHandler>();
+        services.AddScoped<RevocarConsentimientoCommandHandler>();
+        services.AddScoped<ObtenerMisConsentimientosQueryHandler>();
+        services.AddScoped<ObtenerReporteImpactoDonanteQueryHandler>();
         services.AddSingleton(TimeProvider.System);
         services.AgregarReporteriaAislada(cadenaConexion, opcionesReporteria ?? new OpcionesReporteria());
 
