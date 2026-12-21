@@ -1,9 +1,12 @@
 import {
   ArrowRight,
+  Archive,
+  BarChart3,
   CalendarClock,
   CircleDollarSign,
   ClipboardCheck,
   Clock3,
+  FileCog,
   FileCheck2,
   History,
   PauseCircle,
@@ -16,24 +19,58 @@ import { KpiCard } from "@/components/ui/kpi-card";
 
 const ACCESOS_PENDIENTES = [
   {
+    href: "/becas/ofertas",
+    titulo: "Ofertas de beca",
+    descripcion: "Consulta ofertas, cupos, condiciones y estados de emisión.",
+    icono: Archive,
+  },
+  {
+    href: "/becas/otorgamiento",
     titulo: "Otorgamiento",
     descripcion: "Revisa postulaciones adjudicables y emite ofertas de beca.",
     icono: ClipboardCheck,
   },
   {
+    href: "/becas/otorgadas",
+    titulo: "Becas otorgadas",
+    descripcion: "Consulta la cartera, sus condiciones y el estado de cada beca.",
+    icono: FileCheck2,
+  },
+  {
+    href: "/becas/desembolsos",
     titulo: "Desembolsos",
     descripcion: "Consulta el calendario y el estado de los desembolsos.",
     icono: CircleDollarSign,
   },
   {
+    href: "/becas/renovaciones",
     titulo: "Renovaciones",
     descripcion: "Da seguimiento a becas que requieren un nuevo periodo.",
     icono: CalendarClock,
   },
   {
+    href: "/becas/pausas",
     titulo: "Pausas e historial",
     descripcion: "Consulta cambios de estado y pausas de una beca.",
     icono: History,
+  },
+  {
+    href: "/becas/historial",
+    titulo: "Historial de beca",
+    descripcion: "Revisa la línea de tiempo de eventos y decisiones.",
+    icono: History,
+  },
+  {
+    href: "/becas/reportes",
+    titulo: "Reportes",
+    descripcion: "Prepara consultas de becas, desembolsos y renovaciones.",
+    icono: BarChart3,
+  },
+  {
+    href: "/becas/configuracion",
+    titulo: "Administración",
+    descripcion: "Consulta parámetros, reglas y estados de MS-BECA.",
+    icono: FileCog,
   },
 ];
 
@@ -63,7 +100,7 @@ export function PanelBecasView() {
         </div>
       </section>
 
-      <section aria-label="Resumen de becas" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Resumen de becas" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <KpiCard
           label="Becas activas"
           value="—"
@@ -92,6 +129,20 @@ export function PanelBecasView() {
           icon={<PauseCircle className="h-5 w-5 text-[#0F172A]" />}
           footer={<span className="text-[#64748B]">Historial pendiente de integración</span>}
         />
+        <KpiCard
+          label="Próximas a vencer"
+          value="—"
+          accentColor="amber"
+          icon={<CalendarClock className="h-5 w-5 text-[#F59E0B]" />}
+          footer={<span className="text-[#64748B]">Requiere seguimiento operativo</span>}
+        />
+        <KpiCard
+          label="Alertas de integración"
+          value="—"
+          accentColor="slate"
+          icon={<ShieldAlert className="h-5 w-5 text-[#0F172A]" />}
+          footer={<span className="text-[#64748B]">Errores pendientes de consulta</span>}
+        />
       </section>
 
       <section className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(320px,0.8fr)]">
@@ -104,10 +155,11 @@ export function PanelBecasView() {
             <Badge variant="neutral">En preparación</Badge>
           </div>
 
-          <div className="grid gap-3 p-4 sm:grid-cols-2">
-            {ACCESOS_PENDIENTES.map(({ titulo, descripcion, icono: Icon }) => (
-              <div
+          <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
+            {ACCESOS_PENDIENTES.map(({ href, titulo, descripcion, icono: Icon }) => (
+              <Link
                 key={titulo}
+                href={href}
                 className="group rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4 transition-colors hover:border-[#FED7AA] hover:bg-[#FFF7ED]"
               >
                 <div className="flex items-start justify-between gap-3">
@@ -122,7 +174,7 @@ export function PanelBecasView() {
                   Ver módulo
                   <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                 </span>
-              </div>
+              </Link>
             ))}
           </div>
         </div>
