@@ -7,6 +7,9 @@ using Ascenso.Auditoria.Application.Historial.Consultas.BuscarBecarios;
 using Ascenso.Auditoria.Application.Historial.Consultas.ObtenerHistorialIntegral;
 using Ascenso.Auditoria.Application.Historial.Consultas.ObtenerMiHistorial;
 using Ascenso.Auditoria.Application.Historial.Puertos;
+using Ascenso.Auditoria.Application.Reportes.Comandos.RegistrarHechoReporte;
+using Ascenso.Auditoria.Application.Reportes.Consultas.ObtenerPanelInstitucional;
+using Ascenso.Auditoria.Application.Reportes.Puertos;
 using Ascenso.Auditoria.Domain.Excepciones;
 using Ascenso.Auditoria.Domain.Interfaces;
 using Ascenso.Auditoria.Infrastructure.Mensajeria;
@@ -48,6 +51,10 @@ public static class DependencyInjection
         services.AddScoped<IRegistroAccesoConsultaRepository, RegistroAccesoConsultaRepository>();
         services.AddScoped<ObtenerHistorialIntegralQueryHandler>();
         services.AddScoped<BuscarBecariosQueryHandler>();
+        services.AddScoped<IHechoReporteRepository, HechoReporteRepository>();
+        services.AddScoped<IReporteInstitucionalLectura, ReporteInstitucionalLectura>();
+        services.AddScoped<RegistrarHechoReporteCommandHandler>();
+        services.AddScoped<ObtenerPanelInstitucionalQueryHandler>();
         services.AddSingleton(TimeProvider.System);
 
         return services;
@@ -69,6 +76,7 @@ public static class DependencyInjection
         {
             bus.AddConsumer<DecisionAuditableConsumidor>();
             bus.AddConsumer<HechoHistorialBecarioConsumidor>();
+            bus.AddConsumer<HechoReportableConsumidor>();
 
             bus.UsingRabbitMq((contexto, transporte) =>
             {
@@ -102,6 +110,19 @@ public static class DependencyInjection
                         reintentos.Exponential(5, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5));
                     });
                     endpoint.ConfigureConsumer<HechoHistorialBecarioConsumidor>(contexto);
+                });
+
+                transporte.Message<EventoIntegracion<HechoReportable>>(
+                    mensaje => mensaje.SetEntityName(NombresMensajeria.IntercambioHechoReportable));
+
+                transporte.ReceiveEndpoint(NombresMensajeria.ColaReporteInstitucional, endpoint =>
+                {
+                    endpoint.UseMessageRetry(reintentos =>
+                    {
+                        reintentos.Ignore<HechoReporteInvalidoException>();
+                        reintentos.Exponential(5, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5));
+                    });
+                    endpoint.ConfigureConsumer<HechoReportableConsumidor>(contexto);
                 });
             });
         });

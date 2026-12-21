@@ -13,4 +13,9 @@ public static class NombresMensajeria
     public const string IntercambioHechoHistorialBecario = "Ascenso.Becas:HechoHistorialBecario";
 
     public const string ColaHistorialBecario = "ms-aud.historial-becario";
+
+    /// <summary>Intercambio donde MS-POS, MS-BEC y MS-PRG publican hechos de reportería (RF-34).</summary>
+    public const string IntercambioHechoReportable = "Ascenso.Auditoria:HechoReportable";
+
+    public const string ColaReporteInstitucional = "ms-aud.reporte-institucional";
 }
