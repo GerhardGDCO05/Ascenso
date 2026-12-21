@@ -11,11 +11,10 @@ namespace Ascenso.Postulaciones.Application.Consolidacion.Comandos.ResolverCasoL
 
 public sealed class ResolverCasoLimiteRankingCommandHandler
 {
-    public const string RolCoordinadorPrograma = "COORDINADOR_PROGRAMA";
-    public const string RolDireccion = "DIRECCION";
+    public const string PermisoEvaluacionesConsolidar = "evaluaciones:consolidar";
 
     private readonly IUsuarioActual _usuarioActual;
-    private readonly IRolesUsuarioActual _rolesUsuarioActual;
+    private readonly IPermisosUsuarioActual _permisosUsuarioActual;
     private readonly IConsultaJefaturaComiteRepository _consultaJefaturaComiteRepository;
     private readonly IVerificadorConflictoInteresDecisor _verificadorConflictoInteres;
     private readonly IRankingConvocatoriaRepository _rankingRepository;
@@ -29,7 +28,7 @@ public sealed class ResolverCasoLimiteRankingCommandHandler
 
     public ResolverCasoLimiteRankingCommandHandler(
         IUsuarioActual usuarioActual,
-        IRolesUsuarioActual rolesUsuarioActual,
+        IPermisosUsuarioActual permisosUsuarioActual,
         IConsultaJefaturaComiteRepository consultaJefaturaComiteRepository,
         IVerificadorConflictoInteresDecisor verificadorConflictoInteres,
         IRankingConvocatoriaRepository rankingRepository,
@@ -42,7 +41,7 @@ public sealed class ResolverCasoLimiteRankingCommandHandler
         TimeProvider timeProvider)
     {
         _usuarioActual = usuarioActual ?? throw new ArgumentNullException(nameof(usuarioActual));
-        _rolesUsuarioActual = rolesUsuarioActual ?? throw new ArgumentNullException(nameof(rolesUsuarioActual));
+        _permisosUsuarioActual = permisosUsuarioActual ?? throw new ArgumentNullException(nameof(permisosUsuarioActual));
         _consultaJefaturaComiteRepository = consultaJefaturaComiteRepository
             ?? throw new ArgumentNullException(nameof(consultaJefaturaComiteRepository));
         _verificadorConflictoInteres = verificadorConflictoInteres
@@ -68,8 +67,7 @@ public sealed class ResolverCasoLimiteRankingCommandHandler
 
         var usuarioDecisorId = _usuarioActual.ObtenerUsuarioIdRequerido();
 
-        if (!_rolesUsuarioActual.TieneRol(RolCoordinadorPrograma)
-            && !_rolesUsuarioActual.TieneRol(RolDireccion))
+        if (!_permisosUsuarioActual.TienePermiso(PermisoEvaluacionesConsolidar))
         {
             var esJefaturaActiva = await _consultaJefaturaComiteRepository
                 .EsJefaturaActivaEnConvocatoriaAsync(command.ConvocatoriaId, usuarioDecisorId, cancellationToken);

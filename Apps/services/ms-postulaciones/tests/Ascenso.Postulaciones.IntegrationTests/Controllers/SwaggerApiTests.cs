@@ -886,7 +886,7 @@ public sealed class SwaggerApiTests : IClassFixture<WebApplicationFactory<Progra
             constructor.ConfigureTestServices(servicios =>
             {
                 servicios.AddSingleton(Substitute.For<IUsuarioActual>());
-                servicios.AddSingleton(Substitute.For<IRolesUsuarioActual>());
+                servicios.AddSingleton(Substitute.For<IPermisosUsuarioActual>());
                 servicios.AddSingleton(Substitute.For<IPostulanteRepository>());
                 servicios.AddSingleton(Substitute.For<IRubricaRepository>());
                 servicios.AddSingleton(Substitute.For<IComiteEvaluadorRepository>());
@@ -966,7 +966,7 @@ public sealed class SwaggerApiTests : IClassFixture<WebApplicationFactory<Progra
             constructor.ConfigureTestServices(servicios =>
             {
                 servicios.AddSingleton(Substitute.For<IUsuarioActual>());
-                servicios.AddSingleton(Substitute.For<IRolesUsuarioActual>());
+                servicios.AddSingleton(Substitute.For<IPermisosUsuarioActual>());
                 servicios.AddSingleton(Substitute.For<IPostulanteRepository>());
                 servicios.AddSingleton(Substitute.For<IRubricaRepository>());
                 servicios.AddSingleton(Substitute.For<IComiteEvaluadorRepository>());

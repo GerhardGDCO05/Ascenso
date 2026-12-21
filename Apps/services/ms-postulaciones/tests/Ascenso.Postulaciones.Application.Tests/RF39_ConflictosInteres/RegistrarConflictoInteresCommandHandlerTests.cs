@@ -35,7 +35,7 @@ public sealed class RegistrarConflictoInteresCommandHandlerTests
 
     private static RegistrarConflictoInteresCommandHandler CrearSut(
         IUsuarioActual? usuario = null,
-        IRolesUsuarioActual? roles = null,
+        IPermisosUsuarioActual? permisos = null,
         IConflictoInteresRepository? conflictoRepo = null,
         IConsultaContextoConflictoInteresRepository? consultaContextoRepo = null,
         IAsignacionEvaluacionRepository? asignacionRepo = null,
@@ -51,7 +51,7 @@ public sealed class RegistrarConflictoInteresCommandHandlerTests
         IUnitOfWork? uow = null)
         => new(
             usuario ?? ResultadoConsolidadoMother.UsuarioAutenticado(),
-            roles ?? CrearRoles(RegistrarConflictoInteresCommandHandler.RolMiembroComite),
+            permisos ?? CrearPermisos(RegistrarConflictoInteresCommandHandler.PermisoEvaluacionesCalificar),
             conflictoRepo ?? CrearConflictoRepoSinPrevios(),
             consultaContextoRepo ?? Substitute.For<IConsultaContextoConflictoInteresRepository>(),
             asignacionRepo ?? CrearAsignacionRepoConCargaVacia(),
@@ -68,11 +68,11 @@ public sealed class RegistrarConflictoInteresCommandHandlerTests
             new RegistrarConflictoInteresCommandValidator(),
             new FakeTimeProvider(_ahoraUtc));
 
-    private static IRolesUsuarioActual CrearRoles(params string[] rolesAsignados)
+    private static IPermisosUsuarioActual CrearPermisos(params string[] permisosAsignados)
     {
-        var roles = Substitute.For<IRolesUsuarioActual>();
-        roles.TieneRol(Arg.Any<string>()).Returns(call => rolesAsignados.Contains(call.Arg<string>()));
-        return roles;
+        var permisos = Substitute.For<IPermisosUsuarioActual>();
+        permisos.TienePermiso(Arg.Any<string>()).Returns(call => permisosAsignados.Contains(call.Arg<string>()));
+        return permisos;
     }
 
     private static IConflictoInteresRepository CrearConflictoRepoSinPrevios()
@@ -553,16 +553,16 @@ public sealed class RegistrarConflictoInteresCommandHandlerTests
         await publicador.DidNotReceiveWithAnyArgs().PublicarConflictoInteresRegistradoAsync(default!, default);
     }
 
-    // HU 39.1 (RF-39): Usuario con ambos roles sin indicar rolDeclarante recibe 422 ROL_DECLARANTE_REQUERIDO sin persistir.
+    // HU 39.1 (RF-39 / HU 37.1): Usuario con evaluaciones:calificar y comites:gestionar sin indicar rolDeclarante recibe 422 ROL_DECLARANTE_REQUERIDO sin persistir.
     [Fact]
-    public async Task RegistrarConflicto_UsuarioConAmbosRolesSinIndicarRol_LanzaRolRequeridoYNoPersiste()
+    public async Task RegistrarConflicto_UsuarioConAmbosPermisosSinIndicarRol_LanzaRolRequeridoYNoPersiste()
     {
-        // Arrange (Stub con roles duales + Mock de salida)
+        // Arrange (Stub con permisos duales + Mock de salida)
         var uow = Substitute.For<IUnitOfWork>();
         var sut = CrearSut(
-            roles: CrearRoles(
-                RegistrarConflictoInteresCommandHandler.RolMiembroComite,
-                RegistrarConflictoInteresCommandHandler.RolCoordinadorPrograma),
+            permisos: CrearPermisos(
+                RegistrarConflictoInteresCommandHandler.PermisoEvaluacionesCalificar,
+                RegistrarConflictoInteresCommandHandler.PermisoComitesGestionar),
             uow: uow);
 
         // Act
@@ -577,14 +577,14 @@ public sealed class RegistrarConflictoInteresCommandHandlerTests
         await uow.DidNotReceiveWithAnyArgs().GuardarCambiosAsync(default);
     }
 
-    // HU 39.1 (RF-39): Usuario que solicita un rol que no posee recibe 403 ROL_DECLARANTE_NO_AUTORIZADO sin persistir.
+    // HU 39.1 (RF-39 / HU 37.1): Usuario que solicita un rol para el cual no posee permiso recibe 403 ROL_DECLARANTE_NO_AUTORIZADO sin persistir.
     [Fact]
-    public async Task RegistrarConflicto_UsuarioSolicitaRolQueNoPosee_LanzaRolNoAutorizadoYNoPersiste()
+    public async Task RegistrarConflicto_UsuarioSolicitaRolSinPermisoCorrespondiente_LanzaRolNoAutorizadoYNoPersiste()
     {
-        // Arrange (Stub con rol solo MIEMBRO_COMITE + Mock de salida)
+        // Arrange (Stub solo con evaluaciones:calificar + Mock de salida)
         var uow = Substitute.For<IUnitOfWork>();
         var sut = CrearSut(
-            roles: CrearRoles(RegistrarConflictoInteresCommandHandler.RolMiembroComite),
+            permisos: CrearPermisos(RegistrarConflictoInteresCommandHandler.PermisoEvaluacionesCalificar),
             uow: uow);
 
         // Act
@@ -602,9 +602,34 @@ public sealed class RegistrarConflictoInteresCommandHandlerTests
         await uow.DidNotReceiveWithAnyArgs().GuardarCambiosAsync(default);
     }
 
-    // HU 39.1 (RF-39): Usuario con ambos roles que indica EVALUADOR aplica el flujo de evaluador con reemplazo.
+    // HU 39.1 y HU 39.2 (RF-39 / HU 37.1): Usuario sin evaluaciones:calificar ni comites:gestionar (incluidos conflictos_interes:gestionar o evaluaciones:registrar_propia) recibe 403 ROL_DECLARANTE_NO_AUTORIZADO sin persistir.
+    [Theory]
+    [InlineData]
+    [InlineData("conflictos_interes:gestionar")]
+    [InlineData("evaluaciones:registrar_propia")]
+    public async Task RegistrarConflicto_SinPermisosDeclarantes_LanzaRolNoAutorizadoYNoPersiste(params string[] permisosUsuario)
+    {
+        // Arrange (Stub sin permisos habilitantes + Mock de salida)
+        var uow = Substitute.For<IUnitOfWork>();
+        var sut = CrearSut(
+            permisos: CrearPermisos(permisosUsuario),
+            uow: uow);
+
+        // Act
+        var accion = () => sut.HandleAsync(
+            new RegistrarConflictoInteresCommand(UuidV7.Nuevo(), ConflictoInteresMother.MotivoValidoPorDefecto),
+            CancellationToken.None);
+
+        // Assert
+        var ex = (await accion.Should().ThrowAsync<RolDeclaranteNoAutorizadoException>()).Which;
+        ex.Codigo.Should().Be(RolDeclaranteNoAutorizadoException.CodigoError);
+        ex.EstadoHttp.Should().Be(403);
+        await uow.DidNotReceiveWithAnyArgs().GuardarCambiosAsync(default);
+    }
+
+    // HU 39.1 (RF-39 / HU 37.1): Usuario con ambos permisos que indica EVALUADOR aplica el flujo de evaluador con reemplazo.
     [Fact]
-    public async Task RegistrarConflicto_UsuarioConAmbosRolesIndicandoEvaluador_AplicaFlujoEvaluadorYReemplaza()
+    public async Task RegistrarConflicto_UsuarioConAmbosPermisosIndicandoEvaluador_AplicaFlujoEvaluadorYReemplaza()
     {
         // Arrange (Stubs con usuario dual y suplente disponible + Mocks de salida)
         var convocatoriaId = UuidV7.Nuevo();
@@ -631,9 +656,9 @@ public sealed class RegistrarConflictoInteresCommandHandlerTests
 
         var sut = CrearSut(
             usuario: ResultadoConsolidadoMother.UsuarioAutenticado(usuarioDual),
-            roles: CrearRoles(
-                RegistrarConflictoInteresCommandHandler.RolMiembroComite,
-                RegistrarConflictoInteresCommandHandler.RolCoordinadorPrograma),
+            permisos: CrearPermisos(
+                RegistrarConflictoInteresCommandHandler.PermisoEvaluacionesCalificar,
+                RegistrarConflictoInteresCommandHandler.PermisoComitesGestionar),
             consultaContextoRepo: CrearContextoRepo(postulacionId, convocatoriaId),
             asignacionRepo: asignacionRepo,
             consultaAsignacionRepo: consultaAsignacionRepo,
@@ -1024,7 +1049,7 @@ public sealed class RegistrarConflictoInteresCommandHandlerTests
 
         var sut = CrearSut(
             usuario: ResultadoConsolidadoMother.UsuarioAutenticado(coordinadorId),
-            roles: CrearRoles(RegistrarConflictoInteresCommandHandler.RolCoordinadorPrograma),
+            permisos: CrearPermisos(RegistrarConflictoInteresCommandHandler.PermisoComitesGestionar),
             conflictoRepo: conflictoRepo,
             consultaContextoRepo: CrearContextoRepo(postulacionId, convocatoriaId),
             asignacionRepo: asignacionRepo,
@@ -1080,7 +1105,7 @@ public sealed class RegistrarConflictoInteresCommandHandlerTests
 
         var sut = CrearSut(
             usuario: ResultadoConsolidadoMother.UsuarioAutenticado(coordinadorId),
-            roles: CrearRoles(RegistrarConflictoInteresCommandHandler.RolCoordinadorPrograma),
+            permisos: CrearPermisos(RegistrarConflictoInteresCommandHandler.PermisoComitesGestionar),
             consultaContextoRepo: CrearContextoRepo(postulacionId, convocatoriaId),
             resultadoRepo: resultadoRepo,
             uow: uow);
@@ -1116,7 +1141,7 @@ public sealed class RegistrarConflictoInteresCommandHandlerTests
 
         var sut = CrearSut(
             usuario: ResultadoConsolidadoMother.UsuarioAutenticado(coordinadorId),
-            roles: CrearRoles(RegistrarConflictoInteresCommandHandler.RolCoordinadorPrograma),
+            permisos: CrearPermisos(RegistrarConflictoInteresCommandHandler.PermisoComitesGestionar),
             consultaContextoRepo: CrearContextoRepo(postulacionId, convocatoriaId),
             publicadorAuditoria: publicador,
             registradorFallo: registradorFallo,
@@ -1280,7 +1305,7 @@ public sealed class RegistrarConflictoInteresCommandHandlerTests
 
         var sut = CrearSut(
             usuario: ResultadoConsolidadoMother.UsuarioAutenticado(coordinadorId),
-            roles: CrearRoles(RegistrarConflictoInteresCommandHandler.RolCoordinadorPrograma),
+            permisos: CrearPermisos(RegistrarConflictoInteresCommandHandler.PermisoComitesGestionar),
             consultaContextoRepo: CrearContextoRepo(postulacionId, convocatoriaId),
             publicadorEventosComite: publicadorComite);
 

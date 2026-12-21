@@ -15,7 +15,7 @@ using NSubstitute;
 
 namespace Ascenso.Postulaciones.IntegrationTests.RF06_Comites;
 
-// RF-06 (HU 6.1): Integración HTTP de ComitesEvaluadoresController — contratos, validación, errores de dominio y matriz RBAC.
+// RF-06 (HU 6.1 y HU 37.1): Integración HTTP de ComitesEvaluadoresController — contratos, validación, errores de dominio y matriz PBAC.
 public sealed class ComitesApiIntegrationTests : IClassFixture<PostulacionesWebApplicationFactory>
 {
     private const string CodigoValidacionFallida = "VALIDACION_FALLIDA";
@@ -23,6 +23,9 @@ public sealed class ComitesApiIntegrationTests : IClassFixture<PostulacionesWebA
     private const string RolMiembroComite = PoliticasAutorizacionAsignaciones.RolMiembroComite;
     private const string RolDireccion = PoliticasAutorizacionAsignaciones.RolDireccion;
     private const string RolAdminFinanciero = "ADMIN_FINANCIERO";
+    private const string RolPersonalizadoOcp = "GESTOR_EVALUACION_CUSTOM";
+    private const string PermisoGestionarComites = PoliticasAutorizacionComites.PermisoGestionarComites;
+    private const string PermisoCalificarEvaluaciones = PoliticasAutorizacionEvaluaciones.PermisoCalificarEvaluaciones;
 
     private static readonly DateTimeOffset _fechaBaseUtc = new(2026, 11, 29, 15, 0, 0, TimeSpan.Zero);
     private static readonly Guid _idComiteRuta = Guid.Parse("11111111-1111-7111-8111-111111111111");
@@ -67,7 +70,11 @@ public sealed class ComitesApiIntegrationTests : IClassFixture<PostulacionesWebA
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
             },
             reloj);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            usuarioId,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarComites]);
 
         // Act
         var respuesta = await cliente.PostAsJsonAsync(
@@ -128,7 +135,11 @@ public sealed class ComitesApiIntegrationTests : IClassFixture<PostulacionesWebA
 
         using var fabrica = _fabricaBase.ConConfiguracion(
             servicios => PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repo));
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            usuarioId,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarComites]);
 
         // Act
         var respPorId = await cliente.GetAsync($"/api/v1/comites-evaluadores/{comite.Id}");
@@ -190,7 +201,11 @@ public sealed class ComitesApiIntegrationTests : IClassFixture<PostulacionesWebA
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
             },
             new FakeTimeProvider(_fechaBaseUtc.AddMinutes(5)));
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            usuarioId,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarComites]);
 
         // Act
         var respuesta = await cliente.PostAsJsonAsync(
@@ -244,7 +259,11 @@ public sealed class ComitesApiIntegrationTests : IClassFixture<PostulacionesWebA
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
             },
             new FakeTimeProvider(fechaDesvinculacionUtc));
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            usuarioId,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarComites]);
 
         // Act
         var primera = await cliente.DeleteAsync($"/api/v1/comites-evaluadores/{comite.Id}/miembros/{miembro.Id}");
@@ -281,7 +300,11 @@ public sealed class ComitesApiIntegrationTests : IClassFixture<PostulacionesWebA
         var uow = Substitute.For<IUnitOfWork>();
         using var fabrica = _fabricaBase.ConConfiguracion(
             servicios => PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow));
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarComites]);
         using var solicitud = CrearSolicitudHttp(metodoHttp, ruta, jsonPayload);
 
         // Act
@@ -320,7 +343,11 @@ public sealed class ComitesApiIntegrationTests : IClassFixture<PostulacionesWebA
             PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repositorio);
             PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
         });
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            usuarioId,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarComites]);
 
         var ruta = ResolverMarcadores(plantillaRuta, comiteExistente, miembroJefaturaId);
         var payload = ResolverMarcadoresOpcional(plantillaPayloadJson, comiteExistente, miembroJefaturaId);
@@ -354,17 +381,20 @@ public sealed class ComitesApiIntegrationTests : IClassFixture<PostulacionesWebA
         respuesta.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
-    // HU 6.1 (RF-06 / RBAC): Solo COORDINADOR_PROGRAMA puede gestionar comités; otros roles reciben 403 PERMISO_DENEGADO.
+    // HU 6.1 y HU 37.1 (RF-06 / PBAC): Roles legados sin permissions y permisos ajenos reciben 403 PERMISO_DENEGADO.
     [Theory]
-    [MemberData(nameof(RutasDenegadasPorRol))]
-    public async Task AutorizacionHttp_ConRolNoAutorizadoEnRutasDeComites_Retorna403PermisoDenegado(
+    [MemberData(nameof(EscenariosDenegadosPorPbac))]
+    public async Task AutorizacionHttp_SinPermisoComitesGestionar_Retorna403PermisoDenegado(
         string rol,
+        string[] permisos,
         string metodoHttp,
         string ruta,
         string? jsonPayload)
     {
         // Arrange
-        using var cliente = _fabricaBase.CrearClienteAutenticado(UuidV7.Nuevo(), rol);
+        using var cliente = permisos.Length == 0
+            ? _fabricaBase.CrearClienteAutenticado(UuidV7.Nuevo(), rol)
+            : _fabricaBase.CrearClienteConClaims(UuidV7.Nuevo(), roles: [rol], permisos: permisos);
         using var solicitud = CrearSolicitudHttp(metodoHttp, ruta, jsonPayload);
 
         // Act
@@ -373,6 +403,45 @@ public sealed class ComitesApiIntegrationTests : IClassFixture<PostulacionesWebA
         // Assert
         respuesta.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         await VerificarCodigoErrorAsync(respuesta, ManejadorResultadoAutorizacionRubricas.CodigoPermisoDenegado);
+    }
+
+    // HU 37.1 (RF-06 / OCP): Un rol personalizado con comites:gestionar crea y consulta comités sin cambios de código.
+    [Fact]
+    public async Task AutorizacionPbacHttp_ConRolPersonalizadoOcpYPermisoComitesGestionar_ConcedeAcceso()
+    {
+        // Arrange (Fake de repositorio en memoria + cliente con rol personalizado OCP)
+        var usuarioOcpId = UuidV7.Nuevo();
+        var (repositorio, uow) = CrearRepositorioEnMemoria();
+
+        using var fabrica = _fabricaBase.ConConfiguracion(
+            servicios =>
+            {
+                PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repositorio);
+                PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
+            },
+            new FakeTimeProvider(_fechaBaseUtc));
+        using var clienteOcp = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            usuarioOcpId,
+            roles: [RolPersonalizadoOcp],
+            permisos: [PermisoGestionarComites]);
+
+        // Act
+        var respCrear = await clienteOcp.PostAsJsonAsync(
+            "/api/v1/comites-evaluadores",
+            new
+            {
+                programaBecaId = UuidV7.Nuevo(),
+                convocatoriaId = UuidV7.Nuevo(),
+                nombre = "Comité OCP PBAC",
+                jefaturaUsuarioId = UuidV7.Nuevo()
+            });
+        var creado = await respCrear.Content.ReadFromJsonAsync<ComiteEvaluadorDto>();
+        var respConsultar = await clienteOcp.GetAsync($"/api/v1/comites-evaluadores/{creado!.Id}");
+
+        // Assert
+        respCrear.StatusCode.Should().Be(HttpStatusCode.Created);
+        respConsultar.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     public static TheoryData<string, string, string?> SolicitudesConValidacionFallida()
@@ -418,24 +487,29 @@ public sealed class ComitesApiIntegrationTests : IClassFixture<PostulacionesWebA
             { "DELETE", $"/api/v1/comites-evaluadores/{_idComiteRuta}/miembros/{_idMiembroRuta}", null }
         };
 
-    public static TheoryData<string, string, string, string?> RutasDenegadasPorRol()
+    public static TheoryData<string, string[], string, string, string?> EscenariosDenegadosPorPbac()
         => new()
         {
-            { RolAdminFinanciero, "POST", "/api/v1/comites-evaluadores", PayloadCrearValidoJson },
-            { RolAdminFinanciero, "GET", $"/api/v1/comites-evaluadores/{_idComiteRuta}", null },
-            { RolAdminFinanciero, "GET", $"/api/v1/comites-evaluadores/programas/{_idProgramaRuta}/convocatorias/{_idConvocatoriaRuta}", null },
-            { RolAdminFinanciero, "POST", $"/api/v1/comites-evaluadores/{_idComiteRuta}/miembros", PayloadAgregarMiembroValidoJson },
-            { RolAdminFinanciero, "DELETE", $"/api/v1/comites-evaluadores/{_idComiteRuta}/miembros/{_idMiembroRuta}", null },
-            { RolMiembroComite, "POST", "/api/v1/comites-evaluadores", PayloadCrearValidoJson },
-            { RolMiembroComite, "GET", $"/api/v1/comites-evaluadores/{_idComiteRuta}", null },
-            { RolMiembroComite, "GET", $"/api/v1/comites-evaluadores/programas/{_idProgramaRuta}/convocatorias/{_idConvocatoriaRuta}", null },
-            { RolMiembroComite, "POST", $"/api/v1/comites-evaluadores/{_idComiteRuta}/miembros", PayloadAgregarMiembroValidoJson },
-            { RolMiembroComite, "DELETE", $"/api/v1/comites-evaluadores/{_idComiteRuta}/miembros/{_idMiembroRuta}", null },
-            { RolDireccion, "POST", "/api/v1/comites-evaluadores", PayloadCrearValidoJson },
-            { RolDireccion, "GET", $"/api/v1/comites-evaluadores/{_idComiteRuta}", null },
-            { RolDireccion, "GET", $"/api/v1/comites-evaluadores/programas/{_idProgramaRuta}/convocatorias/{_idConvocatoriaRuta}", null },
-            { RolDireccion, "POST", $"/api/v1/comites-evaluadores/{_idComiteRuta}/miembros", PayloadAgregarMiembroValidoJson },
-            { RolDireccion, "DELETE", $"/api/v1/comites-evaluadores/{_idComiteRuta}/miembros/{_idMiembroRuta}", null }
+            { RolCoordinador, [], "POST", "/api/v1/comites-evaluadores", PayloadCrearValidoJson },
+            { RolCoordinador, [], "GET", $"/api/v1/comites-evaluadores/{_idComiteRuta}", null },
+            { RolCoordinador, [], "GET", $"/api/v1/comites-evaluadores/programas/{_idProgramaRuta}/convocatorias/{_idConvocatoriaRuta}", null },
+            { RolCoordinador, [], "POST", $"/api/v1/comites-evaluadores/{_idComiteRuta}/miembros", PayloadAgregarMiembroValidoJson },
+            { RolCoordinador, [], "DELETE", $"/api/v1/comites-evaluadores/{_idComiteRuta}/miembros/{_idMiembroRuta}", null },
+            { RolAdminFinanciero, [], "POST", "/api/v1/comites-evaluadores", PayloadCrearValidoJson },
+            { RolAdminFinanciero, [], "GET", $"/api/v1/comites-evaluadores/{_idComiteRuta}", null },
+            { RolAdminFinanciero, [], "GET", $"/api/v1/comites-evaluadores/programas/{_idProgramaRuta}/convocatorias/{_idConvocatoriaRuta}", null },
+            { RolAdminFinanciero, [], "POST", $"/api/v1/comites-evaluadores/{_idComiteRuta}/miembros", PayloadAgregarMiembroValidoJson },
+            { RolAdminFinanciero, [], "DELETE", $"/api/v1/comites-evaluadores/{_idComiteRuta}/miembros/{_idMiembroRuta}", null },
+            { RolMiembroComite, [PermisoCalificarEvaluaciones], "POST", "/api/v1/comites-evaluadores", PayloadCrearValidoJson },
+            { RolMiembroComite, [PermisoCalificarEvaluaciones], "GET", $"/api/v1/comites-evaluadores/{_idComiteRuta}", null },
+            { RolMiembroComite, [PermisoCalificarEvaluaciones], "GET", $"/api/v1/comites-evaluadores/programas/{_idProgramaRuta}/convocatorias/{_idConvocatoriaRuta}", null },
+            { RolMiembroComite, [PermisoCalificarEvaluaciones], "POST", $"/api/v1/comites-evaluadores/{_idComiteRuta}/miembros", PayloadAgregarMiembroValidoJson },
+            { RolMiembroComite, [PermisoCalificarEvaluaciones], "DELETE", $"/api/v1/comites-evaluadores/{_idComiteRuta}/miembros/{_idMiembroRuta}", null },
+            { RolDireccion, [], "POST", "/api/v1/comites-evaluadores", PayloadCrearValidoJson },
+            { RolDireccion, [], "GET", $"/api/v1/comites-evaluadores/{_idComiteRuta}", null },
+            { RolDireccion, [], "GET", $"/api/v1/comites-evaluadores/programas/{_idProgramaRuta}/convocatorias/{_idConvocatoriaRuta}", null },
+            { RolDireccion, [], "POST", $"/api/v1/comites-evaluadores/{_idComiteRuta}/miembros", PayloadAgregarMiembroValidoJson },
+            { RolDireccion, [], "DELETE", $"/api/v1/comites-evaluadores/{_idComiteRuta}/miembros/{_idMiembroRuta}", null }
         };
 
     private static (IComiteEvaluadorRepository Repositorio, IUnitOfWork UnitOfWork) CrearRepositorioEnMemoria(

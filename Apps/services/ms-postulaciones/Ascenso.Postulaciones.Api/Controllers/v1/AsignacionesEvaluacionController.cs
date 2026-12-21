@@ -147,7 +147,7 @@ public sealed class AsignacionesEvaluacionController : ControllerBase
     }
 
     [HttpGet("postulaciones/{postulacionId:guid}/excepcion-evaluador-unico")]
-    [Authorize(Policy = PoliticasAutorizacionAsignaciones.GestionAsignacionesEvaluacion)]
+    [Authorize(Policy = PoliticasAutorizacionAsignaciones.ConsultaExcepcionEvaluadorUnico)]
     [ProducesResponseType(typeof(ExcepcionEvaluadorUnicoDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
