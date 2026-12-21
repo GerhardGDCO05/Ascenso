@@ -6,7 +6,10 @@ using Ascenso.Plataforma.Application;
 using Ascenso.Plataforma.Application.Interfaces;
 using Ascenso.Plataforma.Application.Mensajeria.Interfaces;
 using Ascenso.Plataforma.Infrastructure;
+using Ascenso.Plataforma.Infrastructure.Persistence;
+using Ascenso.Plataforma.Infrastructure.Persistence.Semilla;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -160,6 +163,24 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+await using (var alcanceInicial = app.Services.CreateAsyncScope())
+{
+    var dbContext = alcanceInicial.ServiceProvider.GetService<PlataformaDbContext>();
+    if (dbContext is not null && dbContext.Database.IsRelational())
+    {
+        if (app.Environment.IsDevelopment()
+            && builder.Configuration.GetValue("BaseDatos:MigrarAlIniciar", true))
+        {
+            await dbContext.Database.MigrateAsync();
+        }
+
+        if (builder.Configuration.GetValue("Rbac:SembrarAlIniciar", true))
+        {
+            await InicializadorSemillaRbac.SembrarAsync(dbContext);
+        }
+    }
+}
 
 app.UseExceptionHandler();
 

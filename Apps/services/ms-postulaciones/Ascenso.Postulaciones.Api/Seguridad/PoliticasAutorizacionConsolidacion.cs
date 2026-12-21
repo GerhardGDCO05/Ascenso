@@ -14,4 +14,5 @@ public static class PoliticasAutorizacionConsolidacion
     public const string RolDireccion = "DIRECCION";
     public const string ScopeLecturaInterna = "postulaciones.internal.read";
     public const string PermisoLecturaInterna = "postulaciones:leer";
+    public const string PermisoLeerTodas = "postulaciones:leer_todas";
 }

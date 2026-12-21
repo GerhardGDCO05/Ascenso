@@ -1,10 +1,12 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Ascenso.Plataforma.Domain.Excepciones;
 using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Domain.Mensajeria.Enums;
+using Ascenso.Plataforma.Infrastructure.Adapters.Seguridad;
 using Microsoft.Extensions.Logging;
 
 namespace Ascenso.Plataforma.Infrastructure.Adapters.Referencias;
@@ -20,11 +22,13 @@ internal sealed partial class VerificadorTitularidadReferenciaHttpClient : IVeri
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly OpcionesReferenciasExternas _opciones;
+    private readonly ProveedorServiceTokenPlataforma? _proveedorServiceToken;
     private readonly ILogger<VerificadorTitularidadReferenciaHttpClient> _logger;
 
     public VerificadorTitularidadReferenciaHttpClient(
         IHttpClientFactory httpClientFactory,
         OpcionesReferenciasExternas opciones,
+        ProveedorServiceTokenPlataforma? proveedorServiceToken,
         ILogger<VerificadorTitularidadReferenciaHttpClient> logger)
     {
         ArgumentNullException.ThrowIfNull(httpClientFactory);
@@ -33,6 +37,7 @@ internal sealed partial class VerificadorTitularidadReferenciaHttpClient : IVeri
 
         _httpClientFactory = httpClientFactory;
         _opciones = opciones;
+        _proveedorServiceToken = proveedorServiceToken;
         _logger = logger;
     }
 
@@ -43,14 +48,14 @@ internal sealed partial class VerificadorTitularidadReferenciaHttpClient : IVeri
         Guid? postulanteId,
         CancellationToken ct = default)
     {
-        var habilitado = tipoReferencia switch
+        var opcionServicio = tipoReferencia switch
         {
-            TipoReferenciaConsulta.Postulacion => _opciones.Postulaciones.Habilitado,
-            TipoReferenciaConsulta.Beca => _opciones.Becas.Habilitado,
+            TipoReferenciaConsulta.Postulacion => _opciones.Postulaciones,
+            TipoReferenciaConsulta.Beca => _opciones.Becas,
             _ => throw new MensajeConsultaInvalidoException("Tipo de referencia no válido.")
         };
 
-        if (!habilitado)
+        if (!opcionServicio.Habilitado)
         {
             return new ResultadoVerificacionTitularidad(Existe: true, EsTitular: true, ProgramaId: Guid.Empty);
         }
@@ -67,7 +72,29 @@ internal sealed partial class VerificadorTitularidadReferenciaHttpClient : IVeri
 
         try
         {
-            using var respuesta = await cliente.GetAsync($"{rutaBase}{query}", ct);
+            using var peticion = new HttpRequestMessage(HttpMethod.Get, $"{rutaBase}{query}");
+
+            if (opcionServicio.UsaServiceToken)
+            {
+                if (_proveedorServiceToken is null)
+                {
+                    throw new ServicioReferenciasNoDisponibleException(
+                        "El proveedor de Service Token de Keycloak no está configurado.");
+                }
+
+                var token = await _proveedorServiceToken.ObtenerTokenAsync(ct);
+                peticion.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            }
+
+            using var respuesta = await cliente.SendAsync(peticion, ct);
+
+            if (respuesta.StatusCode == HttpStatusCode.Unauthorized && opcionServicio.UsaServiceToken)
+            {
+                _proveedorServiceToken?.Invalidar();
+                LogEstadoInesperado(_logger, nombreCliente, (int)respuesta.StatusCode, referenciaId);
+                throw new ServicioReferenciasNoDisponibleException(
+                    "El servicio de referencias rechazó el Service Token (HTTP 401).");
+            }
 
             if (respuesta.StatusCode == HttpStatusCode.NotFound)
             {

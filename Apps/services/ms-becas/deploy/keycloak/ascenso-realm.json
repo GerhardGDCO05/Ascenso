@@ -378,6 +378,27 @@
         },
         {
           "name": "usuarios:asignar_roles"
+        },
+        {
+          "name": "evaluaciones:registrar_propia"
+        },
+        {
+          "name": "desembolsos:confirmar"
+        },
+        {
+          "name": "mensajeria:atender_postulaciones"
+        },
+        {
+          "name": "mensajeria:atender_becas"
+        },
+        {
+          "name": "calendario:gestionar"
+        },
+        {
+          "name": "calendario:activar_periodo"
+        },
+        {
+          "name": "auditoria:leer"
         }
       ]
     }
@@ -697,8 +718,32 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "ascenso-plt-admin",
+      "name": "MS-PLT Keycloak Admin Service Account",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "secret": "ascenso_plt_admin_local_only"
     }
   ],
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "subComponents": {},
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\":[{\"name\":\"username\",\"displayName\":\"${username}\",\"validations\":{\"length\":{\"min\":3,\"max\":255},\"username-prohibited-characters\":{},\"up-username-not-idn-homograph\":{}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"email\",\"displayName\":\"${email}\",\"validations\":{\"email\":{},\"length\":{\"max\":255}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"firstName\",\"displayName\":\"${firstName}\",\"validations\":{\"length\":{\"max\":255},\"person-name-prohibited-characters\":{}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"lastName\",\"displayName\":\"${lastName}\",\"validations\":{\"length\":{\"max\":255},\"person-name-prohibited-characters\":{}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"postulante_id\",\"displayName\":\"Postulante ID\",\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"programa_ids\",\"displayName\":\"Programas asignados\",\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]},\"multivalued\":true},{\"name\":\"plataforma_usuario_id\",\"displayName\":\"Usuario Plataforma ID\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false}],\"groups\":[{\"name\":\"user-metadata\",\"displayHeader\":\"User metadata\",\"displayDescription\":\"Attributes, which refer to user metadata\"}]}"
+          ]
+        }
+      }
+    ]
+  },
   "users": [
     {
       "username": "coordinador.local",
@@ -878,6 +923,36 @@
       ],
       "firstName": "Lector",
       "lastName": "Local"
+    },
+    {
+      "username": "service-account-ms-bec-internal",
+      "enabled": true,
+      "serviceAccountClientId": "ms-bec-internal",
+      "clientRoles": {
+        "ascenso-permissions": [
+          "convocatorias:leer",
+          "programas:leer",
+          "universidades:leer",
+          "programas:asignar_cupos",
+          "postulaciones:leer_todas"
+        ]
+      }
+    },
+    {
+      "username": "service-account-ascenso-plt-admin",
+      "enabled": true,
+      "serviceAccountClientId": "ascenso-plt-admin",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "manage-realm",
+          "manage-clients",
+          "view-users",
+          "query-users",
+          "query-clients",
+          "view-clients"
+        ]
+      }
     }
   ]
 }

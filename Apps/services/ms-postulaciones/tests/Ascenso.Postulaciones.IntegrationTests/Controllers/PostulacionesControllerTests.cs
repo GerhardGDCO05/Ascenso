@@ -1454,8 +1454,11 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         consultaAntes.StatusCode.Should().Be(HttpStatusCode.OK);
         var dtoAntes = await consultaAntes.Content.ReadFromJsonAsync<PostulacionDto>();
         dtoAntes!.PuedeRetirar.Should().BeTrue();
+        dtoAntes.Version.Should().Be(postulacion.Version);
 
-        var retiro = await cliente.PostAsync($"/api/v1/postulaciones/{postulacion.Id}/retirar", content: null);
+        var retiro = await cliente.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/retirar",
+            new { versionEsperada = dtoAntes.Version });
         retiro.StatusCode.Should().Be(HttpStatusCode.OK);
 
         var consultaDespues = await cliente.GetAsync($"/api/v1/postulaciones/{postulacion.Id}");
@@ -1463,6 +1466,7 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         var dtoDespues = await consultaDespues.Content.ReadFromJsonAsync<PostulacionDto>();
         dtoDespues!.Estado.Should().Be("RETIRADA");
         dtoDespues.PuedeRetirar.Should().BeFalse();
+        dtoDespues.Version.Should().Be(postulacion.Version);
     }
 
     [Fact]
