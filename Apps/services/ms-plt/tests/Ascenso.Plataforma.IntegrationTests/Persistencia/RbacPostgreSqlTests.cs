@@ -5,6 +5,8 @@ using Ascenso.Plataforma.Domain.Rbac.Servicios;
 using Ascenso.Plataforma.Infrastructure.Persistence.Repositorios;
 using Ascenso.Plataforma.Infrastructure.Persistence.Semilla;
 using FluentAssertions;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ascenso.Plataforma.IntegrationTests.Persistencia;
@@ -40,6 +42,46 @@ public sealed class RbacPostgreSqlTests
         rolesSistema.Should().HaveCount(9);
         rolesSistema.Count(r => r.Exige2FA).Should().Be(6);
         rolesSistema.Count(r => !r.Exige2FA).Should().Be(3);
+    }
+
+    [Fact]
+    public async Task ArranqueApi_ConBaseDeDatosVacia_SiembraPermisosYRolesBaseAutomaticamente()
+    {
+        // Arrange
+        await using (var ctxLimpieza = _fixture.CrearContexto())
+        {
+            await ctxLimpieza.Database.ExecuteSqlRawAsync(
+                "TRUNCATE TABLE plataforma.roles_permisos, plataforma.asignaciones_roles, plataforma.roles, plataforma.permisos CASCADE;");
+        }
+
+        await using var fabrica = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment("Development");
+                builder.UseSetting("ConnectionStrings:Plataforma", _fixture.CadenaConexion);
+                builder.UseSetting("BaseDatos:MigrarAlIniciar", "true");
+                builder.UseSetting("Rbac:SembrarAlIniciar", "true");
+                builder.UseSetting("Hangfire:Habilitado", "false");
+                builder.UseSetting("Mensajeria:Habilitada", "false");
+                builder.UseSetting("KeycloakAdmin:Habilitado", "false");
+                builder.UseSetting("ServiciosExternos:Programas:Habilitado", "false");
+                builder.UseSetting("ServiciosExternos:Postulaciones:Habilitado", "false");
+                builder.UseSetting("ServiciosExternos:Becas:Habilitado", "false");
+            });
+
+        // Act
+        using var cliente = fabrica.CreateClient();
+        var respuesta = await cliente.GetAsync("/health");
+
+        // Assert
+        respuesta.EnsureSuccessStatusCode();
+
+        await using var ctxVerificacion = _fixture.CrearContexto();
+        var totalPermisos = await ctxVerificacion.Permisos.CountAsync();
+        var totalRolesSistema = await ctxVerificacion.Roles.CountAsync(r => r.EsSistema);
+
+        totalPermisos.Should().Be(CatalogoRbacSistema.CrearPermisosSemilla().Count);
+        totalRolesSistema.Should().Be(9);
     }
 
     [Fact]

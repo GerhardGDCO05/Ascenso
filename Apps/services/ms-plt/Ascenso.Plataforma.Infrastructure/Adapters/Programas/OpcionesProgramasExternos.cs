@@ -13,6 +13,8 @@ public sealed class OpcionesProgramasExternos
 
     public string UrlBase { get; set; } = "http://localhost:5002";
 
+    public bool UsaServiceToken { get; set; }
+
     public int TimeoutSegundos { get; set; } = 3;
 
     public static OpcionesProgramasExternos Leer(IConfiguration configuration)

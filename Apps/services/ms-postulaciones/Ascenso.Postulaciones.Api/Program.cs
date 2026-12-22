@@ -143,7 +143,8 @@ builder.Services.AddAuthorization(options =>
                     .Contains(PoliticasAutorizacionConsolidacion.ScopeLecturaInterna, StringComparer.Ordinal))
             || context.User.Claims.Any(claim =>
                 string.Equals(claim.Type, "permissions", StringComparison.OrdinalIgnoreCase)
-                && string.Equals(claim.Value, PoliticasAutorizacionConsolidacion.PermisoLecturaInterna, StringComparison.Ordinal))));
+                && (string.Equals(claim.Value, PoliticasAutorizacionConsolidacion.PermisoLecturaInterna, StringComparison.Ordinal)
+                    || string.Equals(claim.Value, PoliticasAutorizacionConsolidacion.PermisoLeerTodas, StringComparison.Ordinal)))));
 
     options.AddPolicy(
         PoliticasAutorizacionListaEspera.ConsultaListaEspera,

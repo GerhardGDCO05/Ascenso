@@ -1,6 +1,8 @@
 using System.Net;
+using System.Net.Http.Headers;
 using Ascenso.Plataforma.Domain.Excepciones;
 using Ascenso.Plataforma.Domain.Interfaces;
+using Ascenso.Plataforma.Infrastructure.Adapters.Seguridad;
 using Microsoft.Extensions.Logging;
 
 namespace Ascenso.Plataforma.Infrastructure.Adapters.Programas;
@@ -12,16 +14,23 @@ namespace Ascenso.Plataforma.Infrastructure.Adapters.Programas;
 internal sealed partial class ValidadorProgramasHttpClient : IValidadorProgramasClient
 {
     private readonly HttpClient _httpClient;
+    private readonly OpcionesProgramasExternos _opciones;
+    private readonly ProveedorServiceTokenPlataforma? _proveedorServiceToken;
     private readonly ILogger<ValidadorProgramasHttpClient> _logger;
 
     public ValidadorProgramasHttpClient(
         HttpClient httpClient,
+        OpcionesProgramasExternos opciones,
+        ProveedorServiceTokenPlataforma? proveedorServiceToken,
         ILogger<ValidadorProgramasHttpClient> logger)
     {
         ArgumentNullException.ThrowIfNull(httpClient);
+        ArgumentNullException.ThrowIfNull(opciones);
         ArgumentNullException.ThrowIfNull(logger);
 
         _httpClient = httpClient;
+        _opciones = opciones;
+        _proveedorServiceToken = proveedorServiceToken;
         _logger = logger;
     }
 
@@ -47,9 +56,30 @@ internal sealed partial class ValidadorProgramasHttpClient : IValidadorProgramas
         {
             try
             {
-                using var respuesta = await _httpClient.GetAsync(
-                    $"internal/v1/programas/{programaId}/disponibilidad",
-                    ct);
+                using var peticion = new HttpRequestMessage(
+                    HttpMethod.Get,
+                    $"internal/v1/programas/{programaId}/disponibilidad");
+
+                if (_opciones.UsaServiceToken)
+                {
+                    if (_proveedorServiceToken is null)
+                    {
+                        throw new DependenciaNoDisponibleException(
+                            "El proveedor de Service Token de Keycloak no está configurado para MS-PRG.");
+                    }
+
+                    var token = await _proveedorServiceToken.ObtenerTokenAsync(ct);
+                    peticion.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                }
+
+                using var respuesta = await _httpClient.SendAsync(peticion, ct);
+
+                if (respuesta.StatusCode == HttpStatusCode.Unauthorized && _opciones.UsaServiceToken)
+                {
+                    _proveedorServiceToken?.Invalidar();
+                    throw new DependenciaNoDisponibleException(
+                        $"MS-PRG rechazó el Service Token (HTTP 401) al validar el programa '{programaId}'.");
+                }
 
                 if (respuesta.StatusCode == HttpStatusCode.NotFound)
                 {

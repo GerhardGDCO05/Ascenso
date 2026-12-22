@@ -8,6 +8,8 @@ public sealed class OpcionesServicioReferencia
 
     public string UrlBase { get; set; } = string.Empty;
 
+    public bool UsaServiceToken { get; set; }
+
     public int TimeoutSegundos { get; set; } = 3;
 }
 

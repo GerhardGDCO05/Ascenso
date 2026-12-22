@@ -178,6 +178,36 @@
       ],
       "firstName": "Lector",
       "lastName": "Local"
+    },
+    {
+      "username": "service-account-ms-bec-internal",
+      "enabled": true,
+      "serviceAccountClientId": "ms-bec-internal",
+      "clientRoles": {
+        "ascenso-permissions": [
+          "convocatorias:leer",
+          "programas:leer",
+          "universidades:leer",
+          "programas:asignar_cupos",
+          "postulaciones:leer_todas"
+        ]
+      }
+    },
+    {
+      "username": "service-account-ascenso-plt-admin",
+      "enabled": true,
+      "serviceAccountClientId": "ascenso-plt-admin",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "manage-realm",
+          "manage-clients",
+          "view-users",
+          "query-users",
+          "query-clients",
+          "view-clients"
+        ]
+      }
     }
   ],
   "clients": {
@@ -192,6 +222,9 @@
     },
     "ms-bec-internal": {
       "secret": "ms_bec_internal_local_only"
+    },
+    "ascenso-plt-admin": {
+      "secret": "ascenso_plt_admin_local_only"
     }
   }
 }

@@ -41,7 +41,8 @@ public sealed record PostulacionResumenDto(
     Guid PeriodoAcademicoId,
     string Estado,
     DateTimeOffset FechaEnvio,
-    int CantidadDocumentosCongelados);
+    int CantidadDocumentosCongelados,
+    int Version = 1);
 
 public sealed record DetalleReglaEvaluadaDto(
     string Codigo,
@@ -96,7 +97,8 @@ public sealed record PostulacionDto(
     IReadOnlyList<DocumentoPostulacionDto> Documentos,
     VerificacionElegibilidadDto? VerificacionElegibilidad = null,
     IReadOnlyList<HistorialEstadoPostulacionDto>? HistorialEstados = null,
-    bool PuedeRetirar = false);
+    bool PuedeRetirar = false,
+    int Version = 1);
 
 public sealed record DatosClavePostulanteResumenDto(
     Guid PostulanteId,

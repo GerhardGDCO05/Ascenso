@@ -13,6 +13,7 @@ DATOS_LOCALES = RAIZ / "Apps/services/ms-becas/deploy/local/keycloak-overlay.jso
 CAMBIOS_CLIENTE_PERMITIDOS = {
     "ms-bec": {"directAccessGrantsEnabled", "redirectUris", "webOrigins"},
     "ms-bec-internal": {"secret"},
+    "ascenso-plt-admin": {"secret"},
 }
 
 

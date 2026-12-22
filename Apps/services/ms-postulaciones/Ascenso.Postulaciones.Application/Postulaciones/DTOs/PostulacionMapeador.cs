@@ -91,7 +91,8 @@ public static class PostulacionMapeador
                 .OrderBy(h => h.FechaCambio)
                 .Select(h => h.ADto())
                 .ToArray(),
-            puedeRetirar);
+            puedeRetirar,
+            postulacion.Version);
     }
 
     public static HistorialEstadoPostulacionDto ADto(this HistorialEstadoPostulacion historial)
@@ -206,7 +207,8 @@ public static class PostulacionMapeador
             postulacion.PeriodoAcademicoId,
             postulacion.Estado.ACodigo(),
             postulacion.FechaEnvio,
-            postulacion.Documentos.Count);
+            postulacion.Documentos.Count,
+            postulacion.Version);
     }
 
     public static ResumenPrevioEnvioBorradorDto AResumenPrevioEnvioDto(
