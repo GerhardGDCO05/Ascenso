@@ -1,5 +1,12 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
-import { getDownloadURL, getStorage, ref, uploadBytes } from "firebase/storage";
+import {
+  connectStorageEmulator,
+  getDownloadURL,
+  getStorage,
+  ref,
+  uploadBytes,
+  type FirebaseStorage,
+} from "firebase/storage";
 import { construirRutaDocumento } from "@/lib/storage/paths";
 import {
   type OpcionesCargaDocumento,
@@ -46,6 +53,65 @@ function obtenerFirebaseApp(): FirebaseApp {
   return initializeApp(leerConfiguracionFirebase());
 }
 
+const STORAGE_EMULATOR_CONNECTED_SYMBOL = Symbol.for(
+  "ascenso.firebase.storage.emulatorConnected",
+);
+
+function obtenerRegistroEmulador(): WeakSet<FirebaseStorage> {
+  const registroGlobal = globalThis as Record<PropertyKey, unknown>;
+  const existente = registroGlobal[STORAGE_EMULATOR_CONNECTED_SYMBOL];
+  if (existente instanceof WeakSet) {
+    return existente as WeakSet<FirebaseStorage>;
+  }
+
+  const nuevo = new WeakSet<FirebaseStorage>();
+  registroGlobal[STORAGE_EMULATOR_CONNECTED_SYMBOL] = nuevo;
+  return nuevo;
+}
+
+function parsearEmulatorHost(valor: string): { host: string; port: number } | null {
+  const limpio = valor.trim().replace(/^https?:\/\//i, "");
+  if (!limpio) {
+    return null;
+  }
+
+  const separador = limpio.lastIndexOf(":");
+  if (separador <= 0 || separador === limpio.length - 1) {
+    return null;
+  }
+
+  const host = limpio.slice(0, separador).trim().replace(/^\[|\]$/g, "");
+  const port = Number(limpio.slice(separador + 1).trim());
+
+  if (!host || !Number.isInteger(port) || port <= 0) {
+    return null;
+  }
+
+  return { host, port };
+}
+
+function obtenerFirebaseStorage(app: FirebaseApp): FirebaseStorage {
+  const storage = getStorage(app);
+  const emulatorHost = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_EMULATOR_HOST?.trim();
+
+  if (!emulatorHost) {
+    return storage;
+  }
+
+  const destino = parsearEmulatorHost(emulatorHost);
+  if (!destino) {
+    return storage;
+  }
+
+  const conectadas = obtenerRegistroEmulador();
+  if (!conectadas.has(storage)) {
+    connectStorageEmulator(storage, destino.host, destino.port);
+    conectadas.add(storage);
+  }
+
+  return storage;
+}
+
 /**
  * Adaptador modular de Firebase Storage con inicialización perezosa (lazy init).
  * Permite arrancar y compilar la app aun sin variables `NEXT_PUBLIC_FIREBASE_*` definidas.
@@ -58,7 +124,7 @@ export class FirebaseStorageAdapter implements StorageAdapter {
     validarArchivoParaCarga(archivo, opciones.perfil, opciones.entidadId, opciones.maxBytes);
 
     const app = obtenerFirebaseApp();
-    const storage = getStorage(app);
+    const storage = obtenerFirebaseStorage(app);
     const ruta = construirRutaDocumento(opciones.perfil, opciones.entidadId, archivo.type);
     const referencia = ref(storage, ruta);
 
