@@ -125,7 +125,12 @@ export async function parsearProblemDetails(response: Response): Promise<ApiProb
         detail: typeof json.detail === "string" ? json.detail : undefined,
         instance: typeof json.instance === "string" ? json.instance : undefined,
         type: typeof json.type === "string" ? json.type : undefined,
-        codigo: typeof json.codigo === "string" ? json.codigo : undefined,
+        codigo:
+          typeof json.codigo === "string"
+            ? json.codigo
+            : typeof json.code === "string"
+              ? json.code
+              : undefined,
         errors: normalizarErroresCampo(json.errors),
       };
 

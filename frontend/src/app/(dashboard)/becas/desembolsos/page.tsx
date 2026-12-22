@@ -1,6 +1,5 @@
-import { BecaSectionView } from "@/components/becas/beca-section-view";
-import { configuracionesBecas } from "@/components/becas/beca-section-configs";
+import { DesembolsosView } from "@/components/becas/desembolsos-view";
 
 export default function DesembolsosBecasPage() {
-  return <BecaSectionView config={configuracionesBecas.desembolsos} />;
+  return <DesembolsosView />;
 }

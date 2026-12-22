@@ -1,6 +1,5 @@
-import { BecaSectionView } from "@/components/becas/beca-section-view";
-import { configuracionesBecas } from "@/components/becas/beca-section-configs";
+import { HistorialView } from "@/components/becas/historial-view";
 
 export default function HistorialBecasPage() {
-  return <BecaSectionView config={configuracionesBecas.historial} />;
+  return <HistorialView />;
 }
