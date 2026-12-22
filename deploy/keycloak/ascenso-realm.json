@@ -399,6 +399,27 @@
         },
         {
           "name": "auditoria:leer"
+        },
+        {
+          "name": "historial:leer_propio"
+        },
+        {
+          "name": "historial:leer"
+        },
+        {
+          "name": "reportes:leer_institucional"
+        },
+        {
+          "name": "reportes:leer_impacto_donante"
+        },
+        {
+          "name": "reportes:exportar_impacto_donante"
+        },
+        {
+          "name": "consentimiento:gestionar_propio"
+        },
+        {
+          "name": "auditoria:exportar_externa"
         }
       ]
     }

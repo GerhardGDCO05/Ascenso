@@ -305,7 +305,7 @@ public sealed class RolPermisosDominioTests
         var roles = CatalogoRbacSistema.CrearRolesSemilla(permisos);
 
         // Assert
-        permisos.Should().HaveCount(31);
+        permisos.Should().HaveCount(38);
         permisos.Should().OnlyHaveUniqueItems(p => p.Codigo);
         permisos.Should().OnlyContain(p => UuidV7.EsVersion7(p.Id));
 
@@ -482,6 +482,28 @@ public sealed class RolPermisosDominioTests
         invalidos.Codigo.Should().Be("PERMISOS_INVALIDOS");
         invalidos.EstadoHttp.Should().Be(400);
         invalidos.CodigosInvalidos.Should().Equal("permiso:inexistente");
+    }
+
+    [Fact]
+    public void CatalogoRbacSistema_PermisosMsAud_SeAsignanSoloALosRolesPrevistos()
+    {
+        // Arrange & Act
+        var roles = CatalogoRbacSistema.CrearRolesSemilla(CatalogoRbacSistema.CrearPermisosSemilla())
+            .ToDictionary(r => r.Codigo, r => r.Permisos.Select(p => p.CodigoPermiso).ToHashSet(StringComparer.Ordinal));
+        string[] RolesCon(string permiso) => roles.Where(r => r.Value.Contains(permiso)).Select(r => r.Key).Order(StringComparer.Ordinal).ToArray();
+
+        // Assert
+        RolesCon(CatalogoRbacSistema.PermisoHistorialLeerPropio).Should().Equal(CatalogoRbacSistema.RolBecario);
+        RolesCon(CatalogoRbacSistema.PermisoConsentimientoGestionarPropio).Should().Equal(CatalogoRbacSistema.RolBecario);
+        RolesCon(CatalogoRbacSistema.PermisoHistorialLeer).Should().BeEquivalentTo(
+            CatalogoRbacSistema.RolAdminFinanciero, CatalogoRbacSistema.RolCoordinadorPrograma, CatalogoRbacSistema.RolDireccion);
+        RolesCon(CatalogoRbacSistema.PermisoReportesLeerInstitucional).Should().Equal(CatalogoRbacSistema.RolDireccion);
+        RolesCon(CatalogoRbacSistema.PermisoReportesLeerImpactoDonante).Should().BeEquivalentTo(
+            CatalogoRbacSistema.RolAdminFinanciero, CatalogoRbacSistema.RolCoordinadorPrograma, CatalogoRbacSistema.RolDireccion);
+        RolesCon(CatalogoRbacSistema.PermisoReportesExportarImpactoDonante).Should().BeEquivalentTo(
+            CatalogoRbacSistema.RolCoordinadorPrograma, CatalogoRbacSistema.RolDireccion);
+        RolesCon(CatalogoRbacSistema.PermisoAuditoriaExportarExterna).Should().BeEquivalentTo(
+            CatalogoRbacSistema.RolAdminFinanciero, CatalogoRbacSistema.RolAuditorExterno, CatalogoRbacSistema.RolDireccion);
     }
 
     private static Permiso[] SeleccionarPermisos(params string[] codigos)
