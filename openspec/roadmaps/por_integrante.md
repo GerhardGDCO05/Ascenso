@@ -78,6 +78,7 @@
 
 ## 👥 Integrante 5 (Pausas, Auditoría, Reportería y Comunicaciones)
 - [ ] **RF-27**: Solicitud de pausa o aplazamiento (Microservicio BEC)
+  - [x] Aporte de MS-AUD: hitos de pausa en el historial del becario (`rf27-int5-msaud`, 2026-12-22); la lógica de la pausa corresponde a MS-BEC
 - [x] **RF-28**: Historial completo y consolidado del becario (Microservicio AUD)
   - [x] HU-28A: Consulta personal del historial de beca (2026-12-20)
   - [x] HU-28B: Auditoría del historial integral por la Fundación (2026-12-21)

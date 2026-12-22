@@ -25,10 +25,11 @@ Para que MassTransit reconozca el tipo de mensaje, el productor declara
 
 ## Consumidos por MS-AUD
 
-| Payload                 | Intercambio                           | Cola                        | Historia           |
-| :---------------------- | :------------------------------------ | :-------------------------- | :----------------- |
-| `DecisionAuditable`     | `Ascenso.Auditoria:DecisionAuditable` | `ms-aud.registro-auditoria` | `HU-35A` (`RF-35`) |
-| `HechoHistorialBecario` | `Ascenso.Becas:HechoHistorialBecario` | `ms-aud.historial-becario`  | `HU-28A` (`RF-28`) |
+| Payload                                                               | Intercambio                           | Cola                        | Historia                   |
+| :-------------------------------------------------------------------- | :------------------------------------ | :-------------------------- | :------------------------- |
+| `DecisionAuditable`                                                   | `Ascenso.Auditoria:DecisionAuditable` | `ms-aud.registro-auditoria` | `HU-35A` (`RF-35`)         |
+| `HechoHistorialBecario`                                               | `Ascenso.Becas:HechoHistorialBecario` | `ms-aud.historial-becario`  | `HU-28A` (`RF-28`)         |
+| `PausaBecaSolicitada`, `PausaBecaAprobada`, `BecaReactivadaTrasPausa` | `Ascenso.Becas:<payload>`             | `ms-aud.pausas-beca`        | `RF-27` (aporte a `RF-28`) |
 
 ### `DecisionAuditable`
 
@@ -118,3 +119,24 @@ para su revisión. Lo mismo ocurre con un `HechoHistorialBecario` incompleto, qu
 pasa a `ms-aud.historial-becario_error`, y con un `HechoReportable` incompleto
 o de tipo desconocido, que pasa a `ms-aud.reporte-institucional_error`. Los demás fallos se reintentan con espera exponencial
 (5 intentos, de 1 a 30 segundos).
+
+### Hitos de pausa de `MS-BEC` (`RF-27`)
+
+`MS-AUD` consume los tres hitos tal como los define
+`docs/contratos/ms-bec/eventos.md` y los agrega a la línea de tiempo del
+becario con `tipoEntidad = PAUSA_APLAZAMIENTO` y
+`entidadReferenciaId = pausaId`. Como los payloads solo traen `becaId`, el
+becario, la cadena, el programa y el periodo se toman del último hecho de esa
+beca. Si la beca todavía no tiene hechos, la entrega se reintenta y, agotados
+los reintentos, queda en la cola de error.
+
+| Hito                      | Estado anterior   | Estado nuevo      | Motivo registrado                            |
+| :------------------------ | :---------------- | :---------------- | :------------------------------------------- |
+| `PausaBecaSolicitada`     | —                 | `SOLICITADA`      | `SOLICITUD_PAUSA` o `SOLICITUD_APLAZAMIENTO` |
+| `PausaBecaAprobada`       | —                 | `APROBADA_ACTIVA` | `PAUSA_APROBADA_DESEMBOLSOS_DETENIDOS`       |
+| `BecaReactivadaTrasPausa` | `APROBADA_ACTIVA` | `REACTIVADA`      | `REACTIVACION_CON_EVALUACION_FAVORABLE`      |
+
+Los contratos no informan el autor; se registra el autor del sistema
+`01950000-0000-7000-8000-00000000b3c0`. El coordinador que decide queda en el
+hecho de la beca (`ACTIVA → SUSPENDIDA`) que `MS-BEC` publica con la misma
+correlación.
