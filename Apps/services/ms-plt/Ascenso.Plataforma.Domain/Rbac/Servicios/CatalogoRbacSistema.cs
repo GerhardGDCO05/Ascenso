@@ -45,6 +45,11 @@ public static class CatalogoRbacSistema
     public const string PermisoEvaluacionesAprobarBeca = "evaluaciones:aprobar_beca";
     public const string PermisoEvaluacionesRechazarBeca = "evaluaciones:rechazar_beca";
     public const string PermisoRubricasGestionar = "rubricas:gestionar";
+    public const string PermisoComitesGestionar = "comites:gestionar";
+    public const string PermisoAsignacionesAutorizarExcepcion = "asignaciones:autorizar_excepcion";
+    public const string PermisoEvaluacionesLeerResultados = "evaluaciones:leer_resultados";
+    public const string PermisoEvaluacionesConsolidar = "evaluaciones:consolidar";
+    public const string PermisoConflictosInteresGestionar = "conflictos_interes:gestionar";
 
     public const string PermisoDesembolsosConfirmar = "desembolsos:confirmar";
     public const string PermisoMensajeriaAtenderPostulaciones = "mensajeria:atender_postulaciones";
@@ -115,7 +120,12 @@ public static class CatalogoRbacSistema
             Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000123"), PermisoAuditoriaLeer, "Consultar auditoría", "Permite consultar registros inmutables de auditoría.", "Auditoria", true, fecha, actor),
             Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000124"), PermisoRolesGestionar, "Gestionar roles y permisos", "Permite crear, modificar y eliminar roles personalizados y su matriz de permisos.", "Identidad", true, fecha, actor),
             Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000125"), PermisoUsuariosAsignarRoles, "Asignar roles a usuarios", "Permite asignar o revocar roles sobre usuarios internos.", "Identidad", true, fecha, actor),
-            Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000126"), PermisoCalendarioActivarPeriodo, "Activar periodo académico vigente", "Permite activar manualmente el siguiente periodo académico institucional.", "Calendario", true, fecha, actor)
+            Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000126"), PermisoCalendarioActivarPeriodo, "Activar periodo académico vigente", "Permite activar manualmente el siguiente periodo académico institucional.", "Calendario", true, fecha, actor),
+            Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000127"), PermisoComitesGestionar, "Gestionar comités evaluadores", "Permite conformar comités evaluadores y gestionar asignaciones de evaluación.", "Evaluaciones", true, fecha, actor),
+            Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000128"), PermisoAsignacionesAutorizarExcepcion, "Autorizar excepción de evaluador único", "Permite autorizar excepciones de evaluador único conforme a RN-POS-04 y RN-POS-06.", "Evaluaciones", true, fecha, actor),
+            Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000129"), PermisoEvaluacionesLeerResultados, "Consultar resultados de evaluaciones", "Permite consultar resultados, puntuaciones consolidadas y ranking de evaluaciones.", "Evaluaciones", false, fecha, actor),
+            Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000130"), PermisoEvaluacionesConsolidar, "Consolidar evaluaciones y ranking", "Permite consolidar calificaciones, resolver empates y gestionar lista de espera.", "Evaluaciones", true, fecha, actor),
+            Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000131"), PermisoConflictosInteresGestionar, "Gestionar conflictos de interés", "Permite registrar y administrar conflictos de interés y delegaciones en evaluación.", "Evaluaciones", true, fecha, actor)
         ];
     }
 
@@ -153,6 +163,10 @@ public static class CatalogoRbacSistema
                     PermisoEvaluacionesAprobarBeca,
                     PermisoEvaluacionesRechazarBeca,
                     PermisoRubricasGestionar,
+                    PermisoAsignacionesAutorizarExcepcion,
+                    PermisoEvaluacionesLeerResultados,
+                    PermisoEvaluacionesConsolidar,
+                    PermisoConflictosInteresGestionar,
                     PermisoDesembolsosConfirmar,
                     PermisoMensajeriaAtenderPostulaciones,
                     PermisoMensajeriaAtenderBecas,
@@ -184,6 +198,11 @@ public static class CatalogoRbacSistema
                     PermisoEvaluacionesAprobarBeca,
                     PermisoEvaluacionesRechazarBeca,
                     PermisoRubricasGestionar,
+                    PermisoComitesGestionar,
+                    PermisoAsignacionesAutorizarExcepcion,
+                    PermisoEvaluacionesLeerResultados,
+                    PermisoEvaluacionesConsolidar,
+                    PermisoConflictosInteresGestionar,
                     PermisoMensajeriaAtenderPostulaciones,
                     PermisoMensajeriaAtenderBecas,
                     PermisoCalendarioGestionar),
@@ -229,6 +248,7 @@ public static class CatalogoRbacSistema
                     PermisoConvocatoriasLeer,
                     PermisoProgramasLeer,
                     PermisoPostulacionesLeerTodas,
+                    PermisoEvaluacionesLeerResultados,
                     PermisoAuditoriaLeer),
                 fecha,
                 actor),

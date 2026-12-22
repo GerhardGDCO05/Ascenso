@@ -17,6 +17,7 @@ public sealed class ManejadorResultadoAutorizacionRubricas : IAuthorizationMiddl
             [PoliticasAutorizacionComites.GestionComitesEvaluadores] = "los comités evaluadores",
             [PoliticasAutorizacionAsignaciones.GestionAsignacionesEvaluacion] = "las asignaciones de evaluación",
             [PoliticasAutorizacionAsignaciones.AutorizacionExcepcionEvaluadorUnico] = "las asignaciones de evaluación",
+            [PoliticasAutorizacionAsignaciones.ConsultaExcepcionEvaluadorUnico] = "las asignaciones de evaluación",
             [PoliticasAutorizacionAsignaciones.ConsultaMisAsignaciones] = "las asignaciones de evaluación",
             [PoliticasAutorizacionEvaluaciones.GestionMisEvaluaciones] = "las evaluaciones de postulaciones",
             [PoliticasAutorizacionEvaluaciones.SupervisionEvaluaciones] = "las evaluaciones de postulaciones",

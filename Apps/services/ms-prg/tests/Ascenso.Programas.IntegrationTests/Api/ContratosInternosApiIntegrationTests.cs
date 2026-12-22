@@ -54,6 +54,7 @@ public sealed class ContratosInternosApiIntegrationTests
             (HttpMethod.Post, $"/internal/v1/programas/{programaId:D}/reservas/{reservaId:D}/confirmar", null, "programas:asignar_cupos"),
             (HttpMethod.Post, $"/internal/v1/programas/{programaId:D}/reservas/{reservaId:D}/activar", null, "programas:asignar_cupos"),
             (HttpMethod.Post, $"/internal/v1/programas/{programaId:D}/reservas/{reservaId:D}/liberar", null, "programas:asignar_cupos"),
+            (HttpMethod.Post, $"/internal/v1/programas/{programaId:D}/movimientos-presupuesto", new RegistrarMovimientoPresupuestoInternoRequest(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "DESEMBOLSO_CONFIRMADO", 100.00m), "programas:asignar_cupos"),
             (HttpMethod.Get, "/internal/v1/universidades/activas", null, "universidades:leer"),
             (HttpMethod.Get, $"/internal/v1/universidades/{universidadId:D}/validar", null, "universidades:leer")
         };
@@ -326,6 +327,170 @@ public sealed class ContratosInternosApiIntegrationTests
         }
     }
 
+    [Fact]
+    public async Task Debe_RegistrarMovimientosPresupuestoInternos_Replay200_Conflicto409_YExponerBalanceAditivo()
+    {
+        var programaReader = Substitute.For<IProgramaInternoReader>();
+        var universidadReader = Substitute.For<IUniversidadInternaReader>();
+        var programaRepository = Substitute.For<IProgramaBecaRepository>();
+        var store = new IdempotenciaStoreEnMemoria();
+
+        var periodoId = Guid.Parse("01966000-0000-7000-8000-000000000901");
+        var becaId = Guid.Parse("01966000-0000-7000-8000-000000000902");
+        var programa = ProgramaBeca.Crear(
+            "BECA-MOV-API",
+            "Beca Movimientos API",
+            "Pruebas HTTP de movimientos",
+            new PoliticaCobertura(ModalidadCobertura.Total, 100.00m, 0.00m, "USD"),
+            4,
+            8,
+            periodoId.ToString("D"),
+            new DateOnly(2026, 1, 1),
+            new DateOnly(2026, 12, 31),
+            false,
+            true,
+            null,
+            _actorId,
+            _ahoraFijo);
+        programa.AsignarFondoDonante(Guid.NewGuid(), periodoId.ToString("D"), 10000.00m, _actorId, _ahoraFijo);
+        programa.ConfigurarElegibilidadYPermanencia(
+            new CriteriosElegibilidadPrograma(15.00m, 17, 25, 1200.00m, [Guid.NewGuid()], [Guid.NewGuid()]),
+            new CondicionesPermanencia(14.00m, 4, 1, 10, FrecuenciaReporteAcademico.Semestral, ConsecuenciaIncumplimiento.Suspension, 0.50m, 2, true),
+            todasLasUniversidadesTienenConvenioVigente: true,
+            todasLasCarrerasSonElegibles: true,
+            _actorId,
+            _ahoraFijo);
+        programa.Activar(_actorId, _ahoraFijo);
+        var (res, _, _) = programa.ReservarPresupuesto(Guid.NewGuid(), periodoId.ToString("D"), 2000.00m, "Reserva inicial", _actorId, _ahoraFijo);
+        programa.ConfirmarReservaInterna(res.Id, _actorId, _ahoraFijo);
+        programa.ActivarReservaInterna(res.Id, _actorId, _ahoraFijo);
+
+        programaRepository.ObtenerPorIdAsync(programa.Id, Arg.Any<CancellationToken>()).Returns(programa);
+        programaRepository.BecaEstaSuspendidaEnProgramaAsync(programa.Id, becaId, Arg.Any<CancellationToken>()).Returns(false);
+
+        using var factory = CrearFactory(programaReader, universidadReader, programaRepository, store);
+        using var cliente = factory.CreateClient();
+
+        // 1. Desembolso confirmado con clave de 200 caracteres -> 200 OK exacto
+        var clave200 = new string('m', 200);
+        var refDesembolso = Guid.NewGuid();
+        var bodyDesembolso = new RegistrarMovimientoPresupuestoInternoRequest(
+            becaId, periodoId, refDesembolso, "DESEMBOLSO_CONFIRMADO", 500.00m);
+
+        using var reqDes = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/movimientos-presupuesto",
+            "programas:asignar_cupos",
+            bodyDesembolso,
+            idempotencyKey: clave200);
+        var respDes = await cliente.SendAsync(reqDes);
+        respDes.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var jsonDes = await JsonDocument.ParseAsync(await respDes.Content.ReadAsStreamAsync());
+        var movId = jsonDes.RootElement.GetProperty("movimientoId").GetGuid();
+        movId.Should().NotBeEmpty();
+        jsonDes.RootElement.GetProperty("referenciaId").GetGuid().Should().Be(refDesembolso);
+        jsonDes.RootElement.GetProperty("claveIdempotencia").GetString().Should().Be(clave200);
+        jsonDes.RootElement.GetProperty("estado").GetString().Should().Be("REGISTRADO");
+
+        // 2. Replay idempotente -> 200 OK con el mismo movimientoId
+        using var reqReplay = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/movimientos-presupuesto",
+            "programas:asignar_cupos",
+            bodyDesembolso,
+            idempotencyKey: clave200);
+        var respReplay = await cliente.SendAsync(reqReplay);
+        respReplay.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var jsonReplay = await JsonDocument.ParseAsync(await respReplay.Content.ReadAsStreamAsync());
+        jsonReplay.RootElement.GetProperty("movimientoId").GetGuid().Should().Be(movId);
+
+        // 3. Conflicto de huella -> 409 IDEMPOTENCY_KEY_CONFLICTO
+        using var reqConflicto = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/movimientos-presupuesto",
+            "programas:asignar_cupos",
+            bodyDesembolso with { Monto = 600.00m },
+            idempotencyKey: clave200);
+        var respConflicto = await cliente.SendAsync(reqConflicto);
+        respConflicto.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        using var jsonConf = await JsonDocument.ParseAsync(await respConflicto.Content.ReadAsStreamAsync());
+        jsonConf.RootElement.GetProperty("codigo").GetString().Should().Be("IDEMPOTENCY_KEY_CONFLICTO");
+
+        // 4. Suspensión, reanudación y revocación
+        using var reqSusp = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/movimientos-presupuesto",
+            "programas:asignar_cupos",
+            new RegistrarMovimientoPresupuestoInternoRequest(becaId, periodoId, Guid.NewGuid(), "SUSPENSION", 1500.00m),
+            idempotencyKey: "susp-api-1");
+        (await cliente.SendAsync(reqSusp)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 5. GET /api/v1/programas/{id}/balance mantiene 14 campos existentes + 3 aditivos
+        using var reqBal = CrearSolicitud(
+            HttpMethod.Get,
+            $"/api/v1/programas/{programa.Id:D}/balance",
+            "programas:leer");
+        var respBal = await cliente.SendAsync(reqBal);
+        respBal.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var jsonBal = await JsonDocument.ParseAsync(await respBal.Content.ReadAsStreamAsync());
+        var root = jsonBal.RootElement;
+        foreach (var campoExistente in new[]
+        {
+            "programaBecaId", "codigo", "nombre", "estado", "moneda",
+            "presupuestoTotalAsignado", "presupuestoReservado", "presupuestoEjecutado", "presupuestoDisponible",
+            "cupoTotal", "cuposReservados", "cuposOcupados", "cuposDisponibles", "fechaUltimaModificacion"
+        })
+        {
+            root.TryGetProperty(campoExistente, out _).Should().BeTrue($"falta campo existente '{campoExistente}'");
+        }
+        root.GetProperty("comprometidoBecasActivas").GetDecimal().Should().Be(0.00m);
+        root.GetProperty("comprometidoBecasSuspendidas").GetDecimal().Should().Be(1500.00m);
+        root.GetProperty("cuposSuspendidos").GetInt32().Should().Be(1);
+        root.GetProperty("presupuestoDisponible").GetDecimal().Should().Be(8000.00m);
+        root.GetProperty("cuposDisponibles").GetInt32().Should().Be(3);
+
+        // 6. Clave > 200 -> 400 IDEMPOTENCY_KEY_REQUERIDA
+        using var reqKeyLarga = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/movimientos-presupuesto",
+            "programas:asignar_cupos",
+            bodyDesembolso,
+            idempotencyKey: new string('x', 201));
+        var respKeyLarga = await cliente.SendAsync(reqKeyLarga);
+        respKeyLarga.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        using var jsonKey = await JsonDocument.ParseAsync(await respKeyLarga.Content.ReadAsStreamAsync());
+        jsonKey.RootElement.GetProperty("codigo").GetString().Should().Be("IDEMPOTENCY_KEY_REQUERIDA");
+
+        // 7. Reanudación y revocación desde activa
+        using var reqRean = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/movimientos-presupuesto",
+            "programas:asignar_cupos",
+            new RegistrarMovimientoPresupuestoInternoRequest(becaId, periodoId, Guid.NewGuid(), "REANUDACION", 1500.00m),
+            idempotencyKey: "rean-api-1");
+        (await cliente.SendAsync(reqRean)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var reqRev = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/movimientos-presupuesto",
+            "programas:asignar_cupos",
+            new RegistrarMovimientoPresupuestoInternoRequest(becaId, periodoId, Guid.NewGuid(), "REVOCACION", 1500.00m),
+            idempotencyKey: "rev-api-1");
+        (await cliente.SendAsync(reqRev)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 8. Saldo comprometido insuficiente -> 409 SALDO_COMPROMETIDO_INSUFICIENTE
+        using var reqInsuf = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/movimientos-presupuesto",
+            "programas:asignar_cupos",
+            new RegistrarMovimientoPresupuestoInternoRequest(becaId, periodoId, Guid.NewGuid(), "DESEMBOLSO_CONFIRMADO", 100.00m),
+            idempotencyKey: "des-insuf-1");
+        var respInsuf = await cliente.SendAsync(reqInsuf);
+        respInsuf.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        using var jsonInsuf = await JsonDocument.ParseAsync(await respInsuf.Content.ReadAsStreamAsync());
+        jsonInsuf.RootElement.GetProperty("codigo").GetString().Should().Be("SALDO_COMPROMETIDO_INSUFICIENTE");
+    }
+
     private static WebApplicationFactory<global::Program> CrearFactory(
         IProgramaInternoReader programaReader,
         IUniversidadInternaReader universidadReader,
@@ -343,7 +508,8 @@ public sealed class ContratosInternosApiIntegrationTests
                     ["ConnectionStrings:Programas"] = string.Empty,
                     ["Keycloak:Authority"] = string.Empty,
                     ["Keycloak:Audience"] = string.Empty,
-                    ["Keycloak:RequireHttpsMetadata"] = "false"
+                    ["Keycloak:RequireHttpsMetadata"] = "false",
+                    ["Mensajeria:Transporte"] = "InMemory"
                 }));
 
             builder.ConfigureTestServices(servicios =>
@@ -354,6 +520,8 @@ public sealed class ContratosInternosApiIntegrationTests
                 servicios.AddScoped(_ => programaReader);
                 servicios.AddScoped(_ => universidadReader);
                 servicios.AddScoped(_ => programaRepository);
+                servicios.AddScoped(_ => Substitute.For<IDonanteRepository>());
+                servicios.AddScoped(_ => Substitute.For<IUniversidadAliadaRepository>());
                 servicios.AddScoped<IIdempotenciaOperacionStore>(_ => idempotenciaStore);
                 servicios.AddScoped(_ => Substitute.For<IUnitOfWork>());
                 servicios.AddScoped(_ => Substitute.For<IIntegrationEventPublisher>());

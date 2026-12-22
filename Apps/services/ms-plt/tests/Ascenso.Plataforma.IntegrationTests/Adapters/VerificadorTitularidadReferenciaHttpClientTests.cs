@@ -1,6 +1,7 @@
 using Ascenso.Plataforma.Domain.Excepciones;
 using Ascenso.Plataforma.Domain.Mensajeria.Enums;
 using Ascenso.Plataforma.Infrastructure.Adapters.Referencias;
+using Ascenso.Plataforma.Infrastructure.Adapters.Seguridad;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
@@ -203,10 +204,66 @@ public sealed class VerificadorTitularidadReferenciaHttpClientTests : IDisposabl
             .Where(ex => ex.EstadoHttp == 503);
     }
 
+    [Fact]
+    public async Task VerificarTitularidadAsync_ConServiceToken_AdjuntaBearerYRetornaResultado()
+    {
+        // Arrange
+        var programaId = Guid.NewGuid();
+        _servidor
+            .Given(Request.Create()
+                .WithPath("/realms/ascenso/protocol/openid-connect/token")
+                .UsingPost())
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithBodyAsJson(new { access_token = "tok-plt-pos-456", expires_in = 300 }));
+
+        _servidor
+            .Given(Request.Create()
+                .WithPath($"/internal/v1/postulaciones/{_referenciaId}/titularidad")
+                .WithHeader("Authorization", "Bearer tok-plt-pos-456")
+                .UsingGet())
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithBodyAsJson(new { existe = true, esTitular = true, programaId }));
+
+        var reloj = new RelojFijo(new DateTimeOffset(2026, 12, 21, 14, 0, 0, TimeSpan.Zero));
+        var proveedorToken = new ProveedorServiceTokenPlataforma(
+            new HttpClient(),
+            new OpcionesServiceTokenPlataforma
+            {
+                TokenEndpoint = $"{_servidor.Url!.TrimEnd('/')}/realms/ascenso/protocol/openid-connect/token",
+                ClientId = "ms-bec-internal",
+                ClientSecret = "secret-e2e",
+                MargenRenovacionSegundos = 30,
+                TimeoutSegundos = 3
+            },
+            reloj);
+
+        var cliente = CrearCliente(
+            postulacionesHabilitado: true,
+            becasHabilitado: true,
+            usaServiceToken: true,
+            proveedorToken: proveedorToken);
+
+        // Act
+        var resultado = await cliente.VerificarTitularidadAsync(
+            TipoReferenciaConsulta.Postulacion,
+            _referenciaId,
+            _usuarioId,
+            postulanteId: null);
+
+        // Assert
+        resultado.Existe.Should().BeTrue();
+        resultado.EsTitular.Should().BeTrue();
+        resultado.ProgramaId.Should().Be(programaId);
+    }
+
     private VerificadorTitularidadReferenciaHttpClient CrearCliente(
         bool postulacionesHabilitado,
         bool becasHabilitado,
-        TimeSpan? timeout = null)
+        TimeSpan? timeout = null,
+        bool usaServiceToken = false,
+        ProveedorServiceTokenPlataforma? proveedorToken = null)
     {
         var baseUri = new Uri($"{_servidor.Url!.TrimEnd('/')}/", UriKind.Absolute);
         var fabrica = Substitute.For<IHttpClientFactory>();
@@ -223,12 +280,14 @@ public sealed class VerificadorTitularidadReferenciaHttpClientTests : IDisposabl
             {
                 Habilitado = postulacionesHabilitado,
                 UrlBase = baseUri.ToString(),
+                UsaServiceToken = usaServiceToken,
                 TimeoutSegundos = 3
             },
             Becas = new OpcionesServicioReferencia
             {
                 Habilitado = becasHabilitado,
                 UrlBase = baseUri.ToString(),
+                UsaServiceToken = usaServiceToken,
                 TimeoutSegundos = 3
             }
         };
@@ -236,6 +295,16 @@ public sealed class VerificadorTitularidadReferenciaHttpClientTests : IDisposabl
         return new VerificadorTitularidadReferenciaHttpClient(
             fabrica,
             opciones,
+            proveedorToken,
             NullLogger<VerificadorTitularidadReferenciaHttpClient>.Instance);
+    }
+
+    private sealed class RelojFijo : TimeProvider
+    {
+        private readonly DateTimeOffset _ahora;
+
+        public RelojFijo(DateTimeOffset ahora) => _ahora = ahora;
+
+        public override DateTimeOffset GetUtcNow() => _ahora;
     }
 }

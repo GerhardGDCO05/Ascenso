@@ -6,11 +6,17 @@ using System.Text.Json;
 using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
 using Ascenso.Postulaciones.Application.Consolidacion.DTOs;
 using Ascenso.Postulaciones.Application.IntegracionEventos;
+using Ascenso.Postulaciones.Application.Postulaciones.Consultas.VerificarTitularidadPostulacion;
+using Ascenso.Postulaciones.Domain.Borradores.Agregados;
 using Ascenso.Postulaciones.Domain.Consolidacion.Agregados;
 using Ascenso.Postulaciones.Domain.Consolidacion.ObjetosValor;
 using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Excepciones;
 using Ascenso.Postulaciones.Domain.Interfaces;
+using Ascenso.Postulaciones.Domain.Interfaces.Contratos;
+using Ascenso.Postulaciones.Domain.Postulaciones.Agregados;
+using Ascenso.Postulaciones.Domain.Postulantes.Agregados;
+using Ascenso.Postulaciones.Domain.Postulantes.ObjetosValor;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -29,6 +35,7 @@ public sealed class PostulacionesInternasControllerTests : IClassFixture<WebAppl
     private const string HeaderSub = "X-Test-Sub";
     private const string HeaderRol = "X-Test-Rol";
     private const string HeaderScope = "X-Test-Scope";
+    private const string HeaderPermiso = "X-Test-Permission";
     private const string RolCoordinador = "COORDINADOR_PROGRAMA";
 
     private readonly WebApplicationFactory<Program> _fabricaBase;
@@ -154,7 +161,77 @@ public sealed class PostulacionesInternasControllerTests : IClassFixture<WebAppl
             .Should().Be(ResultadoConsolidadoNoEncontradoException.CodigoError);
     }
 
-    private WebApplicationFactory<Program> CrearFabrica(IResultadoConsolidadoRepository? repoResultados = null)
+    [Fact]
+    public async Task Debe_Retornar200OkConTitularidad_Cuando_TienePermisoLeerTodas()
+    {
+        var usuarioId = Guid.NewGuid();
+        var programaId = Guid.NewGuid();
+        var ahora = new DateTimeOffset(2026, 12, 21, 14, 0, 0, TimeSpan.Zero);
+        var postulante = Postulante.Crear(
+            personaId: null,
+            usuarioId,
+            "V-20999888",
+            "Lucía",
+            "Rojas",
+            new DatosContacto("lucia@ascenso.local", "+584129998877"),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            CondicionAcademicaIngreso.Matriculado,
+            aceptaTratamientoDatos: true,
+            ahora.AddDays(-1),
+            fechaNacimiento: new DateOnly(2004, 1, 15));
+
+        var borrador = BorradorPostulacion.Crear(postulante.Id, Guid.NewGuid(), programaId, Guid.NewGuid(), usuarioId, ahora.AddHours(-2));
+        var docId = Guid.NewGuid();
+        borrador.RegistrarOReemplazarDocumento(docId, "notas.pdf", "application/pdf", 512, $"gs://ascenso/p/{borrador.Id}/{docId}.pdf", new string('b', 64), usuarioId, ahora.AddHours(-1));
+        IReadOnlyCollection<DocumentoRequeridoConvocatoria> requisitos =
+        [
+            new DocumentoRequeridoConvocatoria(docId, "NOTAS", "Notas", "Desc", true, ["application/pdf"], 5)
+        ];
+        var postulacion = Postulacion.CrearDesdeBorrador(borrador, requisitos, usuarioId, ahora);
+
+        var repoPostulacion = Substitute.For<IPostulacionRepository>();
+        var repoPostulante = Substitute.For<IPostulanteRepository>();
+        repoPostulacion.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        repoPostulante.ObtenerPorIdAsync(postulante.Id, Arg.Any<CancellationToken>()).Returns(postulante);
+
+        using var fabrica = CrearFabrica(repoPostulacion: repoPostulacion, repoPostulante: repoPostulante);
+        using var cliente = fabrica.CreateClient();
+        cliente.DefaultRequestHeaders.Add(HeaderSub, Guid.NewGuid().ToString());
+        cliente.DefaultRequestHeaders.Add(HeaderPermiso, "postulaciones:leer_todas");
+
+        var respuesta = await cliente.GetAsync($"/internal/v1/postulaciones/{postulacion.Id}/titularidad?usuarioId={usuarioId}");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        var dto = await respuesta.Content.ReadFromJsonAsync<TitularidadPostulacionDto>();
+        dto.Should().NotBeNull();
+        dto!.Existe.Should().BeTrue();
+        dto.EsTitular.Should().BeTrue();
+        dto.ProgramaId.Should().Be(programaId);
+    }
+
+    [Fact]
+    public async Task Debe_Retornar401Y403EnTitularidad_Cuando_FaltaTokenOSinPermiso()
+    {
+        var postulacionId = Guid.NewGuid();
+        var usuarioId = Guid.NewGuid();
+        using var fabrica = CrearFabrica();
+        using var cliente = fabrica.CreateClient();
+
+        var sinToken = await cliente.GetAsync($"/internal/v1/postulaciones/{postulacionId}/titularidad?usuarioId={usuarioId}");
+        sinToken.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        cliente.DefaultRequestHeaders.Add(HeaderSub, Guid.NewGuid().ToString());
+        cliente.DefaultRequestHeaders.Add(HeaderRol, "POSTULANTE");
+        var sinPermiso = await cliente.GetAsync($"/internal/v1/postulaciones/{postulacionId}/titularidad?usuarioId={usuarioId}");
+        sinPermiso.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    private WebApplicationFactory<Program> CrearFabrica(
+        IResultadoConsolidadoRepository? repoResultados = null,
+        IPostulacionRepository? repoPostulacion = null,
+        IPostulanteRepository? repoPostulante = null)
     {
         return _fabricaBase.WithWebHostBuilder(constructor =>
         {
@@ -190,7 +267,7 @@ public sealed class PostulacionesInternasControllerTests : IClassFixture<WebAppl
                 servicios.RemoveAll<IConvocatoriaEvaluacionClient>();
                 servicios.RemoveAll<IUnitOfWork>();
 
-                servicios.AddSingleton(Substitute.For<IPostulanteRepository>());
+                servicios.AddSingleton(repoPostulante ?? Substitute.For<IPostulanteRepository>());
                 servicios.AddSingleton(Substitute.For<IRubricaRepository>());
                 servicios.AddSingleton(Substitute.For<IComiteEvaluadorRepository>());
                 servicios.AddSingleton(Substitute.For<IAsignacionEvaluacionRepository>());
@@ -218,7 +295,7 @@ public sealed class PostulacionesInternasControllerTests : IClassFixture<WebAppl
                 servicios.AddSingleton(Substitute.For<ICatalogoAcademicoClient>());
                 servicios.AddSingleton(Substitute.For<IConvocatoriasClient>());
                 servicios.AddSingleton(Substitute.For<IAlmacenamientoArchivosBorrador>());
-                servicios.AddSingleton(Substitute.For<IPostulacionRepository>());
+                servicios.AddSingleton(repoPostulacion ?? Substitute.For<IPostulacionRepository>());
                 servicios.AddSingleton(Substitute.For<IPublicadorEventosPostulacion>());
                 servicios.AddSingleton(Substitute.For<IConsultaCodigoExpedientePostulacion>());
                 servicios.AddSingleton(Substitute.For<IPublicadorEventosComite>());
@@ -277,6 +354,14 @@ public sealed class PostulacionesInternasControllerTests : IClassFixture<WebAppl
                 foreach (var scope in valoresScope.Where(valor => !string.IsNullOrWhiteSpace(valor)))
                 {
                     claims.Add(new Claim("scope", scope!));
+                }
+            }
+
+            if (Request.Headers.TryGetValue(HeaderPermiso, out var valoresPermiso))
+            {
+                foreach (var permiso in valoresPermiso.Where(valor => !string.IsNullOrWhiteSpace(valor)))
+                {
+                    claims.Add(new Claim("permissions", permiso!));
                 }
             }
 

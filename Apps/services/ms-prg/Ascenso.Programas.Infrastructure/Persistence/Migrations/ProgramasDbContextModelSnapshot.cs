@@ -325,7 +325,7 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_donante_estado_valido", "estado_donante IN ('ACTIVO', 'INACTIVO')");
 
-                            t.HasCheckConstraint("ck_donante_saldos_no_negativos", "saldo_total_historico >= 0\nAND saldo_disponible_asignacion >= 0\nAND saldo_disponible_asignacion <= saldo_total_historico");
+                            t.HasCheckConstraint("ck_donante_saldos_no_negativos", "saldo_total_historico >= 0\r\nAND saldo_disponible_asignacion >= 0\r\nAND saldo_disponible_asignacion <= saldo_total_historico");
 
                             t.HasCheckConstraint("ck_donante_tipo_valido", "tipo_donante IN ('EMPRESA', 'ORGANIZACION', 'EGRESADO_PERSONA')");
                         });
@@ -442,6 +442,13 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(0.00m)
                         .HasColumnName("comprometido_becas_activas");
 
+                    b.Property<decimal>("ComprometidoBecasSuspendidas")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasDefaultValue(0.00m)
+                        .HasColumnName("comprometido_becas_suspendidas");
+
                     b.Property<int>("CupoTotal")
                         .HasColumnType("integer")
                         .HasColumnName("cupo_total");
@@ -453,6 +460,12 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                     b.Property<int>("CuposReservados")
                         .HasColumnType("integer")
                         .HasColumnName("cupos_reservados");
+
+                    b.Property<int>("CuposSuspendidos")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("cupos_suspendidos");
 
                     b.Property<string>("Descripcion")
                         .IsRequired()
@@ -556,13 +569,17 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_programa_beca_comprometido_activas_no_negativo", "comprometido_becas_activas >= 0");
 
+                            t.HasCheckConstraint("ck_programa_beca_comprometido_suspendidas_no_negativo", "comprometido_becas_suspendidas >= 0");
+
                             t.HasCheckConstraint("ck_programa_beca_cupo_positivo", "cupo_total > 0");
 
-                            t.HasCheckConstraint("ck_programa_beca_cupos_dentro_de_limite", "cupos_reservados + cupos_ocupados <= cupo_total");
+                            t.HasCheckConstraint("ck_programa_beca_cupos_dentro_de_limite", "cupos_reservados + cupos_ocupados + cupos_suspendidos <= cupo_total");
 
                             t.HasCheckConstraint("ck_programa_beca_cupos_ocupados_no_negativo", "cupos_ocupados >= 0");
 
                             t.HasCheckConstraint("ck_programa_beca_cupos_reservados_no_negativo", "cupos_reservados >= 0");
+
+                            t.HasCheckConstraint("ck_programa_beca_cupos_suspendidos_no_negativo", "cupos_suspendidos >= 0");
 
                             t.HasCheckConstraint("ck_programa_beca_duracion_positiva", "duracion_periodos > 0");
 
@@ -570,7 +587,7 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_programa_beca_fechas_vigencia", "vigencia_hasta > vigencia_desde");
 
-                            t.HasCheckConstraint("ck_programa_beca_presupuesto_dentro_de_limite", "presupuesto_reservado + comprometido_becas_activas + presupuesto_ejecutado <= presupuesto_total_asignado");
+                            t.HasCheckConstraint("ck_programa_beca_presupuesto_dentro_de_limite", "presupuesto_reservado + comprometido_becas_activas + comprometido_becas_suspendidas + presupuesto_ejecutado <= presupuesto_total_asignado");
 
                             t.HasCheckConstraint("ck_programa_beca_presupuesto_ejecutado_no_negativo", "presupuesto_ejecutado >= 0");
 
@@ -660,6 +677,10 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("BecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("beca_id");
+
                     b.Property<Guid>("CorrelacionId")
                         .HasColumnType("uuid")
                         .HasColumnName("correlacion_id");
@@ -724,11 +745,16 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                     b.HasIndex("ProgramaBecaId", "PeriodoAcademicoId")
                         .HasDatabaseName("ix_movimiento_presupuestario_programa_periodo");
 
+                    b.HasIndex("ProgramaBecaId", "BecaId", "FechaMovimiento")
+                        .IsDescending(false, false, true)
+                        .HasDatabaseName("ix_movimiento_presupuestario_programa_beca")
+                        .HasFilter("beca_id IS NOT NULL");
+
                     b.ToTable("movimientos_presupuestarios", "programas", t =>
                         {
                             t.HasCheckConstraint("ck_movimiento_presupuestario_monto_no_negativo", "monto >= 0");
 
-                            t.HasCheckConstraint("ck_movimiento_presupuestario_tipo_valido", "tipo_movimiento IN ('ASIGNACION_DONANTE', 'REAJUSTE_DONANTE', 'RESERVA_CUPO', 'CONFIRMACION_DESEMBOLSO', 'LIBERACION_RESERVA', 'CIERRE_PERIODO', 'CONFIRMACION_RESERVA', 'ACTIVACION_BECA')");
+                            t.HasCheckConstraint("ck_movimiento_presupuestario_tipo_valido", "tipo_movimiento IN ('ASIGNACION_DONANTE', 'REAJUSTE_DONANTE', 'RESERVA_CUPO', 'CONFIRMACION_DESEMBOLSO', 'LIBERACION_RESERVA', 'CIERRE_PERIODO', 'CONFIRMACION_RESERVA', 'ACTIVACION_BECA', 'SUSPENSION_BECA', 'REANUDACION_BECA', 'REVOCACION_BECA', 'EXPIRACION_RESERVA')");
                         });
                 });
 
@@ -830,6 +856,9 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_reservas_presupuestarias");
+
+                    b.HasIndex("Estado", "ExpiraEn")
+                        .HasDatabaseName("ix_reservas_presupuestarias_estado_expira_en");
 
                     b.HasIndex("ProgramaBecaId", "ReferenciaExternaId")
                         .IsUnique()
@@ -1155,8 +1184,8 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("ClaveIdempotencia")
                         .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
                         .HasColumnName("clave_idempotencia");
 
                     b.Property<int>("EstadoHttp")

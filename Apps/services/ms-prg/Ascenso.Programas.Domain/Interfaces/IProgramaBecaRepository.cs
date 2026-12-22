@@ -55,4 +55,36 @@ public interface IProgramaBecaRepository
         string? periodoAcademicoId,
         Guid? referenciaExternaId,
         CancellationToken cancellationToken = default);
+
+    Task<bool> BecaEstaSuspendidaEnProgramaAsync(
+        Guid programaId,
+        Guid becaId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<(Guid ReservaId, Guid ProgramaBecaId)>> ObtenerReservasPendientesVencidasAsync(
+        DateTimeOffset ahoraUtc,
+        int limiteLote = 100,
+        CancellationToken cancellationToken = default);
+
+    Task<ResultadoExpiracionReserva?> ExpirarReservaPendienteAtomicaAsync(
+        Guid programaId,
+        Guid reservaId,
+        DateTimeOffset ahoraUtc,
+        Guid usuarioSistemaId,
+        Guid correlacionId,
+        Func<ResultadoExpiracionReserva, CancellationToken, Task>? alExpirarAsync = null,
+        CancellationToken cancellationToken = default);
 }
+
+public sealed record ResultadoExpiracionReserva(
+    Guid EventoId,
+    Guid ProgramaBecaId,
+    Guid ReservaId,
+    Guid ReferenciaExternaId,
+    string PeriodoAcademicoId,
+    decimal MontoLiberado,
+    string Motivo,
+    decimal PresupuestoDisponibleResultante,
+    int CuposDisponiblesResultantes,
+    Guid CorrelacionId,
+    DateTimeOffset OcurridoEn);

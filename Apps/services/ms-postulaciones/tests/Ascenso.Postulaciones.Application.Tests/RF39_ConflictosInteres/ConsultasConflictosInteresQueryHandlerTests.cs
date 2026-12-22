@@ -20,11 +20,11 @@ public sealed class ConsultasConflictosInteresQueryHandlerTests
 
     private static ObtenerConflictosInteresPostulacionQueryHandler CrearSutPorPostulacion(
         IUsuarioActual? usuario = null,
-        IRolesUsuarioActual? roles = null,
+        IPermisosUsuarioActual? permisos = null,
         IConflictoInteresRepository? conflictoRepo = null)
         => new(
             usuario ?? ResultadoConsolidadoMother.UsuarioAutenticado(),
-            roles ?? CrearRoles(),
+            permisos ?? CrearPermisos(),
             conflictoRepo ?? Substitute.For<IConflictoInteresRepository>(),
             new ObtenerConflictosInteresPostulacionQueryValidator());
 
@@ -36,18 +36,18 @@ public sealed class ConsultasConflictosInteresQueryHandlerTests
             conflictoRepo ?? Substitute.For<IConflictoInteresRepository>(),
             new ListarConflictosInteresQueryValidator());
 
-    private static IRolesUsuarioActual CrearRoles(params string[] rolesAsignados)
+    private static IPermisosUsuarioActual CrearPermisos(params string[] permisosAsignados)
     {
-        var roles = Substitute.For<IRolesUsuarioActual>();
-        roles.TieneRol(Arg.Any<string>()).Returns(call => rolesAsignados.Contains(call.Arg<string>()));
-        return roles;
+        var permisos = Substitute.For<IPermisosUsuarioActual>();
+        permisos.TienePermiso(Arg.Any<string>()).Returns(call => permisosAsignados.Contains(call.Arg<string>()));
+        return permisos;
     }
 
-    // HU 39.1 (RF-39): Un MIEMBRO_COMITE consultando una postulación solo visualiza su propio conflicto declarado.
+    // HU 39.1 (RF-39 / HU 37.1): Un usuario con evaluaciones:calificar sin conflictos_interes:gestionar solo visualiza su propio conflicto declarado.
     [Fact]
-    public async Task ObtenerPorPostulacion_ComoEvaluador_RetornaSoloElConflictoPropio()
+    public async Task ObtenerPorPostulacion_SinPermisoGestionarConflictos_RetornaSoloElConflictoPropio()
     {
-        // Arrange (Stub de repositorio y roles de evaluador)
+        // Arrange (Stub de repositorio y permisos de evaluador)
         var postulacionId = UuidV7.Nuevo();
         var evaluadorA = UuidV7.Nuevo();
         var evaluadorB = UuidV7.Nuevo();
@@ -58,7 +58,7 @@ public sealed class ConsultasConflictosInteresQueryHandlerTests
             .Returns([conflictoA, conflictoB]);
         var sut = CrearSutPorPostulacion(
             usuario: ResultadoConsolidadoMother.UsuarioAutenticado(evaluadorA),
-            roles: CrearRoles("MIEMBRO_COMITE"),
+            permisos: CrearPermisos("evaluaciones:calificar"),
             conflictoRepo: repo);
 
         // Act
@@ -70,11 +70,11 @@ public sealed class ConsultasConflictosInteresQueryHandlerTests
         resultado.Select(c => c.Id).Should().Equal(conflictoA.Id);
     }
 
-    // HU 39.1 y HU 39.2 (RF-39): COORDINADOR_PROGRAMA visualiza todos los conflictos de la postulación ordenados por fechaDeclaracion ASC.
+    // HU 39.1 y HU 39.2 (RF-39 / HU 37.1): Usuario con conflictos_interes:gestionar visualiza todos los conflictos ordenados por fechaDeclaracion ASC.
     [Fact]
-    public async Task ObtenerPorPostulacion_ComoCoordinador_RetornaTodosOrdenadosPorFechaAsc()
+    public async Task ObtenerPorPostulacion_ConPermisoGestionarConflictos_RetornaTodosOrdenadosPorFechaAsc()
     {
-        // Arrange (Stub de repositorio y roles de coordinador)
+        // Arrange (Stub de repositorio y permiso PBAC conflictos_interes:gestionar)
         var postulacionId = UuidV7.Nuevo();
         var conflictoReciente = ConflictoInteresMother.DeEvaluador(
             postulacionId: postulacionId,
@@ -86,7 +86,7 @@ public sealed class ConsultasConflictosInteresQueryHandlerTests
         repo.ListarPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
             .Returns([conflictoReciente, conflictoAntiguo]);
         var sut = CrearSutPorPostulacion(
-            roles: CrearRoles(ObtenerConflictosInteresPostulacionQueryHandler.RolCoordinadorPrograma),
+            permisos: CrearPermisos(ObtenerConflictosInteresPostulacionQueryHandler.PermisoConflictosInteresGestionar),
             conflictoRepo: repo);
 
         // Act
@@ -98,19 +98,26 @@ public sealed class ConsultasConflictosInteresQueryHandlerTests
         resultado.Select(c => c.Id).Should().Equal(conflictoAntiguo.Id, conflictoReciente.Id);
     }
 
-    // HU 39.2 (RF-39): DIRECCION visualiza todos los conflictos de la postulación.
+    // HU 39.2 (RF-39 / HU 37.1): Poseer comites:gestionar sin conflictos_interes:gestionar limita la visibilidad únicamente a las declaraciones propias.
     [Fact]
-    public async Task ObtenerPorPostulacion_ComoDireccion_RetornaTodosLosConflictos()
+    public async Task ObtenerPorPostulacion_SoloConComitesGestionarSinConflictosGestionar_RetornaUnicamentePropio()
     {
-        // Arrange (Stub de repositorio y roles de dirección)
+        // Arrange (Stub de repositorio y usuario sin conflictos_interes:gestionar)
         var postulacionId = UuidV7.Nuevo();
-        var conflicto1 = ConflictoInteresMother.DeEvaluador(postulacionId: postulacionId, fechaDeclaracion: _fechaBase);
-        var conflicto2 = ConflictoInteresMother.DeCoordinador(postulacionId: postulacionId, fechaDeclaracion: _fechaBase.AddMinutes(30));
+        var usuarioPropio = UuidV7.Nuevo();
+        var conflictoPropio = ConflictoInteresMother.DeCoordinador(
+            postulacionId: postulacionId,
+            usuarioDeclaranteId: usuarioPropio,
+            fechaDeclaracion: _fechaBase);
+        var conflictoAjeno = ConflictoInteresMother.DeEvaluador(
+            postulacionId: postulacionId,
+            fechaDeclaracion: _fechaBase.AddMinutes(30));
         var repo = Substitute.For<IConflictoInteresRepository>();
         repo.ListarPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
-            .Returns([conflicto1, conflicto2]);
+            .Returns([conflictoPropio, conflictoAjeno]);
         var sut = CrearSutPorPostulacion(
-            roles: CrearRoles(ObtenerConflictosInteresPostulacionQueryHandler.RolDireccion),
+            usuario: ResultadoConsolidadoMother.UsuarioAutenticado(usuarioPropio),
+            permisos: CrearPermisos("comites:gestionar"),
             conflictoRepo: repo);
 
         // Act
@@ -119,7 +126,7 @@ public sealed class ConsultasConflictosInteresQueryHandlerTests
             CancellationToken.None);
 
         // Assert
-        resultado.Select(c => c.Id).Should().Equal(conflicto1.Id, conflicto2.Id);
+        resultado.Select(c => c.Id).Should().Equal(conflictoPropio.Id);
     }
 
     // HU 39.1 (RF-39): Consulta por postulación con Guid.Empty lanza ValidationException sin consultar el repositorio.

@@ -21,13 +21,17 @@ using NSubstitute;
 
 namespace Ascenso.Postulaciones.IntegrationTests.RF10_CasosLimiteYListaEspera;
 
-// RF-10 (HU 10.2): Integración HTTP de ListaEsperaController, ListaEsperaInternaController y adjudicabilidad interna — consultas paginadas, FIFO, vacantes liberadas, promoción manual asistida, fail-closed 503 y matriz RBAC/Service Token.
+// RF-10 (HU 10.2 y HU 37.1): Integración HTTP de ListaEsperaController, ListaEsperaInternaController y adjudicabilidad interna — consultas paginadas, FIFO, vacantes liberadas, promoción manual asistida, fail-closed 503 y matriz PBAC/Service Token.
 public sealed class ListaEsperaApiIntegrationTests : IClassFixture<PostulacionesWebApplicationFactory>
 {
     private const string RolCoordinador = PoliticasAutorizacionListaEspera.RolCoordinadorPrograma;
     private const string RolDireccion = PoliticasAutorizacionListaEspera.RolDireccion;
     private const string RolMiembroComite = "MIEMBRO_COMITE";
     private const string RolAdminFinanciero = "ADMIN_FINANCIERO";
+    private const string RolPersonalizadoOcp = "GESTOR_EVALUACION_CUSTOM";
+    private const string PermisoLeerResultados = PoliticasAutorizacionListaEspera.PermisoLeerResultados;
+    private const string PermisoConsolidarEvaluaciones = PoliticasAutorizacionListaEspera.PermisoConsolidarEvaluaciones;
+    private const string PermisoCalificarEvaluaciones = PoliticasAutorizacionConsolidacion.PermisoCalificarEvaluaciones;
 
     private static readonly DateTimeOffset _fechaBaseUtc = new(2026, 11, 27, 14, 0, 0, TimeSpan.Zero);
 
@@ -56,7 +60,11 @@ public sealed class ListaEsperaApiIntegrationTests : IClassFixture<Postulaciones
             .Returns([e1, e2, e3]);
 
         using var fabrica = CrearFabrica(repoLista: repoLista);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolDireccion);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolDireccion],
+            permisos: [PermisoLeerResultados]);
 
         // Act
         var respuesta = await cliente.GetAsync(
@@ -88,7 +96,11 @@ public sealed class ListaEsperaApiIntegrationTests : IClassFixture<Postulaciones
     {
         // Arrange
         using var fabrica = CrearFabrica();
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoLeerResultados]);
 
         // Act
         var respuesta = await EnviarSolicitudAsync(cliente, metodo, ruta);
@@ -113,7 +125,11 @@ public sealed class ListaEsperaApiIntegrationTests : IClassFixture<Postulaciones
             .Returns((EntradaListaEspera?)null);
 
         using var fabrica = CrearFabrica(repoLista: repoLista);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolDireccion);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolDireccion],
+            permisos: [PermisoLeerResultados]);
 
         // Act
         var resp200 = await cliente.GetAsync($"/api/v1/lista-espera/convocatorias/{convocatoriaId}/siguiente");
@@ -143,7 +159,11 @@ public sealed class ListaEsperaApiIntegrationTests : IClassFixture<Postulaciones
         ConfigurarGestorVacante(gestor, convocatoriaVaciaId, []);
 
         using var fabrica = CrearFabrica(gestor: gestor);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoConsolidarEvaluaciones]);
 
         // Act
         var resp200 = await cliente.PostAsJsonAsync(
@@ -282,7 +302,11 @@ public sealed class ListaEsperaApiIntegrationTests : IClassFixture<Postulaciones
         var disponibilidadClient = CrearStubDisponibilidad(convocatoriaId, programaId, cuposDisponibles: 2, presupuestoBruto: 3000.00m, renovaciones: 500.00m);
 
         using var fabrica = CrearFabrica(gestor: gestor, repoResultados: repoResultados, disponibilidadClient: disponibilidadClient);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [RolCoordinador],
+            permisos: [PermisoConsolidarEvaluaciones]);
 
         // Act
         var respuesta = await cliente.PostAsJsonAsync(
@@ -311,7 +335,11 @@ public sealed class ListaEsperaApiIntegrationTests : IClassFixture<Postulaciones
         var e2 = CrearEntrada(convocatoriaId, programaId, UuidV7.Nuevo(), 2, 1400.00m);
 
         using var fabrica = CrearFabrica(gestor: CrearStubGestor(convocatoriaId, [e1, e2]));
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoConsolidarEvaluaciones]);
 
         // Act
         var respuesta = await cliente.PostAsJsonAsync(
@@ -348,7 +376,11 @@ public sealed class ListaEsperaApiIntegrationTests : IClassFixture<Postulaciones
             gestor: CrearStubGestor(convocatoriaId, [e1]),
             repoResultados: repoResultados,
             disponibilidadClient: disponibilidadClient);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoConsolidarEvaluaciones]);
 
         // Act
         var respuesta = await cliente.PostAsync(
@@ -360,14 +392,18 @@ public sealed class ListaEsperaApiIntegrationTests : IClassFixture<Postulaciones
         await VerificarCodigoErrorAsync(respuesta, codigoEsperado);
     }
 
-    // HU 10.2 (RF-10 / RBAC / DEC-08): Políticas ConsultaListaEspera, GestionListaEspera y RegistroVacanteListaEsperaInterna aplican la matriz exacta de roles y claims de servicio.
+    // HU 10.2 y HU 37.1 (RF-10 / PBAC / DEC-08): Políticas públicas aplican PBAC estricto y RegistroVacanteListaEsperaInterna conserva roles/scopes internos intactos.
     [Theory]
-    [InlineData(PoliticasAutorizacionListaEspera.ConsultaListaEspera, "roles", RolCoordinador, true)]
-    [InlineData(PoliticasAutorizacionListaEspera.ConsultaListaEspera, "roles", RolDireccion, true)]
+    [InlineData(PoliticasAutorizacionListaEspera.ConsultaListaEspera, "permissions", PermisoLeerResultados, true)]
+    [InlineData(PoliticasAutorizacionListaEspera.ConsultaListaEspera, "permissions", PermisoConsolidarEvaluaciones, false)]
+    [InlineData(PoliticasAutorizacionListaEspera.ConsultaListaEspera, "roles", RolCoordinador, false)]
+    [InlineData(PoliticasAutorizacionListaEspera.ConsultaListaEspera, "roles", RolDireccion, false)]
     [InlineData(PoliticasAutorizacionListaEspera.ConsultaListaEspera, "roles", RolMiembroComite, false)]
     [InlineData(PoliticasAutorizacionListaEspera.ConsultaListaEspera, "roles", RolAdminFinanciero, false)]
     [InlineData(PoliticasAutorizacionListaEspera.ConsultaListaEspera, "scope", PoliticasAutorizacionListaEspera.ScopeEscrituraInterna, false)]
-    [InlineData(PoliticasAutorizacionListaEspera.GestionListaEspera, "roles", RolCoordinador, true)]
+    [InlineData(PoliticasAutorizacionListaEspera.GestionListaEspera, "permissions", PermisoConsolidarEvaluaciones, true)]
+    [InlineData(PoliticasAutorizacionListaEspera.GestionListaEspera, "permissions", PermisoLeerResultados, false)]
+    [InlineData(PoliticasAutorizacionListaEspera.GestionListaEspera, "roles", RolCoordinador, false)]
     [InlineData(PoliticasAutorizacionListaEspera.GestionListaEspera, "roles", RolDireccion, false)]
     [InlineData(PoliticasAutorizacionListaEspera.GestionListaEspera, "roles", RolMiembroComite, false)]
     [InlineData(PoliticasAutorizacionListaEspera.GestionListaEspera, "roles", RolAdminFinanciero, false)]
@@ -401,14 +437,18 @@ public sealed class ListaEsperaApiIntegrationTests : IClassFixture<Postulaciones
         resultado.Succeeded.Should().Be(autorizadoEsperado);
     }
 
-    // HU 10.2 (RF-10 / RBAC): COORDINADOR_PROGRAMA tiene acceso con 200 a los 6 endpoints públicos e internos de lista de espera.
+    // HU 10.2 y HU 37.1 (RF-10 / PBAC): Coordinador con permisos PBAC y rol interno accede con 200 a los 6 endpoints públicos e internos.
     [Fact]
-    public async Task EndpointsListaEsperaHttp_ConRolCoordinadorPrograma_PermitenAccesoEnLosSeisEndpoints()
+    public async Task EndpointsListaEsperaHttp_ConPermisosPbacYRolInterno_PermitenAccesoEnLosSeisEndpoints()
     {
         // Arrange
         var (convocatoriaId, entrada1Id, fabrica) = CrearFabricaConEscenarioActivo();
         using var fabricaActiva = fabrica;
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabricaActiva, UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabricaActiva,
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoLeerResultados, PermisoConsolidarEvaluaciones]);
 
         // Act
         var respLista = await cliente.GetAsync($"/api/v1/lista-espera/convocatorias/{convocatoriaId}");
@@ -427,14 +467,51 @@ public sealed class ListaEsperaApiIntegrationTests : IClassFixture<Postulaciones
         respPromoverSiguiente.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
-    // HU 10.2 (RF-10 / RBAC): DIRECCION accede a consultas (200) y recibe 403 PERMISO_DENEGADO en mutaciones públicas e internas.
+    // HU 37.1 (RF-10 / OCP): Roles personalizados con evaluaciones:leer_resultados o evaluaciones:consolidar acceden a los endpoints públicos de lista de espera.
     [Fact]
-    public async Task EndpointsListaEsperaHttp_ConRolDireccion_PermitenLecturasYDenieganMutacionesCon403()
+    public async Task EndpointsListaEsperaHttp_ConRolPersonalizadoOcpYPermisosPbac_PermitenConsultasYMutacionesPublicas()
     {
         // Arrange
         var (convocatoriaId, entrada1Id, fabrica) = CrearFabricaConEscenarioActivo();
         using var fabricaActiva = fabrica;
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabricaActiva, UuidV7.Nuevo(), RolDireccion);
+        using var clienteLecturaOcp = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabricaActiva,
+            UuidV7.Nuevo(),
+            roles: [RolPersonalizadoOcp],
+            permisos: [PermisoLeerResultados]);
+        using var clienteGestionOcp = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabricaActiva,
+            UuidV7.Nuevo(),
+            roles: [RolPersonalizadoOcp],
+            permisos: [PermisoConsolidarEvaluaciones]);
+
+        // Act
+        var respLista = await clienteLecturaOcp.GetAsync($"/api/v1/lista-espera/convocatorias/{convocatoriaId}");
+        var respSiguiente = await clienteLecturaOcp.GetAsync($"/api/v1/lista-espera/convocatorias/{convocatoriaId}/siguiente");
+        var respVacantePublica = await clienteGestionOcp.PostAsync($"/api/v1/lista-espera/convocatorias/{convocatoriaId}/vacantes-liberadas", null);
+        var respPromoverPorId = await clienteGestionOcp.PostAsync($"/api/v1/lista-espera/convocatorias/{convocatoriaId}/entradas/{entrada1Id}/promover", null);
+        var respPromoverSiguiente = await clienteGestionOcp.PostAsync($"/api/v1/lista-espera/convocatorias/{convocatoriaId}/promover-siguiente", null);
+
+        // Assert
+        respLista.StatusCode.Should().Be(HttpStatusCode.OK);
+        respSiguiente.StatusCode.Should().Be(HttpStatusCode.OK);
+        respVacantePublica.StatusCode.Should().Be(HttpStatusCode.OK);
+        respPromoverPorId.StatusCode.Should().Be(HttpStatusCode.OK);
+        respPromoverSiguiente.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    // HU 10.2 y HU 37.1 (RF-10 / PBAC): Usuario con solo evaluaciones:leer_resultados consulta lista de espera (200) y recibe 403 en mutaciones públicas e internas.
+    [Fact]
+    public async Task EndpointsListaEsperaHttp_ConSoloPermisoLeerResultados_PermitenLecturasYDenieganMutacionesCon403()
+    {
+        // Arrange
+        var (convocatoriaId, entrada1Id, fabrica) = CrearFabricaConEscenarioActivo();
+        using var fabricaActiva = fabrica;
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabricaActiva,
+            UuidV7.Nuevo(),
+            roles: [RolDireccion],
+            permisos: [PermisoLeerResultados]);
 
         // Act
         var respLista = await cliente.GetAsync($"/api/v1/lista-espera/convocatorias/{convocatoriaId}");
@@ -453,27 +530,35 @@ public sealed class ListaEsperaApiIntegrationTests : IClassFixture<Postulaciones
         await VerificarPermisoDenegadoAsync(respPromoverSiguiente);
     }
 
-    // HU 10.2 (RF-10 / RBAC): Roles sin permiso (MIEMBRO_COMITE y ADMIN_FINANCIERO) reciben 403 PERMISO_DENEGADO en los 6 endpoints.
+    // HU 10.2 y HU 37.1 (RF-10 / PBAC): Roles legados sin permissions y permisos ajenos reciben 403 PERMISO_DENEGADO.
     [Theory]
-    [InlineData(RolMiembroComite, "GET", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111")]
-    [InlineData(RolMiembroComite, "GET", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/siguiente")]
-    [InlineData(RolMiembroComite, "POST", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/vacantes-liberadas")]
-    [InlineData(RolMiembroComite, "POST", "/internal/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/vacantes-liberadas")]
-    [InlineData(RolMiembroComite, "POST", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/entradas/22222222-2222-7222-8222-222222222222/promover")]
-    [InlineData(RolMiembroComite, "POST", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/promover-siguiente")]
-    [InlineData(RolAdminFinanciero, "GET", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111")]
-    [InlineData(RolAdminFinanciero, "GET", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/siguiente")]
-    [InlineData(RolAdminFinanciero, "POST", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/vacantes-liberadas")]
-    [InlineData(RolAdminFinanciero, "POST", "/internal/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/vacantes-liberadas")]
-    [InlineData(RolAdminFinanciero, "POST", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/entradas/22222222-2222-7222-8222-222222222222/promover")]
-    [InlineData(RolAdminFinanciero, "POST", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/promover-siguiente")]
-    public async Task EndpointsListaEsperaHttp_ConRolNoAutorizado_Retornan403PermisoDenegado(
+    [InlineData(RolCoordinador, new string[0], "GET", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111")]
+    [InlineData(RolCoordinador, new string[0], "GET", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/siguiente")]
+    [InlineData(RolCoordinador, new string[0], "POST", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/vacantes-liberadas")]
+    [InlineData(RolCoordinador, new string[0], "POST", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/entradas/22222222-2222-7222-8222-222222222222/promover")]
+    [InlineData(RolCoordinador, new string[0], "POST", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/promover-siguiente")]
+    [InlineData(RolDireccion, new string[0], "GET", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111")]
+    [InlineData(RolDireccion, new string[0], "POST", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/vacantes-liberadas")]
+    [InlineData(RolMiembroComite, new[] { PermisoCalificarEvaluaciones }, "GET", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111")]
+    [InlineData(RolMiembroComite, new[] { PermisoCalificarEvaluaciones }, "GET", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/siguiente")]
+    [InlineData(RolMiembroComite, new[] { PermisoCalificarEvaluaciones }, "POST", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/vacantes-liberadas")]
+    [InlineData(RolMiembroComite, new string[0], "POST", "/internal/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/vacantes-liberadas")]
+    [InlineData(RolMiembroComite, new[] { PermisoCalificarEvaluaciones }, "POST", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/entradas/22222222-2222-7222-8222-222222222222/promover")]
+    [InlineData(RolMiembroComite, new[] { PermisoCalificarEvaluaciones }, "POST", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/promover-siguiente")]
+    [InlineData(RolAdminFinanciero, new string[0], "GET", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111")]
+    [InlineData(RolAdminFinanciero, new string[0], "GET", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/siguiente")]
+    [InlineData(RolAdminFinanciero, new string[0], "POST", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/vacantes-liberadas")]
+    [InlineData(RolAdminFinanciero, new string[0], "POST", "/internal/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/vacantes-liberadas")]
+    [InlineData(RolAdminFinanciero, new string[0], "POST", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/entradas/22222222-2222-7222-8222-222222222222/promover")]
+    [InlineData(RolAdminFinanciero, new string[0], "POST", "/api/v1/lista-espera/convocatorias/11111111-1111-7111-8111-111111111111/promover-siguiente")]
+    public async Task EndpointsListaEsperaHttp_SinPermisoRequerido_Retornan403PermisoDenegado(
         string rol,
+        string[] permisos,
         string metodo,
         string ruta)
     {
         // Arrange
-        using var cliente = _fabricaBase.CrearClienteAutenticado(UuidV7.Nuevo(), rol);
+        using var cliente = CrearClientePruebaAutorizacion(rol, permisos);
 
         // Act
         var respuesta = await EnviarSolicitudAsync(cliente, metodo, ruta);
@@ -728,6 +813,11 @@ public sealed class ListaEsperaApiIntegrationTests : IClassFixture<Postulaciones
             ? CrearStubDisponibilidad(convocatoriaId, programaId, cuposDisponibles: 0, presupuestoBruto: 5000.00m, renovaciones: 0.00m)
             : CrearStubDisponibilidad(convocatoriaId, programaId, cuposDisponibles: 1, presupuestoBruto: 1000.00m, renovaciones: 0.00m);
     }
+
+    private HttpClient CrearClientePruebaAutorizacion(string rol, string[] permisos)
+        => permisos.Length == 0
+            ? _fabricaBase.CrearClienteAutenticado(UuidV7.Nuevo(), rol)
+            : _fabricaBase.CrearClienteConClaims(UuidV7.Nuevo(), roles: [rol], permisos: permisos);
 
     private static HttpClient CrearClienteServicio(
         WebApplicationFactory<Program> fabrica,

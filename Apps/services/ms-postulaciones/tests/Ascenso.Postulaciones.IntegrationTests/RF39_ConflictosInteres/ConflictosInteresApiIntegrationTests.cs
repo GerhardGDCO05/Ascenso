@@ -33,7 +33,7 @@ using NSubstitute;
 
 namespace Ascenso.Postulaciones.IntegrationTests.RF39_ConflictosInteres;
 
-// RF-39 (HU 39.1 y HU 39.2): Integración HTTP de ConflictosInteresController — contratos 200/201/400/401/403/404/409/422, matriz RBAC, captura de ipOrigen sin exposición ni PII y cruces E2E con RF-06/RF-08/RF-09/RF-10.
+// RF-39 (HU 39.1, HU 39.2 y HU 37.1): Integración HTTP de ConflictosInteresController — contratos 200/201/400/401/403/404/409/422, matriz PBAC, captura de ipOrigen sin exposición ni PII y cruces E2E con RF-06/RF-08/RF-09/RF-10.
 [Collection(ColeccionPostgreSql.Nombre)]
 public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<PostulacionesWebApplicationFactory>
 {
@@ -41,6 +41,13 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
     private const string RolCoordinador = PoliticasAutorizacionConflictosInteres.RolCoordinadorPrograma;
     private const string RolDireccion = PoliticasAutorizacionConflictosInteres.RolDireccion;
     private const string RolPostulante = "POSTULANTE";
+    private const string RolPersonalizadoOcp = "GESTOR_EVALUACION_CUSTOM";
+    private const string PermisoCalificarEvaluaciones = PoliticasAutorizacionConflictosInteres.PermisoCalificarEvaluaciones;
+    private const string PermisoGestionarComites = PoliticasAutorizacionConflictosInteres.PermisoGestionarComites;
+    private const string PermisoGestionarConflictosInteres = PoliticasAutorizacionConflictosInteres.PermisoGestionarConflictosInteres;
+    private const string PermisoAutorizarExcepcion = PoliticasAutorizacionAsignaciones.PermisoAutorizarExcepcion;
+    private const string PermisoConsolidarEvaluaciones = PoliticasAutorizacionConsolidacion.PermisoConsolidarEvaluaciones;
+    private const string PermisoRegistrarPropia = "evaluaciones:registrar_propia";
 
     private static readonly DateTimeOffset _fechaBaseUtc = new(2026, 11, 29, 15, 0, 0, TimeSpan.Zero);
 
@@ -60,27 +67,36 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
         _fixture = fixture;
     }
 
-    // HU 39.1 y HU 39.2 (RF-39 / RN-POS-06): Las cuatro políticas de autorización de conflictos de interés aplican los roles contractuales exactos.
+    // HU 39.1, HU 39.2 y HU 37.1 (RF-39 / RN-POS-06 / PBAC): Las cuatro políticas aplican estrictamente los permisos PBAC y rechazan roles legados sin permissions o evaluaciones:registrar_propia.
     [Theory]
-    [InlineData(PoliticasAutorizacionConflictosInteres.RegistroConflictoInteres, RolMiembroComite, true)]
-    [InlineData(PoliticasAutorizacionConflictosInteres.RegistroConflictoInteres, RolCoordinador, true)]
-    [InlineData(PoliticasAutorizacionConflictosInteres.RegistroConflictoInteres, RolDireccion, false)]
-    [InlineData(PoliticasAutorizacionConflictosInteres.RegistroConflictoInteres, RolPostulante, false)]
-    [InlineData(PoliticasAutorizacionConflictosInteres.ConsultaConflictosInteresPostulacion, RolMiembroComite, true)]
-    [InlineData(PoliticasAutorizacionConflictosInteres.ConsultaConflictosInteresPostulacion, RolCoordinador, true)]
-    [InlineData(PoliticasAutorizacionConflictosInteres.ConsultaConflictosInteresPostulacion, RolDireccion, true)]
-    [InlineData(PoliticasAutorizacionConflictosInteres.ConsultaConflictosInteresPostulacion, RolPostulante, false)]
-    [InlineData(PoliticasAutorizacionConflictosInteres.ListadoAlertasConflictosInteres, RolMiembroComite, false)]
-    [InlineData(PoliticasAutorizacionConflictosInteres.ListadoAlertasConflictosInteres, RolCoordinador, true)]
-    [InlineData(PoliticasAutorizacionConflictosInteres.ListadoAlertasConflictosInteres, RolDireccion, true)]
-    [InlineData(PoliticasAutorizacionConflictosInteres.ListadoAlertasConflictosInteres, RolPostulante, false)]
-    [InlineData(PoliticasAutorizacionConflictosInteres.GestionDelegacionConflictoInteres, RolMiembroComite, false)]
-    [InlineData(PoliticasAutorizacionConflictosInteres.GestionDelegacionConflictoInteres, RolCoordinador, true)]
-    [InlineData(PoliticasAutorizacionConflictosInteres.GestionDelegacionConflictoInteres, RolDireccion, true)]
-    [InlineData(PoliticasAutorizacionConflictosInteres.GestionDelegacionConflictoInteres, RolPostulante, false)]
-    public async Task PoliticasAutorizacion_EvaluadasPorRol_PermitenSoloLosRolesContractuales(
+    [InlineData(PoliticasAutorizacionConflictosInteres.RegistroConflictoInteres, RolPersonalizadoOcp, new[] { PermisoCalificarEvaluaciones }, true)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.RegistroConflictoInteres, RolPersonalizadoOcp, new[] { PermisoGestionarComites }, true)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.RegistroConflictoInteres, RolDireccion, new[] { PermisoGestionarConflictosInteres }, false)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.RegistroConflictoInteres, RolPersonalizadoOcp, new[] { PermisoRegistrarPropia }, false)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.RegistroConflictoInteres, RolCoordinador, new string[0], false)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.RegistroConflictoInteres, RolMiembroComite, new string[0], false)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.RegistroConflictoInteres, RolPostulante, new string[0], false)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.ConsultaConflictosInteresPostulacion, RolPersonalizadoOcp, new[] { PermisoCalificarEvaluaciones }, true)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.ConsultaConflictosInteresPostulacion, RolPersonalizadoOcp, new[] { PermisoGestionarConflictosInteres }, true)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.ConsultaConflictosInteresPostulacion, RolCoordinador, new[] { PermisoGestionarComites }, false)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.ConsultaConflictosInteresPostulacion, RolPersonalizadoOcp, new[] { PermisoRegistrarPropia }, false)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.ConsultaConflictosInteresPostulacion, RolCoordinador, new string[0], false)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.ConsultaConflictosInteresPostulacion, RolDireccion, new string[0], false)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.ConsultaConflictosInteresPostulacion, RolPostulante, new string[0], false)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.ListadoAlertasConflictosInteres, RolPersonalizadoOcp, new[] { PermisoGestionarConflictosInteres }, true)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.ListadoAlertasConflictosInteres, RolMiembroComite, new[] { PermisoCalificarEvaluaciones }, false)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.ListadoAlertasConflictosInteres, RolCoordinador, new string[0], false)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.ListadoAlertasConflictosInteres, RolDireccion, new string[0], false)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.ListadoAlertasConflictosInteres, RolPostulante, new string[0], false)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.GestionDelegacionConflictoInteres, RolPersonalizadoOcp, new[] { PermisoGestionarConflictosInteres }, true)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.GestionDelegacionConflictoInteres, RolMiembroComite, new[] { PermisoCalificarEvaluaciones }, false)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.GestionDelegacionConflictoInteres, RolCoordinador, new string[0], false)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.GestionDelegacionConflictoInteres, RolDireccion, new string[0], false)]
+    [InlineData(PoliticasAutorizacionConflictosInteres.GestionDelegacionConflictoInteres, RolPostulante, new string[0], false)]
+    public async Task PoliticasAutorizacion_EvaluadasPorPermisosPbac_PermitenSoloLosPermisosContractuales(
         string nombrePolitica,
         string rol,
+        string[] permisos,
         bool debeAutorizar)
     {
         // Arrange
@@ -88,7 +104,7 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
         var proveedorPoliticas = scope.ServiceProvider.GetRequiredService<IAuthorizationPolicyProvider>();
         var servicioAutorizacion = scope.ServiceProvider.GetRequiredService<IAuthorizationService>();
         var politica = await proveedorPoliticas.GetPolicyAsync(nombrePolitica);
-        var principal = CrearPrincipal(rol);
+        var principal = CrearPrincipal(rol, permisos);
 
         // Act
         var resultado = await servicioAutorizacion.AuthorizeAsync(principal, resource: null, politica!);
@@ -153,21 +169,33 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
         respuesta.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
-    // HU 39.1 y HU 39.2 (RF-39 / RN-POS-06): Roles no autorizados en la matriz RBAC reciben 403 PERMISO_DENEGADO.
+    // HU 39.1, HU 39.2 y HU 37.1 (RF-39 / RN-POS-06 / PBAC): Roles legados sin permissions, DIRECCION con solo conflictos_interes:gestionar en POST y evaluaciones:registrar_propia reciben 403 PERMISO_DENEGADO.
     [Theory]
-    [InlineData("Registrar", RolDireccion)]
-    [InlineData("Registrar", RolPostulante)]
-    [InlineData("ObtenerPorPostulacion", RolPostulante)]
-    [InlineData("Listar", RolMiembroComite)]
-    [InlineData("Listar", RolPostulante)]
-    [InlineData("AsignarDelegado", RolMiembroComite)]
-    [InlineData("AsignarDelegado", RolPostulante)]
-    public async Task EndpointsConflictosInteres_ConRolNoAutorizado_Retornan403PermisoDenegado(
+    [InlineData("Registrar", RolDireccion, new[] { PermisoGestionarConflictosInteres })]
+    [InlineData("Registrar", RolCoordinador, new string[0])]
+    [InlineData("Registrar", RolMiembroComite, new string[0])]
+    [InlineData("Registrar", RolPersonalizadoOcp, new[] { PermisoRegistrarPropia })]
+    [InlineData("Registrar", RolPostulante, new string[0])]
+    [InlineData("ObtenerPorPostulacion", RolCoordinador, new string[0])]
+    [InlineData("ObtenerPorPostulacion", RolMiembroComite, new string[0])]
+    [InlineData("ObtenerPorPostulacion", RolDireccion, new string[0])]
+    [InlineData("ObtenerPorPostulacion", RolPersonalizadoOcp, new[] { PermisoRegistrarPropia })]
+    [InlineData("ObtenerPorPostulacion", RolPostulante, new string[0])]
+    [InlineData("Listar", RolMiembroComite, new[] { PermisoCalificarEvaluaciones })]
+    [InlineData("Listar", RolCoordinador, new string[0])]
+    [InlineData("Listar", RolDireccion, new string[0])]
+    [InlineData("Listar", RolPostulante, new string[0])]
+    [InlineData("AsignarDelegado", RolMiembroComite, new[] { PermisoCalificarEvaluaciones })]
+    [InlineData("AsignarDelegado", RolCoordinador, new string[0])]
+    [InlineData("AsignarDelegado", RolDireccion, new string[0])]
+    [InlineData("AsignarDelegado", RolPostulante, new string[0])]
+    public async Task EndpointsConflictosInteres_SinPermisoPbacRequerido_Retornan403PermisoDenegado(
         string operacion,
-        string rol)
+        string rol,
+        string[] permisos)
     {
         // Arrange
-        using var cliente = _fabricaBase.CrearClienteAutenticado(UuidV7.Nuevo(), rol);
+        using var cliente = CrearClientePruebaAutorizacion(rol, permisos);
 
         // Act
         var respuesta = await EnviarSolicitudEndpointAsync(cliente, operacion, UuidV7.Nuevo(), UuidV7.Nuevo());
@@ -175,6 +203,57 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
         // Assert
         respuesta.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         await VerificarCodigoErrorAsync(respuesta, ManejadorResultadoAutorizacionRubricas.CodigoPermisoDenegado);
+    }
+
+    // HU 37.1 (RF-39 / OCP): Roles personalizados con comites:gestionar y conflictos_interes:gestionar ejecutan el ciclo completo sin nombres de rol fijos.
+    [Fact]
+    public async Task EndpointsConflictosInteres_ConRolPersonalizadoOcpYPermisosPbac_PermitenDeclararConsultarListarYDelegar()
+    {
+        // Arrange
+        var convocatoriaId = UuidV7.Nuevo();
+        var postulacionId = UuidV7.Nuevo();
+        var declaranteOcpId = UuidV7.Nuevo();
+        var gestorOcpId = UuidV7.Nuevo();
+        var delegadoId = UuidV7.Nuevo();
+        var evaluadorA = UuidV7.Nuevo();
+
+        await SembrarComiteYAsignacionesAsync(
+            convocatoriaId,
+            postulacionId,
+            declaranteOcpId,
+            [evaluadorA],
+            [evaluadorA],
+            _fechaBaseUtc);
+
+        using var fabrica = CrearFabricaPostgreSql(_fechaBaseUtc.AddMinutes(10));
+        using var clienteDeclaranteOcp = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            declaranteOcpId,
+            roles: [RolPersonalizadoOcp],
+            permisos: [PermisoGestionarComites]);
+        using var clienteGestorOcp = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            gestorOcpId,
+            roles: [RolPersonalizadoOcp],
+            permisos: [PermisoGestionarConflictosInteres]);
+
+        // Act
+        var respRegistrar = await clienteDeclaranteOcp.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacionId}/conflictos-interes",
+            new { motivoJustificado = "Declaración emitida por rol personalizado OCP con comites:gestionar." });
+        var conflictoCreado = (await respRegistrar.Content.ReadFromJsonAsync<ConflictoInteresDto>(_opcionesJson))!;
+        var respConsultar = await clienteGestorOcp.GetAsync($"/api/v1/postulaciones/{postulacionId}/conflictos-interes");
+        var respListar = await clienteGestorOcp.GetAsync($"/api/v1/conflictos-interes?convocatoriaId={convocatoriaId}");
+        var respDelegar = await clienteGestorOcp.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacionId}/conflictos-interes/{conflictoCreado.Id}/delegacion",
+            new { usuarioDelegadoId = delegadoId, tipoDelegado = "DIRECCION" });
+
+        // Assert
+        respRegistrar.StatusCode.Should().Be(HttpStatusCode.Created);
+        conflictoCreado.RolDeclarante.Should().Be("COORDINADOR");
+        respConsultar.StatusCode.Should().Be(HttpStatusCode.OK);
+        respListar.StatusCode.Should().Be(HttpStatusCode.OK);
+        respDelegar.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     // HU 39.1 (RF-39): Registrar conflicto rechaza cuerpo null, motivo inválido y rolDeclarante fuera de enum con 400 VALIDACION_FALLIDA.
@@ -190,7 +269,10 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
     {
         // Arrange
         var postulacionId = UuidV7.Nuevo();
-        using var cliente = _fabricaBase.CrearClienteAutenticado(UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = _fabricaBase.CrearClienteConClaims(
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarComites]);
         using var contenido = new StringContent(cuerpoJson, Encoding.UTF8, "application/json");
 
         // Act
@@ -213,7 +295,10 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
         string queryString)
     {
         // Arrange
-        using var cliente = _fabricaBase.CrearClienteAutenticado(UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = _fabricaBase.CrearClienteConClaims(
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarConflictosInteres]);
 
         // Act
         var respuesta = await cliente.GetAsync($"/api/v1/conflictos-interes{queryString}");
@@ -236,7 +321,10 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
         // Arrange
         var postulacionId = UuidV7.Nuevo();
         var conflictoId = UuidV7.Nuevo();
-        using var cliente = _fabricaBase.CrearClienteAutenticado(UuidV7.Nuevo(), RolDireccion);
+        using var cliente = _fabricaBase.CrearClienteConClaims(
+            UuidV7.Nuevo(),
+            roles: [RolDireccion],
+            permisos: [PermisoGestionarConflictosInteres]);
         using var contenido = new StringContent(cuerpoJson, Encoding.UTF8, "application/json");
 
         // Act
@@ -274,6 +362,7 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
             fabrica,
             evaluadorA,
             roles: [RolMiembroComite],
+            permisos: [PermisoCalificarEvaluaciones],
             ipRemota: "::ffff:203.0.113.7");
 
         // Act
@@ -338,11 +427,13 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
             fabrica,
             evaluadorA,
             roles: [RolMiembroComite],
+            permisos: [PermisoCalificarEvaluaciones],
             ipRemota: "203.0.113.8");
-        using var clienteCoordinador = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+        using var clienteCoordinador = PostulacionesWebApplicationFactory.CrearClienteConClaims(
             fabrica,
             coordinadorId,
-            RolCoordinador);
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarComites, PermisoGestionarConflictosInteres]);
 
         var respEval = await clienteEvaluador.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacionId}/conflictos-interes",
@@ -409,11 +500,13 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
             fabrica,
             coordinadorId,
             roles: [RolCoordinador],
+            permisos: [PermisoGestionarComites],
             ipRemota: "203.0.113.8");
         using var clienteDireccion = PostulacionesWebApplicationFactory.CrearClienteConClaims(
             fabrica,
             direccionId,
             roles: [RolDireccion],
+            permisos: [PermisoGestionarConflictosInteres],
             ipRemota: "::ffff:203.0.113.42");
 
         var respRegistro = await clienteCoord.PostAsJsonAsync(
@@ -463,7 +556,11 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
             _fechaBaseUtc);
 
         using var fabrica = CrearFabricaPostgreSql(_fechaBaseUtc.AddMinutes(10));
-        using var clienteEval = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, evaluadorA, RolMiembroComite);
+        using var clienteEval = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            evaluadorA,
+            roles: [RolMiembroComite],
+            permisos: [PermisoCalificarEvaluaciones]);
 
         // Act
         var respuesta = await clienteEval.PostAsJsonAsync(
@@ -494,11 +591,11 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
             _fechaBaseUtc);
 
         using var fabrica = CrearFabricaPostgreSql(_fechaBaseUtc.AddMinutes(10));
-        using var clienteAmbosRoles = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+        using var clienteAmbosRoles = PostulacionesWebApplicationFactory.CrearClienteConClaims(
             fabrica,
             UuidV7.Nuevo(),
-            RolMiembroComite,
-            RolCoordinador);
+            roles: [RolMiembroComite, RolCoordinador],
+            permisos: [PermisoCalificarEvaluaciones, PermisoGestionarComites]);
 
         // Act
         var respuesta = await clienteAmbosRoles.PostAsJsonAsync(
@@ -516,7 +613,11 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
     {
         // Arrange
         using var fabrica = CrearFabricaPostgreSql(_fechaBaseUtc.AddMinutes(10));
-        using var clienteCoord = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
+        using var clienteCoord = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarComites]);
 
         // Act
         var respuesta = await clienteCoord.PostAsJsonAsync(
@@ -548,10 +649,11 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
             _fechaBaseUtc);
 
         using var fabrica = CrearFabricaPostgreSql(_fechaBaseUtc.AddMinutes(10));
-        using var clienteSinAsig = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+        using var clienteSinAsig = PostulacionesWebApplicationFactory.CrearClienteConClaims(
             fabrica,
             evaluadorSinAsignacion,
-            RolMiembroComite);
+            roles: [RolMiembroComite],
+            permisos: [PermisoCalificarEvaluaciones]);
 
         // Act
         var respuesta = await clienteSinAsig.PostAsJsonAsync(
@@ -582,7 +684,11 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
             _fechaBaseUtc);
 
         using var fabrica = CrearFabricaPostgreSql(_fechaBaseUtc.AddMinutes(10));
-        using var clienteCoord = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorId, RolCoordinador);
+        using var clienteCoord = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarComites]);
 
         var respPrimero = await clienteCoord.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacionId}/conflictos-interes",
@@ -605,7 +711,11 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
     {
         // Arrange
         using var fabrica = CrearFabricaPostgreSql(_fechaBaseUtc.AddMinutes(10));
-        using var clienteDireccion = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolDireccion);
+        using var clienteDireccion = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolDireccion],
+            permisos: [PermisoGestionarConflictosInteres]);
 
         // Act
         var respuesta = await clienteDireccion.PostAsJsonAsync(
@@ -633,10 +743,11 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
             _fechaBaseUtc);
 
         using var fabrica = CrearFabricaPostgreSql(_fechaBaseUtc.AddMinutes(10));
-        using var clienteDeclarante = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+        using var clienteDeclarante = PostulacionesWebApplicationFactory.CrearClienteConClaims(
             fabrica,
             coordinadorDeclarante,
-            RolCoordinador);
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarConflictosInteres]);
 
         // Sembrar asignación para dar contexto a la postulación
         var conflictoCoord = await SembrarConflictoCoordinadorAsync(postulacionId, coordinadorDeclarante, "203.0.113.90");
@@ -671,9 +782,21 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
             _fechaBaseUtc);
 
         using var fabrica = CrearFabricaPostgreSql(_fechaBaseUtc.AddMinutes(10));
-        using var clienteEval = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, evaluadorConConflicto, RolMiembroComite);
-        using var clienteDeclarante = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorDeclarante, RolCoordinador);
-        using var clienteOtroCoord = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, otroCoordinador, RolCoordinador);
+        using var clienteEval = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            evaluadorConConflicto,
+            roles: [RolMiembroComite],
+            permisos: [PermisoCalificarEvaluaciones]);
+        using var clienteDeclarante = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorDeclarante,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarComites]);
+        using var clienteOtroCoord = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            otroCoordinador,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarConflictosInteres]);
 
         await clienteEval.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacionId}/conflictos-interes",
@@ -712,8 +835,16 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
             _fechaBaseUtc);
 
         using var fabrica = CrearFabricaPostgreSql(_fechaBaseUtc.AddMinutes(10));
-        using var clienteEval = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, evaluadorA, RolMiembroComite);
-        using var clienteCoord = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorId, RolCoordinador);
+        using var clienteEval = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            evaluadorA,
+            roles: [RolMiembroComite],
+            permisos: [PermisoCalificarEvaluaciones]);
+        using var clienteCoord = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarConflictosInteres]);
 
         var respEval = await clienteEval.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacionId}/conflictos-interes",
@@ -743,8 +874,16 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
         var conflicto = await SembrarConflictoCoordinadorAsync(postulacionId, coordinadorDeclarante, "203.0.113.90");
 
         using var fabrica = CrearFabricaPostgreSql(_fechaBaseUtc.AddMinutes(10));
-        using var clienteOtroCoord = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, otroCoordinador, RolCoordinador);
-        using var clienteDireccion = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, direccionId, RolDireccion);
+        using var clienteOtroCoord = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            otroCoordinador,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarConflictosInteres]);
+        using var clienteDireccion = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            direccionId,
+            roles: [RolDireccion],
+            permisos: [PermisoGestionarConflictosInteres]);
 
         var respPrimero = await clienteOtroCoord.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacionId}/conflictos-interes/{conflicto.Id}/delegacion",
@@ -809,6 +948,7 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
             fabrica,
             evaluadorA,
             roles: [RolMiembroComite],
+            permisos: [PermisoCalificarEvaluaciones],
             ipRemota: "203.0.113.50");
 
         // Act
@@ -886,6 +1026,7 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
             fabrica,
             evaluadorA,
             roles: [RolMiembroComite],
+            permisos: [PermisoCalificarEvaluaciones],
             ipRemota: "203.0.113.60");
 
         // Act
@@ -947,7 +1088,11 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
             _fechaBaseUtc.AddMinutes(15));
 
         using var fabrica = CrearFabricaPostgreSql(_fechaBaseUtc.AddMinutes(45));
-        using var clienteA = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, evaluadorA, RolMiembroComite);
+        using var clienteA = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            evaluadorA,
+            roles: [RolMiembroComite],
+            permisos: [PermisoCalificarEvaluaciones]);
 
         // Act
         var respuesta = await clienteA.PostAsJsonAsync(
@@ -1000,8 +1145,16 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
             _fechaBaseUtc);
 
         using var fabrica = CrearFabricaPostgreSql(_fechaBaseUtc.AddMinutes(15));
-        using var clienteA = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, evaluadorA, RolMiembroComite);
-        using var clienteCoord = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorId, RolCoordinador);
+        using var clienteA = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            evaluadorA,
+            roles: [RolMiembroComite],
+            permisos: [PermisoCalificarEvaluaciones]);
+        using var clienteCoord = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarComites]);
 
         var respConflicto = await clienteA.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacionId}/conflictos-interes",
@@ -1080,8 +1233,16 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
             proveedorMonto: CrearProveedorMonto(convocatoriaId, programaId, new Dictionary<Guid, decimal> { [postulacionId] = 1000.00m }),
             generadorListaEspera: Substitute.For<IGeneradorListaEsperaRanking>());
 
-        using var clienteA = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, evaluadorA, RolMiembroComite);
-        using var clienteCoord = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorId, RolCoordinador);
+        using var clienteA = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            evaluadorA,
+            roles: [RolMiembroComite],
+            permisos: [PermisoCalificarEvaluaciones]);
+        using var clienteCoord = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [RolCoordinador],
+            permisos: [PermisoConsolidarEvaluaciones]);
 
         // Act
         var respConflicto = await clienteA.PostAsJsonAsync(
@@ -1127,7 +1288,11 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
         await SembrarResultadoConsolidadoProvisionalAsync(convocatoriaId, postulacionId, 80.00m, 3, _fechaBaseUtc.AddMinutes(20), coordinadorId);
 
         using var fabrica = CrearFabricaPostgreSql(_fechaBaseUtc.AddMinutes(30));
-        using var clienteA = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, evaluadorA, RolMiembroComite);
+        using var clienteA = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            evaluadorA,
+            roles: [RolMiembroComite],
+            permisos: [PermisoCalificarEvaluaciones]);
 
         // Act
         var respConflicto = await clienteA.PostAsJsonAsync(
@@ -1181,7 +1346,11 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
         }
 
         using var fabrica = CrearFabricaPostgreSql(_fechaBaseUtc.AddMinutes(30));
-        using var clienteA = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, evaluadorA, RolMiembroComite);
+        using var clienteA = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            evaluadorA,
+            roles: [RolMiembroComite],
+            permisos: [PermisoCalificarEvaluaciones]);
 
         // Act
         var respuesta = await clienteA.PostAsJsonAsync(
@@ -1239,7 +1408,11 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
         }
 
         using var fabrica = CrearFabricaPostgreSql(_fechaBaseUtc.AddMinutes(30));
-        using var clienteA = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, evaluadorA, RolMiembroComite);
+        using var clienteA = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            evaluadorA,
+            roles: [RolMiembroComite],
+            permisos: [PermisoCalificarEvaluaciones]);
 
         // Act
         var respuesta = await clienteA.PostAsJsonAsync(
@@ -1322,7 +1495,11 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
                 }),
             generadorListaEspera: Substitute.For<IGeneradorListaEsperaRanking>());
 
-        using var clienteCoord = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorId, RolCoordinador);
+        using var clienteCoord = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarComites, PermisoAutorizarExcepcion, PermisoConsolidarEvaluaciones]);
 
         var respDeclP = await clienteCoord.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacionP}/conflictos-interes",
@@ -1658,15 +1835,26 @@ public sealed class ConflictosInteresApiIntegrationTests : IClassFixture<Postula
         return proveedor;
     }
 
-    private static ClaimsPrincipal CrearPrincipal(string rol)
-        => new(new ClaimsIdentity(
-            [
-                new Claim("sub", UuidV7.Nuevo().ToString()),
-                new Claim("roles", rol)
-            ],
+    private HttpClient CrearClientePruebaAutorizacion(string rol, string[] permisos)
+        => permisos.Length == 0
+            ? _fabricaBase.CrearClienteAutenticado(UuidV7.Nuevo(), rol)
+            : _fabricaBase.CrearClienteConClaims(UuidV7.Nuevo(), roles: [rol], permisos: permisos);
+
+    private static ClaimsPrincipal CrearPrincipal(string rol, params string[] permisos)
+    {
+        var claims = new List<Claim>
+        {
+            new("sub", UuidV7.Nuevo().ToString()),
+            new("roles", rol)
+        };
+        claims.AddRange(permisos.Select(permiso => new Claim(EvaluadorPermisosPbac.ClaimPermissions, permiso)));
+
+        return new ClaimsPrincipal(new ClaimsIdentity(
+            claims,
             authenticationType: PostulacionesWebApplicationFactory.EsquemaAutenticacionPrueba,
             nameType: "sub",
             roleType: "roles"));
+    }
 
     private static async Task VerificarCodigoErrorAsync(HttpResponseMessage respuesta, string codigoEsperado)
     {

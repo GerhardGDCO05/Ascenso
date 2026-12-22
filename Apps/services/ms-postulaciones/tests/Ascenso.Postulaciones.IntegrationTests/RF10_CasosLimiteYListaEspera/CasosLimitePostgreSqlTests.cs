@@ -170,7 +170,7 @@ public sealed class CasosLimitePostgreSqlTests
             var handler = CrearResolverHandler(
                 contextoResolverCoord,
                 coordinadorId,
-                "COORDINADOR_PROGRAMA",
+                ResolverCasoLimiteRankingCommandHandler.PermisoEvaluacionesConsolidar,
                 instanteDecisionCoord,
                 disponibilidadCoord,
                 montosCoord);
@@ -252,7 +252,7 @@ public sealed class CasosLimitePostgreSqlTests
             var handlerMiembro = CrearResolverHandler(
                 contextoMiembroRegular,
                 miembroRegularId,
-                "MIEMBRO_COMITE",
+                "evaluaciones:calificar",
                 _fechaBaseUtc.AddHours(2),
                 disponibilidadComite,
                 montosComite);
@@ -273,7 +273,7 @@ public sealed class CasosLimitePostgreSqlTests
             var handlerJefatura = CrearResolverHandler(
                 contextoJefatura,
                 jefaturaId,
-                "MIEMBRO_COMITE",
+                "evaluaciones:calificar",
                 _fechaBaseUtc.AddHours(2),
                 disponibilidadComite,
                 montosComite);
@@ -342,7 +342,7 @@ public sealed class CasosLimitePostgreSqlTests
         var resolverHandler = CrearResolverHandler(
             contextoResolver,
             coordinadorId,
-            "COORDINADOR_PROGRAMA",
+            ResolverCasoLimiteRankingCommandHandler.PermisoEvaluacionesConsolidar,
             _fechaBaseUtc.AddHours(1),
             disponibilidadClient,
             proveedorMonto);
@@ -404,7 +404,7 @@ public sealed class CasosLimitePostgreSqlTests
             var resolverHandler = CrearResolverHandler(
                 contextoResolver,
                 coordinadorId,
-                "COORDINADOR_PROGRAMA",
+                ResolverCasoLimiteRankingCommandHandler.PermisoEvaluacionesConsolidar,
                 fechaDecision,
                 disponibilidad3Cupos,
                 proveedorMonto);
@@ -421,7 +421,7 @@ public sealed class CasosLimitePostgreSqlTests
             var resolverHandler = CrearResolverHandler(
                 contextoSobrescribir,
                 coordinadorId,
-                "COORDINADOR_PROGRAMA",
+                ResolverCasoLimiteRankingCommandHandler.PermisoEvaluacionesConsolidar,
                 fechaDecision.AddMinutes(5),
                 disponibilidad3Cupos,
                 proveedorMonto);
@@ -795,7 +795,7 @@ public sealed class CasosLimitePostgreSqlTests
     private static ResolverCasoLimiteRankingCommandHandler CrearResolverHandler(
         PostulacionesDbContext contexto,
         Guid usuarioDecisorId,
-        string rol,
+        string permiso,
         DateTimeOffset instanteDecision,
         IDisponibilidadRankingClient disponibilidadClient,
         IProveedorMontoEstimadoBeca proveedorMonto)
@@ -803,7 +803,7 @@ public sealed class CasosLimitePostgreSqlTests
         var reloj = new FakeTimeProvider(instanteDecision);
         return new ResolverCasoLimiteRankingCommandHandler(
             new UsuarioActualFijo(usuarioDecisorId),
-            new RolesUsuarioActualFijo(rol),
+            new PermisosUsuarioActualFijo(permiso),
             new ConsultaJefaturaComiteRepository(contexto),
             new VerificadorConflictoInteresDecisor(contexto),
             new RankingConvocatoriaRepository(contexto),
@@ -860,9 +860,9 @@ public sealed class CasosLimitePostgreSqlTests
         public bool EstaAutenticado => true;
     }
 
-    private sealed class RolesUsuarioActualFijo(string rolActivo) : IRolesUsuarioActual
+    private sealed class PermisosUsuarioActualFijo(params string[] permisosActivos) : IPermisosUsuarioActual
     {
-        public bool TieneRol(string rol)
-            => string.Equals(rolActivo, rol, StringComparison.Ordinal);
+        public bool TienePermiso(string permiso)
+            => permisosActivos.Any(p => string.Equals(p, permiso, StringComparison.OrdinalIgnoreCase));
     }
 }

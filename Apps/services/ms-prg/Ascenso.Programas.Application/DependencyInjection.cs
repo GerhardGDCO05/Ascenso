@@ -27,9 +27,11 @@ using Ascenso.Programas.Application.Programas.Comandos.ConfigurarCriteriosElegib
 using Ascenso.Programas.Application.Programas.Comandos.ConfirmarReservaInterna;
 using Ascenso.Programas.Application.Programas.Comandos.ConfirmarReservaPresupuesto;
 using Ascenso.Programas.Application.Programas.Comandos.CrearProgramaBeca;
+using Ascenso.Programas.Application.Programas.Comandos.ExpirarReservasPendientes;
 using Ascenso.Programas.Application.Programas.Comandos.LiberarReservaInterna;
 using Ascenso.Programas.Application.Programas.Comandos.LiberarReservaPresupuesto;
 using Ascenso.Programas.Application.Programas.Comandos.ReajustarPresupuestoDonante;
+using Ascenso.Programas.Application.Programas.Comandos.RegistrarMovimientoPresupuestoInterno;
 using Ascenso.Programas.Application.Programas.Comandos.ReservarPresupuestoInterno;
 using Ascenso.Programas.Application.Programas.Comandos.ReservarPresupuestoPrograma;
 using Ascenso.Programas.Application.Programas.Consultas.ConsultarMovimientosPresupuestarios;
@@ -95,6 +97,8 @@ public static class DependencyInjection
         services.AddScoped<ConfirmarReservaInternaCommandHandler>();
         services.AddScoped<ActivarReservaInternaCommandHandler>();
         services.AddScoped<LiberarReservaInternaCommandHandler>();
+        services.AddScoped<RegistrarMovimientoPresupuestoInternoCommandHandler>();
+        services.AddScoped<ExpirarReservasPendientesCommandHandler>();
 
         services.AddScoped<ConsultarProgramasQueryHandler>();
         services.AddScoped<ObtenerProgramaPorIdQueryHandler>();

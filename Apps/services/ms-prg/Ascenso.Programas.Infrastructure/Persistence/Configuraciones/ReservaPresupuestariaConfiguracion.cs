@@ -97,5 +97,8 @@ internal sealed class ReservaPresupuestariaConfiguracion : IEntityTypeConfigurat
 
         builder.HasIndex(reserva => new { reserva.ProgramaBecaId, reserva.PeriodoAcademicoId, reserva.Estado })
             .HasDatabaseName("ix_reserva_presupuestaria_programa_periodo_estado");
+
+        builder.HasIndex(reserva => new { reserva.Estado, reserva.ExpiraEn })
+            .HasDatabaseName("ix_reservas_presupuestarias_estado_expira_en");
     }
 }

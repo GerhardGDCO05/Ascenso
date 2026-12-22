@@ -13,6 +13,7 @@ using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Consumidores;
 using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Contratos;
 using Ascenso.Plataforma.Infrastructure.Adapters.Programas;
 using Ascenso.Plataforma.Infrastructure.Adapters.Referencias;
+using Ascenso.Plataforma.Infrastructure.Adapters.Seguridad;
 using Ascenso.Plataforma.Infrastructure.Persistence;
 using Ascenso.Plataforma.Infrastructure.Persistence.Repositorios;
 using Ascenso.Plataforma.Infrastructure.Trabajos;
@@ -71,6 +72,7 @@ public static class DependencyInjection
         RegistrarMensajeriaConsultas(services, configuration);
         RegistrarCorreo(services, configuration);
         RegistrarKeycloakAdmin(services, configuration);
+        RegistrarServiceToken(services, configuration);
         RegistrarProgramasExternos(services, configuration);
         RegistrarReferenciasExternas(services, configuration);
         RegistrarMensajeria(services, configuration);
@@ -191,6 +193,29 @@ public static class DependencyInjection
             services.AddScoped<ISincronizadorRolesKeycloak, SincronizadorRolesKeycloakSinOperacion>();
             services.AddScoped<ISincronizadorUsuariosKeycloak, SincronizadorUsuariosKeycloakSinOperacion>();
         }
+    }
+
+    private static void RegistrarServiceToken(
+        IServiceCollection services,
+        IConfiguration? configuration)
+    {
+        var opciones = configuration is not null
+            ? OpcionesServiceTokenPlataforma.Leer(configuration)
+            : new OpcionesServiceTokenPlataforma();
+
+        services.TryAddSingleton(opciones);
+        services.AddHttpClient(nameof(ProveedorServiceTokenPlataforma), cliente =>
+        {
+            cliente.Timeout = TimeSpan.FromSeconds(opciones.TimeoutSegundos > 0 ? opciones.TimeoutSegundos : 3);
+        });
+        services.TryAddSingleton(proveedor =>
+        {
+            var factory = proveedor.GetRequiredService<IHttpClientFactory>();
+            var httpClient = factory.CreateClient(nameof(ProveedorServiceTokenPlataforma));
+            var opcionesToken = proveedor.GetRequiredService<OpcionesServiceTokenPlataforma>();
+            var timeProvider = proveedor.GetRequiredService<TimeProvider>();
+            return new ProveedorServiceTokenPlataforma(httpClient, opcionesToken, timeProvider);
+        });
     }
 
     private static void RegistrarProgramasExternos(

@@ -21,7 +21,7 @@ using NSubstitute;
 
 namespace Ascenso.Postulaciones.IntegrationTests.RF10_CasosLimiteYListaEspera;
 
-// RF-10 (HU 10.1): Integración HTTP de resolución de casos límite en RankingsController — contratos 200/400/401/403/404/409/422/503, delegación RN-POS-06 a DIRECCION y matriz RBAC.
+// RF-10 (HU 10.1 y HU 37.1): Integración HTTP de resolución de casos límite en RankingsController — contratos 200/400/401/403/404/409/422/503, delegación RN-POS-06 y matriz PBAC.
 public sealed class CasosLimiteApiIntegrationTests : IClassFixture<PostulacionesWebApplicationFactory>
 {
     private const string RolCoordinador = PoliticasAutorizacionConsolidacion.RolCoordinadorPrograma;
@@ -29,6 +29,11 @@ public sealed class CasosLimiteApiIntegrationTests : IClassFixture<Postulaciones
     private const string RolDireccion = PoliticasAutorizacionConsolidacion.RolDireccion;
     private const string RolAdminFinanciero = "ADMIN_FINANCIERO";
     private const string RolPostulante = "POSTULANTE";
+    private const string RolPersonalizadoOcp = "GESTOR_EVALUACION_CUSTOM";
+    private const string PermisoConsolidarEvaluaciones = PoliticasAutorizacionConsolidacion.PermisoConsolidarEvaluaciones;
+    private const string PermisoCalificarEvaluaciones = PoliticasAutorizacionConsolidacion.PermisoCalificarEvaluaciones;
+    private const string PermisoLeerResultados = PoliticasAutorizacionConsolidacion.PermisoLeerResultados;
+    private const string PermisoRegistrarPropia = "evaluaciones:registrar_propia";
 
     private static readonly DateTimeOffset _fechaBaseUtc = new(2026, 11, 29, 15, 0, 0, TimeSpan.Zero);
 
@@ -61,7 +66,11 @@ public sealed class CasosLimiteApiIntegrationTests : IClassFixture<Postulaciones
             cupos: 2,
             repoJefatura: repoJefaturaDummy,
             uow: uow);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [RolCoordinador],
+            permisos: [PermisoConsolidarEvaluaciones]);
 
         // Act
         var respuesta = await cliente.PostAsJsonAsync(
@@ -137,7 +146,11 @@ public sealed class CasosLimiteApiIntegrationTests : IClassFixture<Postulaciones
                 [r2.PostulacionId] = 2000.00m,
                 [r3.PostulacionId] = 400.00m
             }));
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, jefaturaId, RolMiembroComite);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            jefaturaId,
+            roles: [RolMiembroComite],
+            permisos: [PermisoCalificarEvaluaciones]);
 
         // Act
         var respResolver = await cliente.PostAsJsonAsync(
@@ -190,7 +203,11 @@ public sealed class CasosLimiteApiIntegrationTests : IClassFixture<Postulaciones
             [r1, r2],
             cupos: 1,
             repoJefatura: repoJefaturaDummy);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, direccionId, RolDireccion);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            direccionId,
+            roles: [RolDireccion],
+            permisos: [PermisoConsolidarEvaluaciones]);
 
         // Act
         var respuesta = await cliente.PostAsJsonAsync(
@@ -209,10 +226,52 @@ public sealed class CasosLimiteApiIntegrationTests : IClassFixture<Postulaciones
         repoJefaturaDummy.ReceivedCalls().Should().BeEmpty();
     }
 
-    // HU 10.1 (RF-10 / RN-POS-06): Decisor (COORDINADOR_PROGRAMA o DIRECCION) con conflicto de interés declarado recibe 403 CONFLICTO_INTERES_DECISOR sin persistir.
+    // HU 37.1 (RF-10 / OCP): Un rol personalizado con evaluaciones:consolidar resuelve el caso límite sin depender de nombres de rol fijos ni consultar jefatura.
+    [Fact]
+    public async Task ResolverCasoLimiteHttp_ConRolPersonalizadoOcpYPermisoConsolidar_Retorna200SinConsultarJefatura()
+    {
+        // Arrange (Stubs de empate activo + Dummy de jefatura + rol personalizado OCP)
+        var convocatoriaId = UuidV7.Nuevo();
+        var programaId = UuidV7.Nuevo();
+        var decisorOcpId = UuidV7.Nuevo();
+        var r1 = CrearResultado(convocatoriaId, 88.00m, -25);
+        var r2 = CrearResultado(convocatoriaId, 88.00m, -20);
+        var repoJefaturaDummy = Substitute.For<IConsultaJefaturaComiteRepository>();
+
+        using var fabrica = CrearFabricaEmpatePorCupo(
+            convocatoriaId,
+            programaId,
+            [r1, r2],
+            cupos: 1,
+            repoJefatura: repoJefaturaDummy);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            decisorOcpId,
+            roles: [RolPersonalizadoOcp],
+            permisos: [PermisoConsolidarEvaluaciones]);
+
+        // Act
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/rankings/convocatorias/{convocatoriaId}/casos-limite/resolver",
+            new
+            {
+                postulacionesSeleccionadasIds = new[] { r2.PostulacionId },
+                justificacion = "Resolución de desempate ejecutada por rol personalizado OCP."
+            });
+        var dto = await respuesta.Content.ReadFromJsonAsync<RankingConvocatoriaDto>();
+
+        // Assert
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        dto!.TieneCasoLimiteResuelto.Should().BeTrue();
+        dto.Elementos.Items.Single(e => e.PostulacionId == r2.PostulacionId).DecididoPorUsuarioId.Should().Be(decisorOcpId);
+        repoJefaturaDummy.ReceivedCalls().Should().BeEmpty();
+    }
+
+    // HU 10.1 (RF-10 / RN-POS-06): Decisor con evaluaciones:consolidar y conflicto de interés declarado recibe 403 CONFLICTO_INTERES_DECISOR sin persistir.
     [Theory]
     [InlineData(RolCoordinador)]
     [InlineData(RolDireccion)]
+    [InlineData(RolPersonalizadoOcp)]
     public async Task ResolverCasoLimiteHttp_CuandoDecisorTieneConflictoDeInteres_Retorna403ConflictoInteresDecisor(string rol)
     {
         // Arrange (Stub de verificador con conflicto activo + Mock de UnitOfWork)
@@ -238,7 +297,11 @@ public sealed class CasosLimiteApiIntegrationTests : IClassFixture<Postulaciones
             cupos: 1,
             verificadorConflicto: verificadorConflicto,
             uow: uow);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, decisorId, rol);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            decisorId,
+            roles: [rol],
+            permisos: [PermisoConsolidarEvaluaciones]);
 
         // Act
         var respuesta = await cliente.PostAsJsonAsync(
@@ -270,7 +333,11 @@ public sealed class CasosLimiteApiIntegrationTests : IClassFixture<Postulaciones
     {
         // Arrange
         using var fabrica = CrearFabrica();
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoConsolidarEvaluaciones]);
         using HttpContent? contenido = cuerpoJson is null
             ? null
             : new StringContent(cuerpoJson, Encoding.UTF8, "application/json");
@@ -306,7 +373,11 @@ public sealed class CasosLimiteApiIntegrationTests : IClassFixture<Postulaciones
             repoRanking: repoRanking,
             repoEstadoEvaluaciones: repoEstado,
             convocatoriaClient: convocatoriaClient);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoConsolidarEvaluaciones]);
 
         // Act
         var respuesta = await cliente.PostAsJsonAsync(
@@ -342,7 +413,11 @@ public sealed class CasosLimiteApiIntegrationTests : IClassFixture<Postulaciones
             : [r2.PostulacionId, r3.PostulacionId];
 
         using var fabrica = CrearFabricaEmpatePorCupo(convocatoriaId, programaId, [r1, r2, r3], cupos: 2);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoConsolidarEvaluaciones]);
 
         // Act
         var respuesta = await cliente.PostAsJsonAsync(
@@ -373,7 +448,11 @@ public sealed class CasosLimiteApiIntegrationTests : IClassFixture<Postulaciones
         r3.RegistrarDecisionCasoLimite(TipoCasoLimite.EmpatePorCupo, false, "Decisión formal inalterable ya registrada.", _fechaBaseUtc.AddMinutes(-10), coordinadorId);
 
         using var fabrica = CrearFabricaEmpatePorCupo(convocatoriaId, programaId, [r1, r2, r3], cupos: 2);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [RolCoordinador],
+            permisos: [PermisoConsolidarEvaluaciones]);
 
         // Act
         var respuesta = await cliente.PostAsJsonAsync(
@@ -412,7 +491,11 @@ public sealed class CasosLimiteApiIntegrationTests : IClassFixture<Postulaciones
             repoEstadoEvaluaciones: repoEstado,
             convocatoriaClient: CrearStubVentanaCerrada(convocatoriaId),
             disponibilidadClient: disponibilidadClient);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoConsolidarEvaluaciones]);
 
         // Act
         var respuesta = await cliente.PostAsJsonAsync(
@@ -428,15 +511,20 @@ public sealed class CasosLimiteApiIntegrationTests : IClassFixture<Postulaciones
         await VerificarCodigoErrorAsync(respuesta, DependenciaNoDisponibleException.CodigoError);
     }
 
-    // HU 10.1 (RF-10 / RBAC): Política ResolucionCasosLimiteRanking autoriza a COORDINADOR_PROGRAMA, MIEMBRO_COMITE y DIRECCION y rechaza el resto.
+    // HU 10.1 y HU 37.1 (RF-10 / PBAC): Política ResolucionCasosLimiteRanking autoriza estrictamente evaluaciones:consolidar o evaluaciones:calificar y rechaza roles legados y evaluaciones:registrar_propia.
     [Theory]
-    [InlineData(RolCoordinador, true)]
-    [InlineData(RolMiembroComite, true)]
-    [InlineData(RolDireccion, true)]
-    [InlineData(RolAdminFinanciero, false)]
-    [InlineData(RolPostulante, false)]
-    public async Task PoliticaResolucionCasosLimite_EvaluadaPorRol_AplicaMatrizRbacEsperada(
+    [InlineData(RolPersonalizadoOcp, new[] { PermisoConsolidarEvaluaciones }, true)]
+    [InlineData(RolPersonalizadoOcp, new[] { PermisoCalificarEvaluaciones }, true)]
+    [InlineData(RolCoordinador, new string[0], false)]
+    [InlineData(RolDireccion, new string[0], false)]
+    [InlineData(RolMiembroComite, new string[0], false)]
+    [InlineData(RolDireccion, new[] { PermisoLeerResultados }, false)]
+    [InlineData(RolPersonalizadoOcp, new[] { PermisoRegistrarPropia }, false)]
+    [InlineData(RolAdminFinanciero, new string[0], false)]
+    [InlineData(RolPostulante, new string[0], false)]
+    public async Task PoliticaResolucionCasosLimite_EvaluadaPorPermisosPbac_AplicaMatrizAutorizacionEsperada(
         string rol,
+        string[] permisos,
         bool autorizadoEsperado)
     {
         // Arrange
@@ -444,7 +532,7 @@ public sealed class CasosLimiteApiIntegrationTests : IClassFixture<Postulaciones
         var proveedorPoliticas = scope.ServiceProvider.GetRequiredService<IAuthorizationPolicyProvider>();
         var servicioAutorizacion = scope.ServiceProvider.GetRequiredService<IAuthorizationService>();
         var politica = await proveedorPoliticas.GetPolicyAsync(PoliticasAutorizacionConsolidacion.ResolucionCasosLimiteRanking);
-        var principal = CrearPrincipal(rol);
+        var principal = CrearPrincipal(rol, permisos);
 
         // Act
         var resultado = await servicioAutorizacion.AuthorizeAsync(principal, resource: null, politica!);
@@ -454,12 +542,18 @@ public sealed class CasosLimiteApiIntegrationTests : IClassFixture<Postulaciones
         resultado.Succeeded.Should().Be(autorizadoEsperado);
     }
 
-    // HU 10.1 (RF-10 / RBAC): Miembro regular de comité sin jefatura activa y roles no autorizados reciben 403 PERMISO_DENEGADO.
+    // HU 10.1 y HU 37.1 (RF-10 / PBAC): Miembro sin jefatura activa, roles legados sin permissions y permisos ajenos reciben 403 PERMISO_DENEGADO.
     [Theory]
-    [InlineData(RolMiembroComite)]
-    [InlineData(RolAdminFinanciero)]
-    [InlineData(RolPostulante)]
-    public async Task ResolverCasoLimiteHttp_ConRolSinPermisoOMiembroSinJefatura_Retorna403PermisoDenegado(string rol)
+    [InlineData(RolMiembroComite, new[] { PermisoCalificarEvaluaciones })]
+    [InlineData(RolCoordinador, new string[0])]
+    [InlineData(RolDireccion, new string[0])]
+    [InlineData(RolDireccion, new[] { PermisoLeerResultados })]
+    [InlineData(RolPersonalizadoOcp, new[] { PermisoRegistrarPropia })]
+    [InlineData(RolAdminFinanciero, new string[0])]
+    [InlineData(RolPostulante, new string[0])]
+    public async Task ResolverCasoLimiteHttp_SinPermisoPbacOMiembroSinJefatura_Retorna403PermisoDenegado(
+        string rol,
+        string[] permisos)
     {
         // Arrange
         var convocatoriaId = UuidV7.Nuevo();
@@ -476,7 +570,7 @@ public sealed class CasosLimiteApiIntegrationTests : IClassFixture<Postulaciones
             [r1, r2],
             cupos: 1,
             repoJefatura: repoJefatura);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), rol);
+        using var cliente = CrearClientePruebaAutorizacion(fabrica, rol, permisos);
 
         // Act
         var respuesta = await cliente.PostAsJsonAsync(
@@ -648,15 +742,29 @@ public sealed class CasosLimiteApiIntegrationTests : IClassFixture<Postulaciones
         return proveedor;
     }
 
-    private static ClaimsPrincipal CrearPrincipal(string rol)
-        => new(new ClaimsIdentity(
-            [
-                new Claim("sub", UuidV7.Nuevo().ToString()),
-                new Claim("roles", rol)
-            ],
+    private static HttpClient CrearClientePruebaAutorizacion(
+        WebApplicationFactory<Program> fabrica,
+        string rol,
+        string[] permisos)
+        => permisos.Length == 0
+            ? PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), rol)
+            : PostulacionesWebApplicationFactory.CrearClienteConClaims(fabrica, UuidV7.Nuevo(), roles: [rol], permisos: permisos);
+
+    private static ClaimsPrincipal CrearPrincipal(string rol, params string[] permisos)
+    {
+        var claims = new List<Claim>
+        {
+            new("sub", UuidV7.Nuevo().ToString()),
+            new("roles", rol)
+        };
+        claims.AddRange(permisos.Select(permiso => new Claim(EvaluadorPermisosPbac.ClaimPermissions, permiso)));
+
+        return new ClaimsPrincipal(new ClaimsIdentity(
+            claims,
             authenticationType: PostulacionesWebApplicationFactory.EsquemaAutenticacionPrueba,
             nameType: "sub",
             roleType: "roles"));
+    }
 
     private static async Task VerificarCodigoErrorAsync(HttpResponseMessage respuesta, string codigoEsperado)
     {

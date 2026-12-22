@@ -28,7 +28,7 @@ using NSubstitute;
 
 namespace Ascenso.Postulaciones.IntegrationTests.RF09_Consolidacion;
 
-// RF-09 (HU 9.1): Integración HTTP de ResultadosConsolidadosController — contratos, consolidación manual, revisión de discrepancias y matriz RBAC.
+// RF-09 (HU 9.1 y HU 37.1): Integración HTTP de ResultadosConsolidadosController — contratos, consolidación manual, revisión de discrepancias y matriz PBAC.
 public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<PostulacionesWebApplicationFactory>
 {
     private const string CodigoValidacionFallida = "VALIDACION_FALLIDA";
@@ -36,6 +36,11 @@ public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<Po
     private const string RolDireccion = PoliticasAutorizacionConsolidacion.RolDireccion;
     private const string RolMiembroComite = PoliticasAutorizacionConsolidacion.RolMiembroComite;
     private const string RolAdminFinanciero = "ADMIN_FINANCIERO";
+    private const string RolPersonalizadoOcp = "GESTOR_EVALUACION_CUSTOM";
+    private const string PermisoLeerResultados = PoliticasAutorizacionConsolidacion.PermisoLeerResultados;
+    private const string PermisoConsolidarEvaluaciones = PoliticasAutorizacionConsolidacion.PermisoConsolidarEvaluaciones;
+    private const string PermisoCalificarEvaluaciones = PoliticasAutorizacionConsolidacion.PermisoCalificarEvaluaciones;
+    private const string PermisoRegistrarPropia = "evaluaciones:registrar_propia";
 
     private static readonly DateTimeOffset _fechaBaseUtc = new(2026, 11, 26, 14, 0, 0, TimeSpan.Zero);
     private static readonly Guid _idPostulacionRuta = Guid.Parse("11111111-1111-7111-8111-111111111111");
@@ -70,7 +75,11 @@ public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<Po
         var uow = Substitute.For<IUnitOfWork>();
 
         using var fabrica = CrearFabrica(repoResultados: repoResultados, repoDatos: repoDatos, uow: uow);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [RolCoordinador],
+            permisos: [PermisoConsolidarEvaluaciones]);
 
         // Act
         var respCreacion = await cliente.PostAsync(
@@ -124,7 +133,11 @@ public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<Po
         var uow = Substitute.For<IUnitOfWork>();
 
         using var fabrica = CrearFabrica(repoResultados: repoResultados, uow: uow);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [RolCoordinador],
+            permisos: [PermisoConsolidarEvaluaciones]);
 
         // Act
         var respuesta = await cliente.PostAsJsonAsync(
@@ -165,7 +178,11 @@ public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<Po
             .Returns([evaluacion2, evaluacion1]);
 
         using var fabrica = CrearFabrica(repoResultados: repoResultados, repoDatos: repoDatos);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolDireccion);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolDireccion],
+            permisos: [PermisoLeerResultados]);
 
         // Act
         var respuesta = await cliente.GetAsync($"/api/v1/resultados-consolidados/postulaciones/{postulacionId}");
@@ -202,7 +219,11 @@ public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<Po
             .Returns(new PaginaResultado<ResultadoConsolidadoRanking>([resultado], 1));
 
         using var fabrica = CrearFabrica(repoResultados: repoResultados);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoLeerResultados]);
 
         // Act
         var respuesta = await cliente.GetAsync(
@@ -228,7 +249,11 @@ public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<Po
     {
         // Arrange
         using var fabrica = CrearFabrica();
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoConsolidarEvaluaciones]);
 
         // Act
         var respuesta = await cliente.PostAsync(
@@ -254,7 +279,11 @@ public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<Po
     {
         // Arrange
         using var fabrica = CrearFabrica();
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoConsolidarEvaluaciones]);
         using var contenido = CrearContenidoJsonOpcional(cuerpoJson);
 
         // Act
@@ -277,7 +306,11 @@ public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<Po
     {
         // Arrange
         using var fabrica = CrearFabrica();
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoLeerResultados]);
 
         // Act
         var respuesta = await cliente.GetAsync(ruta);
@@ -299,7 +332,11 @@ public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<Po
         // Arrange
         var repoResultados = Substitute.For<IResultadoConsolidadoRepository>();
         using var fabrica = CrearFabrica(repoResultados: repoResultados);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoLeerResultados, PermisoConsolidarEvaluaciones]);
 
         // Act
         var respuesta = await EnviarSolicitudAsync(cliente, metodo, ruta, cuerpoJson);
@@ -339,7 +376,11 @@ public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<Po
             .Returns([evaluacion1]);
 
         using var fabrica = CrearFabrica(repoDatos: repoDatos);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [RolCoordinador],
+            permisos: [PermisoConsolidarEvaluaciones]);
 
         // Act
         var respuesta = await cliente.PostAsync(
@@ -368,7 +409,11 @@ public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<Po
             .Returns((AutorizacionExcepcionEvaluadorUnico?)null);
 
         using var fabrica = CrearFabrica(repoDatos: repoDatos);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoConsolidarEvaluaciones]);
 
         // Act
         var respuesta = await cliente.PostAsync(
@@ -393,7 +438,11 @@ public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<Po
             .Returns(resultadoSinAlerta);
 
         using var fabrica = CrearFabrica(repoResultados: repoResultados);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoConsolidarEvaluaciones]);
 
         // Act
         var respuesta = await cliente.PostAsJsonAsync(
@@ -423,7 +472,11 @@ public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<Po
             .Returns(resultadoYaRevisado);
 
         using var fabrica = CrearFabrica(repoResultados: repoResultados);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, coordinadorId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [RolCoordinador],
+            permisos: [PermisoConsolidarEvaluaciones]);
 
         // Act
         var respuesta = await cliente.PostAsJsonAsync(
@@ -435,19 +488,25 @@ public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<Po
         await VerificarCodigoErrorAsync(respuesta, DiscrepanciaYaRevisadaException.CodigoError);
     }
 
-    // HU 9.1 (RF-09 / RBAC): Las políticas ConsultaConsolidacion y GestionConsolidacion autorizan exactamente la matriz definida por rol.
+    // HU 9.1 y HU 37.1 (RF-09 / PBAC): Las políticas ConsultaConsolidacion y GestionConsolidacion autorizan estrictamente por permiso PBAC y rechazan roles legados sin permissions.
     [Theory]
-    [InlineData(PoliticasAutorizacionConsolidacion.ConsultaConsolidacion, RolCoordinador, true)]
-    [InlineData(PoliticasAutorizacionConsolidacion.ConsultaConsolidacion, RolDireccion, true)]
-    [InlineData(PoliticasAutorizacionConsolidacion.ConsultaConsolidacion, RolMiembroComite, false)]
-    [InlineData(PoliticasAutorizacionConsolidacion.ConsultaConsolidacion, RolAdminFinanciero, false)]
-    [InlineData(PoliticasAutorizacionConsolidacion.GestionConsolidacion, RolCoordinador, true)]
-    [InlineData(PoliticasAutorizacionConsolidacion.GestionConsolidacion, RolDireccion, false)]
-    [InlineData(PoliticasAutorizacionConsolidacion.GestionConsolidacion, RolMiembroComite, false)]
-    [InlineData(PoliticasAutorizacionConsolidacion.GestionConsolidacion, RolAdminFinanciero, false)]
-    public async Task PoliticasConsolidacion_EvaluadasPorRol_AplicanMatrizRbacEsperada(
+    [InlineData(PoliticasAutorizacionConsolidacion.ConsultaConsolidacion, RolPersonalizadoOcp, new[] { PermisoLeerResultados }, true)]
+    [InlineData(PoliticasAutorizacionConsolidacion.ConsultaConsolidacion, RolDireccion, new[] { PermisoLeerResultados }, true)]
+    [InlineData(PoliticasAutorizacionConsolidacion.ConsultaConsolidacion, RolCoordinador, new string[0], false)]
+    [InlineData(PoliticasAutorizacionConsolidacion.ConsultaConsolidacion, RolDireccion, new string[0], false)]
+    [InlineData(PoliticasAutorizacionConsolidacion.ConsultaConsolidacion, RolCoordinador, new[] { PermisoConsolidarEvaluaciones }, false)]
+    [InlineData(PoliticasAutorizacionConsolidacion.ConsultaConsolidacion, RolMiembroComite, new[] { PermisoCalificarEvaluaciones }, false)]
+    [InlineData(PoliticasAutorizacionConsolidacion.ConsultaConsolidacion, RolAdminFinanciero, new string[0], false)]
+    [InlineData(PoliticasAutorizacionConsolidacion.GestionConsolidacion, RolPersonalizadoOcp, new[] { PermisoConsolidarEvaluaciones }, true)]
+    [InlineData(PoliticasAutorizacionConsolidacion.GestionConsolidacion, RolDireccion, new[] { PermisoConsolidarEvaluaciones }, true)]
+    [InlineData(PoliticasAutorizacionConsolidacion.GestionConsolidacion, RolDireccion, new[] { PermisoLeerResultados }, false)]
+    [InlineData(PoliticasAutorizacionConsolidacion.GestionConsolidacion, RolCoordinador, new string[0], false)]
+    [InlineData(PoliticasAutorizacionConsolidacion.GestionConsolidacion, RolMiembroComite, new[] { PermisoCalificarEvaluaciones }, false)]
+    [InlineData(PoliticasAutorizacionConsolidacion.GestionConsolidacion, RolAdminFinanciero, new string[0], false)]
+    public async Task PoliticasConsolidacion_EvaluadasPorPermisosPbac_AplicanMatrizAutorizacionEsperada(
         string nombrePolitica,
         string rol,
+        string[] permisos,
         bool autorizadoEsperado)
     {
         // Arrange
@@ -455,7 +514,7 @@ public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<Po
         var proveedorPoliticas = scope.ServiceProvider.GetRequiredService<IAuthorizationPolicyProvider>();
         var servicioAutorizacion = scope.ServiceProvider.GetRequiredService<IAuthorizationService>();
         var politica = await proveedorPoliticas.GetPolicyAsync(nombrePolitica);
-        var principal = CrearPrincipal(rol);
+        var principal = CrearPrincipal(rol, permisos);
 
         // Act
         var resultado = await servicioAutorizacion.AuthorizeAsync(principal, resource: null, politica!);
@@ -465,14 +524,18 @@ public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<Po
         resultado.Succeeded.Should().Be(autorizadoEsperado);
     }
 
-    // HU 9.1 (RF-09 / RBAC): COORDINADOR_PROGRAMA tiene acceso completo a los 4 endpoints de resultados consolidados.
+    // HU 9.1 y HU 37.1 (RF-09 / OCP): Rol personalizado con evaluaciones:leer_resultados y evaluaciones:consolidar accede a los 4 endpoints.
     [Fact]
-    public async Task EndpointsConsolidacionHttp_ConRolCoordinadorPrograma_PermitenAccesoEnLosCuatroEndpoints()
+    public async Task EndpointsConsolidacionHttp_ConRolPersonalizadoOcpYPermisosPbac_PermitenAccesoEnLosCuatroEndpoints()
     {
         // Arrange
         var (postulacionId, convocatoriaId, repoResultados, repoDatos) = CrearEscenarioActivoRbac();
         using var fabrica = CrearFabrica(repoResultados: repoResultados, repoDatos: repoDatos);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolPersonalizadoOcp],
+            permisos: [PermisoLeerResultados, PermisoConsolidarEvaluaciones]);
 
         // Act
         var respConsolidar = await cliente.PostAsync(
@@ -484,7 +547,7 @@ public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<Po
             $"/api/v1/resultados-consolidados/convocatorias/{convocatoriaId}");
         var respRevisar = await cliente.PostAsJsonAsync(
             $"/api/v1/resultados-consolidados/postulaciones/{postulacionId}/discrepancia/revisar",
-            new { comentario = "Revisión validada por coordinación de programa." });
+            new { comentario = "Revisión validada por rol personalizado OCP." });
 
         // Assert
         respConsolidar.StatusCode.Should().Be(HttpStatusCode.Created);
@@ -493,28 +556,36 @@ public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<Po
         respRevisar.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
-    // HU 9.1 (RF-09 / RBAC): DIRECCION puede consultar los dos GET (200) y recibe 403 PERMISO_DENEGADO en los dos POST.
+    // HU 9.1 y HU 37.1 (RF-09 / PBAC): Usuario con solo evaluaciones:leer_resultados accede a los dos GET (200) y recibe 403 PERMISO_DENEGADO en los dos POST.
     [Fact]
-    public async Task EndpointsConsolidacionHttp_ConRolDireccion_PermitenLecturaYDenieganEscrituraCon403()
+    public async Task EndpointsConsolidacionHttp_ConSoloPermisoLeerResultados_PermitenLecturaYDenieganEscrituraCon403()
     {
         // Arrange
         var (postulacionId, convocatoriaId, repoResultados, repoDatos) = CrearEscenarioActivoRbac();
         using var fabrica = CrearFabrica(repoResultados: repoResultados, repoDatos: repoDatos);
-        using var clienteCoordinador = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
-        using var clienteDireccion = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolDireccion);
-        await clienteCoordinador.PostAsync($"/api/v1/resultados-consolidados/postulaciones/{postulacionId}", content: null);
+        using var clienteConsolidador = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoConsolidarEvaluaciones]);
+        using var clienteSoloLectura = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolDireccion],
+            permisos: [PermisoLeerResultados]);
+        await clienteConsolidador.PostAsync($"/api/v1/resultados-consolidados/postulaciones/{postulacionId}", content: null);
 
         // Act
-        var respObtener = await clienteDireccion.GetAsync(
+        var respObtener = await clienteSoloLectura.GetAsync(
             $"/api/v1/resultados-consolidados/postulaciones/{postulacionId}");
-        var respListar = await clienteDireccion.GetAsync(
+        var respListar = await clienteSoloLectura.GetAsync(
             $"/api/v1/resultados-consolidados/convocatorias/{convocatoriaId}");
-        var respConsolidar = await clienteDireccion.PostAsync(
+        var respConsolidar = await clienteSoloLectura.PostAsync(
             $"/api/v1/resultados-consolidados/postulaciones/{postulacionId}",
             content: null);
-        var respRevisar = await clienteDireccion.PostAsJsonAsync(
+        var respRevisar = await clienteSoloLectura.PostAsJsonAsync(
             $"/api/v1/resultados-consolidados/postulaciones/{postulacionId}/discrepancia/revisar",
-            new { comentario = "Intento de revisión por dirección sin permiso de escritura." });
+            new { comentario = "Intento de revisión sin permiso evaluaciones:consolidar." });
 
         // Assert
         respObtener.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -523,24 +594,31 @@ public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<Po
         await VerificarPermisoDenegadoAsync(respRevisar);
     }
 
-    // HU 9.1 (RF-09 / RBAC): Roles sin permiso (MIEMBRO_COMITE y ADMIN_FINANCIERO) reciben 403 PERMISO_DENEGADO en los 4 endpoints.
+    // HU 9.1 y HU 37.1 (RF-09 / PBAC): Roles legados sin permissions, permisos cruzados y evaluaciones:registrar_propia reciben 403 PERMISO_DENEGADO.
     [Theory]
-    [InlineData(RolMiembroComite, "POST", "/api/v1/resultados-consolidados/postulaciones/11111111-1111-7111-8111-111111111111", null)]
-    [InlineData(RolMiembroComite, "POST", "/api/v1/resultados-consolidados/postulaciones/11111111-1111-7111-8111-111111111111/discrepancia/revisar", """{"comentario":"Intento con rol no autorizado."}""")]
-    [InlineData(RolMiembroComite, "GET", "/api/v1/resultados-consolidados/postulaciones/11111111-1111-7111-8111-111111111111", null)]
-    [InlineData(RolMiembroComite, "GET", "/api/v1/resultados-consolidados/convocatorias/22222222-2222-7222-8222-222222222222", null)]
-    [InlineData(RolAdminFinanciero, "POST", "/api/v1/resultados-consolidados/postulaciones/11111111-1111-7111-8111-111111111111", null)]
-    [InlineData(RolAdminFinanciero, "POST", "/api/v1/resultados-consolidados/postulaciones/11111111-1111-7111-8111-111111111111/discrepancia/revisar", """{"comentario":"Intento con rol no autorizado."}""")]
-    [InlineData(RolAdminFinanciero, "GET", "/api/v1/resultados-consolidados/postulaciones/11111111-1111-7111-8111-111111111111", null)]
-    [InlineData(RolAdminFinanciero, "GET", "/api/v1/resultados-consolidados/convocatorias/22222222-2222-7222-8222-222222222222", null)]
-    public async Task EndpointsConsolidacionHttp_ConRolNoAutorizado_Retornan403PermisoDenegado(
+    [InlineData(RolCoordinador, new string[0], "POST", "/api/v1/resultados-consolidados/postulaciones/11111111-1111-7111-8111-111111111111", null)]
+    [InlineData(RolCoordinador, new string[0], "POST", "/api/v1/resultados-consolidados/postulaciones/11111111-1111-7111-8111-111111111111/discrepancia/revisar", """{"comentario":"Intento con rol legado sin permissions."}""")]
+    [InlineData(RolCoordinador, new string[0], "GET", "/api/v1/resultados-consolidados/postulaciones/11111111-1111-7111-8111-111111111111", null)]
+    [InlineData(RolDireccion, new string[0], "GET", "/api/v1/resultados-consolidados/convocatorias/22222222-2222-7222-8222-222222222222", null)]
+    [InlineData(RolMiembroComite, new[] { PermisoCalificarEvaluaciones }, "POST", "/api/v1/resultados-consolidados/postulaciones/11111111-1111-7111-8111-111111111111", null)]
+    [InlineData(RolMiembroComite, new[] { PermisoCalificarEvaluaciones }, "POST", "/api/v1/resultados-consolidados/postulaciones/11111111-1111-7111-8111-111111111111/discrepancia/revisar", """{"comentario":"Intento con rol no autorizado."}""")]
+    [InlineData(RolMiembroComite, new[] { PermisoCalificarEvaluaciones }, "GET", "/api/v1/resultados-consolidados/postulaciones/11111111-1111-7111-8111-111111111111", null)]
+    [InlineData(RolMiembroComite, new[] { PermisoCalificarEvaluaciones }, "GET", "/api/v1/resultados-consolidados/convocatorias/22222222-2222-7222-8222-222222222222", null)]
+    [InlineData(RolAdminFinanciero, new string[0], "POST", "/api/v1/resultados-consolidados/postulaciones/11111111-1111-7111-8111-111111111111", null)]
+    [InlineData(RolAdminFinanciero, new string[0], "POST", "/api/v1/resultados-consolidados/postulaciones/11111111-1111-7111-8111-111111111111/discrepancia/revisar", """{"comentario":"Intento con rol no autorizado."}""")]
+    [InlineData(RolAdminFinanciero, new string[0], "GET", "/api/v1/resultados-consolidados/postulaciones/11111111-1111-7111-8111-111111111111", null)]
+    [InlineData(RolAdminFinanciero, new string[0], "GET", "/api/v1/resultados-consolidados/convocatorias/22222222-2222-7222-8222-222222222222", null)]
+    [InlineData(RolPersonalizadoOcp, new[] { PermisoRegistrarPropia }, "GET", "/api/v1/resultados-consolidados/postulaciones/11111111-1111-7111-8111-111111111111", null)]
+    [InlineData(RolPersonalizadoOcp, new[] { PermisoRegistrarPropia }, "POST", "/api/v1/resultados-consolidados/postulaciones/11111111-1111-7111-8111-111111111111", null)]
+    public async Task EndpointsConsolidacionHttp_SinPermisoPbacRequerido_Retornan403PermisoDenegado(
         string rol,
+        string[] permisos,
         string metodo,
         string ruta,
         string? cuerpoJson)
     {
         // Arrange
-        using var cliente = _fabricaBase.CrearClienteAutenticado(UuidV7.Nuevo(), rol);
+        using var cliente = CrearClientePruebaAutorizacion(rol, permisos);
 
         // Act
         var respuesta = await EnviarSolicitudAsync(cliente, metodo, ruta, cuerpoJson);
@@ -763,13 +841,22 @@ public sealed class ResultadosConsolidadosApiIntegrationTests : IClassFixture<Po
         return (postulacionId, convocatoriaId, repoResultados, repoDatos);
     }
 
-    private static ClaimsPrincipal CrearPrincipal(string rol)
+    private HttpClient CrearClientePruebaAutorizacion(string rol, string[] permisos)
+        => permisos.Length == 0
+            ? _fabricaBase.CrearClienteAutenticado(UuidV7.Nuevo(), rol)
+            : _fabricaBase.CrearClienteConClaims(UuidV7.Nuevo(), roles: [rol], permisos: permisos);
+
+    private static ClaimsPrincipal CrearPrincipal(string rol, params string[] permisos)
     {
+        var claims = new List<Claim>
+        {
+            new("sub", UuidV7.Nuevo().ToString()),
+            new("roles", rol)
+        };
+        claims.AddRange(permisos.Select(permiso => new Claim(EvaluadorPermisosPbac.ClaimPermissions, permiso)));
+
         var identidad = new ClaimsIdentity(
-            [
-                new Claim("sub", UuidV7.Nuevo().ToString()),
-                new Claim("roles", rol)
-            ],
+            claims,
             authenticationType: PostulacionesWebApplicationFactory.EsquemaAutenticacionPrueba,
             nameType: "sub",
             roleType: "roles");

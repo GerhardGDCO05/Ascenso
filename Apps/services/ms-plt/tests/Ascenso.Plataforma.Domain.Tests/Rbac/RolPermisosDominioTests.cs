@@ -305,6 +305,7 @@ public sealed class RolPermisosDominioTests
         var roles = CatalogoRbacSistema.CrearRolesSemilla(permisos);
 
         // Assert
+        permisos.Should().HaveCount(31);
         permisos.Should().OnlyHaveUniqueItems(p => p.Codigo);
         permisos.Should().OnlyContain(p => UuidV7.EsVersion7(p.Id));
 
@@ -344,6 +345,71 @@ public sealed class RolPermisosDominioTests
         roles.Where(r => r.Permisos.Any(p => p.CodigoPermiso == CatalogoRbacSistema.PermisoCalendarioActivarPeriodo))
             .Select(r => r.Codigo)
             .Should().Equal(CatalogoRbacSistema.RolDireccion);
+    }
+
+    // PBAC Evaluaciones (RN-POS-04 / RN-POS-06 / RN-PLT-02): Los 5 permisos nuevos cumplen módulo, sensibilidad y matriz exacta de roles.
+    [Fact]
+    public void CatalogoRbacSistema_PermisosNuevosDeEvaluaciones_CumplenSensibilidadModuloYMatrizDeRoles()
+    {
+        // Arrange & Act
+        var permisos = CatalogoRbacSistema.CrearPermisosSemilla();
+        var roles = CatalogoRbacSistema.CrearRolesSemilla(permisos);
+
+        // Assert
+        var permisoComites = permisos.Single(p => p.Codigo == CatalogoRbacSistema.PermisoComitesGestionar);
+        permisoComites.Id.Should().Be(new Guid("01950000-0000-7000-8000-000000000127"));
+        permisoComites.Modulo.Should().Be("Evaluaciones");
+        permisoComites.EsSensible.Should().BeTrue();
+
+        var permisoExcepcion = permisos.Single(p => p.Codigo == CatalogoRbacSistema.PermisoAsignacionesAutorizarExcepcion);
+        permisoExcepcion.Id.Should().Be(new Guid("01950000-0000-7000-8000-000000000128"));
+        permisoExcepcion.Modulo.Should().Be("Evaluaciones");
+        permisoExcepcion.EsSensible.Should().BeTrue();
+
+        var permisoLeerResultados = permisos.Single(p => p.Codigo == CatalogoRbacSistema.PermisoEvaluacionesLeerResultados);
+        permisoLeerResultados.Id.Should().Be(new Guid("01950000-0000-7000-8000-000000000129"));
+        permisoLeerResultados.Modulo.Should().Be("Evaluaciones");
+        permisoLeerResultados.EsSensible.Should().BeFalse();
+
+        var permisoConsolidar = permisos.Single(p => p.Codigo == CatalogoRbacSistema.PermisoEvaluacionesConsolidar);
+        permisoConsolidar.Id.Should().Be(new Guid("01950000-0000-7000-8000-000000000130"));
+        permisoConsolidar.Modulo.Should().Be("Evaluaciones");
+        permisoConsolidar.EsSensible.Should().BeTrue();
+
+        var permisoConflictos = permisos.Single(p => p.Codigo == CatalogoRbacSistema.PermisoConflictosInteresGestionar);
+        permisoConflictos.Id.Should().Be(new Guid("01950000-0000-7000-8000-000000000131"));
+        permisoConflictos.Modulo.Should().Be("Evaluaciones");
+        permisoConflictos.EsSensible.Should().BeTrue();
+
+        roles.Where(r => r.Permisos.Any(p => p.CodigoPermiso == CatalogoRbacSistema.PermisoComitesGestionar))
+            .Select(r => r.Codigo)
+            .Should().Equal(CatalogoRbacSistema.RolCoordinadorPrograma);
+
+        roles.Where(r => r.Permisos.Any(p => p.CodigoPermiso == CatalogoRbacSistema.PermisoAsignacionesAutorizarExcepcion))
+            .Select(r => r.Codigo)
+            .Should().BeEquivalentTo(CatalogoRbacSistema.RolCoordinadorPrograma, CatalogoRbacSistema.RolDireccion);
+
+        roles.Where(r => r.Permisos.Any(p => p.CodigoPermiso == CatalogoRbacSistema.PermisoEvaluacionesLeerResultados))
+            .Select(r => r.Codigo)
+            .Should().BeEquivalentTo(
+                CatalogoRbacSistema.RolCoordinadorPrograma,
+                CatalogoRbacSistema.RolDireccion,
+                CatalogoRbacSistema.RolAuditorInterno);
+
+        roles.Where(r => r.Permisos.Any(p => p.CodigoPermiso == CatalogoRbacSistema.PermisoEvaluacionesConsolidar))
+            .Select(r => r.Codigo)
+            .Should().BeEquivalentTo(CatalogoRbacSistema.RolCoordinadorPrograma, CatalogoRbacSistema.RolDireccion);
+
+        roles.Where(r => r.Permisos.Any(p => p.CodigoPermiso == CatalogoRbacSistema.PermisoConflictosInteresGestionar))
+            .Select(r => r.Codigo)
+            .Should().BeEquivalentTo(CatalogoRbacSistema.RolCoordinadorPrograma, CatalogoRbacSistema.RolDireccion);
+
+        var comite = roles.Single(r => r.Codigo == CatalogoRbacSistema.RolMiembroComite);
+        comite.Permisos.Select(p => p.CodigoPermiso).Should().BeEquivalentTo(
+            CatalogoRbacSistema.PermisoConvocatoriasLeer,
+            CatalogoRbacSistema.PermisoProgramasLeer,
+            CatalogoRbacSistema.PermisoEvaluacionesCalificar,
+            CatalogoRbacSistema.PermisoEvaluacionesRegistrarPropia);
     }
 
     [Fact]

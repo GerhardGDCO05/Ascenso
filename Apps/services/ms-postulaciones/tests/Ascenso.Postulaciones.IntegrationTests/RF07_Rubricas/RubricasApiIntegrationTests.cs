@@ -15,13 +15,17 @@ using NSubstitute;
 
 namespace Ascenso.Postulaciones.IntegrationTests.RF07_Rubricas;
 
-// RF-07 (HU 7.1, HU 7.2 y HU 7.3): Integración HTTP de RubricasController — contratos, validación, errores de dominio y matriz RBAC.
+// RF-07 (HU 7.1, HU 7.2, HU 7.3 y HU 37.1): Integración HTTP de RubricasController — contratos, validación, errores de dominio y matriz PBAC.
 public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWebApplicationFactory>
 {
     private const string CodigoValidacionFallida = "VALIDACION_FALLIDA";
     private const string RolCoordinador = PoliticasAutorizacionRubricas.RolCoordinadorPrograma;
     private const string RolMiembroComite = PoliticasAutorizacionRubricas.RolMiembroComite;
     private const string RolAdminFinanciero = "ADMIN_FINANCIERO";
+    private const string RolPersonalizadoOcp = "GESTOR_EVALUACION_CUSTOM";
+    private const string PermisoGestionarRubricas = PoliticasAutorizacionRubricas.PermisoGestionarRubricas;
+    private const string PermisoCalificarEvaluaciones = PoliticasAutorizacionRubricas.PermisoCalificarEvaluaciones;
+    private const string PermisoRegistrarPropia = "evaluaciones:registrar_propia";
 
     private static readonly DateTimeOffset _fechaBaseUtc = new(2026, 11, 22, 12, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset _fechaPublicacionUtc = new(2026, 11, 22, 14, 0, 0, TimeSpan.Zero);
@@ -64,7 +68,11 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
             },
             reloj);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            usuarioId,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarRubricas]);
 
         // Act
         var respCrear = await cliente.PostAsJsonAsync(
@@ -150,7 +158,11 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
                 PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
             },
             new FakeTimeProvider(_fechaPublicacionUtc.AddDays(1)));
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            usuarioId,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarRubricas]);
 
         // Act
         var respClonar = await cliente.PostAsJsonAsync(
@@ -216,7 +228,11 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
         var uow = Substitute.For<IUnitOfWork>();
         using var fabrica = _fabricaBase.ConConfiguracion(
             servicios => PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow));
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarRubricas]);
         using var solicitud = CrearSolicitudHttp(metodoHttp, ruta, jsonPayload);
 
         // Act
@@ -250,7 +266,11 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
             PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repositorio);
             PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
         });
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            usuarioId,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarRubricas]);
         var ruta = plantillaRuta
             .Replace("{rubricaId}", rubrica.Id.ToString(), StringComparison.Ordinal)
             .Replace("{criterioId}", criterioId.ToString(), StringComparison.Ordinal);
@@ -274,7 +294,10 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
     public async Task BloqueoHttp_AlInvocarEndpointInexistente_Retorna404NotFound(string metodoHttp)
     {
         // Arrange
-        using var cliente = _fabricaBase.CrearClienteAutenticado(UuidV7.Nuevo(), RolCoordinador);
+        using var cliente = _fabricaBase.CrearClienteConClaims(
+            UuidV7.Nuevo(),
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarRubricas]);
         using var solicitud = CrearSolicitudHttp(metodoHttp, $"/api/v1/rubricas/{_idRubricaRuta}/bloquear", jsonPayload: null);
 
         // Act
@@ -303,17 +326,20 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
         respuesta.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
-    // HU 7.1, HU 7.2 y HU 7.3 (RF-07 / RBAC): ADMIN_FINANCIERO recibe 403 en todas las rutas y MIEMBRO_COMITE en escritura y clonación.
+    // HU 7.1, HU 7.2, HU 7.3 y HU 37.1 (RF-07 / PBAC): Roles legados sin permissions, evaluaciones:registrar_propia y evaluadores en escritura reciben 403 PERMISO_DENEGADO.
     [Theory]
-    [MemberData(nameof(RutasDenegadasPorRol))]
-    public async Task AutorizacionHttp_ConRolNoAutorizado_Retorna403PermisoDenegado(
+    [MemberData(nameof(EscenariosDenegadosPorPbac))]
+    public async Task AutorizacionHttp_SinPermisoPbacRequerido_Retorna403PermisoDenegado(
         string rol,
+        string[] permisos,
         string metodoHttp,
         string ruta,
         string? jsonPayload)
     {
         // Arrange
-        using var cliente = _fabricaBase.CrearClienteAutenticado(UuidV7.Nuevo(), rol);
+        using var cliente = permisos.Length == 0
+            ? _fabricaBase.CrearClienteAutenticado(UuidV7.Nuevo(), rol)
+            : _fabricaBase.CrearClienteConClaims(UuidV7.Nuevo(), roles: [rol], permisos: permisos);
         using var solicitud = CrearSolicitudHttp(metodoHttp, ruta, jsonPayload);
 
         // Act
@@ -324,9 +350,50 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
         await VerificarCodigoErrorAsync(respuesta, ManejadorResultadoAutorizacionRubricas.CodigoPermisoDenegado);
     }
 
-    // HU 7.2 (RF-07 / RBAC): MIEMBRO_COMITE tiene acceso de solo lectura (200 OK) y recibe estado, soloLectura, motivo y fecha de bloqueo.
+    // HU 37.1 (RF-07 / OCP): Rol personalizado portando rubricas:gestionar o evaluaciones:calificar accede sin depender de roles fijos.
     [Fact]
-    public async Task ObtenerRubricaHttp_ComoMiembroComiteSobreBloqueada_Retorna200ConMetadatosDeBloqueo()
+    public async Task AutorizacionPbacHttp_ConRolPersonalizadoOcpYPermisos_ConcedeAccesoEnEscrituraYLectura()
+    {
+        // Arrange (Fake de repositorio en memoria + dos clientes con rol personalizado OCP)
+        var gestorId = UuidV7.Nuevo();
+        var evaluadorId = UuidV7.Nuevo();
+        var (repositorio, uow) = CrearRepositorioEnMemoria();
+
+        using var fabrica = _fabricaBase.ConConfiguracion(
+            servicios =>
+            {
+                PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repositorio);
+                PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
+            },
+            new FakeTimeProvider(_fechaBaseUtc));
+        using var clienteGestorOcp = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            gestorId,
+            roles: [RolPersonalizadoOcp],
+            permisos: [PermisoGestionarRubricas]);
+        using var clienteEvaluadorOcp = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            evaluadorId,
+            roles: [RolPersonalizadoOcp],
+            permisos: [PermisoCalificarEvaluaciones]);
+
+        // Act
+        var respCrear = await clienteGestorOcp.PostAsJsonAsync(
+            "/api/v1/rubricas",
+            new { programaBecaId = UuidV7.Nuevo(), convocatoriaId = UuidV7.Nuevo(), nombre = "Rúbrica OCP 2026" });
+        var creada = await respCrear.Content.ReadFromJsonAsync<RubricaDto>();
+        var respLeerGestor = await clienteGestorOcp.GetAsync($"/api/v1/rubricas/{creada!.Id}");
+        var respLeerEvaluador = await clienteEvaluadorOcp.GetAsync($"/api/v1/rubricas/{creada.Id}");
+
+        // Assert
+        respCrear.StatusCode.Should().Be(HttpStatusCode.Created);
+        respLeerGestor.StatusCode.Should().Be(HttpStatusCode.OK);
+        respLeerEvaluador.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    // HU 7.2 (RF-07 / PBAC): Usuario con evaluaciones:calificar tiene acceso de solo lectura (200 OK) y recibe estado, soloLectura, motivo y fecha de bloqueo.
+    [Fact]
+    public async Task ObtenerRubricaHttp_ConPermisoCalificarSobreBloqueada_Retorna200ConMetadatosDeBloqueo()
     {
         // Arrange (Stub con rúbrica bloqueada)
         var usuarioId = UuidV7.Nuevo();
@@ -337,7 +404,11 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
 
         using var fabrica = _fabricaBase.ConConfiguracion(
             servicios => PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repositorio));
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId, RolMiembroComite);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            usuarioId,
+            roles: [RolMiembroComite],
+            permisos: [PermisoCalificarEvaluaciones]);
 
         // Act
         var respuesta = await cliente.GetAsync($"/api/v1/rubricas/{rubrica.Id}");
@@ -374,7 +445,11 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
             PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repositorio);
             PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, uow);
         });
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId, RolCoordinador);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            usuarioId,
+            roles: [RolCoordinador],
+            permisos: [PermisoGestionarRubricas]);
 
         var ruta = ResolverMarcadores(plantillaRuta, borrador, incompleta, publicada);
         var payload = ResolverMarcadoresOpcional(plantillaPayloadJson, borrador, incompleta, publicada);
@@ -429,22 +504,28 @@ public sealed class RubricasApiIntegrationTests : IClassFixture<PostulacionesWeb
             { "POST", $"/api/v1/rubricas/{_idRubricaRuta}/clonar", PayloadClonarValidoJson }
         };
 
-    public static TheoryData<string, string, string, string?> RutasDenegadasPorRol()
+    public static TheoryData<string, string[], string, string, string?> EscenariosDenegadosPorPbac()
         => new()
         {
-            { RolAdminFinanciero, "GET", $"/api/v1/rubricas/{_idRubricaRuta}", null },
-            { RolAdminFinanciero, "POST", "/api/v1/rubricas", PayloadCrearValidoJson },
-            { RolAdminFinanciero, "POST", $"/api/v1/rubricas/{_idRubricaRuta}/criterios", PayloadCriterioValidoJson },
-            { RolAdminFinanciero, "PUT", $"/api/v1/rubricas/{_idRubricaRuta}/criterios/{_idCriterioRuta}", PayloadCriterioValidoJson },
-            { RolAdminFinanciero, "DELETE", $"/api/v1/rubricas/{_idRubricaRuta}/criterios/{_idCriterioRuta}", null },
-            { RolAdminFinanciero, "POST", $"/api/v1/rubricas/{_idRubricaRuta}/publicar", null },
-            { RolAdminFinanciero, "POST", $"/api/v1/rubricas/{_idRubricaRuta}/clonar", PayloadClonarValidoJson },
-            { RolMiembroComite, "POST", "/api/v1/rubricas", PayloadCrearValidoJson },
-            { RolMiembroComite, "POST", $"/api/v1/rubricas/{_idRubricaRuta}/criterios", PayloadCriterioValidoJson },
-            { RolMiembroComite, "PUT", $"/api/v1/rubricas/{_idRubricaRuta}/criterios/{_idCriterioRuta}", PayloadCriterioValidoJson },
-            { RolMiembroComite, "DELETE", $"/api/v1/rubricas/{_idRubricaRuta}/criterios/{_idCriterioRuta}", null },
-            { RolMiembroComite, "POST", $"/api/v1/rubricas/{_idRubricaRuta}/publicar", null },
-            { RolMiembroComite, "POST", $"/api/v1/rubricas/{_idRubricaRuta}/clonar", PayloadClonarValidoJson }
+            { RolAdminFinanciero, [], "GET", $"/api/v1/rubricas/{_idRubricaRuta}", null },
+            { RolAdminFinanciero, [], "POST", "/api/v1/rubricas", PayloadCrearValidoJson },
+            { RolAdminFinanciero, [], "POST", $"/api/v1/rubricas/{_idRubricaRuta}/criterios", PayloadCriterioValidoJson },
+            { RolAdminFinanciero, [], "PUT", $"/api/v1/rubricas/{_idRubricaRuta}/criterios/{_idCriterioRuta}", PayloadCriterioValidoJson },
+            { RolAdminFinanciero, [], "DELETE", $"/api/v1/rubricas/{_idRubricaRuta}/criterios/{_idCriterioRuta}", null },
+            { RolAdminFinanciero, [], "POST", $"/api/v1/rubricas/{_idRubricaRuta}/publicar", null },
+            { RolAdminFinanciero, [], "POST", $"/api/v1/rubricas/{_idRubricaRuta}/clonar", PayloadClonarValidoJson },
+            { RolCoordinador, [], "GET", $"/api/v1/rubricas/{_idRubricaRuta}", null },
+            { RolCoordinador, [], "POST", "/api/v1/rubricas", PayloadCrearValidoJson },
+            { RolCoordinador, [], "POST", $"/api/v1/rubricas/{_idRubricaRuta}/publicar", null },
+            { RolMiembroComite, [], "GET", $"/api/v1/rubricas/{_idRubricaRuta}", null },
+            { RolMiembroComite, [PermisoCalificarEvaluaciones], "POST", "/api/v1/rubricas", PayloadCrearValidoJson },
+            { RolMiembroComite, [PermisoCalificarEvaluaciones], "POST", $"/api/v1/rubricas/{_idRubricaRuta}/criterios", PayloadCriterioValidoJson },
+            { RolMiembroComite, [PermisoCalificarEvaluaciones], "PUT", $"/api/v1/rubricas/{_idRubricaRuta}/criterios/{_idCriterioRuta}", PayloadCriterioValidoJson },
+            { RolMiembroComite, [PermisoCalificarEvaluaciones], "DELETE", $"/api/v1/rubricas/{_idRubricaRuta}/criterios/{_idCriterioRuta}", null },
+            { RolMiembroComite, [PermisoCalificarEvaluaciones], "POST", $"/api/v1/rubricas/{_idRubricaRuta}/publicar", null },
+            { RolMiembroComite, [PermisoCalificarEvaluaciones], "POST", $"/api/v1/rubricas/{_idRubricaRuta}/clonar", PayloadClonarValidoJson },
+            { RolPersonalizadoOcp, [PermisoRegistrarPropia], "GET", $"/api/v1/rubricas/{_idRubricaRuta}", null },
+            { RolPersonalizadoOcp, [PermisoRegistrarPropia], "POST", "/api/v1/rubricas", PayloadCrearValidoJson }
         };
 
     public static TheoryData<string, string, string?, HttpStatusCode, string> EscenariosTraduccionErroresDominio()

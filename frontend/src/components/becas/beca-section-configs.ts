@@ -1,0 +1,248 @@
+import {
+  Archive,
+  Banknote,
+  BarChart3,
+  BookOpenCheck,
+  CalendarClock,
+  ClipboardCheck,
+  FileCog,
+  History,
+  PauseCircle,
+  RefreshCw,
+  UserCheck,
+} from "lucide-react";
+import type { BecaSectionConfig } from "@/components/becas/beca-section-view";
+
+const filtrosGenerales = [
+  { label: "Buscar", placeholder: "Buscar por código, beneficiario o programa..." },
+  { label: "Periodo", placeholder: "Todos los periodos", options: ["Periodo actual", "Periodo anterior"] },
+  {
+    label: "Estado",
+    placeholder: "Todos los estados",
+    options: ["OTORGADA", "ACTIVA", "SUSPENDIDA", "RENOVADA", "CONCLUIDA", "REVOCADA"],
+  },
+];
+
+export const configuracionesBecas: {
+  ofertas: BecaSectionConfig;
+  otorgamiento: BecaSectionConfig;
+  otorgadas: BecaSectionConfig;
+  desembolsos: BecaSectionConfig;
+  renovaciones: BecaSectionConfig;
+  pausas: BecaSectionConfig;
+  historial: BecaSectionConfig;
+  reportes: BecaSectionConfig;
+  configuracion: BecaSectionConfig;
+} = {
+  ofertas: {
+    label: "Ofertas de beca",
+    title: "Ofertas de beca",
+    description: "Gestiona las ofertas emitidas, sus condiciones, cupos y el historial de cambios.",
+    icon: Archive,
+    status: "Contrato pendiente",
+    statusVariant: "warning",
+    filters: [
+      { label: "Buscar oferta", placeholder: "Código, programa o convocatoria..." },
+      { label: "Programa", placeholder: "Todos los programas" },
+      {
+        label: "Estado",
+        placeholder: "Todos los estados",
+        options: [
+          "PENDIENTE_RESPUESTA",
+          "ACEPTADA",
+          "RECHAZADA_POR_POSTULANTE",
+          "ANULADA_POR_COORDINACION",
+          "EXPIRADA",
+        ],
+      },
+      { label: "Periodo", placeholder: "Todos los periodos", options: ["Periodo actual", "Periodo anterior"] },
+    ],
+    columns: ["Oferta", "Programa", "Periodo", "Cupos", "Estado", "Acciones"],
+    emptyTitle: "No hay ofertas disponibles",
+    emptyDescription: "Las ofertas aparecerán cuando MS-BECA exponga el listado operativo.",
+    kpis: [
+      { label: "Ofertas activas", accentColor: "orange", icon: Archive, footer: "Listado de ofertas" },
+      { label: "Por aceptar", accentColor: "blue", icon: UserCheck, footer: "Respuesta del beneficiario" },
+      { label: "Cupos utilizados", accentColor: "emerald", icon: ClipboardCheck, footer: "Según el programa" },
+      { label: "Por vencer", accentColor: "amber", icon: CalendarClock, footer: "Requiere seguimiento" },
+    ],
+    actionLabel: "Nueva oferta",
+  },
+  otorgamiento: {
+    label: "Otorgamiento",
+    title: "Otorgamiento de becas",
+    description: "Consulta postulaciones adjudicables y prepara la emisión y confirmación de ofertas.",
+    icon: ClipboardCheck,
+    status: "Integración pendiente",
+    statusVariant: "warning",
+    filters: [
+      { label: "Buscar postulante", placeholder: "Nombre, documento o postulación..." },
+      { label: "Programa", placeholder: "Todos los programas" },
+      { label: "Resultado", placeholder: "Todos los resultados", options: ["Adjudicable", "Emitida", "Aceptada", "Rechazada"] },
+    ],
+    columns: ["Postulante", "Programa", "Resultado", "Oferta", "Estado", "Acciones"],
+    emptyTitle: "No hay postulaciones adjudicables",
+    emptyDescription: "La lista se llenará cuando MS-POS publique el contrato de adjudicación interna.",
+    kpis: [
+      { label: "Adjudicables", accentColor: "blue", icon: UserCheck, footer: "Consulta a MS-POS" },
+      { label: "Ofertas emitidas", accentColor: "orange", icon: Archive, footer: "Flujo de otorgamiento" },
+      { label: "Aceptadas", accentColor: "emerald", icon: ClipboardCheck, footer: "Confirmación del beneficiario" },
+      { label: "Con error", accentColor: "amber", icon: FileCog, footer: "Revisión de integración" },
+    ],
+    actionLabel: "Emitir oferta",
+  },
+  otorgadas: {
+    label: "Becas otorgadas",
+    title: "Becas otorgadas",
+    description: "Consulta la cartera de becas y las condiciones congeladas al momento del otorgamiento.",
+    icon: BookOpenCheck,
+    status: "Contrato pendiente",
+    statusVariant: "warning",
+    filters: filtrosGenerales,
+    columns: ["Beneficiario", "Programa", "Periodo", "Monto", "Estado", "Acciones"],
+    emptyTitle: "No hay becas otorgadas para mostrar",
+    emptyDescription: "Las becas aparecerán cuando se conecte la consulta de cartera de MS-BECA.",
+    kpis: [
+      { label: "Becas otorgadas", accentColor: "orange", icon: BookOpenCheck, footer: "Cartera total" },
+      { label: "Activas", accentColor: "emerald", icon: UserCheck, footer: "Estado vigente" },
+      { label: "Cerradas", accentColor: "slate", icon: Archive, footer: "Histórico de becas" },
+      { label: "Con alertas", accentColor: "amber", icon: FileCog, footer: "Requieren revisión" },
+    ],
+  },
+  desembolsos: {
+    label: "Desembolsos",
+    title: "Desembolsos de becas",
+    description: "Da seguimiento al calendario, las reservas presupuestarias y el resultado de cada desembolso.",
+    icon: Banknote,
+    status: "Integración pendiente",
+    statusVariant: "warning",
+    filters: [
+      { label: "Buscar desembolso", placeholder: "Beneficiario, beca o referencia..." },
+      { label: "Estado", placeholder: "Todos los estados", options: ["PROGRAMADO", "EJECUTADO", "RECHAZADO", "FALLIDO"] },
+      { label: "Periodo", placeholder: "Todos los periodos", options: ["Periodo actual", "Periodo anterior"] },
+    ],
+    columns: ["Beca", "Beneficiario", "Fecha", "Monto", "Reserva", "Estado"],
+    emptyTitle: "No hay desembolsos para mostrar",
+    emptyDescription: "El calendario y los resultados se mostrarán cuando estén disponibles los contratos de desembolso.",
+    kpis: [
+      { label: "Programados", accentColor: "blue", icon: CalendarClock, footer: "Calendario de pagos" },
+      { label: "Ejecutados", accentColor: "emerald", icon: Banknote, footer: "Pagos confirmados" },
+      { label: "Rechazados", accentColor: "amber", icon: FileCog, footer: "Requieren revisión" },
+      { label: "Reservas", accentColor: "orange", icon: ClipboardCheck, footer: "Estado presupuestario" },
+    ],
+    actionLabel: "Programar desembolso",
+  },
+  renovaciones: {
+    label: "Renovación",
+    title: "Renovación de becas",
+    description: "Identifica becas próximas a renovar y prepara la creación del periodo sucesor.",
+    icon: RefreshCw,
+    status: "Datos pendientes",
+    statusVariant: "warning",
+    filters: [
+      { label: "Buscar beca", placeholder: "Beneficiario, beca o programa..." },
+      { label: "Elegibilidad", placeholder: "Todos los resultados", options: ["Elegible", "No elegible", "Pendiente"] },
+      { label: "Resultado", placeholder: "Todos los estados", options: ["Pendiente", "Aprobada", "Rechazada"] },
+    ],
+    columns: ["Beneficiario", "Periodo actual", "Nuevo periodo", "Elegibilidad", "Resultado", "Acciones"],
+    emptyTitle: "No hay renovaciones pendientes",
+    emptyDescription: "Las renovaciones aparecerán cuando MS-PRG y MS-PLT entreguen los datos acordados.",
+    kpis: [
+      { label: "Próximas", accentColor: "blue", icon: CalendarClock, footer: "Fechas de renovación" },
+      { label: "Elegibles", accentColor: "emerald", icon: UserCheck, footer: "Reglas académicas" },
+      { label: "Pendientes", accentColor: "amber", icon: RefreshCw, footer: "Requieren decisión" },
+      { label: "Rechazadas", accentColor: "slate", icon: Archive, footer: "Motivos registrados" },
+    ],
+    actionLabel: "Iniciar renovación",
+  },
+  pausas: {
+    label: "Pausas y reactivaciones",
+    title: "Pausas y reactivaciones",
+    description: "Gestiona solicitudes de pausa, evidencias, periodos y reactivación de una beca.",
+    icon: PauseCircle,
+    status: "Integración pendiente",
+    statusVariant: "warning",
+    filters: [
+      { label: "Buscar beca", placeholder: "Beneficiario, beca o motivo..." },
+      { label: "Estado", placeholder: "Todos los estados", options: ["Solicitada", "Pausada", "Reactivada", "Rechazada"] },
+      { label: "Motivo", placeholder: "Catálogo pendiente" },
+    ],
+    columns: ["Beca", "Beneficiario", "Motivo", "Inicio", "Fin", "Estado"],
+    emptyTitle: "No hay pausas registradas",
+    emptyDescription: "Las pausas y reactivaciones se mostrarán cuando se complete el contrato de ciclo de vida.",
+    kpis: [
+      { label: "Solicitadas", accentColor: "blue", icon: PauseCircle, footer: "Pendientes de decisión" },
+      { label: "Pausadas", accentColor: "amber", icon: PauseCircle, footer: "Estado vigente" },
+      { label: "Reactivadas", accentColor: "emerald", icon: RefreshCw, footer: "Retorno al ciclo activo" },
+      { label: "Con evidencia", accentColor: "slate", icon: FileCog, footer: "Documentación asociada" },
+    ],
+    actionLabel: "Solicitar pausa",
+  },
+  historial: {
+    label: "Historial de beca",
+    title: "Historial de beca",
+    description: "Consulta los eventos aportados por MS-BECA; la trazabilidad unificada se habilitará con el contrato de auditoría.",
+    icon: History,
+    status: "Contrato pendiente",
+    statusVariant: "warning",
+    filters: [
+      { label: "Buscar beca", placeholder: "Beneficiario, beca o evento..." },
+      { label: "Tipo de evento", placeholder: "Todos los eventos", options: ["Otorgamiento", "Desembolso", "Renovación", "Pausa", "Rechazo"] },
+      { label: "Periodo", placeholder: "Todos los periodos", options: ["Periodo actual", "Periodo anterior"] },
+    ],
+    columns: ["Fecha", "Evento", "Beca", "Actor", "Estado", "Detalle"],
+    emptyTitle: "No hay eventos en el historial",
+    emptyDescription: "Los eventos de MS-BECA aparecerán cuando se conecte el contrato de historial y auditoría.",
+    kpis: [
+      { label: "Eventos", accentColor: "blue", icon: History, footer: "Línea de tiempo" },
+      { label: "Otorgamientos", accentColor: "orange", icon: ClipboardCheck, footer: "Decisiones de beca" },
+      { label: "Cambios de estado", accentColor: "slate", icon: RefreshCw, footer: "Transiciones registradas" },
+      { label: "Alertas", accentColor: "amber", icon: FileCog, footer: "Requieren seguimiento" },
+    ],
+  },
+  reportes: {
+    label: "Reportes",
+    title: "Reportes de becas",
+    description: "Consulta indicadores operativos y prepara exportaciones de becas, otorgamientos, pagos y renovaciones.",
+    icon: BarChart3,
+    status: "Diseño inicial",
+    statusVariant: "info",
+    filters: [
+      { label: "Buscar reporte", placeholder: "Nombre del reporte..." },
+      { label: "Tipo", placeholder: "Todos los reportes", options: ["Becas", "Otorgamientos", "Desembolsos", "Renovaciones", "Pausas"] },
+      { label: "Periodo", placeholder: "Todos los periodos", options: ["Periodo actual", "Periodo anterior"] },
+    ],
+    columns: ["Reporte", "Periodo", "Última generación", "Registros", "Estado", "Acciones"],
+    emptyTitle: "No hay reportes generados",
+    emptyDescription: "Los reportes se habilitarán cuando estén definidos los contratos y formatos de salida.",
+    kpis: [
+      { label: "Reportes disponibles", accentColor: "blue", icon: BarChart3, footer: "Catálogo de reportes" },
+      { label: "Becas", accentColor: "orange", icon: BookOpenCheck, footer: "Resumen de cartera" },
+      { label: "Desembolsos", accentColor: "emerald", icon: Banknote, footer: "Resumen financiero" },
+      { label: "Exportaciones", accentColor: "slate", icon: Archive, footer: "Archivos generados" },
+    ],
+    actionLabel: "Generar reporte",
+  },
+  configuracion: {
+    label: "Administración",
+    title: "Administración de MS-BECA",
+    description: "Consulta parámetros propios, reglas de otorgamiento, estados y condiciones recibidas de otros servicios.",
+    icon: FileCog,
+    status: "Consulta disponible al integrar contratos",
+    statusVariant: "info",
+    filters: [
+      { label: "Buscar parámetro", placeholder: "Nombre o descripción..." },
+      { label: "Tipo", placeholder: "Todos los tipos", options: ["Parámetro", "Regla", "Estado", "Condición"] },
+      { label: "Origen", placeholder: "Todos los orígenes", options: ["MS-BECA", "MS-PRG", "MS-PLT"] },
+    ],
+    columns: ["Nombre", "Tipo", "Origen", "Valor", "Vigencia", "Acciones"],
+    emptyTitle: "No hay parámetros para mostrar",
+    emptyDescription: "La configuración aparecerá cuando se expongan los catálogos y reglas acordados.",
+    kpis: [
+      { label: "Parámetros", accentColor: "blue", icon: FileCog, footer: "Configuración propia" },
+      { label: "Reglas", accentColor: "orange", icon: ClipboardCheck, footer: "Otorgamiento y ciclo" },
+      { label: "Estados", accentColor: "slate", icon: RefreshCw, footer: "Estados permitidos" },
+      { label: "Alertas", accentColor: "amber", icon: FileCog, footer: "Configuración incompleta" },
+    ],
+  },
+};

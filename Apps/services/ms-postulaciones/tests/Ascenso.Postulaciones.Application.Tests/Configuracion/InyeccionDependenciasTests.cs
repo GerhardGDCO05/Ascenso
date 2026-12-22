@@ -87,7 +87,7 @@ public sealed class InyeccionDependenciasTests
         var servicios = new ServiceCollection();
 
         servicios.AddSingleton(Substitute.For<IUsuarioActual>());
-        servicios.AddSingleton(Substitute.For<IRolesUsuarioActual>());
+        servicios.AddSingleton(Substitute.For<IPermisosUsuarioActual>());
         servicios.AddSingleton(Substitute.For<IPostulanteRepository>());
         servicios.AddSingleton(Substitute.For<IRubricaRepository>());
         servicios.AddSingleton(Substitute.For<IComiteEvaluadorRepository>());

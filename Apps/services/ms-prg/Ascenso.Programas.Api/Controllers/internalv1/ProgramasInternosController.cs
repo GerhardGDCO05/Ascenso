@@ -4,6 +4,7 @@ using Ascenso.Programas.Api.Seguridad;
 using Ascenso.Programas.Application.Programas.Comandos.ActivarReservaInterna;
 using Ascenso.Programas.Application.Programas.Comandos.ConfirmarReservaInterna;
 using Ascenso.Programas.Application.Programas.Comandos.LiberarReservaInterna;
+using Ascenso.Programas.Application.Programas.Comandos.RegistrarMovimientoPresupuestoInterno;
 using Ascenso.Programas.Application.Programas.Comandos.ReservarPresupuestoInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerCondicionesProgramaInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerDisponibilidadProgramaInterno;
@@ -31,6 +32,7 @@ public sealed class ProgramasInternosController : ControllerBase
     private readonly ConfirmarReservaInternaCommandHandler _confirmarHandler;
     private readonly ActivarReservaInternaCommandHandler _activarHandler;
     private readonly LiberarReservaInternaCommandHandler _liberarHandler;
+    private readonly RegistrarMovimientoPresupuestoInternoCommandHandler _registrarMovimientoHandler;
 
     public ProgramasInternosController(
         ObtenerCondicionesProgramaInternoQueryHandler obtenerCondicionesHandler,
@@ -38,7 +40,8 @@ public sealed class ProgramasInternosController : ControllerBase
         ReservarPresupuestoInternoCommandHandler reservarHandler,
         ConfirmarReservaInternaCommandHandler confirmarHandler,
         ActivarReservaInternaCommandHandler activarHandler,
-        LiberarReservaInternaCommandHandler liberarHandler)
+        LiberarReservaInternaCommandHandler liberarHandler,
+        RegistrarMovimientoPresupuestoInternoCommandHandler registrarMovimientoHandler)
     {
         _obtenerCondicionesHandler = obtenerCondicionesHandler ?? throw new ArgumentNullException(nameof(obtenerCondicionesHandler));
         _obtenerDisponibilidadHandler = obtenerDisponibilidadHandler ?? throw new ArgumentNullException(nameof(obtenerDisponibilidadHandler));
@@ -46,6 +49,7 @@ public sealed class ProgramasInternosController : ControllerBase
         _confirmarHandler = confirmarHandler ?? throw new ArgumentNullException(nameof(confirmarHandler));
         _activarHandler = activarHandler ?? throw new ArgumentNullException(nameof(activarHandler));
         _liberarHandler = liberarHandler ?? throw new ArgumentNullException(nameof(liberarHandler));
+        _registrarMovimientoHandler = registrarMovimientoHandler ?? throw new ArgumentNullException(nameof(registrarMovimientoHandler));
     }
 
     [HttpGet("{programaBecaId:guid}/condiciones")]
@@ -196,6 +200,42 @@ public sealed class ProgramasInternosController : ControllerBase
         return Ok(resultado.Datos);
     }
 
+    [HttpPost("{programaBecaId:guid}/movimientos-presupuesto")]
+    [Authorize(Policy = PermisosPrograma.AsignarCupos)]
+    [ProducesResponseType(typeof(MovimientoPresupuestoInternoAcuseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<MovimientoPresupuestoInternoAcuseDto>> RegistrarMovimientoPresupuesto(
+        Guid programaBecaId,
+        [FromHeader(Name = EncabezadoIdempotencia)] string? claveIdempotencia,
+        [FromHeader(Name = "X-Correlation-Id")] string? correlationId,
+        [FromBody] RegistrarMovimientoPresupuestoInternoRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        Guid? correlacionGuid = Guid.TryParse(correlationId, out var parsed) && parsed != Guid.Empty
+            ? parsed
+            : null;
+
+        var comando = new RegistrarMovimientoPresupuestoInternoCommand(
+            programaBecaId,
+            claveIdempotencia ?? string.Empty,
+            request.BecaId,
+            request.PeriodoAcademicoId,
+            request.ReferenciaId,
+            request.TipoMovimiento,
+            request.Monto,
+            ResolverActorId(),
+            correlacionGuid);
+
+        var resultado = await _registrarMovimientoHandler.HandleAsync(comando, cancellationToken);
+        return Ok(resultado.Datos);
+    }
+
     private async Task<string?> LeerMotivoOpcionalAsync(CancellationToken cancellationToken)
     {
         if (Request.ContentLength is null or 0 || !Request.HasJsonContentType())
@@ -234,3 +274,10 @@ public sealed record ReservarPresupuestoInternoRequest(
     int Cupos);
 
 public sealed record LiberarReservaInternaRequest(string? Motivo = null);
+
+public sealed record RegistrarMovimientoPresupuestoInternoRequest(
+    Guid BecaId,
+    Guid PeriodoAcademicoId,
+    Guid ReferenciaId,
+    string TipoMovimiento,
+    decimal Monto);

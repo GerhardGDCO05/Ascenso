@@ -60,6 +60,12 @@ public sealed record ReservaPresupuestoInternaDto(
     int Cupos,
     DateTimeOffset ExpiraEn);
 
+public sealed record MovimientoPresupuestoInternoAcuseDto(
+    Guid MovimientoId,
+    Guid ReferenciaId,
+    string ClaveIdempotencia,
+    string Estado);
+
 public sealed record ResultadoOperacionInternaDto<T>(
     T Datos,
     bool EsReintento);
