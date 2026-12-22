@@ -8,6 +8,7 @@ const RUTAS_PROTEGIDAS = [
   "/universidades",
   "/rubricas",
   "/comites",
+  "/administracion",
 ];
 
 export async function middleware(request: NextRequest) {
@@ -42,5 +43,6 @@ export const config = {
     "/universidades/:path*",
     "/rubricas/:path*",
     "/comites/:path*",
+    "/administracion/:path*",
   ],
 };

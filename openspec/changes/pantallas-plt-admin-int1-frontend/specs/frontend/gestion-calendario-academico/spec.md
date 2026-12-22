@@ -1,0 +1,32 @@
+# Gestión del Calendario Académico y Activación Manual (`RF-38.1` y `RF-38.2`)
+
+## ADDED Requirements
+
+### Requirement: Visualización de secuencia de periodos y periodo académico vigente
+El portal SHALL permitir a cualquier usuario interno autenticado consultar en `/administracion/calendario` todos los periodos académicos ordenados por `ordenSecuencia` ascendente, filtrar por estado (`PROGRAMADO`, `VIGENTE`, `FINALIZADO`) y destacar el periodo vigente actual.
+
+#### Scenario: Consulta histórica y filtro por estado
+- **GIVEN** un usuario interno autenticado en `/administracion/calendario`
+- **WHEN** carga la pantalla o filtra por estado `PROGRAMADO`, `VIGENTE` o `FINALIZADO`
+- **THEN** el portal consulta `GET /api/v1/periodos-academicos`, muestra el periodo con `esActual: true` destacado en cabecera y lista la secuencia completa con código, nombre, orden, rango de fechas y estado.
+
+### Requirement: Creación y edición diferenciada según estado del periodo
+El portal SHALL restringir las mutaciones de periodos al permiso `calendario:gestionar`, permitiendo edición completa en estado `PROGRAMADO` (incluyendo solapamiento de fechas), extensión de `fechaFin` con motivo obligatorio en estado `VIGENTE` y modo solo lectura e inmutabilidad total en estado `FINALIZADO`.
+
+#### Scenario: Extensión auditada de fechaFin en periodo VIGENTE
+- **GIVEN** un usuario con permiso `calendario:gestionar` editando el periodo en estado `VIGENTE`
+- **WHEN** conserva inmutables `codigo` y `ordenSecuencia`, extiende `fechaFin` e ingresa un `motivo` obligatorio
+- **THEN** el portal envía `PUT /api/v1/periodos-academicos/{id}` con `version` actual y actualiza la vista mostrando el nuevo rango y motivo de extensión, o presenta alerta RFC 7807 ante `409 CONCURRENCY_CONFLICT` o `PERIODO_INMUTABLE`.
+
+#### Scenario: Protección contra eliminación de periodo en uso o no programado
+- **GIVEN** un operador con permiso `calendario:gestionar` en el listado de periodos
+- **WHEN** solicita eliminar un periodo `PROGRAMADO` y `MS-PLT` responde `204` o `409`
+- **THEN** el portal oculta la acción de borrado para periodos `VIGENTE` o `FINALIZADO`, y en periodos `PROGRAMADO` muestra confirmación previa y despliega el error `409` si el periodo ya está en uso.
+
+### Requirement: Alerta preventiva y activación manual atómica con doble confirmación
+El portal SHALL mostrar a los usuarios con permiso `calendario:activar_periodo` la alerta preventiva no bloqueante cuando el siguiente periodo `PROGRAMADO` alcanzó su `fechaInicio` sin activarse, y exigir doble confirmación explícita antes de activar manualmente dicho periodo.
+
+#### Scenario: Activación manual exitosa tras doble confirmación
+- **GIVEN** un usuario autenticado con 2FA y permiso `calendario:activar_periodo` viendo un siguiente periodo `PROGRAMADO`
+- **WHEN** abre el asistente de activación, revisa el periodo saliente (`VIGENTE -> FINALIZADO`) y el periodo entrante (`PROGRAMADO -> VIGENTE`), marca la casilla de segunda confirmación e invoca la acción
+- **THEN** el portal envía `POST /api/v1/periodos-academicos/{id}/activar` con `confirmacionExplicita: true`, `versionEntrante` y `versionSaliente`, y refresca el calendario confirmando que solo el nuevo periodo queda en estado `VIGENTE` sin opción de reversión desde `FINALIZADO`.
