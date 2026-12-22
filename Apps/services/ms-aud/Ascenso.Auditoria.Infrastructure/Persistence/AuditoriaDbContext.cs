@@ -33,6 +33,8 @@ public sealed class AuditoriaDbContext : DbContext
 
     public DbSet<PlantillaExportacionAuditoria> PlantillasExportacion => Set<PlantillaExportacionAuditoria>();
 
+    public DbSet<ExportacionAuditoriaExterna> ExportacionesAuditoriaExterna => Set<ExportacionAuditoriaExterna>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

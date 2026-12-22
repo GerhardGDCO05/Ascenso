@@ -167,6 +167,89 @@ namespace Ascenso.Auditoria.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ascenso.Auditoria.Domain.AuditoriaExterna.Agregados.ExportacionAuditoriaExterna", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CorrelacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correlacion_id");
+
+                    b.Property<DateTimeOffset>("FechaCorteDatos")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_corte_datos");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_generacion");
+
+                    b.Property<string>("FormatoResumen")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("formato_resumen");
+
+                    b.Property<string>("HashSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("hash_sha256")
+                        .IsFixedLength();
+
+                    b.Property<string>("NetoDesembolsadoPorMoneda")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("neto_desembolsado_por_moneda");
+
+                    b.Property<int>("NumeroBecarios")
+                        .HasColumnType("integer")
+                        .HasColumnName("numero_becarios");
+
+                    b.Property<int>("NumeroMovimientos")
+                        .HasColumnType("integer")
+                        .HasColumnName("numero_movimientos");
+
+                    b.PrimitiveCollection<Guid[]>("PeriodosAcademicosIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("periodos_academicos_ids");
+
+                    b.Property<Guid>("PlantillaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("plantilla_id");
+
+                    b.Property<bool>("SumatoriaDesembolsosVerificada")
+                        .HasColumnType("boolean")
+                        .HasColumnName("sumatoria_desembolsos_verificada");
+
+                    b.Property<long>("TamanioBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("tamanio_bytes");
+
+                    b.Property<Guid>("UsuarioAutorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("generado_por_usuario_id");
+
+                    b.Property<bool>("Verificado2FAEnSolicitud")
+                        .HasColumnType("boolean")
+                        .HasColumnName("verificado_2fa_en_solicitud");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlantillaId", "FechaCreacion")
+                        .HasDatabaseName("ix_exportacion_auditoria_plantilla_fecha");
+
+                    b.ToTable("exportacion_auditoria_externa", "audit", t =>
+                        {
+                            t.HasCheckConstraint("ck_exportacion_auditoria_2fa", "verificado_2fa_en_solicitud = true");
+
+                            t.HasCheckConstraint("ck_exportacion_auditoria_sumatoria", "sumatoria_desembolsos_verificada = true");
+                        });
+                });
+
             modelBuilder.Entity("Ascenso.Auditoria.Domain.AuditoriaExterna.Agregados.PlantillaExportacionAuditoria", b =>
                 {
                     b.Property<Guid>("Id")
@@ -684,6 +767,16 @@ namespace Ascenso.Auditoria.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_hecho_reporte_promedio_rango", "promedio_academico IS NULL OR promedio_academico BETWEEN 0 AND 20");
                         });
+                });
+
+            modelBuilder.Entity("Ascenso.Auditoria.Domain.AuditoriaExterna.Agregados.ExportacionAuditoriaExterna", b =>
+                {
+                    b.HasOne("Ascenso.Auditoria.Domain.AuditoriaExterna.Agregados.PlantillaExportacionAuditoria", null)
+                        .WithMany()
+                        .HasForeignKey("PlantillaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_exportacion_auditoria_plantilla");
                 });
 #pragma warning restore 612, 618
         }
