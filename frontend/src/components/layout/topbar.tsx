@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -11,6 +11,7 @@ import {
   LogOut,
   Menu,
   Scale,
+  Settings2,
   ShieldCheck,
   TrendingUp,
   Wallet,
@@ -29,21 +30,66 @@ interface NavItem {
   label: string;
   icon: LucideIcon;
   matchPrefixes?: readonly string[];
+  soloEquipoInterno?: boolean;
 }
+
+const ROLES_EXTERNOS_PORTAL = new Set(["POSTULANTE", "BECARIO"]);
+const PERMISOS_SOLO_EXTERNOS = new Set([
+  "convocatorias:leer",
+  "programas:leer",
+  "postulaciones:crear",
+  "postulaciones:leer_propias",
+]);
 
 const NAV_ITEMS: NavItem[] = [
   { href: "/becas", label: "Panel de Becas", icon: ClipboardList },
-  { href: "/donantes", label: "Donantes y Aportes", icon: HeartHandshake },
-  { href: "/universidades", label: "Universidades y Convenios", icon: Building2 },
-  { href: "/programas", label: "Programas de Becas", icon: GraduationCap },
-  { href: "/presupuesto", label: "Control Presupuestario", icon: Wallet },
+  { href: "/donantes", label: "Donantes y Aportes", icon: HeartHandshake, soloEquipoInterno: true },
+  {
+    href: "/universidades",
+    label: "Universidades y Convenios",
+    icon: Building2,
+    soloEquipoInterno: true,
+  },
+  { href: "/programas", label: "Programas de Becas", icon: GraduationCap, soloEquipoInterno: true },
+  {
+    href: "/presupuesto",
+    label: "Control Presupuestario",
+    icon: Wallet,
+    soloEquipoInterno: true,
+  },
   {
     href: "/rubricas",
     label: "Evaluación y Comité",
     icon: Scale,
     matchPrefixes: ["/rubricas", "/comites"],
+    soloEquipoInterno: true,
+  },
+  {
+    href: "/administracion/calendario",
+    label: "Administración",
+    icon: Settings2,
+    matchPrefixes: ["/administracion"],
+    soloEquipoInterno: true,
   },
 ];
+
+function esSesionExclusivamenteExterna(
+  rolesFuncionales: readonly string[],
+  permissions: readonly string[],
+): boolean {
+  if (rolesFuncionales.length === 0) {
+    return false;
+  }
+
+  const todosExternos = rolesFuncionales.every((rol) =>
+    ROLES_EXTERNOS_PORTAL.has(rol.trim().toUpperCase()),
+  );
+  if (!todosExternos) {
+    return false;
+  }
+
+  return permissions.every((permiso) => PERMISOS_SOLO_EXTERNOS.has(permiso));
+}
 
 function esNavItemActivo(pathname: string, item: NavItem): boolean {
   const prefijos = item.matchPrefixes ?? [item.href];
@@ -55,10 +101,39 @@ export function Topbar() {
   const { data: session } = useSession();
   const [menuMovilAbierto, setMenuMovilAbierto] = useState(false);
   const [cerrandoSesion, setCerrandoSesion] = useState(false);
+  const menuContenedorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuMovilAbierto) return;
+
+    function manejarTecla(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMenuMovilAbierto(false);
+      }
+    }
+
+    function manejarClickFuera(event: MouseEvent) {
+      if (
+        menuContenedorRef.current &&
+        !menuContenedorRef.current.contains(event.target as Node)
+      ) {
+        setMenuMovilAbierto(false);
+      }
+    }
+
+    document.addEventListener("keydown", manejarTecla);
+    document.addEventListener("mousedown", manejarClickFuera);
+    return () => {
+      document.removeEventListener("keydown", manejarTecla);
+      document.removeEventListener("mousedown", manejarClickFuera);
+    };
+  }, [menuMovilAbierto]);
 
   const roles = session?.user?.roles ?? [];
   const permissions = session?.user?.permissions ?? [];
   const rolesFuncionales = obtenerRolesFuncionales(roles);
+  const soloExterno = esSesionExclusivamenteExterna(rolesFuncionales, permissions);
+  const navItemsVisibles = NAV_ITEMS.filter((item) => !soloExterno || !item.soloEquipoInterno);
   const rolPrincipal = obtenerRolFuncionalPrincipal(roles);
   const rolPrincipalLabel = rolPrincipal ? formatearNombreRol(rolPrincipal) : null;
   const nombreMostrar =
@@ -88,7 +163,10 @@ export function Topbar() {
 
   return (
     <header className="fixed inset-x-0 top-0 z-40 h-16 border-b border-[#E2E8F0] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
-      <div className="mx-auto flex h-full w-full max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6">
+      <div
+        ref={menuContenedorRef}
+        className="relative mx-auto flex h-full w-full max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6"
+      >
         <div className="flex min-w-0 flex-1 items-center gap-5 lg:gap-7">
           <Link href="/donantes" className="flex shrink-0 items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F97316] text-white shadow-xs">
@@ -108,7 +186,7 @@ export function Topbar() {
             className="hidden min-w-0 items-center gap-1 overflow-hidden 2xl:flex"
             aria-label="Navegación principal"
           >
-            {NAV_ITEMS.map((item) => {
+            {navItemsVisibles.map((item) => {
               const { href, label, icon: Icon } = item;
               const activo = esNavItemActivo(pathname, item);
               return (
@@ -167,43 +245,43 @@ export function Topbar() {
             {menuMovilAbierto ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
-      </div>
 
-      {menuMovilAbierto && (
-        <div className="border-b border-[#E2E8F0] bg-white px-4 py-3 shadow-lg 2xl:hidden">
-          <nav className="flex flex-col gap-1" aria-label="Navegación móvil">
-            {NAV_ITEMS.map((item) => {
-              const { href, label, icon: Icon } = item;
-              const activo = esNavItemActivo(pathname, item);
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  onClick={() => setMenuMovilAbierto(false)}
-                  aria-current={activo ? "page" : undefined}
-                  className={`flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm transition-colors ${
-                    activo
-                      ? "border border-[#FED7AA] bg-[#FFF7ED] font-semibold text-[#EA580C]"
-                      : "font-medium text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span>{label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-          <div className="mt-3 border-t border-[#F1F5F9] pt-2.5 text-xs text-[#64748B] sm:hidden">
-            <p className="font-semibold text-[#0F172A]">{nombreMostrar}</p>
-            <p className="mt-0.5">
-              {rolesFuncionales.length > 0
-                ? rolesFuncionales.map(formatearNombreRol).join(", ")
-                : "Sin rol asignado"}{" "}
-              · {permissions.length} permisos
-            </p>
+        {menuMovilAbierto && (
+          <div className="absolute right-4 top-[calc(100%+0.5rem)] z-50 w-[calc(100vw-2rem)] rounded-xl border border-[#E2E8F0] bg-white p-2 shadow-xl sm:right-6 sm:w-72 2xl:hidden">
+            <nav className="flex flex-col gap-1" aria-label="Navegación principal">
+              {navItemsVisibles.map((item) => {
+                const { href, label, icon: Icon } = item;
+                const activo = esNavItemActivo(pathname, item);
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    onClick={() => setMenuMovilAbierto(false)}
+                    aria-current={activo ? "page" : undefined}
+                    className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors ${
+                      activo
+                        ? "border border-[#FED7AA] bg-[#FFF7ED] font-semibold text-[#EA580C]"
+                        : "border border-transparent font-medium text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+            <div className="mt-2 border-t border-[#F1F5F9] px-2 pt-2 text-xs text-[#64748B] xl:hidden">
+              <p className="font-semibold text-[#0F172A]">{nombreMostrar}</p>
+              <p className="mt-0.5">
+                {rolesFuncionales.length > 0
+                  ? rolesFuncionales.map(formatearNombreRol).join(", ")
+                  : "Sin rol asignado"}{" "}
+                · {permissions.length} permisos
+              </p>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </header>
   );
 }

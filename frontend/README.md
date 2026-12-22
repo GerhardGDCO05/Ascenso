@@ -45,7 +45,7 @@ Portal web institucional de Ascenso construido con **Next.js (App Router) + Reac
    ```powershell
    dotnet run --project Apps/services/ms-prg/Ascenso.Programas.Api
    ```
-3. En `frontend/.env.local`, mantén `MS_PRG_API_URL=http://localhost:5121` y ejecuta:
+3. En `frontend/.env.local`, mantén `MS_PRG_API_URL=http://localhost:5121`, `MS_POSTULACIONES_API_URL=http://localhost:5001` y `MS_PLT_API_URL=http://localhost:5000` (según los microservicios que ejecutes localmente) y ejecuta:
    ```powershell
    npm run dev
    ```

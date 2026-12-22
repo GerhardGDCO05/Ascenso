@@ -15,9 +15,14 @@ const ETIQUETAS_ROLES: Record<string, string> = {
   DIRECCION: "Dirección",
   COORDINADOR_PROGRAMA: "Coordinador de Programa",
   MIEMBRO_COMITE: "Miembro del Comité",
+  ADMIN_FINANCIERO: "Administrador Financiero",
+  AUDITOR_INTERNO: "Auditor Interno",
+  AUDITOR_EXTERNO: "Auditor Externo",
+  ENLACE_UNIVERSIDAD: "Enlace Universitario",
   ANALISTA_EVALUADOR: "Analista Evaluador",
   AUDITOR_LECTURA: "Auditor",
   POSTULANTE: "Postulante",
+  BECARIO: "Becario",
 };
 
 /**
