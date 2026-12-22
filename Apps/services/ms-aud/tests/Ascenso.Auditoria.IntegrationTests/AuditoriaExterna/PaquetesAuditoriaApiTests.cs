@@ -73,6 +73,29 @@ public sealed class PaquetesAuditoriaApiTests : IClassFixture<PostgreSqlAuditori
     }
 
     [Fact]
+    public async Task Debe_MarcarFinalizada_Cuando_LaBecaTerminoEnUnPeriodoFueraDeLaPlantilla()
+    {
+        var beca = Guid.NewGuid();
+        var ahora = DateTimeOffset.UtcNow.AddMinutes(-5);
+        await using (var dbContext = _fixture.CrearDbContext())
+        {
+            dbContext.HechosReporte.AddRange(
+                HechoReporteInstitucional.Registrar(Guid.NewGuid(), Guid.NewGuid(), "ms-bec", TipoHechoReporte.BecaActivada, ahora, _programa, _periodo, _universidad, null, Guid.NewGuid(), beca, null, null, ahora),
+                HechoReporteInstitucional.Registrar(Guid.NewGuid(), Guid.NewGuid(), "ms-bec", TipoHechoReporte.BecaFinalizada, ahora, _programa, Guid.NewGuid(), _universidad, null, Guid.NewGuid(), beca, null, null, ahora));
+            await dbContext.SaveChangesAsync();
+        }
+
+        using var cliente = Cliente(Permiso);
+        var plantilla = await CrearPlantillaAsync(cliente, programas: [_programa], universidades: []);
+
+        var respuesta = await cliente.PostAsync(Uri($"/api/v1/auditoria-externa/plantillas/{plantilla.Id}/paquetes"), null);
+
+        using var archivo = new ZipArchive(new MemoryStream(await respuesta.Content.ReadAsByteArrayAsync()));
+        var fila = Encoding.UTF8.GetString(Leer(archivo, "nomina_becarios.csv")).Split('\n').Single(l => l.StartsWith(beca.ToString(), StringComparison.Ordinal));
+        Assert.Contains(",FINALIZADA,", fila, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Debe_Responder401_Cuando_ElTokenNoRegistraSegundoFactor()
     {
         using var conTotp = Cliente(Permiso);

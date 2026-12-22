@@ -88,8 +88,11 @@ public sealed class PaqueteAuditoriaLectura : IPaqueteAuditoriaLectura
             .Where(h => h.TipoHecho == TipoHechoReporte.BecaActivada && h.BecaId != null)
             .Select(h => new { BecaId = h.BecaId!.Value, h.PostulanteEstudianteId, h.ProgramaBecaId, h.PeriodoAcademicoId, h.UniversidadAliadaId, h.CarreraId, h.FechaHecho })
             .ToListAsync(cancellationToken);
-        var finalizadas = (await hechos
-            .Where(h => h.TipoHecho == TipoHechoReporte.BecaFinalizada && h.BecaId != null)
+        // La finalización puede ocurrir en un periodo fuera del alcance de la plantilla, por
+        // eso se busca sin los filtros, limitada a las becas activadas en el alcance.
+        var becaIds = activaciones.Select(a => a.BecaId).Distinct().ToList();
+        var finalizadas = (await _dbContext.HechosReporte.AsNoTracking()
+            .Where(h => h.TipoHecho == TipoHechoReporte.BecaFinalizada && h.BecaId != null && becaIds.Contains(h.BecaId.Value))
             .Select(h => h.BecaId!.Value)
             .ToListAsync(cancellationToken)).ToHashSet();
 

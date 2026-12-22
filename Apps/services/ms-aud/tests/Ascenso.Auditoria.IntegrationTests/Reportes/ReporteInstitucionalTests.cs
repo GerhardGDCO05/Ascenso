@@ -79,6 +79,23 @@ public sealed class ReporteInstitucionalTests : IClassFixture<PostgreSqlAuditori
     }
 
     [Fact]
+    public async Task Debe_ConservarElPresupuestoDelPrograma_Cuando_DireccionFiltraPorUniversidad()
+    {
+        var periodo = Guid.NewGuid();
+        var programa = Guid.NewGuid();
+        var universidad = Guid.NewGuid();
+        await RegistrarAsync(TipoHechoReporte.PresupuestoAsignado, periodo, programa, monto: 10_000m);
+        await RegistrarAsync(TipoHechoReporte.DesembolsoConfirmado, periodo, programa, monto: 500m, universidad: universidad);
+        await RegistrarAsync(TipoHechoReporte.DesembolsoConfirmado, periodo, programa, monto: 900m, universidad: Guid.NewGuid());
+
+        var panel = await PanelAsync(new FiltroPanelInstitucional(periodo, universidad, null, null));
+
+        var usd = panel.Balances.Single(b => b.Moneda == "USD");
+        Assert.Equal(10_000m, usd.PresupuestoAsignado);
+        Assert.Equal(500m, usd.MontoDesembolsado);
+    }
+
+    [Fact]
     public async Task Debe_RechazarModificaciones_Cuando_SeIntentaAlterarLaProyeccion()
     {
         await using var dbContext = _fixture.CrearDbContext();

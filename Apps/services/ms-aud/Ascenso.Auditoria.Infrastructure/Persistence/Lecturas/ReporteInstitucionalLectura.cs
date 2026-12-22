@@ -95,12 +95,14 @@ public sealed class ReporteInstitucionalLectura : IReporteInstitucionalLectura
 
         if (filtro.UniversidadAliadaId is { } universidad)
         {
-            hechos = hechos.Where(h => h.UniversidadAliadaId == universidad);
+            // El presupuesto se asigna al programa y no lleva universidad ni carrera: se
+            // conserva para que el balance no muestre desembolsos sin presupuesto.
+            hechos = hechos.Where(h => h.UniversidadAliadaId == universidad || (h.TipoHecho == TipoHechoReporte.PresupuestoAsignado && h.UniversidadAliadaId == null && h.CarreraId == null));
         }
 
         if (filtro.CarreraId is { } carrera)
         {
-            hechos = hechos.Where(h => h.CarreraId == carrera);
+            hechos = hechos.Where(h => h.CarreraId == carrera || (h.TipoHecho == TipoHechoReporte.PresupuestoAsignado && h.UniversidadAliadaId == null && h.CarreraId == null));
         }
 
         return hechos;
