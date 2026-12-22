@@ -22,7 +22,7 @@ public sealed class RegistrarAporteDonanteCommandValidator : AbstractValidator<R
 
         RuleFor(x => x.PeriodoAcademicoId)
             .NotEmpty()
-            .MaximumLength(20);
+            .MaximumLength(36);
 
         RuleFor(x => x.FechaAporte)
             .Must(fecha => fecha != default)

@@ -1,6 +1,9 @@
+using Ascenso.Contratos.Auditoria;
+using Ascenso.Programas.Application.Auditoria.Abstracciones;
 using Ascenso.Programas.Application.Donantes.Abstracciones;
 using Ascenso.Programas.Application.Programas.DTOs;
 using Ascenso.Programas.Application.Programas.EventosIntegracion;
+using Ascenso.Programas.Domain.Comun;
 using Ascenso.Programas.Domain.Donantes.Agregados;
 using Ascenso.Programas.Domain.Excepciones;
 using Ascenso.Programas.Domain.Interfaces;
@@ -16,19 +19,22 @@ public sealed class AsignarPresupuestoDonantesCommandHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly IIntegrationEventPublisher _eventPublisher;
     private readonly IValidator<AsignarPresupuestoDonantesCommand> _validator;
+    private readonly IAuditoriaIntegracionLogger? _auditoriaLogger;
 
     public AsignarPresupuestoDonantesCommandHandler(
         IProgramaBecaRepository programaRepository,
         IDonanteRepository donanteRepository,
         IUnitOfWork unitOfWork,
         IIntegrationEventPublisher eventPublisher,
-        IValidator<AsignarPresupuestoDonantesCommand> validator)
+        IValidator<AsignarPresupuestoDonantesCommand> validator,
+        IAuditoriaIntegracionLogger? auditoriaLogger = null)
     {
         _programaRepository = programaRepository ?? throw new ArgumentNullException(nameof(programaRepository));
         _donanteRepository = donanteRepository ?? throw new ArgumentNullException(nameof(donanteRepository));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _eventPublisher = eventPublisher ?? throw new ArgumentNullException(nameof(eventPublisher));
         _validator = validator ?? throw new ArgumentNullException(nameof(validator));
+        _auditoriaLogger = auditoriaLogger;
     }
 
     public async Task<ProgramaBecaDetalleDto> HandleAsync(
@@ -74,6 +80,61 @@ public sealed class AsignarPresupuestoDonantesCommandHandler
                     eventoDominio.PresupuestoTotalResultante,
                     eventoDominio.CorrelationId,
                     eventoDominio.OccurredAt),
+                cancellationToken);
+
+            if (!Guid.TryParse(eventoDominio.PeriodoAcademicoId, out var periodoAcademicoGuid)
+                || periodoAcademicoGuid == Guid.Empty)
+            {
+                _auditoriaLogger?.AdvertirPeriodoAcademicoNoEsGuid(
+                    eventoDominio.ProgramaBecaId,
+                    eventoDominio.AsignacionId,
+                    eventoDominio.PeriodoAcademicoId);
+                continue;
+            }
+
+            await _eventPublisher.PublicarAsync(
+                new EventoIntegracion<HechoReportable>
+                {
+                    EventId = UuidV7.Nuevo(eventoDominio.OccurredAt),
+                    OccurredAt = eventoDominio.OccurredAt,
+                    CorrelationId = eventoDominio.CorrelationId,
+                    Producer = TiposHechoReportableProgramas.ProductorProgramas,
+                    AggregateId = eventoDominio.ProgramaBecaId,
+                    AggregateVersion = 1,
+                    Payload = new HechoReportable(
+                        TipoHecho: TiposHechoReportableProgramas.PresupuestoAsignado,
+                        ProgramaBecaId: eventoDominio.ProgramaBecaId,
+                        PeriodoAcademicoId: periodoAcademicoGuid,
+                        UniversidadAliadaId: null,
+                        CarreraId: null,
+                        PostulanteEstudianteId: null,
+                        BecaId: null,
+                        Monto: eventoDominio.MontoAsignado,
+                        Moneda: programa.Moneda)
+                },
+                cancellationToken);
+
+            await _eventPublisher.PublicarAsync(
+                new EventoIntegracion<HechoReportable>
+                {
+                    EventId = UuidV7.Nuevo(eventoDominio.OccurredAt),
+                    OccurredAt = eventoDominio.OccurredAt,
+                    CorrelationId = eventoDominio.CorrelationId,
+                    Producer = TiposHechoReportableProgramas.ProductorProgramas,
+                    AggregateId = eventoDominio.ProgramaBecaId,
+                    AggregateVersion = 1,
+                    Payload = new HechoReportable(
+                        TipoHecho: TiposHechoReportableProgramas.FondoDonanteAsignado,
+                        ProgramaBecaId: eventoDominio.ProgramaBecaId,
+                        PeriodoAcademicoId: periodoAcademicoGuid,
+                        UniversidadAliadaId: null,
+                        CarreraId: null,
+                        PostulanteEstudianteId: null,
+                        BecaId: null,
+                        Monto: eventoDominio.MontoAsignado,
+                        Moneda: programa.Moneda,
+                        DonanteId: eventoDominio.DonanteId)
+                },
                 cancellationToken);
         }
 
