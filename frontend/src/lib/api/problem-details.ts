@@ -155,3 +155,86 @@ export function crearErrorRed(mensaje?: string): ApiProblemError {
     codigo: "ERROR_RED",
   });
 }
+
+const UUID_REGEX = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+const TITULOS_LEGIBLES_POR_CODIGO: Record<string, string> = {
+  FECHAS_CONVOCATORIA_INVALIDAS: "Cronología de fechas inválida",
+  CUPOS_INSUFICIENTES: "Cupos insuficientes en el programa",
+  CONVOCATORIA_SIN_DOCUMENTOS: "Faltan documentos requeridos",
+  CONVOCATORIA_NO_EDITABLE: "Convocatoria no editable",
+  CONVOCATORIA_FECHA_CIERRE_VENCIDA: "Fecha de cierre vencida",
+  CONVOCATORIA_NO_ENCONTRADA: "Convocatoria no encontrada",
+  CODIGO_CONVOCATORIA_DUPLICADO: "Código de convocatoria ya registrado",
+  CRITERIOS_CONVOCATORIA_INVALIDOS: "Criterios de elegibilidad inválidos",
+  CRITERIO_UNIVERSIDAD_INVALIDA: "Universidad no elegible",
+  CRITERIO_CARRERA_INVALIDA: "Carrera no elegible",
+  DOCUMENTO_REQUERIDO_DUPLICADO: "Documento requerido duplicado",
+  DOCUMENTO_REQUERIDO_INVALIDO: "Datos del documento inválidos",
+  DOCUMENTO_REQUERIDO_NO_ENCONTRADO: "Documento requerido no encontrado",
+  PERIODO_ACADEMICO_NO_VIGENTE: "Periodo académico no disponible",
+  PROGRAMA_NO_HABILITADO: "Programa no habilitado",
+  PROGRAMA_BECA_NO_ENCONTRADO: "Programa de beca no encontrado",
+  SERVICIO_PERIODO_ACADEMICO_NO_DISPONIBLE: "Calendario académico no disponible",
+  CONFLICTO_CONCURRENCIA: "Conflicto de edición concurrente",
+  CONCURRENCY_CONFLICT: "Conflicto de edición concurrente",
+  SEGUNDO_FACTOR_REQUERIDO: "Verificación en dos pasos requerida",
+  PERMISO_DENEGADO: "Sin permisos para esta acción",
+};
+
+/**
+ * Reemplaza títulos genéricos y cualquier UUID presente en mensajes de error del servidor
+ * por títulos específicos y nombres legibles usando el mapa de catálogos cargados en la vista.
+ */
+export function humanizarErrorServidor(
+  error: unknown,
+  mapaNombres: ReadonlyMap<string, string>,
+): unknown {
+  if (!error) {
+    return error;
+  }
+
+  const mapaMinusculas = new Map<string, string>();
+  mapaNombres.forEach((nombre, id) => {
+    mapaMinusculas.set(id.trim().toLowerCase(), nombre);
+  });
+
+  const reemplazarUuids = (texto: string): string =>
+    texto.replace(UUID_REGEX, (match) => mapaMinusculas.get(match.toLowerCase()) ?? "el registro seleccionado");
+
+  if (error instanceof ApiProblemError) {
+    const errorsHumanizados = error.errors
+      ? Object.fromEntries(
+          Object.entries(error.errors).map(([campo, mensajes]) => [
+            campo,
+            mensajes.map(reemplazarUuids),
+          ]),
+        )
+      : undefined;
+
+    const codigoNormalizado = error.codigo?.trim().toUpperCase();
+    const tituloNormalizado = error.title.trim().toLowerCase();
+    const tituloHumanizado =
+      (codigoNormalizado && TITULOS_LEGIBLES_POR_CODIGO[codigoNormalizado]) ||
+      (tituloNormalizado === "error de regla de negocio" ||
+      tituloNormalizado === "regla de negocio no cumplida"
+        ? "Revisa los datos ingresados"
+        : reemplazarUuids(error.title));
+
+    return new ApiProblemError({
+      status: error.status,
+      title: tituloHumanizado,
+      detail: error.detail ? reemplazarUuids(error.detail) : undefined,
+      instance: error.instance,
+      codigo: error.codigo,
+      type: error.type,
+      errors: errorsHumanizados,
+    });
+  }
+
+  if (error instanceof Error) {
+    return new Error(reemplazarUuids(error.message));
+  }
+
+  return error;
+}

@@ -446,3 +446,114 @@ export interface ConsultarMovimientosParams {
   periodoAcademicoId?: string;
   referenciaExternaId?: string;
 }
+
+// ============================================================================
+// RF-02.1 y RF-03.1 — Convocatorias y Documentos Requeridos
+// ============================================================================
+
+export type EstadoConvocatoriaCodigo = "BORRADOR" | "PUBLICADA" | "CERRADA" | "CANCELADA";
+
+export interface CriteriosElegibilidadCicloDto {
+  promedioMinimo: number;
+  edadMinima: number;
+  edadMaxima: number;
+  topeIngresoFamiliar: number;
+  universidadesPermitidasIds: string[];
+  carrerasPermitidasIds: string[];
+}
+
+export interface DocumentoRequeridoDto {
+  id: string;
+  tipoDocumento: string;
+  nombre: string;
+  descripcion: string | null;
+  obligatorio: boolean;
+  tiposMimePermitidos: string[];
+  tamanioMaximoMb: number;
+}
+
+export interface ConvocatoriaResumenDto {
+  id: string;
+  programaBecaId: string;
+  codigo: string;
+  nombre: string;
+  periodoAcademicoId: string;
+  estado: EstadoConvocatoriaCodigo | string;
+  fechaApertura: string;
+  fechaCierre: string;
+  cuposAsignados: number;
+  fechaPublicacion: string | null;
+}
+
+export interface ConvocatoriaDetalleDto {
+  id: string;
+  programaBecaId: string;
+  codigo: string;
+  nombre: string;
+  periodoAcademicoId: string;
+  estado: EstadoConvocatoriaCodigo | string;
+  fechaApertura: string;
+  fechaCierre: string;
+  fechaLimiteSubsanacionDocumentos: string;
+  fechaInicioEvaluacion: string;
+  fechaCierreEvaluacion: string;
+  requiereRevisionDocumentalPrevia: boolean;
+  cuposAsignados: number;
+  criteriosElegibilidad: CriteriosElegibilidadCicloDto;
+  documentosRequeridos: DocumentoRequeridoDto[];
+  fechaPublicacion: string | null;
+  fechaCreacion: string;
+  fechaUltimaModificacion: string;
+}
+
+export interface ConsultarConvocatoriasParams {
+  pagina?: number;
+  tamanoPagina?: number;
+  estado?: EstadoConvocatoriaCodigo | "";
+  programaBecaId?: string;
+  busqueda?: string;
+}
+
+export interface CrearConvocatoriaRequest {
+  programaBecaId: string;
+  periodoAcademicoId: string;
+  codigo: string;
+  nombre: string;
+  fechaApertura: string;
+  fechaCierre: string;
+  fechaLimiteSubsanacionDocumentos: string;
+  fechaInicioEvaluacion: string;
+  fechaCierreEvaluacion: string;
+  requiereRevisionDocumentalPrevia: boolean;
+  cuposAsignados: number;
+  criteriosElegibilidad: CriteriosElegibilidadCicloDto;
+  usuarioCreacionId?: string | null;
+}
+
+export interface EditarConvocatoriaRequest {
+  periodoAcademicoId: string;
+  nombre: string;
+  fechaApertura: string;
+  fechaCierre: string;
+  fechaLimiteSubsanacionDocumentos: string;
+  fechaInicioEvaluacion: string;
+  fechaCierreEvaluacion: string;
+  requiereRevisionDocumentalPrevia: boolean;
+  cuposAsignados: number;
+  criteriosElegibilidad: CriteriosElegibilidadCicloDto;
+  usuarioModificacionId?: string | null;
+}
+
+export interface PublicarConvocatoriaRequest {
+  usuarioModificacionId?: string | null;
+}
+
+export interface GuardarDocumentoRequeridoRequest {
+  tipoDocumento: string;
+  nombre: string;
+  descripcion?: string | null;
+  obligatorio: boolean;
+  tiposMimePermitidos: string[];
+  tamanioMaximoMb: number;
+  usuarioModificacionId?: string | null;
+}
