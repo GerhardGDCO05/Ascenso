@@ -9,6 +9,7 @@ import {
   GraduationCap,
   HeartHandshake,
   LogOut,
+  Megaphone,
   Menu,
   Scale,
   Settings2,
@@ -51,6 +52,13 @@ const NAV_ITEMS: NavItem[] = [
     soloEquipoInterno: true,
   },
   { href: "/programas", label: "Programas de Becas", icon: GraduationCap, soloEquipoInterno: true },
+  {
+    href: "/convocatorias",
+    label: "Admisión",
+    icon: Megaphone,
+    matchPrefixes: ["/convocatorias", "/postulaciones"],
+    soloEquipoInterno: true,
+  },
   {
     href: "/presupuesto",
     label: "Control Presupuestario",

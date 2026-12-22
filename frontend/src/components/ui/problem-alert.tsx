@@ -5,9 +5,15 @@ export interface ProblemAlertProps {
   error: unknown;
   onDismiss?: () => void;
   className?: string;
+  ocultarMetadatosTecnicos?: boolean;
 }
 
-export function ProblemAlert({ error, onDismiss, className = "" }: ProblemAlertProps) {
+export function ProblemAlert({
+  error,
+  onDismiss,
+  className = "",
+  ocultarMetadatosTecnicos = false,
+}: ProblemAlertProps) {
   if (!error) {
     return null;
   }
@@ -23,6 +29,9 @@ export function ProblemAlert({ error, onDismiss, className = "" }: ProblemAlertP
   const codigo = esProblem ? error.codigo : undefined;
   const status = esProblem && error.status > 0 ? error.status : undefined;
   const fieldErrors = esProblem && error.errors ? Object.entries(error.errors) : [];
+  const metadatosTooltip = [status ? `HTTP ${status}` : "", codigo ?? ""]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div
@@ -41,13 +50,18 @@ export function ProblemAlert({ error, onDismiss, className = "" }: ProblemAlertP
         )}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold">{titulo}</span>
-            {status && (
+            <span
+              className="font-semibold"
+              title={ocultarMetadatosTecnicos && metadatosTooltip ? metadatosTooltip : undefined}
+            >
+              {titulo}
+            </span>
+            {!ocultarMetadatosTecnicos && status && (
               <span className="rounded bg-white/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold">
                 HTTP {status}
               </span>
             )}
-            {codigo && (
+            {!ocultarMetadatosTecnicos && codigo && (
               <span className="rounded bg-white/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold">
                 {codigo}
               </span>

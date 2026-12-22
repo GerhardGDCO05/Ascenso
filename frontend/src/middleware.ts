@@ -8,6 +8,7 @@ const RUTAS_PROTEGIDAS = [
   "/universidades",
   "/rubricas",
   "/comites",
+  "/convocatorias",
   "/administracion",
 ];
 
@@ -43,6 +44,7 @@ export const config = {
     "/universidades/:path*",
     "/rubricas/:path*",
     "/comites/:path*",
+    "/convocatorias/:path*",
     "/administracion/:path*",
   ],
 };
