@@ -19,7 +19,7 @@ public sealed class AsignarPresupuestoDonantesCommandValidator : AbstractValidat
         RuleForEach(cmd => cmd.Asignaciones).ChildRules(item =>
         {
             item.RuleFor(x => x.DonanteId).NotEqual(Guid.Empty);
-            item.RuleFor(x => x.PeriodoAcademicoId).NotEmpty().MaximumLength(30);
+            item.RuleFor(x => x.PeriodoAcademicoId).NotEmpty().MaximumLength(36);
             item.RuleFor(x => x.MontoAsignado).GreaterThan(0.00m);
         });
     }
