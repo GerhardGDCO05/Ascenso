@@ -4,6 +4,7 @@ using Ascenso.Auditoria.Application.Auditoria.Consultas.VerificarIntegridadCaden
 using Ascenso.Auditoria.Application.Auditoria.Puertos;
 using Ascenso.Auditoria.Application.AuditoriaExterna.Comandos;
 using Ascenso.Auditoria.Application.AuditoriaExterna.Consultas;
+using Ascenso.Auditoria.Application.AuditoriaExterna.Puertos;
 using Ascenso.Auditoria.Application.Consentimientos.Comandos.OtorgarConsentimiento;
 using Ascenso.Auditoria.Application.Consentimientos.Comandos.RevocarConsentimiento;
 using Ascenso.Auditoria.Application.Consentimientos.Consultas;
@@ -77,6 +78,11 @@ public static class DependencyInjection
         services.AddScoped<IPlantillaExportacionRepository, PlantillaExportacionRepository>();
         services.AddScoped<PlantillasExportacionCommandHandler>();
         services.AddScoped<PlantillasExportacionQueryHandler>();
+        services.AddScoped<IExportacionAuditoriaExternaRepository, ExportacionAuditoriaExternaRepository>();
+        services.AddScoped<IPaqueteAuditoriaLectura, PaqueteAuditoriaLectura>();
+        services.AddSingleton<IGeneradorPaqueteAuditoria, GeneradorPaqueteAuditoria>();
+        services.AddScoped<GenerarPaqueteAuditoriaCommandHandler>();
+        services.AddScoped<ObtenerPaqueteAuditoriaQueryHandler>();
         services.AddSingleton(TimeProvider.System);
         services.AgregarReporteriaAislada(cadenaConexion, opcionesReporteria ?? new OpcionesReporteria());
 

@@ -102,8 +102,9 @@
 - [x] **RF-35**: Trazabilidad inmutable y auditoría de decisiones
   - [x] HU-35A: Registro automático e inmutable de bitácora de decisiones (2026-12-02)
   - [x] HU-35B: Búsqueda y auditoría de la bitácora por la Dirección (2026-12-20)
-- [ ] **RF-36**: Exportación de paquetes para auditorías externas
+- [x] **RF-36**: Exportación de paquetes para auditorías externas
   - [x] HU-36A: Parámetros de exportación para auditorías externas (2026-12-21)
+  - [x] HU-36B: Paquete descargable para auditorías externas con sumas verificadas (2026-12-21)
 - [ ] **RF-40**: Panel de indicadores para dirección en tiempo real
 
 ## 🖥️ Frontend (Portal Web Next.js)
