@@ -25,7 +25,7 @@ public sealed class RbacPostgreSqlTests
     }
 
     [Fact]
-    public async Task InicializadorSemillaRbac_AlEjecutarseDosVeces_EsIdempotenteYSembra31PermisosY9RolesBase()
+    public async Task InicializadorSemillaRbac_AlEjecutarseDosVeces_EsIdempotenteYSembra38PermisosY9RolesBase()
     {
         // Arrange
         await using var contexto = _fixture.CrearContexto();
@@ -38,7 +38,7 @@ public sealed class RbacPostgreSqlTests
         var totalPermisos = await contexto.Permisos.CountAsync();
         var rolesSistema = await contexto.Roles.Where(r => r.EsSistema).ToListAsync();
 
-        totalPermisos.Should().Be(31);
+        totalPermisos.Should().Be(38);
         rolesSistema.Should().HaveCount(9);
         rolesSistema.Count(r => r.Exige2FA).Should().Be(6);
         rolesSistema.Count(r => !r.Exige2FA).Should().Be(3);
@@ -200,7 +200,7 @@ public sealed class RbacPostgreSqlTests
         // Assert
         await using var ctxVerificacion = _fixture.CrearContexto();
         var totalPermisos = await ctxVerificacion.Permisos.CountAsync();
-        totalPermisos.Should().Be(31);
+        totalPermisos.Should().Be(38);
 
         var rolesSistema = await ctxVerificacion.Roles
             .Include(r => r.Permisos)

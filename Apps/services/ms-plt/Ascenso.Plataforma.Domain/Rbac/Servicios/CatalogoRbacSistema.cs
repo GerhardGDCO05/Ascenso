@@ -57,6 +57,13 @@ public static class CatalogoRbacSistema
     public const string PermisoCalendarioGestionar = "calendario:gestionar";
     public const string PermisoCalendarioActivarPeriodo = "calendario:activar_periodo";
     public const string PermisoAuditoriaLeer = "auditoria:leer";
+    public const string PermisoHistorialLeerPropio = "historial:leer_propio";
+    public const string PermisoHistorialLeer = "historial:leer";
+    public const string PermisoReportesLeerInstitucional = "reportes:leer_institucional";
+    public const string PermisoReportesLeerImpactoDonante = "reportes:leer_impacto_donante";
+    public const string PermisoReportesExportarImpactoDonante = "reportes:exportar_impacto_donante";
+    public const string PermisoConsentimientoGestionarPropio = "consentimiento:gestionar_propio";
+    public const string PermisoAuditoriaExportarExterna = "auditoria:exportar_externa";
     public const string PermisoRolesGestionar = "roles:gestionar";
     public const string PermisoUsuariosAsignarRoles = "usuarios:asignar_roles";
 
@@ -125,7 +132,16 @@ public static class CatalogoRbacSistema
             Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000128"), PermisoAsignacionesAutorizarExcepcion, "Autorizar excepción de evaluador único", "Permite autorizar excepciones de evaluador único conforme a RN-POS-04 y RN-POS-06.", "Evaluaciones", true, fecha, actor),
             Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000129"), PermisoEvaluacionesLeerResultados, "Consultar resultados de evaluaciones", "Permite consultar resultados, puntuaciones consolidadas y ranking de evaluaciones.", "Evaluaciones", false, fecha, actor),
             Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000130"), PermisoEvaluacionesConsolidar, "Consolidar evaluaciones y ranking", "Permite consolidar calificaciones, resolver empates y gestionar lista de espera.", "Evaluaciones", true, fecha, actor),
-            Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000131"), PermisoConflictosInteresGestionar, "Gestionar conflictos de interés", "Permite registrar y administrar conflictos de interés y delegaciones en evaluación.", "Evaluaciones", true, fecha, actor)
+            Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000131"), PermisoConflictosInteresGestionar, "Gestionar conflictos de interés", "Permite registrar y administrar conflictos de interés y delegaciones en evaluación.", "Evaluaciones", true, fecha, actor),
+
+            // MS-AUD (int5): historial, reportería, consentimiento y auditoría externa.
+            Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000132"), PermisoHistorialLeerPropio, "Consultar historial propio", "Permite al becario consultar su propio historial integral (HU-28A).", "Auditoria", false, fecha, actor),
+            Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000133"), PermisoHistorialLeer, "Consultar historial de becarios", "Permite consultar el historial integral de cualquier becario (HU-28B).", "Auditoria", true, fecha, actor),
+            Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000134"), PermisoReportesLeerInstitucional, "Consultar panel institucional", "Permite consultar el panel de indicadores institucionales (HU-34A).", "Reportes", false, fecha, actor),
+            Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000135"), PermisoReportesLeerImpactoDonante, "Consultar impacto para donantes", "Permite consultar el reporte anonimizado de impacto por donante (HU-33A).", "Reportes", false, fecha, actor),
+            Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000136"), PermisoReportesExportarImpactoDonante, "Exportar impacto para donantes", "Permite exportar el reporte de impacto en PDF o Excel con sello institucional (HU-33B).", "Reportes", true, fecha, actor),
+            Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000137"), PermisoConsentimientoGestionarPropio, "Gestionar consentimiento propio", "Permite al becario otorgar o revocar el consentimiento de uso de sus datos (HU-33A).", "Auditoria", false, fecha, actor),
+            Permiso.Crear(new Guid("01950000-0000-7000-8000-000000000138"), PermisoAuditoriaExportarExterna, "Exportar para auditoría externa", "Permite definir plantillas y generar paquetes para entes reguladores o auditores externos (HU-36A/HU-36B).", "Auditoria", true, fecha, actor)
         ];
     }
 
@@ -174,7 +190,12 @@ public static class CatalogoRbacSistema
                     PermisoCalendarioActivarPeriodo,
                     PermisoAuditoriaLeer,
                     PermisoRolesGestionar,
-                    PermisoUsuariosAsignarRoles),
+                    PermisoUsuariosAsignarRoles,
+                    PermisoHistorialLeer,
+                    PermisoReportesLeerInstitucional,
+                    PermisoReportesLeerImpactoDonante,
+                    PermisoReportesExportarImpactoDonante,
+                    PermisoAuditoriaExportarExterna),
                 fecha,
                 actor),
 
@@ -205,7 +226,10 @@ public static class CatalogoRbacSistema
                     PermisoConflictosInteresGestionar,
                     PermisoMensajeriaAtenderPostulaciones,
                     PermisoMensajeriaAtenderBecas,
-                    PermisoCalendarioGestionar),
+                    PermisoCalendarioGestionar,
+                    PermisoHistorialLeer,
+                    PermisoReportesLeerImpactoDonante,
+                    PermisoReportesExportarImpactoDonante),
                 fecha,
                 actor),
 
@@ -234,7 +258,10 @@ public static class CatalogoRbacSistema
                     PermisoProgramasLeer,
                     PermisoDesembolsosConfirmar,
                     PermisoMensajeriaAtenderBecas,
-                    PermisoCalendarioGestionar),
+                    PermisoCalendarioGestionar,
+                    PermisoHistorialLeer,
+                    PermisoReportesLeerImpactoDonante,
+                    PermisoAuditoriaExportarExterna),
                 fecha,
                 actor),
 
@@ -262,7 +289,8 @@ public static class CatalogoRbacSistema
                 Seleccionar(
                     PermisoConvocatoriasLeer,
                     PermisoProgramasLeer,
-                    PermisoAuditoriaLeer),
+                    PermisoAuditoriaLeer,
+                    PermisoAuditoriaExportarExterna),
                 fecha,
                 actor),
 
@@ -303,7 +331,9 @@ public static class CatalogoRbacSistema
                     PermisoConvocatoriasLeer,
                     PermisoProgramasLeer,
                     PermisoPostulacionesLeerPropias,
-                    PermisoMensajeriaAtenderBecas),
+                    PermisoMensajeriaAtenderBecas,
+                    PermisoHistorialLeerPropio,
+                    PermisoConsentimientoGestionarPropio),
                 fecha,
                 actor)
         ];
