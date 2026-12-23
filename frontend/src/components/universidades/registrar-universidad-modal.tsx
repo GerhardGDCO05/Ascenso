@@ -62,7 +62,7 @@ export function RegistrarUniversidadModal({
 
     setGuardando(true);
     try {
-      setPasoActual("Subiendo PDF de convenio a Firebase Storage...");
+      setPasoActual("Subiendo PDF de convenio...");
       const codigoSeguro = codigoInstitucional.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "-");
       const carga = await firebaseStorageAdapter.subirDocumento(archivoPdf, {
         perfil: "convenio-universidad",

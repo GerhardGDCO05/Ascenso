@@ -64,7 +64,7 @@ export function RegistrarAporteDrawer({
 
     setSubiendo(true);
     try {
-      setPasoActual("Subiendo comprobante a Firebase Storage...");
+      setPasoActual("Subiendo comprobante...");
       const resultadoCarga = await firebaseStorageAdapter.subirDocumento(archivo, {
         perfil: "comprobante-aporte",
         entidadId: donante.id,
