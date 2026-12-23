@@ -5,6 +5,7 @@ import {
   obtenerNombreVariableServicio,
   obtenerUrlBaseServicio,
 } from "@/lib/api/config";
+import { copiarHeadersRespuesta } from "@/lib/api/proxy-headers";
 
 const HEADERS_SOLICITUD_PERMITIDOS = [
   "content-type",
@@ -96,16 +97,7 @@ async function reenviarSolicitud(request: NextRequest, context: RouteContext): P
       cache: "no-store",
     });
 
-    const responseHeaders = new Headers();
-    const contentType = upstream.headers.get("content-type");
-    if (contentType) {
-      responseHeaders.set("content-type", contentType);
-    }
-
-    const etag = upstream.headers.get("etag");
-    if (etag) {
-      responseHeaders.set("etag", etag);
-    }
+    const responseHeaders = copiarHeadersRespuesta(upstream.headers);
 
     return new Response(upstream.body, {
       status: upstream.status,
