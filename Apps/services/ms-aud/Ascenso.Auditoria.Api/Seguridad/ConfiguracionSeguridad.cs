@@ -1,0 +1,94 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.IdentityModel.Tokens;
+
+namespace Ascenso.Auditoria.Api.Seguridad;
+
+/// <summary>
+/// Autenticación JWT de Keycloak (realm <c>ascenso</c>) y políticas PBAC de MS-AUD,
+/// con el mismo esquema que MS-PRG.
+/// </summary>
+public static class ConfiguracionSeguridad
+{
+    public static IServiceCollection AgregarSeguridadAuditoria(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var authority = configuration["Keycloak:Authority"];
+        var audience = configuration["Keycloak:Audience"];
+
+        if (string.IsNullOrWhiteSpace(authority))
+        {
+            services
+                .AddAuthentication(AutenticacionNoConfiguradaHandler.Esquema)
+                .AddScheme<AuthenticationSchemeOptions, AutenticacionNoConfiguradaHandler>(
+                    AutenticacionNoConfiguradaHandler.Esquema,
+                    _ => { });
+        }
+        else
+        {
+            services
+                .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+                .AddJwtBearer(options =>
+                {
+                    options.Authority = authority.Trim();
+                    options.Audience = string.IsNullOrWhiteSpace(audience) ? null : audience.Trim();
+                    options.RequireHttpsMetadata = configuration.GetValue("Keycloak:RequireHttpsMetadata", true);
+                    options.MapInboundClaims = false;
+                    options.TokenValidationParameters = new TokenValidationParameters
+                    {
+                        ValidateIssuer = true,
+                        ValidIssuer = authority.Trim(),
+                        ValidateAudience = !string.IsNullOrWhiteSpace(audience),
+                        ValidAudience = string.IsNullOrWhiteSpace(audience) ? null : audience.Trim(),
+                        ValidateIssuerSigningKey = true,
+                        ValidateLifetime = true,
+                        ClockSkew = TimeSpan.FromSeconds(30),
+                        RoleClaimType = "roles",
+                        NameClaimType = "preferred_username"
+                    };
+                });
+        }
+
+        services.AddSingleton<IAuthorizationHandler, Requiere2FAHandler>();
+        services.AddSingleton<IAuthorizationMiddlewareResultHandler, AutorizacionResultadoHandler>();
+
+        services.AddAuthorizationBuilder()
+            .AddPolicy(PermisosAuditoria.Leer, politica => politica
+                .RequireAuthenticatedUser()
+                .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosAuditoria.Leer))
+            .AddPolicy(PoliticasHistorial.LeerPropio, politica => politica
+                .RequireAuthenticatedUser()
+                .RequireClaim(PermisosAuditoria.ClaimPermisos, PoliticasHistorial.LeerPropio)
+                .RequireClaim(PoliticasHistorial.ClaimPostulante))
+            .AddPolicy(PoliticasHistorial.Leer, politica => politica
+                .RequireAuthenticatedUser()
+                .RequireClaim(PermisosAuditoria.ClaimPermisos, PoliticasHistorial.Leer))
+            .AddPolicy(PermisosReportes.LeerInstitucional, politica => politica
+                .RequireAuthenticatedUser()
+                .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosReportes.LeerInstitucional))
+            .AddPolicy(PermisosReportes.LeerImpactoDonante, politica => politica
+                .RequireAuthenticatedUser()
+                .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosReportes.LeerImpactoDonante))
+            .AddPolicy(PermisosReportes.ExportarImpactoDonante, politica => politica
+                .RequireAuthenticatedUser()
+                .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosReportes.ExportarImpactoDonante)
+                .RequireClaim(PoliticasHistorial.ClaimUsuario))
+            .AddPolicy(PermisosAuditoriaExterna.Exportar, politica => politica
+                .RequireAuthenticatedUser()
+                .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosAuditoriaExterna.Exportar)
+                .RequireClaim(PoliticasHistorial.ClaimUsuario)
+                .AddRequirements(new Requiere2FARequirement()))
+            .AddPolicy(PermisosReportes.GestionarConsentimientoPropio, politica => politica
+                .RequireAuthenticatedUser()
+                .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosReportes.GestionarConsentimientoPropio)
+                .RequireClaim(PoliticasHistorial.ClaimPostulante)
+                .RequireClaim(PoliticasHistorial.ClaimUsuario));
+
+        return services;
+    }
+}

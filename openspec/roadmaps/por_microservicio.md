@@ -90,11 +90,21 @@
 
 - [ ] **RF-18**: Historial de becas por persona
 - [ ] **RF-23**: Reporte de estado financiero por programa
-- [ ] **RF-28**: Historial completo y consolidado del becario
-- [ ] **RF-33**: Reporte de impacto anonimizado para donantes
-- [ ] **RF-34**: Reporte consolidado institucional
-- [ ] **RF-35**: Trazabilidad inmutable y auditoría de decisiones
-- [ ] **RF-36**: Exportación de paquetes para auditorías externas
+- [x] **RF-28**: Historial completo y consolidado del becario
+  - [x] HU-28A: Consulta personal del historial de beca (2026-12-20)
+  - [x] HU-28B: Auditoría del historial integral por la Fundación (2026-12-21)
+- [x] **RF-33**: Reporte de impacto anonimizado para donantes
+  - [x] HU-33A: Reporte de impacto anonimizado para donantes (2026-12-21)
+  - [x] HU-33B: Exportación del reporte de impacto con sello institucional (2026-12-21)
+- [x] **RF-34**: Reporte consolidado institucional
+  - [x] HU-34A: Visualización del cuadro de mando consolidado institucional (2026-12-21)
+  - [x] HU-34B: Procesamiento de reportes en segundo plano (2026-12-21)
+- [x] **RF-35**: Trazabilidad inmutable y auditoría de decisiones
+  - [x] HU-35A: Registro automático e inmutable de bitácora de decisiones (2026-12-02)
+  - [x] HU-35B: Búsqueda y auditoría de la bitácora por la Dirección (2026-12-20)
+- [x] **RF-36**: Exportación de paquetes para auditorías externas
+  - [x] HU-36A: Parámetros de exportación para auditorías externas (2026-12-21)
+  - [x] HU-36B: Paquete descargable para auditorías externas con sumas verificadas (2026-12-21)
 - [ ] **RF-40**: Panel de indicadores para dirección en tiempo real
 
 ## 🖥️ Frontend (Portal Web Next.js)
