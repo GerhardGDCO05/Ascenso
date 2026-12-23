@@ -4,6 +4,7 @@ using Ascenso.Auditoria.Infrastructure;
 using Ascenso.Auditoria.Infrastructure.Mensajeria;
 using Ascenso.Auditoria.Infrastructure.Persistence;
 using Ascenso.Auditoria.Infrastructure.Reporteria;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -32,6 +33,13 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 
+// En Docker Compose la base nace vacía: se aplican las migraciones al arrancar si se pide.
+if (app.Configuration.GetValue("Persistencia:MigrarAlIniciar", defaultValue: false))
+{
+    await using var alcance = app.Services.CreateAsyncScope();
+    await alcance.ServiceProvider.GetRequiredService<AuditoriaDbContext>().Database.MigrateAsync();
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -43,7 +51,7 @@ app.UseAuthorization();
 app.MapGet("/health", () => Results.Ok(new { servicio = "ms-aud", estado = "ok" }));
 app.MapControllers();
 
-app.Run();
+await app.RunAsync();
 
 /// <summary>
 /// Punto de entrada expuesto para las pruebas de integración con <c>WebApplicationFactory</c>.
