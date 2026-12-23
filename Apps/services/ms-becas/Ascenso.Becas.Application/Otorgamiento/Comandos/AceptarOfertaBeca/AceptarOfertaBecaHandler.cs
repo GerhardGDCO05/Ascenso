@@ -73,10 +73,12 @@ public sealed class AceptarOfertaBecaHandler
                         "La beca ya tiene calendario de desembolsos para el periodo.");
                 var plan = await _planes.ObtenerAsync(beca.ProgramaBecaId,
                     beca.PeriodoVigenteActualId, token);
-                PlanificadorCalendarioInicial.CrearDesdePlan(beca, plan, contexto);
+                if (plan is not null)
+                    PlanificadorCalendarioInicial.CrearDesdePlan(beca, plan, contexto);
                 intencion = new IntencionAceptacionOferta(command.OfertaId,
                     beca.Id, beca.ProgramaBecaId,
-                    beca.Oferta!.ReservaPresupuestoId, plan!, contexto);
+                    beca.Oferta!.ReservaPresupuestoId, plan, contexto,
+                    _contextoActual.RolAutor, _contextoActual.NombreAutor);
                 await _intenciones.GuardarAsync(intencion, token);
             }, NivelAislamientoTransaccion.Serializable, cancellationToken);
         }

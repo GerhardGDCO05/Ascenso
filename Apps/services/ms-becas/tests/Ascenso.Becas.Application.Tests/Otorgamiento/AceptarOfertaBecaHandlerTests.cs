@@ -92,13 +92,50 @@ public sealed class AceptarOfertaBecaHandlerTests
     }
 
     [Fact]
-    public async Task Debe_FallarCerradoSinPlanOficialAntesDeActivarLaBeca()
+    public async Task Debe_AceptarLaOfertaSinPlanOficial_Cuando_PlanNoEstaDisponible()
     {
         var escenario = new EscenarioOtorgamiento();
         var beca = CrearOfertaPendiente(escenario);
         escenario.Planes.ObtenerAsync(escenario.ProgramaBecaId,
                 escenario.PeriodoAcademicoId, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<PlanDesembolsoPrograma?>(null));
+
+        var resultado = await escenario.CrearAceptar().HandleAsync(
+            new AceptarOfertaBecaCommand(beca.Oferta!.Id));
+
+        resultado.EstadoOferta.Should().Be("ACEPTADA");
+        resultado.EstadoBeca.Should().Be("ACTIVA");
+        beca.Estado.Should().Be(EstadoBeca.Activa);
+        beca.Oferta!.Estado.Should().Be(EstadoOferta.Aceptada);
+        escenario.Programas.Activaciones.Should().ContainSingle()
+            .Which.ReferenciaId.Should().Be(beca.Oferta.Id);
+        escenario.Aceptaciones.Pendientes.Should().BeEmpty();
+        escenario.Outbox.Confirmados.Should()
+            .ContainSingle(evento => evento is BecaActivadaEvento);
+        escenario.Outbox.Confirmados.Should()
+            .NotContain(evento => evento is DesembolsoProgramadoEvento);
+        await escenario.Calendarios.DidNotReceive().AgregarAsync(
+            Arg.Any<CalendarioDesembolso>(), Arg.Any<CancellationToken>());
+        escenario.Programador.Canceladas.Should().ContainSingle()
+            .Which.Should().Be(escenario.Programador.Referencia);
+    }
+
+    [Fact]
+    public async Task Debe_RechazarLaAceptacion_Cuando_ElPlanOficialEsInvalido()
+    {
+        var escenario = new EscenarioOtorgamiento();
+        var beca = CrearOfertaPendiente(escenario);
+        var fecha = DateOnly.FromDateTime(DatosAplicacion.FechaBase.UtcDateTime);
+        escenario.Planes.ObtenerAsync(escenario.ProgramaBecaId,
+                escenario.PeriodoAcademicoId, Arg.Any<CancellationToken>())
+            .Returns(new PlanDesembolsoPrograma(
+                Guid.CreateVersion7(),
+                escenario.PeriodoAcademicoId,
+                FrecuenciaDesembolso.Mensual,
+                DestinatarioPago.Becario,
+                fecha,
+                fecha,
+                []));
 
         await Assert.ThrowsAsync<ConfiguracionProgramaNoDisponibleException>(() =>
             escenario.CrearAceptar().HandleAsync(

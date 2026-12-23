@@ -96,6 +96,15 @@ Los exchanges se nombran `Ascenso.Becas:<nombre-del-payload>`.
 | `PausaBecaAprobada` | `pausaId`, `becaId`, `suspensionId`, `fechaRevisionObligatoria`; se encola con la suspensión de la beca |
 | `BecaReactivadaTrasPausa` | `pausaId`, `becaId`, `suspensionId`, `reporteAcademicoId`, `evaluacionPermanenciaId`; se encola tras validar el reporte nuevo favorable |
 
+### Eventos publicados hacia `MS-AUD` (`Ascenso.Contratos.Auditoria`)
+
+Adicionalmente a los exchanges `Ascenso.Becas:*`, `MS-BEC` publica mediante Outbox transaccional los contratos del espacio de nombres `Ascenso.Contratos.Auditoria` definidos en [eventos de MS-AUD](../ms-aud/eventos.md):
+
+| Payload | Exchange | Cuándo se publica en `RF-15`/`RF-16` |
+| :--- | :--- | :--- |
+| `DecisionAuditable` | `Ascenso.Auditoria:DecisionAuditable` | Emisión (`OTORGAMIENTO`), aceptación (`ACTIVACION`), rechazo, anulación y expiración (`CIERRE_OFERTA`, según `DEC-03`; en expiración automática usa `rolAutor = SISTEMA` y `nombreAutor = Sistema MS-BEC`). |
+| `HechoReportable` | `Ascenso.Auditoria:HechoReportable` | Aceptación de oferta (`BECA_ACTIVADA`, sin PII). |
+
 El payload representa el estado resultante; las transiciones de oferta y beca
 se publican mediante Outbox.
 `DesembolsosBecaSuspendidos`, `DesembolsosBecaReanudados` y
