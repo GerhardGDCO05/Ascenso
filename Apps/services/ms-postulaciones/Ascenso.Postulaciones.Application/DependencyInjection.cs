@@ -5,6 +5,7 @@ using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerCargaEvalu
 using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerExcepcionEvaluadorUnico;
 using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerMisAsignaciones;
 using Ascenso.Postulaciones.Application.Borradores.Comandos.CargarDocumentoBorrador;
+using Ascenso.Postulaciones.Application.Borradores.Comandos.DescartarBorrador;
 using Ascenso.Postulaciones.Application.Borradores.Comandos.EliminarDocumentoBorrador;
 using Ascenso.Postulaciones.Application.Borradores.Comandos.IniciarORetomarBorrador;
 using Ascenso.Postulaciones.Application.Borradores.Consultas.ListarMisBorradores;
@@ -108,6 +109,7 @@ public static class DependencyInjection
         services.AddScoped<ObtenerConvocatoriaPublicaQueryHandler>();
         services.AddScoped<IniciarORetomarBorradorCommandHandler>();
         services.AddScoped<CargarDocumentoBorradorCommandHandler>();
+        services.AddScoped<DescartarBorradorCommandHandler>();
         services.AddScoped<EliminarDocumentoBorradorCommandHandler>();
         services.AddScoped<ListarMisBorradoresQueryHandler>();
         services.AddScoped<ObtenerMiBorradorQueryHandler>();

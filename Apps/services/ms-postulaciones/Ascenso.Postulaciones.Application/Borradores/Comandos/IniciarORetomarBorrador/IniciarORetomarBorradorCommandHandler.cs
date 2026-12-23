@@ -108,6 +108,26 @@ public sealed class IniciarORetomarBorradorCommandHandler
                     existente.ADto(convocatoria.DocumentosRequeridos),
                     EsNuevo: false);
             }
+
+            if (existente.FueDescartado())
+            {
+                await ValidarNoDobleBeneficioAsync(
+                    postulante.Id,
+                    convocatoria.ProgramaBecaId,
+                    convocatoria.PeriodoAcademicoId,
+                    cancellationToken);
+
+                var borradorParaReactivar = await _borradorRepository
+                    .ObtenerParaActualizarPorIdAsync(existente.Id, cancellationToken)
+                    ?? existente;
+
+                borradorParaReactivar.Reactivar(usuarioId, ahora);
+                await _unitOfWork.GuardarCambiosAsync(cancellationToken);
+
+                return new ResultadoInicioBorradorDto(
+                    borradorParaReactivar.ADto(convocatoria.DocumentosRequeridos),
+                    EsNuevo: true);
+            }
         }
 
         await ValidarNoDobleBeneficioAsync(

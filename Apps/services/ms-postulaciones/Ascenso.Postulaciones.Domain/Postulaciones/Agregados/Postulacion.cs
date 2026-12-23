@@ -465,9 +465,19 @@ public sealed class Postulacion : AggregateRoot
                 d.DocumentoRequeridoId == reqId
                 && d.Estado == EstadoDocumentoPostulacion.Aprobado));
 
-        if (todosObligatoriosAprobados)
+        if (todosObligatoriosAprobados && Estado != EstadoPostulacion.EnEvaluacion)
         {
+            var estadoAnterior = Estado;
             Estado = EstadoPostulacion.EnEvaluacion;
+
+            _historialEstados.Add(
+                HistorialEstadoPostulacion.Crear(
+                    Id,
+                    estadoAnterior,
+                    EstadoPostulacion.EnEvaluacion,
+                    "Todos los documentos obligatorios fueron aprobados; expediente habilitado para evaluación.",
+                    coordinadorId,
+                    ahoraUtc));
         }
 
         ActualizarAuditoria(coordinadorId, ahoraUtc);

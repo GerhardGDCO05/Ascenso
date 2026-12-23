@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   Building2,
   ClipboardList,
+  FileText,
   GraduationCap,
   HeartHandshake,
   LogOut,
@@ -15,6 +16,7 @@ import {
   Settings2,
   ShieldCheck,
   TrendingUp,
+  UserRound,
   Wallet,
   X,
   type LucideIcon,
@@ -81,6 +83,23 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+const NAV_ITEMS_POSTULANTE: NavItem[] = [
+  { href: "/convocatorias-abiertas", label: "Convocatorias", icon: Megaphone },
+  {
+    href: "/mis-postulaciones",
+    label: "Mis Postulaciones",
+    icon: FileText,
+    matchPrefixes: ["/mis-postulaciones"],
+  },
+  { href: "/mi-perfil", label: "Mi Perfil", icon: UserRound },
+];
+
+const RUTAS_PORTAL_POSTULANTE = [
+  "/convocatorias-abiertas",
+  "/mis-postulaciones",
+  "/mi-perfil",
+];
+
 function esSesionExclusivamenteExterna(
   rolesFuncionales: readonly string[],
   permissions: readonly string[],
@@ -97,6 +116,19 @@ function esSesionExclusivamenteExterna(
   }
 
   return permissions.every((permiso) => PERMISOS_SOLO_EXTERNOS.has(permiso));
+}
+
+function esSesionSoloPostulante(
+  rolesFuncionales: readonly string[],
+  permissions: readonly string[],
+): boolean {
+  if (rolesFuncionales.length === 0) {
+    return false;
+  }
+  const todosPostulante = rolesFuncionales.every(
+    (rol) => rol.trim().toUpperCase() === "POSTULANTE",
+  );
+  return todosPostulante && permissions.every((permiso) => PERMISOS_SOLO_EXTERNOS.has(permiso));
 }
 
 function esNavItemActivo(pathname: string, item: NavItem): boolean {
@@ -141,7 +173,14 @@ export function Topbar() {
   const permissions = session?.user?.permissions ?? [];
   const rolesFuncionales = obtenerRolesFuncionales(roles);
   const soloExterno = esSesionExclusivamenteExterna(rolesFuncionales, permissions);
-  const navItemsVisibles = NAV_ITEMS.filter((item) => !soloExterno || !item.soloEquipoInterno);
+  const soloPostulante = esSesionSoloPostulante(rolesFuncionales, permissions);
+  const enRutaPortalPostulante = RUTAS_PORTAL_POSTULANTE.some(
+    (ruta) => pathname === ruta || pathname.startsWith(`${ruta}/`),
+  );
+  const mostrarPortalPostulante = soloPostulante;
+  const navItemsVisibles = mostrarPortalPostulante
+    ? NAV_ITEMS_POSTULANTE
+    : NAV_ITEMS.filter((item) => !soloExterno || !item.soloEquipoInterno);
   const rolPrincipal = obtenerRolFuncionalPrincipal(roles);
   const rolPrincipalLabel = rolPrincipal ? formatearNombreRol(rolPrincipal) : null;
   const nombreMostrar =
@@ -176,7 +215,10 @@ export function Topbar() {
         className="relative mx-auto flex h-full w-full max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6"
       >
         <div className="flex min-w-0 flex-1 items-center gap-5 lg:gap-7">
-          <Link href="/donantes" className="flex shrink-0 items-center gap-2.5">
+          <Link
+            href={mostrarPortalPostulante ? "/convocatorias-abiertas" : "/donantes"}
+            className="flex shrink-0 items-center gap-2.5"
+          >
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F97316] text-white shadow-xs">
               <TrendingUp className="h-5 w-5" />
             </span>
@@ -185,13 +227,17 @@ export function Topbar() {
                 ASCENSO
               </span>
               <span className="mt-0.5 inline-flex items-center rounded bg-[#F1F5F9] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#475569]">
-                Gestión de Becas
+                {mostrarPortalPostulante || enRutaPortalPostulante
+                  ? "Portal del Postulante"
+                  : "Gestión de Becas"}
               </span>
             </span>
           </Link>
 
           <nav
-            className="hidden min-w-0 items-center gap-1 overflow-hidden 2xl:flex"
+            className={`hidden min-w-0 items-center gap-1 overflow-hidden ${
+              mostrarPortalPostulante ? "md:flex" : "2xl:flex"
+            }`}
             aria-label="Navegación principal"
           >
             {navItemsVisibles.map((item) => {
@@ -226,7 +272,9 @@ export function Topbar() {
               <p className="flex items-center gap-1 truncate text-[11px] text-[#64748B]">
                 <ShieldCheck className="h-3 w-3 shrink-0 text-[#F97316]" />
                 <span className="truncate">
-                  {rolPrincipalLabel ?? "Sin rol asignado"} · {permissions.length} perm.
+                  {mostrarPortalPostulante
+                    ? "Postulante"
+                    : `${rolPrincipalLabel ?? "Sin rol asignado"} · ${permissions.length} perm.`}
                 </span>
               </p>
             </div>
@@ -237,7 +285,7 @@ export function Topbar() {
             onClick={manejarCerrarSesion}
             disabled={cerrandoSesion}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-60"
-            title="Cerrar sesión en Keycloak"
+            title="Cerrar sesión"
           >
             <LogOut className="h-3.5 w-3.5 text-[#475569]" />
             <span className="hidden md:inline">{cerrandoSesion ? "Saliendo..." : "Cerrar sesión"}</span>
@@ -246,7 +294,9 @@ export function Topbar() {
           <button
             type="button"
             onClick={() => setMenuMovilAbierto((prev) => !prev)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC] 2xl:hidden"
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC] ${
+              mostrarPortalPostulante ? "md:hidden" : "2xl:hidden"
+            }`}
             aria-label={menuMovilAbierto ? "Cerrar menú" : "Abrir menú"}
             aria-expanded={menuMovilAbierto}
           >
@@ -255,7 +305,11 @@ export function Topbar() {
         </div>
 
         {menuMovilAbierto && (
-          <div className="absolute right-4 top-[calc(100%+0.5rem)] z-50 w-[calc(100vw-2rem)] rounded-xl border border-[#E2E8F0] bg-white p-2 shadow-xl sm:right-6 sm:w-72 2xl:hidden">
+          <div
+            className={`absolute right-4 top-[calc(100%+0.5rem)] z-50 w-[calc(100vw-2rem)] rounded-xl border border-[#E2E8F0] bg-white p-2 shadow-xl sm:right-6 sm:w-72 ${
+              mostrarPortalPostulante ? "md:hidden" : "2xl:hidden"
+            }`}
+          >
             <nav className="flex flex-col gap-1" aria-label="Navegación principal">
               {navItemsVisibles.map((item) => {
                 const { href, label, icon: Icon } = item;
@@ -281,10 +335,13 @@ export function Topbar() {
             <div className="mt-2 border-t border-[#F1F5F9] px-2 pt-2 text-xs text-[#64748B] xl:hidden">
               <p className="font-semibold text-[#0F172A]">{nombreMostrar}</p>
               <p className="mt-0.5">
-                {rolesFuncionales.length > 0
-                  ? rolesFuncionales.map(formatearNombreRol).join(", ")
-                  : "Sin rol asignado"}{" "}
-                · {permissions.length} permisos
+                {mostrarPortalPostulante
+                  ? "Postulante"
+                  : `${
+                      rolesFuncionales.length > 0
+                        ? rolesFuncionales.map(formatearNombreRol).join(", ")
+                        : "Sin rol asignado"
+                    } · ${permissions.length} permisos`}
               </p>
             </div>
           </div>
