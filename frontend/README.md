@@ -57,5 +57,6 @@ Portal web institucional de Ascenso construido con **Next.js (App Router) + Reac
    docker compose --profile ms-prg up -d --build
    ```
 2. Cambia `MS_PRG_API_URL=http://localhost:8083` en `frontend/.env.local` y ejecuta `npm run dev`.
+3. Para MS-AUD (auditoría, historial y reportes) usa el perfil `ms-aud`: `docker compose --profile ms-aud up -d --build`. La API queda en `http://localhost:8084` (`MS_AUD_API_URL`) y aplica sus migraciones al arrancar.
 
 > **Nota sobre `ascenso-realm.json`:** La fuente compartida es `deploy/keycloak/ascenso-realm.json` (sin usuarios ni secretos). Para pruebas locales con `compose.yaml`, el cliente público `ascenso-web` también está sincronizado en `Apps/services/ms-becas/deploy/keycloak/ascenso-realm.json`.

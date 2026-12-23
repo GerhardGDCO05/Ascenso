@@ -21,6 +21,10 @@ public static class ConfiguracionSeguridad
         var authority = configuration["Keycloak:Authority"];
         var audience = configuration["Keycloak:Audience"];
 
+        // En Docker la API descarga las claves por el nombre interno del contenedor, pero
+        // Keycloak firma los tokens con la URL pública: Keycloak:Issuer permite indicarla.
+        var issuer = configuration["Keycloak:Issuer"];
+
         if (string.IsNullOrWhiteSpace(authority))
         {
             services
@@ -42,7 +46,7 @@ public static class ConfiguracionSeguridad
                     options.TokenValidationParameters = new TokenValidationParameters
                     {
                         ValidateIssuer = true,
-                        ValidIssuer = authority.Trim(),
+                        ValidIssuer = string.IsNullOrWhiteSpace(issuer) ? authority.Trim() : issuer.Trim(),
                         ValidateAudience = !string.IsNullOrWhiteSpace(audience),
                         ValidAudience = string.IsNullOrWhiteSpace(audience) ? null : audience.Trim(),
                         ValidateIssuerSigningKey = true,
