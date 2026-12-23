@@ -20,8 +20,9 @@ public sealed class HistorialEstadoPostulacion : EntidadInmutable
         EstadoPostulacion estadoNuevo,
         string motivo,
         Guid usuarioActorId,
+        Guid correlacionId,
         DateTimeOffset fechaCambioUtc)
-        : base(id, fechaCambioUtc, usuarioActorId, postulacionId)
+        : base(id, fechaCambioUtc, usuarioActorId, correlacionId)
     {
         PostulacionId = postulacionId;
         EstadoAnterior = estadoAnterior;
@@ -45,7 +46,8 @@ public sealed class HistorialEstadoPostulacion : EntidadInmutable
         EstadoPostulacion estadoNuevo,
         string motivo,
         Guid usuarioActorId,
-        DateTimeOffset fechaCambio)
+        DateTimeOffset fechaCambio,
+        Guid? correlacionId = null)
     {
         if (postulacionId == Guid.Empty)
         {
@@ -63,6 +65,9 @@ public sealed class HistorialEstadoPostulacion : EntidadInmutable
             throw new ArgumentException("El motivo del cambio de estado es obligatorio.", nameof(motivo));
         }
 
+        var correlacionEfectiva = correlacionId is { } id && id != Guid.Empty
+            ? id
+            : postulacionId;
         var fechaUtc = fechaCambio.ToUniversalTime();
 
         return new HistorialEstadoPostulacion(
@@ -72,6 +77,7 @@ public sealed class HistorialEstadoPostulacion : EntidadInmutable
             estadoNuevo,
             motivoLimpio,
             usuarioActorId,
+            correlacionEfectiva,
             fechaUtc);
     }
 }

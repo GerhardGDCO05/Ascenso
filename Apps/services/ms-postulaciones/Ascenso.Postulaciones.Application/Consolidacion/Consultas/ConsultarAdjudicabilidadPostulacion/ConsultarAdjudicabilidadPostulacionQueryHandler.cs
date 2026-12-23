@@ -1,5 +1,5 @@
 using Ascenso.Postulaciones.Application.Consolidacion.DTOs;
-using Ascenso.Postulaciones.Domain.Enums;
+using Ascenso.Postulaciones.Domain.Consolidacion.Servicios;
 using Ascenso.Postulaciones.Domain.Excepciones;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Domain.ListaEspera.Agregados;
@@ -37,8 +37,7 @@ public sealed class ConsultarAdjudicabilidadPostulacionQueryHandler
             ?? throw new ResultadoConsolidadoNoEncontradoException();
 
         EntradaListaEspera? entradaListaEspera = null;
-        if (resultado.EstadoConfirmacionRanking == EstadoRanking.Confirmado
-            && resultado.Clasificacion == ClasificacionRanking.ListaDeEspera)
+        if (EvaluadorAdjudicabilidad.RequiereConsultarListaEspera(resultado))
         {
             entradaListaEspera = await _entradaListaEsperaRepository
                 .ObtenerPorPostulacionAsync(query.PostulacionId, cancellationToken);
