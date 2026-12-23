@@ -1,5 +1,6 @@
 using Ascenso.Becas.Application.Desembolsos;
 using Ascenso.Becas.Application.Excepciones;
+using Ascenso.Becas.Application.IntegracionEventos;
 using Ascenso.Becas.Application.Otorgamiento.Dtos;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Domain.Desembolsos.Eventos;
@@ -75,8 +76,9 @@ public sealed class FinalizadorAceptacionOferta
             if (beca.Estado == EstadoBeca.Activa
                 && beca.Oferta.Estado == EstadoOferta.Aceptada)
             {
-                if (await _calendarios.ObtenerPorBecaYPeriodoAsync(beca.Id,
-                    beca.PeriodoVigenteActualId, token) is null)
+                if (intencion.Plan is not null
+                    && await _calendarios.ObtenerPorBecaYPeriodoAsync(beca.Id,
+                        beca.PeriodoVigenteActualId, token) is null)
                     throw new ConflictoOperacionException(
                         "La beca activa no tiene calendario confirmado.");
                 await _intenciones.EliminarEnTransaccionAsync(
@@ -97,8 +99,10 @@ public sealed class FinalizadorAceptacionOferta
                 beca.PeriodoVigenteActualId, token) is not null)
                 throw new ConflictoOperacionException(
                     "La beca ya tiene calendario de desembolsos para el periodo.");
-            var calendario = PlanificadorCalendarioInicial.CrearDesdePlan(
-                beca, intencion.Plan, intencion.Contexto);
+            var calendario = intencion.Plan is null
+                ? null
+                : PlanificadorCalendarioInicial.CrearDesdePlan(
+                    beca, intencion.Plan, intencion.Contexto);
 
             try
             {
@@ -129,14 +133,46 @@ public sealed class FinalizadorAceptacionOferta
             {
                 throw new ConflictoOperacionException(excepcion.Message);
             }
-            await _calendarios.AgregarAsync(calendario, token);
+            if (calendario is not null)
+                await _calendarios.AgregarAsync(calendario, token);
             foreach (var evento in beca.EventosDominio)
                 await _outbox.EncolarAsync(evento, beca.Version, token);
-            foreach (var cuota in calendario.Desembolsos)
-                await _outbox.EncolarAsync(new DesembolsoProgramadoEvento(
-                    beca.Id, calendario.Id, cuota.Id,
-                    intencion.Contexto.CorrelacionId, intencion.Contexto.Fecha),
-                    calendario.Version, token);
+            await _outbox.EncolarMensajeAsync(
+                FabricaEventosAuditoria.CrearDecision(
+                    tipoAccion: "ACTIVACION",
+                    entidadAfectada: "Beca",
+                    idEntidadAfectada: beca.Id,
+                    estadoAnterior: EstadoBeca.Otorgada.ACodigo(),
+                    estadoNuevo: EstadoBeca.Activa.ACodigo(),
+                    motivoJustificado: intencion.Contexto.Justificacion
+                        ?? "Aceptación formal de la oferta de beca por el postulante",
+                    becaId: beca.Id,
+                    programaBecaId: beca.ProgramaBecaId,
+                    postulanteEstudianteId: beca.PostulanteEstudianteId,
+                    contexto: intencion.Contexto,
+                    aggregateVersion: beca.Version,
+                    rolAutor: intencion.RolAutor,
+                    nombreAutor: intencion.NombreAutor,
+                    rolPorDefecto: "POSTULANTE",
+                    nombrePorDefecto: "Postulante"),
+                token);
+            await _outbox.EncolarMensajeAsync(
+                FabricaEventosAuditoria.CrearBecaActivada(
+                    becaId: beca.Id,
+                    programaBecaId: beca.ProgramaBecaId,
+                    periodoAcademicoId: beca.PeriodoVigenteActualId,
+                    postulanteEstudianteId: beca.PostulanteEstudianteId,
+                    contexto: intencion.Contexto,
+                    aggregateVersion: beca.Version),
+                token);
+            if (calendario is not null)
+            {
+                foreach (var cuota in calendario.Desembolsos)
+                    await _outbox.EncolarAsync(new DesembolsoProgramadoEvento(
+                        beca.Id, calendario.Id, cuota.Id,
+                        intencion.Contexto.CorrelacionId, intencion.Contexto.Fecha),
+                        calendario.Version, token);
+            }
             await _intenciones.EliminarEnTransaccionAsync(
                 intencion.OfertaId, token);
             await _unidad.GuardarCambiosAsync(token);

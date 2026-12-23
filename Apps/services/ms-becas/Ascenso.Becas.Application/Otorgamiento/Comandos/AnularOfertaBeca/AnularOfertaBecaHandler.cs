@@ -1,6 +1,7 @@
 using Ascenso.Becas.Application.Comun;
 using Ascenso.Becas.Application.Despacho;
 using Ascenso.Becas.Application.Excepciones;
+using Ascenso.Becas.Application.IntegracionEventos;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Application.Otorgamiento.Servicios;
 using Ascenso.Becas.Domain.Enums;
@@ -88,6 +89,24 @@ public sealed class AnularOfertaBecaHandler : ICommandHandler<AnularOfertaBecaCo
                 }
 
                 await EncolarEventosAsync(beca, token);
+                await _outbox.EncolarMensajeAsync(
+                    FabricaEventosAuditoria.CrearDecision(
+                        tipoAccion: "CIERRE_OFERTA",
+                        entidadAfectada: "OfertaBeca",
+                        idEntidadAfectada: command.OfertaId,
+                        estadoAnterior: EstadoBeca.Otorgada.ACodigo(),
+                        estadoNuevo: EstadoBeca.Revocada.ACodigo(),
+                        motivoJustificado: command.Justificacion,
+                        becaId: beca.Id,
+                        programaBecaId: beca.ProgramaBecaId,
+                        postulanteEstudianteId: beca.PostulanteEstudianteId,
+                        contexto: contexto,
+                        aggregateVersion: beca.Version,
+                        rolAutor: _contextoActual.RolAutor,
+                        nombreAutor: _contextoActual.NombreAutor,
+                        rolPorDefecto: "COORDINADOR_PROGRAMA",
+                        nombrePorDefecto: "Coordinación de Programa"),
+                    token);
                 await _unidadDeTrabajo.GuardarCambiosAsync(token);
             },
             cancellationToken);

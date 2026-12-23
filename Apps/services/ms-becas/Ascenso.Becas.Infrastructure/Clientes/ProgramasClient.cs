@@ -367,6 +367,12 @@ public sealed class ProgramasClient : IProgramasClient
             HttpCompletionOption.ResponseHeadersRead,
             cancellationToken);
 
+        if (respuesta.StatusCode is HttpStatusCode.Conflict
+            or HttpStatusCode.UnprocessableEntity)
+        {
+            throw await CrearRechazoAsync(respuesta, cancellationToken);
+        }
+
         if (!respuesta.IsSuccessStatusCode)
         {
             throw new HttpRequestException(

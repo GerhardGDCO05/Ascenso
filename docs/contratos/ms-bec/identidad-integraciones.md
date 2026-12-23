@@ -301,6 +301,7 @@ La misma oferta reutiliza la misma clave de idempotencia. Errores reconocidos:
 | Estado | `codigo`/`code` | Tratamiento |
 | :--- | :--- | :--- |
 | `409` | `SIN_CUPO_O_PRESUPUESTO` | Rechazo de reserva con `409`. |
+| `409` | `TRANSICION_ESTADO_RESERVA_INVALIDA` | Rechazo de negocio `409` al confirmar/activar/liberar una reserva expirada o ya cerrada. |
 | `422` | `CONVENIO_VENCIDO` | Rechazo de reserva con `422`. |
 | Timeout, error de red u otra respuesta no exitosa | — | `503 DEPENDENCIA_NO_DISPONIBLE`. |
 
@@ -341,10 +342,11 @@ suspensión y reanudación y reintenta con la misma clave; el código OTP nunca 
 guarda en esa intención. Confirmación y revocación requieren además acordar con
 MS-PLT cómo verificar un consumo OTP tras una caída sin reutilizar el código.
 
-## Validación pendiente de equipos
+## Validación de contratos con equipos (otorgamiento RF-15 / RF-16)
 
-| Equipo | Confirmación requerida | Estado |
+| Equipo | Contrato de otorgamiento | Estado |
 | :--- | :--- | :--- |
-| MS-PLT | Claims, formato de alcance, audiencia, evidencia 2FA y respuesta del periodo actual. | Pendiente |
-| MS-POS | Rutas/campos de adjudicabilidad y otorgamiento, idempotencia y errores 404/409/422. | Pendiente |
-| MS-PRG | Rutas/respuestas de condiciones y reserva, idempotencia, payload y errores 404/409/422. | Pendiente |
+| MS-PLT | `GET /internal/v1/periodos-academicos/actual` (`PeriodoAcademicoInternoDto` 1:1) y `service-account-ms-bec-internal` con `ascenso-permissions`. | Validado en `develop` (`RF-38` + overlay Keycloak) |
+| MS-POS | `GET /internal/v1/postulaciones/{id}/adjudicable`, `POST /internal/v1/postulaciones/{id}/otorgar` (`204`, `Idempotency-Key`) y scopes `postulaciones.internal.read/write`. | Validado en `develop` (PR `#115`) |
+| MS-PRG | `GET /internal/v1/programas/{id}/condiciones`, `POST /reservas`, `/confirmar`, `/activar` y `/liberar` (`Idempotency-Key`, PBAC `programas:leer` y `programas:asignar_cupos`). | Validado en `develop` (`contratos-internos-int3-msprg`) |
+| MS-AUD | `DecisionAuditable` (`Ascenso.Auditoria:DecisionAuditable`), `HechoReportable` (`Ascenso.Auditoria:HechoReportable`) y `HechoHistorialBecario`. | Publicado vía Outbox desde `MS-BEC` |
