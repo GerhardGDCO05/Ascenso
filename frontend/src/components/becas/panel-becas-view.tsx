@@ -1,3 +1,6 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   Archive,
@@ -9,15 +12,31 @@ import {
   FileCog,
   FileCheck2,
   History,
+  Loader2,
   PauseCircle,
+  RefreshCw,
   ShieldAlert,
 } from "lucide-react";
 import Link from "next/link";
+import {
+  AvisoPendienteContrato,
+  AvisoRolBeca,
+} from "@/components/becas/campos-beca";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { KpiCard } from "@/components/ui/kpi-card";
+import { ProblemAlert } from "@/components/ui/problem-alert";
+import { formatearFechaHora } from "@/lib/api/ms-becas/formatters";
+import {
+  esErrorConsultaPendiente,
+  esErrorServicioNoDisponible,
+  errorVisibleBeca,
+  textoVisibleBeca,
+} from "@/lib/api/ms-becas/http";
+import { obtenerPanelBecas } from "@/lib/api/ms-becas/panel.service";
+import type { PanelBecasDto } from "@/lib/api/ms-becas/types";
 
-const ACCESOS_PENDIENTES = [
+const ACCESOS_OPERATIVOS = [
   {
     href: "/becas/ofertas",
     titulo: "Ofertas de beca",
@@ -50,9 +69,9 @@ const ACCESOS_PENDIENTES = [
   },
   {
     href: "/becas/pausas",
-    titulo: "Pausas e historial",
-    descripcion: "Consulta cambios de estado y pausas de una beca.",
-    icono: History,
+    titulo: "Pausas y reactivaciones",
+    descripcion: "Gestiona solicitudes de pausa, evidencias y reactivación.",
+    icono: PauseCircle,
   },
   {
     href: "/becas/historial",
@@ -63,27 +82,73 @@ const ACCESOS_PENDIENTES = [
   {
     href: "/becas/reportes",
     titulo: "Reportes",
-    descripcion: "Prepara consultas de becas, desembolsos y renovaciones.",
+    descripcion: "Consulta reportes operativos y seguimiento académico.",
     icono: BarChart3,
   },
   {
     href: "/becas/configuracion",
     titulo: "Administración",
-    descripcion: "Consulta parámetros, reglas y estados de MS-BECA.",
+    descripcion: "Consulta parámetros, reglas y estados de las becas.",
     icono: FileCog,
   },
 ];
 
 export function PanelBecasView() {
+  const [panel, setPanel] = useState<PanelBecasDto | null>(null);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<unknown>(null);
+
+  const cargarPanel = useCallback(async () => {
+    setCargando(true);
+    setError(null);
+    try {
+      const data = await obtenerPanelBecas();
+      setPanel(data);
+    } catch (err) {
+      setPanel(null);
+      setError(errorVisibleBeca(err));
+    } finally {
+      setCargando(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void cargarPanel();
+  }, [cargarPanel]);
+
+  const consultaPendiente = esErrorConsultaPendiente(error);
+  const servicioNoDisponible = esErrorServicioNoDisponible(error);
+  const kpis = panel?.kpis;
+
+  const valorKpi = useCallback(
+    (valor: number | undefined) => {
+      if (cargando || consultaPendiente || typeof valor !== "number") return "—";
+      return String(valor);
+    },
+    [cargando, consultaPendiente],
+  );
+
+  const actividad = useMemo(
+    () => (Array.isArray(panel?.actividadReciente) ? panel.actividadReciente : []),
+    [panel],
+  );
+
+  const textoEstadoCabecera = useMemo(() => {
+    if (cargando) return "Consultando resumen de becas...";
+    if (panel) return "Resumen actualizado con información del servicio";
+    if (consultaPendiente) return "Datos operativos pendientes de conexión";
+    return "No fue posible actualizar el resumen";
+  }, [cargando, panel, consultaPendiente]);
+
   return (
     <div className="space-y-6">
       <section className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div>
           <div className="mb-2 flex items-center gap-2">
             <Badge variant="primary" dot>
-              MS-BECA
+              Gestión de becas
             </Badge>
-            <span className="text-xs text-[#64748B]">Gestión operativa</span>
+            <span className="text-xs text-[#64748B]">Otorgamiento y seguimiento</span>
           </div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
             Panel de Becas
@@ -95,53 +160,114 @@ export function PanelBecasView() {
         </div>
 
         <div className="flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs text-[#64748B] shadow-xs">
-          <Clock3 className="h-4 w-4 text-[#F97316]" />
-          <span>Datos operativos pendientes de conexión</span>
+          {cargando ? (
+            <Loader2 className="h-4 w-4 animate-spin text-[#F97316]" />
+          ) : panel ? (
+            <RefreshCw className="h-4 w-4 text-[#16A34A]" />
+          ) : (
+            <Clock3 className="h-4 w-4 text-[#F97316]" />
+          )}
+          <span>{textoEstadoCabecera}</span>
         </div>
       </section>
+
+      {Boolean(error) && consultaPendiente && (
+        <AvisoPendienteContrato
+          titulo={
+            servicioNoDisponible
+              ? "El resumen operativo no está disponible en este momento"
+              : "Resumen operativo pendiente de contrato"
+          }
+          descripcion={
+            servicioNoDisponible
+              ? "No se pudo conectar con el servicio de becas. Las consultas de detalle y las operaciones seguirán disponibles cuando el servicio responda; no se muestran cifras estimadas."
+              : "El servicio de becas aún no publica el resumen consolidado del panel. Las vistas de detalle y las operaciones por identificador ya están conectadas; mientras tanto no se muestran cifras ficticias."
+          }
+          onReintentar={() => void cargarPanel()}
+          reintentando={cargando}
+        />
+      )}
+
+      {Boolean(error) && !consultaPendiente && (
+        <ProblemAlert error={error} onDismiss={() => setError(null)} />
+      )}
+
+      {!error && panel && (
+        <AvisoRolBeca
+          mensaje={
+            panel.kpis.actualizadoEn
+              ? `Información actualizada al ${formatearFechaHora(panel.kpis.actualizadoEn)}.`
+              : "Información consolidada obtenida del servicio de becas."
+          }
+        />
+      )}
 
       <section aria-label="Resumen de becas" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <KpiCard
           label="Becas activas"
-          value="—"
+          value={valorKpi(kpis?.becasActivas)}
           accentColor="orange"
           icon={<ClipboardCheck className="h-5 w-5 text-[#F97316]" />}
-          footer={<span className="text-[#64748B]">Requiere consulta al API de MS-BECA</span>}
+          footer={
+            <span className="text-[#64748B]">
+              {panel ? "Becas vigentes en el servicio" : "Se habilitará con las consultas de becas"}
+            </span>
+          }
         />
         <KpiCard
           label="Por renovar"
-          value="—"
+          value={valorKpi(kpis?.porRenovar)}
           accentColor="blue"
           icon={<CalendarClock className="h-5 w-5 text-[#3B82F6]" />}
-          footer={<span className="text-[#64748B]">Información de próximos periodos</span>}
+          footer={
+            <span className="text-[#64748B]">
+              {panel ? "Renovaciones próximas" : "Información de próximos periodos"}
+            </span>
+          }
         />
         <KpiCard
           label="Desembolsos pendientes"
-          value="—"
+          value={valorKpi(kpis?.desembolsosPendientes)}
           accentColor="amber"
           icon={<CircleDollarSign className="h-5 w-5 text-[#F59E0B]" />}
-          footer={<span className="text-[#64748B]">Calendario aún no conectado</span>}
+          footer={
+            <span className="text-[#64748B]">
+              {panel ? "Cuotas pendientes de confirmación" : "Calendario aún no conectado"}
+            </span>
+          }
         />
         <KpiCard
           label="Becas pausadas"
-          value="—"
+          value={valorKpi(kpis?.becasPausadas)}
           accentColor="slate"
           icon={<PauseCircle className="h-5 w-5 text-[#0F172A]" />}
-          footer={<span className="text-[#64748B]">Historial pendiente de integración</span>}
+          footer={
+            <span className="text-[#64748B]">
+              {panel ? "Pausas y aplazamientos vigentes" : "Historial pendiente de integración"}
+            </span>
+          }
         />
         <KpiCard
           label="Próximas a vencer"
-          value="—"
+          value={valorKpi(kpis?.proximasAVencer)}
           accentColor="amber"
           icon={<CalendarClock className="h-5 w-5 text-[#F59E0B]" />}
-          footer={<span className="text-[#64748B]">Requiere seguimiento operativo</span>}
+          footer={
+            <span className="text-[#64748B]">
+              {panel ? "Requieren seguimiento operativo" : "Requiere seguimiento operativo"}
+            </span>
+          }
         />
         <KpiCard
           label="Alertas de integración"
-          value="—"
+          value={valorKpi(kpis?.alertasIntegracion)}
           accentColor="slate"
           icon={<ShieldAlert className="h-5 w-5 text-[#0F172A]" />}
-          footer={<span className="text-[#64748B]">Errores pendientes de consulta</span>}
+          footer={
+            <span className="text-[#64748B]">
+              {panel ? "Eventos que requieren atención" : "Errores pendientes de consulta"}
+            </span>
+          }
         />
       </section>
 
@@ -150,15 +276,15 @@ export function PanelBecasView() {
           <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
             <div>
               <h2 className="font-display text-lg font-semibold text-[#0F172A]">Accesos operativos</h2>
-              <p className="mt-0.5 text-xs text-[#64748B]">Procesos principales de MS-BECA</p>
+              <p className="mt-0.5 text-xs text-[#64748B]">Procesos principales de becas</p>
             </div>
-            <Badge variant="neutral">En preparación</Badge>
+            <Badge variant="info">Módulos integrados</Badge>
           </div>
 
           <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
-            {ACCESOS_PENDIENTES.map(({ href, titulo, descripcion, icono: Icon }) => (
+            {ACCESOS_OPERATIVOS.map(({ href, titulo, descripcion, icono: Icon }) => (
               <Link
-                key={titulo}
+                key={href}
                 href={href}
                 className="group rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4 transition-colors hover:border-[#FED7AA] hover:bg-[#FFF7ED]"
               >
@@ -166,7 +292,7 @@ export function PanelBecasView() {
                   <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-[#F97316] shadow-xs">
                     <Icon className="h-4 w-4" />
                   </span>
-                  <Badge variant="neutral">Próximamente</Badge>
+                  <Badge variant="success">Disponible</Badge>
                 </div>
                 <h3 className="mt-4 text-sm font-semibold text-[#0F172A]">{titulo}</h3>
                 <p className="mt-1 text-xs leading-5 text-[#64748B]">{descripcion}</p>
@@ -182,35 +308,77 @@ export function PanelBecasView() {
         <div className="rounded-xl border border-[#E2E8F0] bg-white shadow-xs">
           <div className="border-b border-[#E2E8F0] px-5 py-4">
             <h2 className="font-display text-lg font-semibold text-[#0F172A]">Actividad reciente</h2>
-            <p className="mt-0.5 text-xs text-[#64748B]">Eventos registrados por MS-BECA</p>
+            <p className="mt-0.5 text-xs text-[#64748B]">Eventos registrados en las becas</p>
           </div>
           <div className="p-4">
-            <EmptyState
-              icon={<FileCheck2 className="h-5 w-5" />}
-              title="Todavía no hay actividad para mostrar"
-              description="Esta sección se poblará cuando el panel esté conectado con los eventos y consultas de MS-BECA."
-            />
+            {cargando ? (
+              <div className="space-y-2">
+                <div className="h-14 animate-pulse rounded-lg bg-[#F1F5F9]" />
+                <div className="h-14 animate-pulse rounded-lg bg-[#F1F5F9]" />
+              </div>
+            ) : actividad.length > 0 ? (
+              <ul className="space-y-2">
+                {actividad.slice(0, 6).map((evento) => (
+                  <li
+                    key={evento.historialId}
+                    className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#0F172A]">
+                        {textoVisibleBeca(evento.tipoEvento)}
+                      </span>
+                      <span className="shrink-0 text-[11px] text-[#64748B]">
+                        {formatearFechaHora(evento.fecha)}
+                      </span>
+                    </div>
+                    <p className="mt-1 leading-5 text-[#475569]">
+                      {textoVisibleBeca(evento.descripcion)}
+                    </p>
+                    {(evento.codigoBeca || evento.actor) && (
+                      <p className="mt-1 text-[11px] text-[#64748B]">
+                        {[evento.codigoBeca, textoVisibleBeca(evento.actor)]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState
+                icon={<FileCheck2 className="h-5 w-5" />}
+                title="Todavía no hay actividad para mostrar"
+                description={
+                  panel
+                    ? "El servicio no reportó eventos recientes de becas."
+                    : "Esta sección se poblará cuando el panel esté conectado con los eventos y consultas de becas."
+                }
+              />
+            )}
           </div>
         </div>
       </section>
 
-      <section className="flex items-start gap-3 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3.5">
-        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#D97706]" />
-        <div>
-          <h2 className="text-sm font-semibold text-[#92400E]">Panel visual inicial</h2>
-          <p className="mt-1 text-xs leading-5 text-[#A16207]">
-            La vista ya respeta el diseño institucional, pero no muestra datos ficticios. Las cifras y
-            acciones se habilitarán al conectar los contratos reales de MS-BECA y sus dependencias.
-          </p>
-          <Link
-            href="/programas"
-            className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#B45309] underline underline-offset-2"
-          >
-            Ir a módulos disponibles
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-      </section>
+      {!panel && (
+        <section className="flex items-start gap-3 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3.5">
+          <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#D97706]" />
+          <div>
+            <h2 className="text-sm font-semibold text-[#92400E]">Panel visual sin datos ficticios</h2>
+            <p className="mt-1 text-xs leading-5 text-[#A16207]">
+              Las vistas de otorgamiento, desembolsos, renovaciones, pausas, historial y seguimiento
+              académico ya consultan el servicio de becas por identificador. Las cifras consolidadas
+              se habilitarán cuando el servicio publique el resumen del panel.
+            </p>
+            <Link
+              href="/becas/otorgadas"
+              className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#B45309] underline underline-offset-2"
+            >
+              Consultar una beca por identificador
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

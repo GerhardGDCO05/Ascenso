@@ -33,7 +33,7 @@ internal sealed class CostoMatriculaReferenciaConfiguracion : IEntityTypeConfigu
 
         builder.Property(costo => costo.PeriodoAcademicoId)
             .HasColumnName("periodo_academico_id")
-            .HasMaxLength(20)
+            .HasMaxLength(36)
             .IsRequired();
 
         builder.Property(costo => costo.NumeroVersion)

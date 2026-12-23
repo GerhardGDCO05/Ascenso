@@ -1,6 +1,5 @@
-import { BecaSectionView } from "@/components/becas/beca-section-view";
-import { configuracionesBecas } from "@/components/becas/beca-section-configs";
+import { OfertasView } from "@/components/becas/ofertas-view";
 
 export default function OfertasBecasPage() {
-  return <BecaSectionView config={configuracionesBecas.ofertas} />;
+  return <OfertasView />;
 }

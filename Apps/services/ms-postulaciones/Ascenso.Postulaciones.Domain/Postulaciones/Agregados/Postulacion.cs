@@ -17,6 +17,10 @@ public sealed class Postulacion : AggregateRoot
 {
     public const int LongitudMinimaJustificacionReapertura = 10;
     public const int LongitudMaximaMotivoRetiro = 500;
+    public const int LongitudMaximaClaveIdempotencia = 128;
+
+    private const string PrefijoMotivoOtorgamiento = "Otorgamiento confirmado por MS-BEC [Idempotency-Key: ";
+    private const string SufijoMotivoOtorgamiento = "]";
 
     private static readonly TimeSpan _desfaseUtcMenosCuatro = TimeSpan.FromHours(-4);
     private readonly List<DocumentoPostulacion> _documentos = [];
@@ -441,6 +445,96 @@ public sealed class Postulacion : AggregateRoot
                 ahoraUtc));
     }
 
+    /// <summary>
+    /// Transiciona la postulación desde <see cref="EstadoPostulacion.EnEvaluacion"/> al estado
+    /// terminal <see cref="EstadoPostulacion.Otorgada"/> al confirmarse la emisión de una oferta
+    /// en <c>MS-BEC</c> (RF-15 / Tabla 3.1). Retorna <c>true</c> si aplicó la transición o
+    /// <c>false</c> si ya estaba otorgada con exactamente la misma clave de idempotencia.
+    /// </summary>
+    public bool Otorgar(
+        Guid usuarioActorId,
+        Guid correlacionId,
+        string claveIdempotencia,
+        DateTimeOffset fechaActual)
+    {
+        if (usuarioActorId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del usuario actor es obligatorio.", nameof(usuarioActorId));
+        }
+
+        if (correlacionId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador de correlación es obligatorio.", nameof(correlacionId));
+        }
+
+        if (fechaActual == default)
+        {
+            throw new ArgumentException("La fecha actual de operación es obligatoria.", nameof(fechaActual));
+        }
+
+        var claveNormalizada = claveIdempotencia?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(claveNormalizada)
+            || claveNormalizada.Length > LongitudMaximaClaveIdempotencia)
+        {
+            throw new ArgumentException(
+                $"La clave de idempotencia es obligatoria y no puede superar los {LongitudMaximaClaveIdempotencia} caracteres.",
+                nameof(claveIdempotencia));
+        }
+
+        var motivoEsperado = FormatearMotivoOtorgamiento(claveNormalizada);
+
+        if (Estado == EstadoPostulacion.Otorgada)
+        {
+            var coincideClave = _historialEstados.Any(h =>
+                h.EstadoNuevo == EstadoPostulacion.Otorgada
+                && string.Equals(h.Motivo, motivoEsperado, StringComparison.Ordinal));
+
+            if (coincideClave)
+            {
+                return false;
+            }
+
+            throw new PostulacionYaOtorgadaException();
+        }
+
+        if (Estado != EstadoPostulacion.EnEvaluacion)
+        {
+            throw new TransicionPostulacionInvalidaException(
+                "Solo es posible otorgar una postulación que se encuentre en estado EN_EVALUACION.");
+        }
+
+        var fechaUtc = fechaActual.ToUniversalTime();
+        Estado = EstadoPostulacion.Otorgada;
+
+        _historialEstados.Add(
+            HistorialEstadoPostulacion.Crear(
+                Id,
+                EstadoPostulacion.EnEvaluacion,
+                EstadoPostulacion.Otorgada,
+                motivoEsperado,
+                usuarioActorId,
+                fechaUtc,
+                correlacionId));
+
+        ActualizarAuditoria(usuarioActorId, fechaUtc);
+
+        RegistrarEventoDominio(
+            new PostulacionOtorgadaEvento(
+                Id,
+                CodigoPostulacion,
+                PostulanteId,
+                ConvocatoriaId,
+                ProgramaBecaId,
+                PeriodoAcademicoId,
+                usuarioActorId,
+                correlacionId,
+                claveNormalizada,
+                Version,
+                fechaUtc));
+
+        return true;
+    }
+
     public DocumentoPostulacion AprobarDocumento(
         Guid documentoRequeridoId,
         Guid coordinadorId,
@@ -684,6 +778,9 @@ public sealed class Postulacion : AggregateRoot
         => _documentos.SingleOrDefault(d => d.DocumentoRequeridoId == documentoRequeridoId)
             ?? throw new DocumentoSoporteNoEncontradoException(
                 "El documento solicitado no existe en la postulación.");
+
+    private static string FormatearMotivoOtorgamiento(string claveNormalizada)
+        => $"{PrefijoMotivoOtorgamiento}{claveNormalizada}{SufijoMotivoOtorgamiento}";
 
     private static string GenerarCodigoPostulacion(Guid postulacionId, DateTimeOffset fechaUtc)
     {
