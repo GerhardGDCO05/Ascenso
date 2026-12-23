@@ -12,6 +12,19 @@ export type EstadoAsignacionEvaluacion =
   | "EN_PROGRESO"
   | "COMPLETADA"
   | "REASIGNADA_POR_CONFLICTO";
+export type EstadoEvaluacion =
+  | "BORRADOR"
+  | "ENVIADA_DEFINITIVA"
+  | "INVALIDADA_POR_CONFLICTO";
+
+// --------------------------- Paginación MS-POS ---------------------------
+
+export interface PaginaPosDto<T> {
+  items: T[];
+  pagina: number;
+  tamano: number;
+  total: number;
+}
 
 // --------------------------- RF-07: Rúbricas ---------------------------
 
@@ -156,6 +169,104 @@ export interface ExcepcionEvaluadorUnicoDto {
 
 export interface AutorizarExcepcionEvaluadorUnicoRequest {
   justificacion: string;
+}
+
+export interface MiAsignacionDto {
+  asignacionEvaluacionId: string;
+  postulacionId: string;
+  convocatoriaId: string;
+  estado: EstadoAsignacionEvaluacion | string;
+  fechaAsignacion: string;
+  fechaLimiteEvaluacion: string;
+  rubricaEvaluacionId: string | null;
+}
+
+// --------------------------- RF-08: Evaluaciones ---------------------------
+
+export interface CalificacionCriterioDto {
+  id: string;
+  criterioEvaluacionId: string;
+  puntajeAsignado: number;
+  comentario: string | null;
+}
+
+export interface EvaluacionDto {
+  id: string;
+  asignacionEvaluacionId: string;
+  postulacionId: string;
+  convocatoriaId: string;
+  rubricaEvaluacionId: string;
+  estado: EstadoEvaluacion | string;
+  fechaInicio: string;
+  fechaEnvio: string | null;
+  puntajeTotalPonderado: number | null;
+  comentariosGenerales: string | null;
+  calificaciones: CalificacionCriterioDto[];
+  version: number;
+}
+
+export interface ResumenMiEvaluacionDto {
+  evaluacionId: string;
+  asignacionEvaluacionId: string;
+  postulacionId: string;
+  convocatoriaId: string;
+  rubricaEvaluacionId: string;
+  estado: EstadoEvaluacion | string;
+  fechaInicio: string;
+  fechaEnvio: string | null;
+  puntajeTotalPonderado: number | null;
+  cantidadCriteriosCalificados: number;
+  version: number;
+}
+
+export interface EvaluacionSupervisionDto {
+  id: string;
+  asignacionEvaluacionId: string;
+  postulacionId: string;
+  convocatoriaId: string;
+  rubricaEvaluacionId: string;
+  evaluadorId: string;
+  estado: EstadoEvaluacion | string;
+  fechaInicio: string;
+  fechaEnvio: string | null;
+  puntajeTotalPonderado: number | null;
+  comentariosGenerales: string | null;
+  motivoInvalidacion: string | null;
+  calificaciones: CalificacionCriterioDto[];
+  version: number;
+}
+
+export interface EvaluacionesPostulacionDto {
+  postulacionId: string;
+  evaluaciones: EvaluacionSupervisionDto[];
+}
+
+export interface EvaluacionCoevaluadorDto {
+  evaluacionId: string;
+  rubricaEvaluacionId: string;
+  estado: EstadoEvaluacion | string;
+  fechaEnvio: string;
+  puntajeTotalPonderado: number;
+  comentariosGenerales: string | null;
+  calificaciones: CalificacionCriterioDto[];
+}
+
+export interface EvaluacionesCoevaluadoresPostulacionDto {
+  postulacionId: string;
+  convocatoriaId: string;
+  fechaCierreRevision: string;
+  evaluaciones: EvaluacionCoevaluadorDto[];
+}
+
+export interface CalificacionCriterioRequest {
+  criterioEvaluacionId: string;
+  puntajeAsignado: number;
+  comentario?: string | null;
+}
+
+export interface GuardarBorradorEvaluacionRequest {
+  calificaciones: CalificacionCriterioRequest[];
+  comentariosGenerales?: string | null;
 }
 
 // --------------------------- Auxiliares de selectores ---------------------------
