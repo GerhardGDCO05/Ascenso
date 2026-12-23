@@ -12,6 +12,7 @@ const HEADERS_SOLICITUD_PERMITIDOS = [
   "idempotency-key",
   "if-match",
   "x-correlation-id",
+  "x-autorizacion-otp-id",
 ];
 
 type RouteContext = {

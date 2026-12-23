@@ -413,6 +413,22 @@
       }
     },
     {
+      "name": "postulaciones.internal.read",
+      "protocol": "openid-connect",
+      "attributes": {
+        "display.on.consent.screen": "false",
+        "include.in.token.scope": "true"
+      }
+    },
+    {
+      "name": "postulaciones.internal.write",
+      "protocol": "openid-connect",
+      "attributes": {
+        "display.on.consent.screen": "false",
+        "include.in.token.scope": "true"
+      }
+    },
+    {
       "name": "ascenso-permissions",
       "protocol": "openid-connect",
       "attributes": {
@@ -544,6 +560,8 @@
       "serviceAccountsEnabled": true,
       "defaultClientScopes": [
         "becas.internal.read",
+        "postulaciones.internal.read",
+        "postulaciones.internal.write",
         "ascenso-permissions"
       ],
       "protocolMappers": [

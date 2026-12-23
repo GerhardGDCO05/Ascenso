@@ -33,7 +33,7 @@ internal sealed class AsignacionFondoProgramaConfiguracion : IEntityTypeConfigur
 
         builder.Property(asignacion => asignacion.PeriodoAcademicoId)
             .HasColumnName("periodo_academico_id")
-            .HasMaxLength(30)
+            .HasMaxLength(36)
             .IsRequired();
 
         builder.Property(asignacion => asignacion.MontoAsignado)

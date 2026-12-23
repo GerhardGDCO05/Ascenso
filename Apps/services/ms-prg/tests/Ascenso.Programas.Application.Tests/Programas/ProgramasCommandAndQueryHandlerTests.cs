@@ -1,3 +1,5 @@
+using Ascenso.Contratos.Auditoria;
+using Ascenso.Programas.Application.Auditoria.Abstracciones;
 using Ascenso.Programas.Application.Donantes.Abstracciones;
 using Ascenso.Programas.Application.Programas.Comandos.AsignarPresupuestoDonantes;
 using Ascenso.Programas.Application.Programas.Comandos.CerrarPeriodoPrograma;
@@ -452,5 +454,103 @@ public sealed class ProgramasCommandAndQueryHandlerTests
 
         movimientos.TotalRegistros.Should().Be(1);
         movimientos.Items.Single().TipoMovimiento.Should().Be("CIERRE_PERIODO");
+    }
+
+    [Fact]
+    public async Task Debe_PublicarHechosReportablesYPresupuestoAsignado_Cuando_PeriodoAcademicoEsGuidValido()
+    {
+        var programa = CrearProgramaConSaldo(0.00m);
+        var donante = CrearDonanteConSaldo(40000.00m);
+        var periodoGuid = Guid.Parse("01950000-0000-7000-8000-000000000901");
+        var auditoriaLogger = Substitute.For<IAuditoriaIntegracionLogger>();
+        var hechosPublicados = new List<EventoIntegracion<HechoReportable>>();
+
+        _programaRepository.ObtenerPorIdAsync(programa.Id, Arg.Any<CancellationToken>())
+            .Returns(programa);
+        _donanteRepository.ObtenerPorIdAsync(donante.Id, Arg.Any<CancellationToken>())
+            .Returns(donante);
+        _eventPublisher
+            .When(p => p.PublicarAsync(Arg.Any<EventoIntegracion<HechoReportable>>(), Arg.Any<CancellationToken>()))
+            .Do(call => hechosPublicados.Add(call.Arg<EventoIntegracion<HechoReportable>>()));
+
+        var asignarHandler = new AsignarPresupuestoDonantesCommandHandler(
+            _programaRepository,
+            _donanteRepository,
+            _unitOfWork,
+            _eventPublisher,
+            new AsignarPresupuestoDonantesCommandValidator(),
+            auditoriaLogger);
+
+        var detalle = await asignarHandler.HandleAsync(new AsignarPresupuestoDonantesCommand(
+            programa.Id,
+            [new ItemAsignacionDonanteCommand(donante.Id, periodoGuid.ToString("D"), 12000.00m)],
+            _actorId));
+
+        detalle.PresupuestoTotalAsignado.Should().Be(12000.00m);
+        await _eventPublisher.Received(1)
+            .PublicarAsync(Arg.Any<PresupuestoProgramaAsignado>(), Arg.Any<CancellationToken>());
+
+        hechosPublicados.Should().HaveCount(2);
+        hechosPublicados.Select(h => h.EventId).Should().OnlyHaveUniqueItems();
+        hechosPublicados.Should().AllSatisfy(h =>
+        {
+            h.EventId.Should().NotBe(Guid.Empty);
+            h.CorrelationId.Should().NotBe(Guid.Empty);
+            h.Producer.Should().Be("ms-prg");
+            h.AggregateId.Should().Be(programa.Id);
+            h.AggregateVersion.Should().Be(1);
+            h.Payload.ProgramaBecaId.Should().Be(programa.Id);
+            h.Payload.PeriodoAcademicoId.Should().Be(periodoGuid);
+            h.Payload.Monto.Should().Be(12000.00m);
+            h.Payload.Moneda.Should().Be("USD");
+        });
+
+        hechosPublicados.Should().ContainSingle(h =>
+            h.Payload.TipoHecho == TiposHechoReportableProgramas.PresupuestoAsignado
+            && h.Payload.DonanteId == null);
+
+        hechosPublicados.Should().ContainSingle(h =>
+            h.Payload.TipoHecho == TiposHechoReportableProgramas.FondoDonanteAsignado
+            && h.Payload.DonanteId == donante.Id);
+
+        auditoriaLogger.DidNotReceiveWithAnyArgs()
+            .AdvertirPeriodoAcademicoNoEsGuid(default, default, default!);
+    }
+
+    [Fact]
+    public async Task Debe_OmitirHechosReportablesYRegistrarAdvertencia_Cuando_PeriodoAcademicoEsCodigoTextualLegacy()
+    {
+        var programa = CrearProgramaConSaldo(0.00m);
+        var donante = CrearDonanteConSaldo(40000.00m);
+        var auditoriaLogger = Substitute.For<IAuditoriaIntegracionLogger>();
+
+        _programaRepository.ObtenerPorIdAsync(programa.Id, Arg.Any<CancellationToken>())
+            .Returns(programa);
+        _donanteRepository.ObtenerPorIdAsync(donante.Id, Arg.Any<CancellationToken>())
+            .Returns(donante);
+
+        var asignarHandler = new AsignarPresupuestoDonantesCommandHandler(
+            _programaRepository,
+            _donanteRepository,
+            _unitOfWork,
+            _eventPublisher,
+            new AsignarPresupuestoDonantesCommandValidator(),
+            auditoriaLogger);
+
+        var detalle = await asignarHandler.HandleAsync(new AsignarPresupuestoDonantesCommand(
+            programa.Id,
+            [new ItemAsignacionDonanteCommand(donante.Id, "2026-1", 12000.00m)],
+            _actorId));
+
+        detalle.PresupuestoTotalAsignado.Should().Be(12000.00m);
+        var asignacionId = detalle.AsignacionesFondo.Single().Id;
+
+        await _eventPublisher.Received(1)
+            .PublicarAsync(Arg.Any<PresupuestoProgramaAsignado>(), Arg.Any<CancellationToken>());
+        await _eventPublisher.DidNotReceive()
+            .PublicarAsync(Arg.Any<EventoIntegracion<HechoReportable>>(), Arg.Any<CancellationToken>());
+
+        auditoriaLogger.Received(1)
+            .AdvertirPeriodoAcademicoNoEsGuid(programa.Id, asignacionId, "2026-1");
     }
 }

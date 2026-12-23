@@ -1,0 +1,89 @@
+# Firebase Storage Emulator (Desarrollo Local sin Plan Blaze)
+
+Guía para levantar almacenamiento real de PDFs en local sin tarjeta de facturación ni plan Blaze. Compatible con el SDK modular ya configurado en `frontend/`.
+
+## Requisitos previos
+- Node.js instalado (`npx` / `npx.cmd`).
+- Java 11 o superior en el `PATH` (obligatorio para que el emulador compile `storage.rules`). Verificar con `java -version`.
+
+## Paso 1: Crear configuración local del emulador (UTF-8 sin BOM)
+Crear la carpeta `.local/firebase-emulator/` (ignorada por Git) con los siguientes dos archivos guardados en UTF-8 **sin BOM**:
+
+### `.local/firebase-emulator/firebase.json`
+```json
+{
+  "storage": {
+    "rules": "storage.rules"
+  },
+  "emulators": {
+    "storage": {
+      "host": "127.0.0.1",
+      "port": 9199
+    },
+    "ui": {
+      "enabled": true,
+      "host": "127.0.0.1",
+      "port": 4000
+    }
+  }
+}
+```
+
+### `.local/firebase-emulator/storage.rules`
+```javascript
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read: if true;
+      allow write: if request.resource.size < 10 * 1024 * 1024
+                   && request.resource.contentType == 'application/pdf';
+    }
+  }
+}
+```
+
+> Nota para agentes en Windows: no usar `Set-Content -Encoding UTF8` en PowerShell 5.1 porque inserta un BOM UTF-8 y hace fallar las reglas con `403 Storage Emulator has no loaded ruleset`. Escribir siempre con UTF-8 sin BOM:
+> `[System.IO.File]::WriteAllText($rutaAbsoluta, $contenido, (New-Object System.Text.UTF8Encoding $false))`
+
+## Paso 2: Variables de entorno en `frontend/.env.local`
+Configurar las variables de Firebase (pedir valores del proyecto `ascenso-dev-6def3` al equipo o usar valores dummy para pruebas puramente locales) y habilitar el host del emulador:
+
+```env
+NEXT_PUBLIC_FIREBASE_API_KEY=<api-key>
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=ascenso-dev-6def3.firebaseapp.com
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=ascenso-dev-6def3
+NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=ascenso-dev-6def3.firebasestorage.app
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=<sender-id>
+NEXT_PUBLIC_FIREBASE_APP_ID=<app-id>
+NEXT_PUBLIC_FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9199
+```
+
+Si `ms-prg` corre en Docker (`docker compose --profile ms-prg up -d`), asegurarse de apuntar al puerto publicado por Docker:
+```env
+MS_PRG_API_URL=[http://127.0.0.1:8083](http://127.0.0.1:8083)
+```
+
+## Paso 3: Levantar el emulador
+En una terminal dedicada:
+
+- **Windows (PowerShell):**
+  ```powershell
+  cd .local/firebase-emulator
+  npx.cmd --yes firebase-tools emulators:start --only storage --project ascenso-dev-6def3
+  ```
+- **macOS / Linux:**
+  ```bash
+  cd .local/firebase-emulator
+  npx --yes firebase-tools emulators:start --only storage --project ascenso-dev-6def3
+  ```
+
+## Paso 4: Verificación rápida
+1. Comprobar que el puerto `9199` responde sin error `403`:
+   - PowerShell: `Invoke-RestMethod "http://127.0.0.1:9199/v0/b/ascenso-dev-6def3.firebasestorage.app/o"`
+   - macOS / Linux: `curl http://127.0.0.1:9199/v0/b/ascenso-dev-6def3.firebasestorage.app/o`
+2. Abrir la UI local en `http://localhost:4000/storage` y cambiar el selector superior de bucket a `ascenso-dev-6def3.firebasestorage.app` (por defecto la UI abre `.appspot.com`). El aviso de Realtime Database inactivo es normal.
+3. Reiniciar `npm --prefix frontend run dev` (o `npm.cmd` en Windows) para cargar `.env.local` y probar una subida de PDF en `/universidades` o `/donantes`.
+
+## Para cambiar a Firebase Cloud (producción / demo con Blaze)
+Eliminar o comentar `NEXT_PUBLIC_FIREBASE_STORAGE_EMULATOR_HOST` en `frontend/.env.local` y reiniciar Next.js. No requiere cambios de código.

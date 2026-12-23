@@ -390,8 +390,8 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("PeriodoAcademicoId")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)")
                         .HasColumnName("periodo_academico_id");
 
                     b.Property<string>("UrlComprobanteFirebase")
@@ -636,8 +636,8 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("PeriodoAcademicoId")
                         .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)")
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)")
                         .HasColumnName("periodo_academico_id");
 
                     b.Property<Guid>("ProgramaBecaId")
@@ -1142,8 +1142,8 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("PeriodoAcademicoId")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)")
                         .HasColumnName("periodo_academico_id");
 
                     b.Property<Guid>("UsuarioCreacionId")

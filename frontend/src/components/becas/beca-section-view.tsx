@@ -59,7 +59,7 @@ export function BecaSectionView({ config }: BecaSectionViewProps) {
             <Badge variant="primary" dot>
               {config.label}
             </Badge>
-            <span className="text-xs text-[#64748B]">MS-BECA</span>
+            <span className="text-xs text-[#64748B]">Gestión de becas</span>
           </div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
             {config.title}
@@ -72,7 +72,7 @@ export function BecaSectionView({ config }: BecaSectionViewProps) {
             type="button"
             disabled
             className="inline-flex h-10 shrink-0 cursor-not-allowed items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-4 text-sm font-semibold text-[#94A3B8]"
-            title="Disponible cuando el contrato de MS-BECA esté conectado"
+            title="Disponible cuando se conecten las consultas de becas"
           >
             <ArrowRight className="h-4 w-4" />
             {config.actionLabel}
@@ -98,7 +98,7 @@ export function BecaSectionView({ config }: BecaSectionViewProps) {
           <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
             <div>
               <h2 className="font-display text-lg font-semibold text-[#0F172A]">Registros</h2>
-              <p className="mt-0.5 text-xs text-[#64748B]">Consulta y filtra información de MS-BECA</p>
+              <p className="mt-0.5 text-xs text-[#64748B]">Consulta y filtra información de becas</p>
             </div>
             <Badge variant={config.statusVariant ?? "neutral"}>{config.status}</Badge>
           </div>
