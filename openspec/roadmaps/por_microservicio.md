@@ -88,7 +88,7 @@
 
 *Auditoría inmutable, historial unificado y reportería institucional.*
 
-- [ ] **RF-18**: Historial de becas por persona
+- [x] **RF-18**: Historial de becas por persona (E2E real `MS-BEC → RabbitMQ → MS-AUD` verificado, `cerrar-rf18-historial-persona-int3`, 2026-12-23)
 - [ ] **RF-23**: Reporte de estado financiero por programa
 - [x] **RF-28**: Historial completo y consolidado del becario
   - [x] HU-28A: Consulta personal del historial de beca (2026-12-20)
