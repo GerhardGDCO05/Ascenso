@@ -23,7 +23,9 @@ public static class AsignacionMapeador
             asignacion.Version);
     }
 
-    public static MiAsignacionDto AMiAsignacionDto(this AsignacionEvaluacion asignacion)
+    public static MiAsignacionDto AMiAsignacionDto(
+        this AsignacionEvaluacion asignacion,
+        Guid? rubricaEvaluacionId = null)
     {
         ArgumentNullException.ThrowIfNull(asignacion);
 
@@ -33,7 +35,8 @@ public static class AsignacionMapeador
             asignacion.ConvocatoriaId,
             asignacion.Estado.ACodigo(),
             asignacion.FechaAsignacion,
-            asignacion.FechaLimiteEvaluacion);
+            asignacion.FechaLimiteEvaluacion,
+            rubricaEvaluacionId);
     }
 
     public static CargaEvaluadorDto ACargaDto(this MiembroComite miembro, int asignacionesAbiertas)

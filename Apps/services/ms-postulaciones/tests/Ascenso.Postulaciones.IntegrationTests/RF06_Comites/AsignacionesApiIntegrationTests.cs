@@ -13,6 +13,7 @@ using Ascenso.Postulaciones.Domain.Excepciones;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Domain.Interfaces.Contratos;
 using Ascenso.Postulaciones.Domain.Postulaciones.Agregados;
+using Ascenso.Postulaciones.Domain.Rubricas.Agregados;
 using Ascenso.Postulaciones.IntegrationTests.Compartido;
 using FluentAssertions;
 using NSubstitute;
@@ -286,11 +287,11 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
         carga[1].AsignacionesAbiertas.Should().Be(2);
     }
 
-    // HU 6.2 (RF-06 / RN-PLT-02): Mis asignaciones devuelve solo datos del evaluador autenticado y cumple evaluación ciega.
+    // HU 6.2 (RF-06 / RF-08 / RN-PLT-02): Mis asignaciones devuelve solo datos del evaluador autenticado, resuelve rubricaEvaluacionId y cumple evaluación ciega.
     [Fact]
     public async Task ObtenerMisAsignacionesHttp_ComoMiembroComite_Retorna200ConEvaluacionCiegaSinCamposSensibles()
     {
-        // Arrange (Stub con asignación del evaluador del token)
+        // Arrange (Stubs con asignación del evaluador del token, comité y rúbrica asociada)
         var coordinadorId = UuidV7.Nuevo();
         var evaluadorId = UuidV7.Nuevo();
         var postulacionId = UuidV7.Nuevo();
@@ -300,6 +301,12 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
             "Comité Evaluación Ciega",
             evaluadorId,
             _fechaBaseUtc.AddHours(-1),
+            coordinadorId);
+        var rubrica = RubricaEvaluacion.Crear(
+            comite.ProgramaBecaId,
+            comite.ConvocatoriaId,
+            "Rúbrica Evaluación Ciega",
+            _fechaBaseUtc.AddHours(-2),
             coordinadorId);
         var asignacion = AsignacionEvaluacion.Crear(
             comite,
@@ -318,8 +325,22 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
                 Arg.Any<CancellationToken>())
             .Returns(new PaginaResultado<AsignacionEvaluacion>([asignacion], 1));
 
-        using var fabrica = _fabricaBase.ConConfiguracion(
-            servicios => PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoAsignaciones));
+        var repoComites = Substitute.For<IComiteEvaluadorRepository>();
+        repoComites.ObtenerPorIdAsync(comite.Id, Arg.Any<CancellationToken>()).Returns(comite);
+
+        var repoRubricas = Substitute.For<IConsultaRubricaParaEvaluacionRepository>();
+        repoRubricas.ObtenerPorProgramaYConvocatoriaAsync(
+                comite.ProgramaBecaId,
+                comite.ConvocatoriaId,
+                Arg.Any<CancellationToken>())
+            .Returns(rubrica);
+
+        using var fabrica = _fabricaBase.ConConfiguracion(servicios =>
+        {
+            PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoAsignaciones);
+            PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoComites);
+            PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoRubricas);
+        });
         using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
             fabrica,
             evaluadorId,
@@ -345,7 +366,8 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
             "convocatoriaId",
             "estado",
             "fechaAsignacion",
-            "fechaLimiteEvaluacion"
+            "fechaLimiteEvaluacion",
+            "rubricaEvaluacionId"
         ]);
 
         pagina.Should().NotBeNull();
@@ -357,6 +379,79 @@ public sealed class AsignacionesApiIntegrationTests : IClassFixture<Postulacione
         pagina.Items[0].PostulacionId.Should().Be(postulacionId);
         pagina.Items[0].ConvocatoriaId.Should().Be(comite.ConvocatoriaId);
         pagina.Items[0].Estado.Should().Be("PENDIENTE");
+        pagina.Items[0].RubricaEvaluacionId.Should().Be(rubrica.Id);
+    }
+
+    // HU 6.2 (RF-06 / RF-08 / RN-PLT-02): Si la convocatoria aún no tiene rúbrica vinculada, mis-asignaciones retorna 200 OK con rubricaEvaluacionId nulo.
+    [Fact]
+    public async Task ObtenerMisAsignacionesHttp_CuandoConvocatoriaNoTieneRubrica_Retorna200ConRubricaEvaluacionIdNulo()
+    {
+        // Arrange (Stubs con comité existente y rúbrica inexistente)
+        var coordinadorId = UuidV7.Nuevo();
+        var evaluadorId = UuidV7.Nuevo();
+        var postulacionId = UuidV7.Nuevo();
+        var comite = ComiteEvaluador.Crear(
+            UuidV7.Nuevo(),
+            UuidV7.Nuevo(),
+            "Comité Sin Rúbrica",
+            evaluadorId,
+            _fechaBaseUtc.AddHours(-1),
+            coordinadorId);
+        var asignacion = AsignacionEvaluacion.Crear(
+            comite,
+            comite.Miembros.Single().Id,
+            postulacionId,
+            _fechaBaseUtc.AddMinutes(-10),
+            _fechaLimiteValidaUtc,
+            coordinadorId);
+
+        var repoAsignaciones = Substitute.For<IAsignacionEvaluacionRepository>();
+        repoAsignaciones.ListarPorEvaluadorAsync(
+                evaluadorId,
+                null,
+                1,
+                20,
+                Arg.Any<CancellationToken>())
+            .Returns(new PaginaResultado<AsignacionEvaluacion>([asignacion], 1));
+
+        var repoComites = Substitute.For<IComiteEvaluadorRepository>();
+        repoComites.ObtenerPorIdAsync(comite.Id, Arg.Any<CancellationToken>()).Returns(comite);
+
+        var repoRubricas = Substitute.For<IConsultaRubricaParaEvaluacionRepository>();
+        repoRubricas.ObtenerPorProgramaYConvocatoriaAsync(
+                comite.ProgramaBecaId,
+                comite.ConvocatoriaId,
+                Arg.Any<CancellationToken>())
+            .Returns((RubricaEvaluacion?)null);
+
+        using var fabrica = _fabricaBase.ConConfiguracion(servicios =>
+        {
+            PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoAsignaciones);
+            PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoComites);
+            PostulacionesWebApplicationFactory.ReemplazarServicio(servicios, repoRubricas);
+        });
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            evaluadorId,
+            roles: [RolMiembroComite],
+            permisos: [PermisoCalificarEvaluaciones]);
+
+        // Act
+        var respuesta = await cliente.GetAsync("/api/v1/asignaciones-evaluacion/mis-asignaciones");
+        var json = await respuesta.Content.ReadAsStringAsync();
+        var pagina = await respuesta.Content.ReadFromJsonAsync<PaginaDto<MiAsignacionDto>>();
+
+        // Assert
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var doc = JsonDocument.Parse(json);
+        doc.RootElement.GetProperty("items")[0]
+            .GetProperty("rubricaEvaluacionId")
+            .ValueKind.Should().Be(JsonValueKind.Null);
+
+        pagina.Should().NotBeNull();
+        pagina!.Items.Should().ContainSingle();
+        pagina.Items[0].AsignacionEvaluacionId.Should().Be(asignacion.Id);
+        pagina.Items[0].RubricaEvaluacionId.Should().BeNull();
     }
 
     // HU 6.3 (RF-06 / RN-POS-04): Autorizar excepción de evaluador único retorna 201 Created con Location, justificación recortada y autor del token.

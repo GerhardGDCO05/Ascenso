@@ -1,0 +1,159 @@
+# gestion-evaluaciones Specification
+
+## Purpose
+
+Definir el comportamiento de la pantalla de Evaluaciones en `/evaluaciones` del portal web Ascenso (`RF-08`: HU 8.1 y HU 8.2), conectada a `ms-postulaciones` mediante el proxy BFF `"postulaciones"` y protegida con autenticación OIDC y autorización PBAC estricta (`evaluaciones:calificar` y `comites:gestionar`), preservando evaluación ciega (`RN-PLT-02`) y visibilidad post-cierre (`RN-PLT-05`).
+
+## ADDED Requirements
+
+### Requirement: Ruta Protegida, Navegación PBAC y Resolución Dinámica de Entrada a Evaluaciones (RF-08)
+
+El sistema SHALL proteger `/evaluaciones` mediante sesión autenticada sin bloqueo por rol fijo, mostrar la pestaña **Evaluaciones** con `evaluaciones:calificar` o `comites:gestionar`, asegurar el acceso **Evaluación y Comité** para usuarios con permisos del módulo y resolver su ruta inicial por prioridad (`/rubricas` → `/comites` → `/evaluaciones`).
+
+#### Scenario: Evaluador puro navega desde la barra superior hacia Evaluaciones
+
+- **GIVEN** un usuario autenticado cuyo arreglo de permisos incluye `evaluaciones:calificar` y no incluye `rubricas:gestionar`, `comites:gestionar` ni `asignaciones:autorizar_excepcion`
+- **WHEN** visualiza la barra superior del portal y selecciona **Evaluación y Comité**
+- **THEN** el enlace de **Evaluación y Comité** resuelve directamente a `/evaluaciones`
+- **AND** la pantalla habilita el bloque de Evaluador, mantiene oculto el bloque de Supervisión y muestra la pestaña **Evaluaciones** activa en la sub-navegación.
+
+#### Scenario: Coordinador o supervisor navega hacia Evaluaciones con permiso de supervisión
+
+- **GIVEN** un usuario autenticado cuyo arreglo de permisos incluye `comites:gestionar` (con o sin `rubricas:gestionar`) y no incluye `evaluaciones:calificar`
+- **WHEN** navega a `/evaluaciones` desde la sub-navegación de **Evaluación y Comité**
+- **THEN** el sistema oculta el bloque de Evaluador sin disparar llamadas a endpoints exclusivos de evaluador y habilita el bloque de Supervisión de Evaluaciones por Postulación.
+
+#### Scenario: Usuario con rol personalizado portando ambos permisos
+
+- **GIVEN** un usuario autenticado con un rol personalizado sin roles legados cuyo arreglo de permisos incluye `evaluaciones:calificar` y `comites:gestionar`
+- **WHEN** accede a `/evaluaciones`
+- **THEN** la ruta, la barra superior y la sub-navegación permiten el acceso sin bloqueos y presentan tanto el bloque de Evaluador como el bloque de Supervisión sin mencionar nombres de roles fijos en los textos visibles.
+
+#### Scenario: Usuario autenticado sin permisos de evaluación ni supervisión
+
+- **GIVEN** un usuario autenticado cuyo arreglo de permisos no incluye `evaluaciones:calificar` ni `comites:gestionar`
+- **WHEN** intenta abrir `/evaluaciones`
+- **THEN** el sistema muestra un aviso informativo claro en español sin jerga técnica ni nombres de roles fijos y omite cualquier consulta no autorizada a `ms-postulaciones`.
+
+#### Scenario: Usuario no autenticado intenta acceder a Evaluaciones
+
+- **GIVEN** un visitante sin sesión válida o con token de refresco expirado
+- **WHEN** solicita `/evaluaciones`
+- **THEN** el sistema redirige a `/login` preservando la ruta solicitada como destino de retorno.
+
+### Requirement: Bandeja de Mis Asignaciones, Mis Evaluaciones y Garantía de Evaluación Ciega (HU 8.1 / RN-PLT-02)
+
+El sistema SHALL mostrar a usuarios con `evaluaciones:calificar` sus asignaciones (`GET /api/v1/asignaciones-evaluacion/mis-asignaciones`) y evaluaciones propias (`GET /api/v1/evaluaciones/mis-evaluaciones`) con indicadores resumen, filtros por estado, paginación, resolución *best-effort* de convocatoria y aviso de **Evaluación Ciega** sin PII del postulante ni coevaluadores.
+
+#### Scenario: Carga inicial de asignaciones y evaluaciones propias con evaluación ciega
+
+- **GIVEN** un usuario autenticado con permiso `evaluaciones:calificar` que ingresa a `/evaluaciones`
+- **WHEN** se cargan sus bandejas mediante `GET /api/proxy/postulaciones/api/v1/asignaciones-evaluacion/mis-asignaciones` y `GET /api/proxy/postulaciones/api/v1/evaluaciones/mis-evaluaciones`
+- **THEN** la interfaz muestra indicadores resumen de carga y avance, el banner de evaluación ciega, y las listas paginadas con estado, convocatoria (nombre/código resuelto o referencia acotada si no hay acceso al catálogo auxiliar), fechas límite/envío y puntaje ponderado cuando exista
+- **AND** no exhibe nombre, documento de identidad ni información socioeconómica del postulante.
+
+#### Scenario: Filtrado por estado y cambio de página en las bandejas del evaluador
+
+- **GIVEN** un evaluador con múltiples asignaciones o evaluaciones en distintos estados
+- **WHEN** selecciona un filtro de estado específico o navega a otra página de resultados
+- **THEN** el sistema solicita al backend la página y filtro correspondientes reiniciando a la página 1 al cambiar el filtro y actualiza la tabla mostrando estados de carga y estado vacío cuando no haya coincidencias.
+
+#### Scenario: Degradación limpia cuando el evaluador no tiene acceso a catálogos auxiliares de convocatorias
+
+- **GIVEN** un evaluador con permiso `evaluaciones:calificar` cuyo token no posee `convocatorias:leer` en `MS-PRG`
+- **WHEN** la resolución auxiliar de nombres de convocatoria falla o retorna vacía
+- **THEN** la pantalla continúa operando sin alertas bloqueantes mostrando el identificador acotado de la convocatoria en cada asignación y evaluación.
+
+### Requirement: Calificación por Criterios, Carga Automática de Rúbrica, Guardado de Borrador y Envío Definitivo (HU 8.1 / RN-POS-05)
+
+El sistema SHALL abrir un panel lateral de calificación que cargue el borrador existente (`GET /api/v1/evaluaciones/asignaciones/{id}`) y los criterios de la rúbrica (`GET /api/v1/rubricas/{rubricaId}`), valide puntajes y comentarios 1:1 con el backend, muestre en vivo el puntaje ponderado estimado `[0.00, 100.00]` y permita guardar borrador o confirmar el envío definitivo irreversible.
+
+#### Scenario: Apertura de una asignación pendiente sin borrador previo con carga automática de rúbrica
+
+- **GIVEN** una asignación propia en estado `PENDIENTE` que incluye un `rubricaEvaluacionId` válido y aún no tiene borrador registrado
+- **WHEN** el evaluador abre el panel de calificación y `GET /api/proxy/postulaciones/api/v1/evaluaciones/asignaciones/{asignacionEvaluacionId}` responde `404` con código `EVALUACION_NO_ENCONTRADA`
+- **THEN** el panel trata el `404` como estado neutro (*"Sin borrador guardado aún"*), carga automáticamente la rúbrica mediante `GET /api/proxy/postulaciones/api/v1/rubricas/{rubricaEvaluacionId}` y muestra todos los criterios con sus pesos porcentuales, rangos `[puntajeMinimo, puntajeMaximo]` y aviso del bloqueo automático de rúbrica al registrar la primera calificación (`RN-POS-05`).
+
+#### Scenario: Asignación cuya convocatoria aún no tiene rúbrica disponible
+
+- **GIVEN** una asignación propia sin borrador previo cuyo campo `rubricaEvaluacionId` es `null`
+- **WHEN** el evaluador abre el panel de calificación
+- **THEN** la interfaz muestra un estado informativo claro en español indicando que la convocatoria aún no tiene una Rúbrica de Evaluación disponible y deshabilita las acciones de guardado y envío sin provocar errores de red ni de renderizado.
+
+#### Scenario: Validación cliente y cálculo visual en vivo del puntaje ponderado estimado
+
+- **GIVEN** el panel de calificación abierto con los criterios de una rúbrica cargada
+- **WHEN** el evaluador ingresa puntajes por criterio y comentarios
+- **THEN** la interfaz valida que cada puntaje ingresado pertenezca al intervalo cerrado `[puntajeMinimo, puntajeMaximo]` del criterio con máximo 2 decimales, que cada comentario de criterio no supere `1000` caracteres y que los comentarios generales no superen `2000` caracteres
+- **AND** actualiza en vivo el progreso de criterios calificados y el puntaje total ponderado estimado en escala `[0.00, 100.00]` usando la fórmula normalizada por rango y peso porcentual, aclarando que el puntaje oficial definitivo es calculado por el servidor al enviar.
+
+#### Scenario: Guardado exitoso de borrador parcial o completo
+
+- **GIVEN** un evaluador con al menos un criterio calificado válidamente en una asignación `PENDIENTE` o `EN_PROGRESO`
+- **WHEN** pulsa **Guardar borrador**
+- **THEN** el sistema envía `PUT /api/proxy/postulaciones/api/v1/evaluaciones/asignaciones/{asignacionEvaluacionId}/borrador` con las calificaciones válidas y comentarios generales
+- **AND** al recibir `201 Created` o `200 OK`, actualiza la evaluación en el panel, refresca las bandejas de asignaciones y evaluaciones e informa el guardado exitoso.
+
+#### Scenario: Envío definitivo irreversible con confirmación explícita
+
+- **GIVEN** un evaluador que completó el 100 % de los criterios de la rúbrica con puntajes válidos
+- **WHEN** pulsa **Enviar evaluación definitiva** y confirma la advertencia de irreversibilidad en el diálogo modal
+- **THEN** el sistema ejecuta `PUT .../borrador` seguido de `POST /api/proxy/postulaciones/api/v1/evaluaciones/asignaciones/{asignacionEvaluacionId}/enviar`
+- **AND** al recibir `200 OK`, cambia el panel a modo solo lectura mostrando el estado `ENVIADA_DEFINITIVA`, la fecha de envío y el `puntajeTotalPonderado` oficial, y refresca las bandejas.
+
+#### Scenario: Manejo de errores de negocio o disponibilidad sin perder los datos del formulario
+
+- **GIVEN** el panel de calificación o el diálogo de confirmación de envío abiertos
+- **WHEN** el backend responde `400`, `403`, `409` (`RUBRICA_NO_PUBLICADA`, `PLAZO_EVALUACION_VENCIDO`, `PERIODO_REVISION_CERRADO`, `PERIODO_REVISION_NO_INICIADO`, `CONVOCATORIA_CANCELADA`, `EVALUACION_YA_ENVIADA`, `EVALUACION_INVALIDADA`), `422` (`PUNTAJE_FUERA_DE_RANGO`, `EVALUACION_INCOMPLETA`) o `503` (`DEPENDENCIA_NO_DISPONIBLE`)
+- **THEN** el panel y el diálogo permanecen abiertos preservando todas las puntuaciones y comentarios ingresados y muestran la alerta RFC 7807 correspondiente.
+
+#### Scenario: Modo solo lectura para evaluaciones cerradas o asignaciones reasignadas
+
+- **GIVEN** una evaluación en estado `ENVIADA_DEFINITIVA` o `INVALIDADA_POR_CONFLICTO`, o una asignación en estado `REASIGNADA_POR_CONFLICTO`
+- **WHEN** el evaluador abre el panel de calificación
+- **THEN** todos los campos se presentan en modo de solo lectura y se ocultan o deshabilitan los controles de guardar borrador y enviar evaluación definitiva.
+
+### Requirement: Consulta Anonimizada de Coevaluadores Post-Cierre (HU 8.2 / RN-PLT-05)
+
+El sistema SHALL permitir al evaluador con `evaluaciones:calificar` consultar las evaluaciones definitivas anonimizadas de sus coevaluadores (`GET /api/v1/evaluaciones/postulaciones/{postulacionId}/coevaluadores`), sin exponer `evaluadorId` ni PII, y tratando `409 PERIODO_REVISION_ABIERTO` y `403 EVALUACION_CONFIDENCIAL` como estados informativos neutros.
+
+#### Scenario: Visualización de evaluaciones definitivas de coevaluadores tras el cierre de revisión
+
+- **GIVEN** un evaluador con asignación vigente cuya convocatoria ya cerró el periodo de revisión
+- **WHEN** solicita ver las evaluaciones de coevaluadores de la postulación
+- **THEN** el sistema invoca `GET /api/proxy/postulaciones/api/v1/evaluaciones/postulaciones/{postulacionId}/coevaluadores`
+- **AND** muestra la fecha de cierre de revisión y cada evaluación definitiva de forma anonimizada (por ejemplo *Coevaluador 1*, *Coevaluador 2*) con su puntaje ponderado, comentarios y desglose por criterio, o un estado vacío informativo si ningún coevaluador registró evaluación definitiva.
+
+#### Scenario: Periodo de revisión aún abierto o acceso confidencial tratado como estado neutro
+
+- **GIVEN** un evaluador que intenta consultar coevaluadores de una postulación antes del cierre formal del periodo de revisión o sobre una asignación reasignada por conflicto
+- **WHEN** `ms-postulaciones` responde `409` con código `PERIODO_REVISION_ABIERTO` o `403` con código `EVALUACION_CONFIDENCIAL`
+- **THEN** la interfaz muestra una tarjeta informativa neutra explicando la regla de confidencialidad o que las evaluaciones de pares estarán disponibles tras el cierre del periodo de revisión, sin mostrar un error crítico roto.
+
+#### Scenario: Errores de convocatoria cancelada o servicio no disponible en coevaluadores
+
+- **GIVEN** una consulta de coevaluadores en curso
+- **WHEN** `ms-postulaciones` responde `409` (`CONVOCATORIA_CANCELADA`), `404` (`CONVOCATORIA_NO_ENCONTRADA`) o `503` (`DEPENDENCIA_NO_DISPONIBLE`)
+- **THEN** la interfaz muestra el detalle mediante una alerta RFC 7807 visible y permite reintentar la consulta.
+
+### Requirement: Supervisión de Evaluaciones Definitivas e Invalidadas por Postulación (HU 8.1)
+
+El sistema SHALL habilitar a usuarios con `comites:gestionar` la consulta de evaluaciones definitivas e invalidadas de una postulación por UUID (`GET /api/v1/evaluaciones/postulaciones/{postulacionId}`), conservando historial reciente en `localStorage` y mostrando puntajes, fechas, comentarios, `motivoInvalidacion` y desglose por criterio sin borradores privados.
+
+#### Scenario: Consulta exitosa de evaluaciones de una postulación con historial en localStorage
+
+- **GIVEN** un usuario autenticado con permiso `comites:gestionar` en el bloque de Supervisión de `/evaluaciones`
+- **WHEN** ingresa un UUID válido de postulación y ejecuta la consulta
+- **THEN** el sistema invoca `GET /api/proxy/postulaciones/api/v1/evaluaciones/postulaciones/{postulacionId}`, registra la postulación en el historial reciente almacenado en `localStorage` y muestra cada evaluación en estado `ENVIADA_DEFINITIVA` o `INVALIDADA_POR_CONFLICTO` con su puntaje total ponderado, fechas, comentarios, `motivoInvalidacion` cuando corresponda y desglose por criterio.
+
+#### Scenario: Postulación sin evaluaciones enviadas o invalidadas
+
+- **GIVEN** una postulación válida que todavía no cuenta con evaluaciones definitivas ni invalidadas
+- **WHEN** el supervisor la consulta y el backend responde `200 OK` con una lista vacía
+- **THEN** la interfaz muestra un estado vacío informativo aclarando que los borradores en curso permanecen privados hasta su envío definitivo.
+
+#### Scenario: Validación de formato de identificador y manejo de errores RFC 7807 en supervisión
+
+- **GIVEN** el buscador del bloque de Supervisión en `/evaluaciones`
+- **WHEN** el usuario ingresa un texto que no corresponde a un identificador válido o el backend responde `400`/`403` (`PERMISO_DENEGADO`)
+- **THEN** el sistema valida en cliente antes de invocar la API o muestra una alerta RFC 7807 clara conservando el texto ingresado y el historial reciente.

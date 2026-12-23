@@ -20,6 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
+import { tieneAlgunPermiso, tienePermiso } from "@/lib/auth/permissions";
 import {
   formatearNombreRol,
   obtenerRolFuncionalPrincipal,
@@ -32,6 +33,7 @@ interface NavItem {
   icon: LucideIcon;
   matchPrefixes?: readonly string[];
   soloEquipoInterno?: boolean;
+  permisosVisibilidad?: readonly string[];
 }
 
 const ROLES_EXTERNOS_PORTAL = new Set(["POSTULANTE", "BECARIO"]);
@@ -41,6 +43,31 @@ const PERMISOS_SOLO_EXTERNOS = new Set([
   "postulaciones:crear",
   "postulaciones:leer_propias",
 ]);
+
+const PERMISOS_EVALUACION_COMITE = [
+  "rubricas:gestionar",
+  "comites:gestionar",
+  "asignaciones:autorizar_excepcion",
+  "evaluaciones:calificar",
+] as const;
+
+const PERMISOS_COMITES = [
+  "comites:gestionar",
+  "asignaciones:autorizar_excepcion",
+] as const;
+
+function resolverHrefEvaluacionComite(permissions: readonly string[]): string {
+  if (tienePermiso(permissions, "rubricas:gestionar")) {
+    return "/rubricas";
+  }
+  if (tieneAlgunPermiso(permissions, PERMISOS_COMITES)) {
+    return "/comites";
+  }
+  if (tienePermiso(permissions, "evaluaciones:calificar")) {
+    return "/evaluaciones";
+  }
+  return "/rubricas";
+}
 
 const NAV_ITEMS: NavItem[] = [
   { href: "/becas", label: "Panel de Becas", icon: ClipboardList },
@@ -69,8 +96,9 @@ const NAV_ITEMS: NavItem[] = [
     href: "/rubricas",
     label: "Evaluación y Comité",
     icon: Scale,
-    matchPrefixes: ["/rubricas", "/comites"],
+    matchPrefixes: ["/rubricas", "/comites", "/evaluaciones"],
     soloEquipoInterno: true,
+    permisosVisibilidad: PERMISOS_EVALUACION_COMITE,
   },
   {
     href: "/administracion/calendario",
@@ -141,7 +169,15 @@ export function Topbar() {
   const permissions = session?.user?.permissions ?? [];
   const rolesFuncionales = obtenerRolesFuncionales(roles);
   const soloExterno = esSesionExclusivamenteExterna(rolesFuncionales, permissions);
-  const navItemsVisibles = NAV_ITEMS.filter((item) => !soloExterno || !item.soloEquipoInterno);
+  const hrefEvaluacionComite = resolverHrefEvaluacionComite(permissions);
+  const navItemsVisibles = NAV_ITEMS.filter(
+    (item) =>
+      !soloExterno ||
+      !item.soloEquipoInterno ||
+      (item.permisosVisibilidad ? tieneAlgunPermiso(permissions, item.permisosVisibilidad) : false),
+  ).map((item) =>
+    item.label === "Evaluación y Comité" ? { ...item, href: hrefEvaluacionComite } : item,
+  );
   const rolPrincipal = obtenerRolFuncionalPrincipal(roles);
   const rolPrincipalLabel = rolPrincipal ? formatearNombreRol(rolPrincipal) : null;
   const nombreMostrar =
@@ -199,7 +235,7 @@ export function Topbar() {
               const activo = esNavItemActivo(pathname, item);
               return (
                 <Link
-                  key={href}
+                  key={label}
                   href={href}
                   aria-current={activo ? "page" : undefined}
                   className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors ${
@@ -262,7 +298,7 @@ export function Topbar() {
                 const activo = esNavItemActivo(pathname, item);
                 return (
                   <Link
-                    key={href}
+                    key={label}
                     href={href}
                     onClick={() => setMenuMovilAbierto(false)}
                     aria-current={activo ? "page" : undefined}
