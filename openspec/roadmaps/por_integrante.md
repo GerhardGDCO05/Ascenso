@@ -57,10 +57,10 @@
 - [x] **RF-12**: Gestión de presupuesto y disponibilidad de cupos (Microservicio PRG)
 - [x] **RF-13**: Alta y gestión de donantes / aportes (Microservicio PRG)
 - [x] **RF-14**: Convenios con universidades aliadas y aranceles (Microservicio PRG)
-- [ ] **RF-15**: Emisión de carta de otorgamiento / Oferta (Microservicio BEC; flujo base implementado, integraciones pendientes)
-- [ ] **RF-16**: Aceptación o rechazo formal de la beca (Microservicio BEC; flujo base implementado, cierre de reserva pendiente)
+- [x] **RF-15**: Emisión de carta de otorgamiento / Oferta (Microservicio BEC; `cerrar-otorgamiento-rf15-rf16-int3-msbec`, 2026-12-23)
+- [x] **RF-16**: Aceptación o rechazo formal de la beca (Microservicio BEC; desacoplado de RF-19 y cierre de reserva/auditoría completados, `cerrar-otorgamiento-rf15-rf16-int3-msbec`, 2026-12-23)
 - [x] **RF-17**: Firma de compromiso del becario (Microservicio BEC; HU-17.1 y HU-17.2 cubiertas con pruebas de dominio, aplicación y API)
-- [ ] **RF-18**: Historial de becas por persona (Microservicio AUD / BEC)
+- [x] **RF-18**: Historial de becas por persona (Microservicio AUD / BEC; E2E real `MS-BEC → RabbitMQ → MS-AUD` verificado, `cerrar-rf18-historial-persona-int3`, 2026-12-23)
 
 ---
 

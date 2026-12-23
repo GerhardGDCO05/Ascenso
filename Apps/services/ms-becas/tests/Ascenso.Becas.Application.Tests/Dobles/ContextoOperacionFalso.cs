@@ -14,4 +14,8 @@ public sealed class ContextoOperacionFalso : IContextoOperacionActual
     public string? DireccionIp { get; set; } = "192.168.1.10";
 
     public Guid? AutorizacionOtpId { get; set; }
+
+    public string? RolAutor { get; set; } = "COORDINADOR_PROGRAMA";
+
+    public string? NombreAutor { get; set; } = "Usuario Prueba";
 }

@@ -1006,6 +1006,37 @@ public sealed class ClientesInternosTests
         claves.Should().BeEquivalentTo($"otp-{primera:N}", $"otp-{segunda:N}");
     }
 
+    [Fact]
+    public async Task Debe_Traducir409TransicionEstadoReservaInvalida_Cuando_ConfirmaReservaExpirada()
+    {
+        using var servidor = WireMockServer.Start();
+        var programaId = Guid.CreateVersion7();
+        var reservaId = Guid.CreateVersion7();
+        var ofertaId = Guid.CreateVersion7();
+
+        servidor
+            .Given(Request.Create()
+                .WithPath($"/internal/v1/programas/{programaId}/reservas/{reservaId}/confirmar")
+                .UsingPost())
+            .RespondWith(Response.Create()
+                .WithStatusCode(409)
+                .WithHeader("Content-Type", "application/problem+json")
+                .WithBody(JsonSerializer.Serialize(new
+                {
+                    codigo = "TRANSICION_ESTADO_RESERVA_INVALIDA",
+                    detail = "La reserva expiró antes de confirmarse."
+                })));
+
+        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        var programas = new ProgramasClient(cliente, new CorrelacionFija());
+
+        var accion = () => programas.ConfirmarReservaAsync(programaId, reservaId, ofertaId);
+
+        var excepcion = await accion.Should().ThrowAsync<ReservaPresupuestoRechazadaException>();
+        excepcion.Which.Codigo.Should().Be("TRANSICION_ESTADO_RESERVA_INVALIDA");
+        excepcion.Which.EstadoHttp.Should().Be(409);
+    }
+
     private static HttpClient CrearCliente(string? url, TimeSpan timeout)
         => new()
         {

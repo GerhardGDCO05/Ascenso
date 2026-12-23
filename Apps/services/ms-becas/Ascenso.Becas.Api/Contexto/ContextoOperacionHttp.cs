@@ -71,4 +71,32 @@ public sealed class ContextoOperacionHttp : IContextoOperacionActual
             return Guid.TryParse(valor, out var id) && id != Guid.Empty ? id : null;
         }
     }
+
+    public string? RolAutor
+    {
+        get
+        {
+            var usuario = _accesor.HttpContext?.User;
+            if (usuario?.Identity?.IsAuthenticated != true)
+            {
+                return null;
+            }
+
+            return LectorClaims.PrimerValor(usuario, "roles", ClaimTypes.Role);
+        }
+    }
+
+    public string? NombreAutor
+    {
+        get
+        {
+            var usuario = _accesor.HttpContext?.User;
+            if (usuario?.Identity?.IsAuthenticated != true)
+            {
+                return null;
+            }
+
+            return LectorClaims.PrimerValor(usuario, "name", "preferred_username", ClaimTypes.Name);
+        }
+    }
 }

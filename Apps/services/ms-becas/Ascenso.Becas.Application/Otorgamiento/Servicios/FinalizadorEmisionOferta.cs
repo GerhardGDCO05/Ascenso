@@ -1,4 +1,5 @@
 using Ascenso.Becas.Application.Excepciones;
+using Ascenso.Becas.Application.IntegracionEventos;
 using Ascenso.Becas.Application.Otorgamiento.Dtos;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Domain.Enums;
@@ -68,6 +69,25 @@ public sealed class FinalizadorEmisionOferta
                 await _becas.AgregarAsync(beca, token);
                 foreach (var evento in beca.EventosDominio)
                     await _outbox.EncolarAsync(evento, beca.Version, token);
+                await _outbox.EncolarMensajeAsync(
+                    FabricaEventosAuditoria.CrearDecision(
+                        tipoAccion: "OTORGAMIENTO",
+                        entidadAfectada: "OfertaBeca",
+                        idEntidadAfectada: intencion.OfertaId,
+                        estadoAnterior: null,
+                        estadoNuevo: EstadoBeca.Otorgada.ACodigo(),
+                        motivoJustificado: intencion.Contexto.Justificacion
+                            ?? "Emisión de oferta de beca",
+                        becaId: beca.Id,
+                        programaBecaId: beca.ProgramaBecaId,
+                        postulanteEstudianteId: beca.PostulanteEstudianteId,
+                        contexto: intencion.Contexto,
+                        aggregateVersion: beca.Version,
+                        rolAutor: intencion.RolAutor,
+                        nombreAutor: intencion.NombreAutor,
+                        rolPorDefecto: "COORDINADOR_PROGRAMA",
+                        nombrePorDefecto: "Coordinación de Programa"),
+                    token);
             }
             else if (existente.Id != intencion.BecaId)
             {

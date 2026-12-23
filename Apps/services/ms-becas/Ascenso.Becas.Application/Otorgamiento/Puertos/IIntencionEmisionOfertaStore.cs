@@ -35,7 +35,9 @@ public sealed record IntencionEmisionOferta(
     Guid PostulacionId,
     DatosCreacionBeca DatosBeca,
     DatosOfertaBeca DatosOferta,
-    ContextoOperacion Contexto)
+    ContextoOperacion Contexto,
+    string? RolAutor = null,
+    string? NombreAutor = null)
 {
     public Beca Reconstruir()
     {

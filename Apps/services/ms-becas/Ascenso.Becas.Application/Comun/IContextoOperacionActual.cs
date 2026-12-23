@@ -14,4 +14,8 @@ public interface IContextoOperacionActual
     string? DireccionIp { get; }
 
     Guid? AutorizacionOtpId { get; }
+
+    string? RolAutor => null;
+
+    string? NombreAutor => null;
 }

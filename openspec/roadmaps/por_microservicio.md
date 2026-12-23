@@ -70,8 +70,8 @@
 
 *Otorgamiento, ciclo de vida de la beca, desembolsos y seguimiento académico.*
 
-- [ ] **RF-15**: Emisión de carta de otorgamiento / Oferta (flujo base implementado; integraciones pendientes)
-- [ ] **RF-16**: Aceptación o rechazo formal de la beca (flujo base implementado; cierre de reserva pendiente)
+- [x] **RF-15**: Emisión de carta de otorgamiento / Oferta (`cerrar-otorgamiento-rf15-rf16-int3-msbec`, 2026-12-23)
+- [x] **RF-16**: Aceptación o rechazo formal de la beca (`cerrar-otorgamiento-rf15-rf16-int3-msbec`, 2026-12-23)
 - [x] **RF-17**: Firma de compromiso del becario (HU-17.1 y HU-17.2 cubiertas con pruebas de dominio, aplicación y API)
 - [ ] **RF-19**: Programación de calendarios de desembolsos
 - [ ] **RF-20**: Registro y confirmación de pagos con OTP
@@ -82,13 +82,13 @@
 - [ ] **RF-26**: Solicitud y evaluación de renovación / Cadena de becas
 - [ ] **RF-27**: Solicitud de pausa o aplazamiento
 
-**Revisión de cierre MS-BEC:** RF-17 conserva su marca por las dos HUs locales verificadas. RF-15 y RF-16 esperan 15.1, 15.3, 15.4 y 15.6; RF-19 a RF-27 conservan tareas abiertas en las secciones 16–20. Las contribuciones de MS-BEC a RF-18 y RF-28 no cierran las consultas de MS-AUD. Se volverán a evaluar las marcas de RF-15/16/17 cuando terminen las integraciones de la sección 15.
+**Revisión de cierre MS-BEC:** RF-15, RF-16 y RF-17 están cerrados con integraciones de otorgamiento verificadas (`cerrar-otorgamiento-rf15-rf16-int3-msbec`, 2026-12-23; 995/995 pruebas en verde). RF-19 a RF-27 conservan tareas abiertas en las secciones 16–20. Las contribuciones de MS-BEC a RF-18 y RF-28 se validan con MS-AUD en la fase de cierre de RF-18.
 
 ## 📊 MS-AUD (Auditoría y Reportería CQRS)
 
 *Auditoría inmutable, historial unificado y reportería institucional.*
 
-- [ ] **RF-18**: Historial de becas por persona
+- [x] **RF-18**: Historial de becas por persona (E2E real `MS-BEC → RabbitMQ → MS-AUD` verificado, `cerrar-rf18-historial-persona-int3`, 2026-12-23)
 - [ ] **RF-23**: Reporte de estado financiero por programa
 - [x] **RF-28**: Historial completo y consolidado del becario
   - [x] HU-28A: Consulta personal del historial de beca (2026-12-20)

@@ -13,4 +13,10 @@ public interface IOutboxBeca
         IDomainEvent evento,
         int aggregateVersion = 0,
         CancellationToken cancellationToken = default);
+
+    Task EncolarMensajeAsync<TMensaje>(
+        TMensaje mensaje,
+        CancellationToken cancellationToken = default)
+        where TMensaje : class
+        => Task.CompletedTask;
 }

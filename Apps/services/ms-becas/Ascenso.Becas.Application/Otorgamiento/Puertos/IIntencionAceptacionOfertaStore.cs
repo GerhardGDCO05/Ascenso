@@ -24,5 +24,7 @@ public sealed record IntencionAceptacionOferta(
     Guid BecaId,
     Guid ProgramaBecaId,
     Guid ReservaPresupuestoId,
-    PlanDesembolsoPrograma Plan,
-    ContextoOperacion Contexto);
+    PlanDesembolsoPrograma? Plan,
+    ContextoOperacion Contexto,
+    string? RolAutor = null,
+    string? NombreAutor = null);

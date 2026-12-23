@@ -96,6 +96,15 @@ Los exchanges se nombran `Ascenso.Becas:<nombre-del-payload>`.
 | `PausaBecaAprobada` | `pausaId`, `becaId`, `suspensionId`, `fechaRevisionObligatoria`; se encola con la suspensión de la beca |
 | `BecaReactivadaTrasPausa` | `pausaId`, `becaId`, `suspensionId`, `reporteAcademicoId`, `evaluacionPermanenciaId`; se encola tras validar el reporte nuevo favorable |
 
+### Eventos publicados hacia `MS-AUD` (`Ascenso.Contratos.Auditoria`)
+
+Adicionalmente a los exchanges `Ascenso.Becas:*`, `MS-BEC` publica mediante Outbox transaccional los contratos del espacio de nombres `Ascenso.Contratos.Auditoria` definidos en [eventos de MS-AUD](../ms-aud/eventos.md):
+
+| Payload | Exchange | Cuándo se publica en `RF-15`/`RF-16` |
+| :--- | :--- | :--- |
+| `DecisionAuditable` | `Ascenso.Auditoria:DecisionAuditable` | Emisión (`OTORGAMIENTO`), aceptación (`ACTIVACION`), rechazo, anulación y expiración (`CIERRE_OFERTA`, según `DEC-03`; en expiración automática usa `rolAutor = SISTEMA` y `nombreAutor = Sistema MS-BEC`). |
+| `HechoReportable` | `Ascenso.Auditoria:HechoReportable` | Aceptación de oferta (`BECA_ACTIVADA`, sin PII). |
+
 El payload representa el estado resultante; las transiciones de oferta y beca
 se publican mediante Outbox.
 `DesembolsosBecaSuspendidos`, `DesembolsosBecaReanudados` y
@@ -121,9 +130,7 @@ MS-AUD debe correlacionarlos por identificador y deduplicarlos por `eventId`.
 MS-BEC no publica la identificación civil ni el código textual del periodo en
 este evento. Si una consulta usa documento o código de periodo, MS-AUD debe
 resolverlos mediante contratos autorizados con los servicios propietarios; no
-debe leer la base de datos de MS-BEC. RF-18 y RF-28 permanecen pendientes en
-los roadmaps hasta que MS-AUD consuma los eventos y exponga las consultas por
-persona, programa, periodo y cadena.
+debe leer la base de datos de MS-BEC. **Verificación E2E real completada (2026-12-23, `cerrar-rf18-historial-persona-int3`):** `MS-BEC (Outbox) → RabbitMQ → MS-AUD (Inbox + API)` proyectó 10 filas en `audit.evento_historial_becario`, 4 en `audit.registro_auditoria` y 1 en `audit.hecho_reporte_institucional` con `0` mensajes en colas `*_error`, idempotencia por `eventId` confirmada, `200 OK` en los 3 endpoints de `HistorialController` y constancias registradas en `audit.registro_acceso_consulta`. **RF-18** y **RF-28** quedan cerrados en los roadmaps.
 
 ## Reentrega e idempotencia de consumidores
 
