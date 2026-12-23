@@ -147,6 +147,21 @@ builder.Services.AddAuthorization(options =>
                     || string.Equals(claim.Value, PoliticasAutorizacionConsolidacion.PermisoLeerTodas, StringComparison.Ordinal)))));
 
     options.AddPolicy(
+        PoliticasAutorizacionConsolidacion.OtorgamientoPostulacionInterna,
+        policy => policy
+            .RequireAuthenticatedUser()
+            .RequireAssertion(context =>
+                context.User.Claims.Any(claim =>
+                    (string.Equals(claim.Type, "scope", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(claim.Type, "scp", StringComparison.OrdinalIgnoreCase))
+                    && claim.Value
+                        .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                        .Contains(PoliticasAutorizacionConsolidacion.ScopeEscrituraInterna, StringComparer.Ordinal))
+                || EvaluadorPermisosPbac.TienePermiso(
+                    context.User,
+                    PoliticasAutorizacionConsolidacion.PermisoEscrituraInterna)));
+
+    options.AddPolicy(
         PoliticasAutorizacionListaEspera.ConsultaListaEspera,
         policy => policy.RequerirPermiso(PoliticasAutorizacionListaEspera.PermisoLeerResultados));
 

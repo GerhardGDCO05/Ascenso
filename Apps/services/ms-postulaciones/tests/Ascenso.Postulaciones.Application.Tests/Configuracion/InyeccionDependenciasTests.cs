@@ -52,6 +52,7 @@ using Ascenso.Postulaciones.Application.ListaEspera.Servicios;
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.AnularElegibilidad;
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.AprobarDocumentoPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.EnviarPostulacion;
+using Ascenso.Postulaciones.Application.Postulaciones.Comandos.OtorgarPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.ReabrirSubsanacionDocumental;
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.RechazarDocumentoPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.RetirarPostulacion;
@@ -195,6 +196,8 @@ public sealed class InyeccionDependenciasTests
         alcance.ServiceProvider.GetRequiredService<ObtenerResumenPrevioEnvioQueryHandler>()
             .Should().NotBeNull();
         alcance.ServiceProvider.GetRequiredService<EnviarPostulacionCommandHandler>()
+            .Should().NotBeNull();
+        alcance.ServiceProvider.GetRequiredService<OtorgarPostulacionCommandHandler>()
             .Should().NotBeNull();
         alcance.ServiceProvider.GetRequiredService<AprobarDocumentoPostulacionCommandHandler>()
             .Should().NotBeNull();
@@ -548,5 +551,11 @@ public sealed class InyeccionDependenciasTests
 
         validadoresRetirarPostulacion.Should().ContainSingle(
             validador => validador is RetirarPostulacionCommandValidator);
+
+        var validadoresOtorgarPostulacion = alcance.ServiceProvider
+            .GetServices<IValidator<OtorgarPostulacionCommand>>();
+
+        validadoresOtorgarPostulacion.Should().ContainSingle(
+            validador => validador is OtorgarPostulacionCommandValidator);
     }
 }
