@@ -91,6 +91,8 @@ public sealed class BorradorPostulacion : AggregateRoot
 
     public bool FueEnviado() => Estado == EstadoBorrador.Enviado;
 
+    public bool FueDescartado() => Estado == EstadoBorrador.Descartado;
+
     public DocumentoSoporteBorrador? ObtenerDocumento(Guid documentoRequeridoId)
         => _documentos.SingleOrDefault(d => d.DocumentoRequeridoId == documentoRequeridoId);
 
@@ -173,6 +175,41 @@ public sealed class BorradorPostulacion : AggregateRoot
         }
 
         Estado = EstadoBorrador.Enviado;
+        ActualizarAuditoria(usuarioModificacionId, fechaModificacion);
+    }
+
+    /// <summary>
+    /// Descarta lógicamente el borrador (conservando trazabilidad de auditoría),
+    /// limpia los documentos adjuntos y retorna sus rutas en almacenamiento para borrado físico.
+    /// </summary>
+    public IReadOnlyList<string> Descartar(Guid usuarioModificacionId, DateTimeOffset fechaModificacion)
+    {
+        AsegurarEnProgreso();
+
+        var rutasEliminadas = _documentos
+            .Select(d => d.RutaAlmacenamiento)
+            .ToArray();
+
+        _documentos.Clear();
+        Estado = EstadoBorrador.Descartado;
+        ActualizarAuditoria(usuarioModificacionId, fechaModificacion);
+
+        return rutasEliminadas;
+    }
+
+    /// <summary>
+    /// Reactiva un borrador descartado previamente para permitir al postulante iniciar de nuevo
+    /// respetando la unicidad por postulante y convocatoria.
+    /// </summary>
+    public void Reactivar(Guid usuarioModificacionId, DateTimeOffset fechaModificacion)
+    {
+        if (Estado != EstadoBorrador.Descartado)
+        {
+            throw new BorradorNoEditableException(
+                "Solo un borrador descartado puede reactivarse.");
+        }
+
+        Estado = EstadoBorrador.EnProgreso;
         ActualizarAuditoria(usuarioModificacionId, fechaModificacion);
     }
 

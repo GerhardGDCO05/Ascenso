@@ -124,7 +124,7 @@ public sealed class OtorgamientoPostulacionTests
             .Throw<PostulacionYaOtorgadaException>()
             .Where(ex => ex.EstadoHttp == 409 && ex.Codigo == PostulacionYaOtorgadaException.CodigoError);
         postulacion.Version.Should().Be(versionTrasOtorgar);
-        postulacion.HistorialEstados.Should().ContainSingle();
+        postulacion.HistorialEstados.Should().HaveCount(2);
     }
 
     // RF-15 (Tabla 3.1): Estados distintos de EN_EVALUACION y OTORGADA rechazan con 409 TRANSICION_INVALIDA.
@@ -170,7 +170,7 @@ public sealed class OtorgamientoPostulacionTests
         claveVacia.Should().Throw<ArgumentException>();
         claveLarga.Should().Throw<ArgumentException>();
         postulacion.Estado.Should().Be(EstadoPostulacion.EnEvaluacion);
-        postulacion.HistorialEstados.Should().BeEmpty();
+        postulacion.HistorialEstados.Should().ContainSingle(h => h.EstadoNuevo == EstadoPostulacion.EnEvaluacion);
     }
 
     private static Postulacion CrearPostulacionEnEstado(EstadoPostulacion estado)

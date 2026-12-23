@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
+import { obtenerRolesFuncionales } from "@/lib/auth/token";
 
-const RUTAS_PROTEGIDAS = [
+const RUTAS_SOLO_EQUIPO_INTERNO = [
   "/programas",
   "/presupuesto",
   "/donantes",
@@ -12,6 +13,14 @@ const RUTAS_PROTEGIDAS = [
   "/convocatorias",
   "/administracion",
 ];
+
+const RUTAS_PORTAL_POSTULANTE = [
+  "/mi-perfil",
+  "/convocatorias-abiertas",
+  "/mis-postulaciones",
+];
+
+const RUTAS_PROTEGIDAS = [...RUTAS_SOLO_EQUIPO_INTERNO, ...RUTAS_PORTAL_POSTULANTE];
 
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
@@ -34,6 +43,20 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
+  const roles = Array.isArray(token.roles) ? token.roles : [];
+  const rolesFuncionales = obtenerRolesFuncionales(roles);
+  const esSoloPostulante =
+    rolesFuncionales.length > 0 &&
+    rolesFuncionales.every((rol) => rol.trim().toUpperCase() === "POSTULANTE");
+
+  const esRutaInterna = RUTAS_SOLO_EQUIPO_INTERNO.some(
+    (ruta) => pathname === ruta || pathname.startsWith(`${ruta}/`),
+  );
+
+  if (esSoloPostulante && esRutaInterna) {
+    return NextResponse.redirect(new URL("/convocatorias-abiertas", request.url));
+  }
+
   return NextResponse.next();
 }
 
@@ -48,5 +71,8 @@ export const config = {
     "/evaluaciones/:path*",
     "/convocatorias/:path*",
     "/administracion/:path*",
+    "/mi-perfil/:path*",
+    "/convocatorias-abiertas/:path*",
+    "/mis-postulaciones/:path*",
   ],
 };

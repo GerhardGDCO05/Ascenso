@@ -1,4 +1,5 @@
 using Ascenso.Postulaciones.Application.Borradores.Comandos.CargarDocumentoBorrador;
+using Ascenso.Postulaciones.Application.Borradores.Comandos.DescartarBorrador;
 using Ascenso.Postulaciones.Application.Borradores.Comandos.EliminarDocumentoBorrador;
 using Ascenso.Postulaciones.Application.Borradores.Comandos.IniciarORetomarBorrador;
 using Ascenso.Postulaciones.Application.Borradores.Consultas.ListarMisBorradores;
@@ -27,6 +28,7 @@ public sealed class BorradoresPostulacionController : ControllerBase
     private readonly ObtenerMiBorradorQueryHandler _obtenerMioHandler;
     private readonly CargarDocumentoBorradorCommandHandler _cargarDocumentoHandler;
     private readonly EliminarDocumentoBorradorCommandHandler _eliminarDocumentoHandler;
+    private readonly DescartarBorradorCommandHandler _descartarHandler;
     private readonly ObtenerPrevisualizacionDocumentoQueryHandler _previsualizarDocumentoHandler;
     private readonly ObtenerResumenPrevioEnvioQueryHandler _resumenEnvioHandler;
     private readonly EnviarPostulacionCommandHandler _enviarPostulacionHandler;
@@ -37,6 +39,7 @@ public sealed class BorradoresPostulacionController : ControllerBase
         ObtenerMiBorradorQueryHandler obtenerMioHandler,
         CargarDocumentoBorradorCommandHandler cargarDocumentoHandler,
         EliminarDocumentoBorradorCommandHandler eliminarDocumentoHandler,
+        DescartarBorradorCommandHandler descartarHandler,
         ObtenerPrevisualizacionDocumentoQueryHandler previsualizarDocumentoHandler,
         ObtenerResumenPrevioEnvioQueryHandler resumenEnvioHandler,
         EnviarPostulacionCommandHandler enviarPostulacionHandler)
@@ -51,6 +54,8 @@ public sealed class BorradoresPostulacionController : ControllerBase
             ?? throw new ArgumentNullException(nameof(cargarDocumentoHandler));
         _eliminarDocumentoHandler = eliminarDocumentoHandler
             ?? throw new ArgumentNullException(nameof(eliminarDocumentoHandler));
+        _descartarHandler = descartarHandler
+            ?? throw new ArgumentNullException(nameof(descartarHandler));
         _previsualizarDocumentoHandler = previsualizarDocumentoHandler
             ?? throw new ArgumentNullException(nameof(previsualizarDocumentoHandler));
         _resumenEnvioHandler = resumenEnvioHandler
@@ -167,6 +172,23 @@ public sealed class BorradoresPostulacionController : ControllerBase
     {
         await _eliminarDocumentoHandler.HandleAsync(
             new EliminarDocumentoBorradorCommand(borradorId, documentoRequeridoId),
+            cancellationToken);
+
+        return NoContent();
+    }
+
+    [HttpDelete("{borradorId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Descartar(
+        Guid borradorId,
+        CancellationToken cancellationToken = default)
+    {
+        await _descartarHandler.HandleAsync(
+            new DescartarBorradorCommand(borradorId),
             cancellationToken);
 
         return NoContent();

@@ -84,12 +84,14 @@ Revisar `git status`, `git diff` y todos los archivos nuevos/modificados contras
   - Cero `DateTimeOffset.UtcNow`, `DateTime.UtcNow`, `DateTime.Now`, `TODO`, `FIXME` o `NotImplementedException`.
   - Orden transaccional seguro (persistir en BD dentro de la transacción antes de mutar servicios externos como Keycloak).
   - Diff incremental en colecciones EF Core (evitar `Clear()` + recrear instancias rastreadas con la misma PK).
+  - **Impacto transversal en agregados existentes:** si la HU agrega o modifica historial, trazabilidad, eventos transversales o invariantes globales en un agregado existente, auditar todos los métodos previos que muten `Estado` o el campo relacionado (ej. centralizando en un único método privado `TransicionarEstado(...)`) y revisar aserciones obsoletas en pruebas anteriores.
   - Preservación de atributos y roles técnicos nativos en Keycloak (`default-roles-*`, `offline_access`, `uma_authorization`).
   - Seguridad PBAC (sin roles quemados en `[Authorize]`) y verificación 2FA cuando aplique.
 - **Auditoría contra el estándar de pruebas (`docs/est_ndar_de_testing_net_ddd_hexagonal .md`):**
   - Respeto estricto a la pirámide (Dominio puro en memoria por la raíz del agregado, Aplicación con Fakes/Stubs entrantes sin `Verify` en consultas y Spies solo en comandos salientes, Infraestructura/API contra BD real/WireMock/bus).
   - Una sola regla por prueba con nomenclatura descriptiva (`Metodo_Escenario_ResultadoEsperado` o `Debe_..._Cuando_...`), sin `if`/`for`/`try/catch` ni estado `static` mutable compartido.
   - Cobertura explícita de valores límite exactos (antes del borde, **en el borde exacto** y pasando el borde) y de **prioridad entre reglas** cuando se violan varias a la vez.
+  - **Prueba transversal de ciclo de vida / invariantes en `Domain.Tests`:** cuando un agregado maneje máquina de estados o historial auditable, verificar que exista al menos una prueba que recorra las transiciones principales validando continuidad del historial (`EstadoAnterior == EstadoNuevo` previo), coincidencia con el `Estado` final y actualización de `Version` / `FechaUltimaModificacion`.
   - Aserciones con valores literales fijos (sin recalcular fórmulas como `.AddMinutes(...)` en el `Assert`) y validación de excepciones por tipo/código HTTP o de dominio (nunca por texto literal del mensaje).
 
 ### 2. Resolución de hallazgos

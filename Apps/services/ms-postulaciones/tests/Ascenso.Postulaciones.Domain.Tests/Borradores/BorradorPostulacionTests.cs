@@ -86,4 +86,54 @@ public sealed class BorradorPostulacionTests
         var segundoEnvio = () => borrador.MarcarComoEnviado(usuarioId, fechaEnvio.AddMinutes(5));
         segundoEnvio.Should().Throw<BorradorNoEditableException>();
     }
+
+    [Fact]
+    public void Debe_DescartarBorradorYRetornarRutas_YPermitirReactivar()
+    {
+        var usuarioId = Guid.NewGuid();
+        var fechaCreacion = new DateTimeOffset(2026, 12, 2, 16, 0, 0, TimeSpan.Zero);
+        var fechaCarga = fechaCreacion.AddMinutes(30);
+        var fechaDescarte = fechaCreacion.AddHours(1);
+        var fechaReactivacion = fechaCreacion.AddHours(2);
+
+        var borrador = BorradorPostulacion.Crear(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            usuarioId,
+            fechaCreacion);
+
+        borrador.RegistrarOReemplazarDocumento(
+            Guid.NewGuid(),
+            "cedula.pdf",
+            "application/pdf",
+            128,
+            "borradores/cedula.pdf",
+            new string('a', 64),
+            usuarioId,
+            fechaCarga);
+
+        var rutasEliminadas = borrador.Descartar(usuarioId, fechaDescarte);
+
+        rutasEliminadas.Should().Equal("borradores/cedula.pdf");
+        borrador.Documentos.Should().BeEmpty();
+        borrador.Estado.Should().Be(EstadoBorrador.Descartado);
+        borrador.FueDescartado().Should().BeTrue();
+        borrador.EstaEnProgreso().Should().BeFalse();
+        borrador.FechaUltimaModificacion.Should().Be(fechaDescarte);
+
+        var segundoDescarte = () => borrador.Descartar(usuarioId, fechaDescarte.AddMinutes(10));
+        segundoDescarte.Should().Throw<BorradorNoEditableException>();
+
+        borrador.Reactivar(usuarioId, fechaReactivacion);
+
+        borrador.Estado.Should().Be(EstadoBorrador.EnProgreso);
+        borrador.EstaEnProgreso().Should().BeTrue();
+        borrador.FueDescartado().Should().BeFalse();
+        borrador.FechaUltimaModificacion.Should().Be(fechaReactivacion);
+
+        var reactivarEnProgreso = () => borrador.Reactivar(usuarioId, fechaReactivacion.AddMinutes(5));
+        reactivarEnProgreso.Should().Throw<BorradorNoEditableException>();
+    }
 }

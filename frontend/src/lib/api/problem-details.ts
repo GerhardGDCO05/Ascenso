@@ -180,6 +180,24 @@ const TITULOS_LEGIBLES_POR_CODIGO: Record<string, string> = {
   CONCURRENCY_CONFLICT: "Conflicto de edición concurrente",
   SEGUNDO_FACTOR_REQUERIDO: "Verificación en dos pasos requerida",
   PERMISO_DENEGADO: "Sin permisos para esta acción",
+  POSTULANTE_NO_ENCONTRADO: "Perfil de postulante no registrado",
+  POSTULANTE_DUPLICADO: "Postulante ya registrado",
+  DOCUMENTO_IDENTIDAD_DUPLICADO: "Documento de identidad ya registrado",
+  PERFIL_POSTULANTE_INCOMPLETO: "Perfil de postulante incompleto",
+  CONVOCATORIA_NO_ABIERTA: "Convocatoria no disponible para postulación",
+  CONVOCATORIA_CERRADA: "Plazo de convocatoria cerrado",
+  POSTULACION_DUPLICADA: "Ya tienes una postulación registrada",
+  BORRADOR_NO_ENCONTRADO: "Borrador de postulación no encontrado",
+  BORRADOR_NO_EDITABLE: "Este borrador ya no puede modificarse",
+  DOCUMENTOS_OBLIGATORIOS_INCOMPLETOS: "Faltan documentos obligatorios",
+  DOCUMENTO_INVALIDO: "Archivo no válido",
+  TIPO_ARCHIVO_NO_PERMITIDO: "Formato de archivo no permitido",
+  ARCHIVO_DEMASIADO_GRANDE: "El archivo excede el tamaño máximo",
+  SUBSANACION_NO_PERMITIDA: "Subsanación no disponible",
+  PLAZO_SUBSANACION_VENCIDO: "Plazo de subsanación vencido",
+  RETIRO_NO_PERMITIDO: "No es posible retirar esta postulación",
+  POSTULACION_NO_ENCONTRADA: "Postulación no encontrada",
+  VERSION_CONFLICTO: "El estado de la postulación cambió",
 };
 
 /**
@@ -218,8 +236,12 @@ export function humanizarErrorServidor(
       (codigoNormalizado && TITULOS_LEGIBLES_POR_CODIGO[codigoNormalizado]) ||
       (tituloNormalizado === "error de regla de negocio" ||
       tituloNormalizado === "regla de negocio no cumplida"
-        ? "Revisa los datos ingresados"
-        : reemplazarUuids(error.title));
+        ? error.status >= 500
+          ? "Servicio temporalmente no disponible"
+          : "Revisa los datos ingresados"
+        : error.status >= 500 && !error.title.trim()
+          ? "Servicio temporalmente no disponible"
+          : reemplazarUuids(error.title));
 
     return new ApiProblemError({
       status: error.status,
