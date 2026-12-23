@@ -10,4 +10,5 @@ public sealed record class MiAsignacionDto(
     Guid ConvocatoriaId,
     string Estado,
     DateTimeOffset FechaAsignacion,
-    DateTimeOffset FechaLimiteEvaluacion);
+    DateTimeOffset FechaLimiteEvaluacion,
+    Guid? RubricaEvaluacionId = null);

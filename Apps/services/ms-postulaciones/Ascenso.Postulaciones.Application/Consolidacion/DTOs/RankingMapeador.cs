@@ -1,6 +1,7 @@
 using Ascenso.Postulaciones.Application.Asignaciones.DTOs;
 using Ascenso.Postulaciones.Domain.Consolidacion.Agregados;
 using Ascenso.Postulaciones.Domain.Consolidacion.ObjetosValor;
+using Ascenso.Postulaciones.Domain.Consolidacion.Servicios;
 using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.ListaEspera.Agregados;
 
@@ -230,10 +231,9 @@ public static class RankingMapeador
     {
         ArgumentNullException.ThrowIfNull(resultado);
 
-        var enListaEsperaConfirmada = resultado.EstadoConfirmacionRanking == EstadoRanking.Confirmado
-            && resultado.Clasificacion == ClasificacionRanking.ListaDeEspera;
+        var enListaEsperaConfirmada = EvaluadorAdjudicabilidad.RequiereConsultarListaEspera(resultado);
         var promovidaDeListaEspera = enListaEsperaConfirmada && entradaListaEspera?.EstaPromovida == true;
-        var adjudicable = resultado.EsAdjudicable || promovidaDeListaEspera;
+        var adjudicable = EvaluadorAdjudicabilidad.EsAdjudicable(resultado, entradaListaEspera);
         string? motivoNoAdjudicable = null;
 
         if (!adjudicable)

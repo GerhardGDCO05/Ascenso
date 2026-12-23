@@ -13,6 +13,7 @@ using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Excepciones;
 using Ascenso.Postulaciones.Domain.Interfaces;
 using Ascenso.Postulaciones.Domain.Interfaces.Contratos;
+using Ascenso.Postulaciones.Domain.Rubricas.Agregados;
 using FluentAssertions;
 using FluentValidation;
 using NSubstitute;
@@ -52,10 +53,14 @@ public sealed class ConsultasAsignacionesQueryHandlerTests
 
     private static ObtenerMisAsignacionesQueryHandler CrearSutMisAsignaciones(
         IUsuarioActual? usuario = null,
-        IAsignacionEvaluacionRepository? repo = null) =>
+        IAsignacionEvaluacionRepository? repo = null,
+        IComiteEvaluadorRepository? repoComites = null,
+        IConsultaRubricaParaEvaluacionRepository? repoRubricas = null) =>
         new(
             usuario ?? CrearUsuarioAutenticado(),
             repo ?? Substitute.For<IAsignacionEvaluacionRepository>(),
+            repoComites ?? Substitute.For<IComiteEvaluadorRepository>(),
+            repoRubricas ?? Substitute.For<IConsultaRubricaParaEvaluacionRepository>(),
             new ObtenerMisAsignacionesQueryValidator());
 
     private static ObtenerExcepcionEvaluadorUnicoQueryHandler CrearSutExcepcion(
@@ -193,14 +198,15 @@ public sealed class ConsultasAsignacionesQueryHandlerTests
         comitesDummy.ReceivedCalls().Should().BeEmpty();
     }
 
-    // HU 6.2 (RF-06 / RN-POS-04): Mis asignaciones usa el usuario del token, aplica filtro de estado y expone únicamente campos de evaluación ciega.
+    // HU 6.2 (RF-06 / RN-POS-04): Mis asignaciones usa el usuario del token, aplica filtro de estado, resuelve RubricaEvaluacionId y expone únicamente campos de evaluación ciega.
     [Fact]
-    public async Task ObtenerMisAsignaciones_ConFiltroEstadoValido_RetornaPaginaDeEvaluacionCiega()
+    public async Task ObtenerMisAsignaciones_ConFiltroEstadoValidoYRubricaAsociada_RetornaPaginaDeEvaluacionCiegaConRubrica()
     {
-        // Arrange (Stub de usuario autenticado + Stub de repositorio paginado)
+        // Arrange (Stubs de usuario autenticado, asignaciones, comité y rúbrica asociada)
         var evaluadorId = UuidV7.Nuevo();
         var postulacionId = UuidV7.Nuevo();
         var comite = ComiteEvaluadorMother.ActivoConMiembros(jefaturaUsuarioId: evaluadorId);
+        var rubrica = RubricaEvaluacionMother.Publicada(comite.ProgramaBecaId, comite.ConvocatoriaId);
         var asignacion = AsignacionEvaluacionMother.Pendiente(comite, evaluadorId, postulacionId);
         var repo = Substitute.For<IAsignacionEvaluacionRepository>();
         repo.ListarPorEvaluadorAsync(
@@ -210,7 +216,19 @@ public sealed class ConsultasAsignacionesQueryHandlerTests
                 10,
                 Arg.Any<CancellationToken>())
             .Returns(new PaginaResultado<AsignacionEvaluacion>([asignacion], 15));
-        var sut = CrearSutMisAsignaciones(usuario: CrearUsuarioAutenticado(evaluadorId), repo: repo);
+        var repoComites = Substitute.For<IComiteEvaluadorRepository>();
+        repoComites.ObtenerPorIdAsync(comite.Id, Arg.Any<CancellationToken>()).Returns(comite);
+        var repoRubricas = Substitute.For<IConsultaRubricaParaEvaluacionRepository>();
+        repoRubricas.ObtenerPorProgramaYConvocatoriaAsync(
+                comite.ProgramaBecaId,
+                comite.ConvocatoriaId,
+                Arg.Any<CancellationToken>())
+            .Returns(rubrica);
+        var sut = CrearSutMisAsignaciones(
+            usuario: CrearUsuarioAutenticado(evaluadorId),
+            repo: repo,
+            repoComites: repoComites,
+            repoRubricas: repoRubricas);
 
         // Act
         var resultado = await sut.HandleAsync(
@@ -228,19 +246,119 @@ public sealed class ConsultasAsignacionesQueryHandlerTests
             comite.ConvocatoriaId,
             "PENDIENTE",
             asignacion.FechaAsignacion,
-            asignacion.FechaLimiteEvaluacion));
+            asignacion.FechaLimiteEvaluacion,
+            rubrica.Id));
     }
 
-    // HU 6.2 (RF-06): Mis asignaciones sin filtro de estado consulta con filtro nulo y retorna todas las del evaluador autenticado.
+    // HU 6.2 (RF-06 / RF-08): Si la convocatoria no tiene comité recuperable o no tiene rúbrica, retorna RubricaEvaluacionId nulo sin fallar.
     [Fact]
-    public async Task ObtenerMisAsignaciones_SinFiltroEstado_RetornaPaginaCompletaDelEvaluador()
+    public async Task ObtenerMisAsignaciones_SinComiteOSinRubrica_RetornaRubricaEvaluacionIdNuloSinFallar()
     {
-        // Arrange (Stub de repositorio paginado sin filtro)
+        // Arrange (Stubs con una asignación sin comité y otra con comité pero sin rúbrica)
+        var evaluadorId = UuidV7.Nuevo();
+        var comiteSinRegistro = ComiteEvaluadorMother.ActivoConMiembros(jefaturaUsuarioId: evaluadorId);
+        var comiteSinRubrica = ComiteEvaluadorMother.ActivoConMiembros(jefaturaUsuarioId: evaluadorId);
+        var asignacionSinComite = AsignacionEvaluacionMother.Pendiente(comiteSinRegistro, evaluadorId, UuidV7.Nuevo());
+        var asignacionSinRubrica = AsignacionEvaluacionMother.EnProgreso(comiteSinRubrica, evaluadorId, UuidV7.Nuevo());
+        var repo = Substitute.For<IAsignacionEvaluacionRepository>();
+        repo.ListarPorEvaluadorAsync(evaluadorId, null, 1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PaginaResultado<AsignacionEvaluacion>([asignacionSinComite, asignacionSinRubrica], 2));
+        var repoComites = Substitute.For<IComiteEvaluadorRepository>();
+        repoComites.ObtenerPorIdAsync(comiteSinRegistro.Id, Arg.Any<CancellationToken>())
+            .Returns((ComiteEvaluador?)null);
+        repoComites.ObtenerPorIdAsync(comiteSinRubrica.Id, Arg.Any<CancellationToken>())
+            .Returns(comiteSinRubrica);
+        var repoRubricas = Substitute.For<IConsultaRubricaParaEvaluacionRepository>();
+        repoRubricas.ObtenerPorProgramaYConvocatoriaAsync(
+                comiteSinRubrica.ProgramaBecaId,
+                comiteSinRubrica.ConvocatoriaId,
+                Arg.Any<CancellationToken>())
+            .Returns((RubricaEvaluacion?)null);
+        var sut = CrearSutMisAsignaciones(
+            usuario: CrearUsuarioAutenticado(evaluadorId),
+            repo: repo,
+            repoComites: repoComites,
+            repoRubricas: repoRubricas);
+
+        // Act
+        var resultado = await sut.HandleAsync(new ObtenerMisAsignacionesQuery(), CancellationToken.None);
+
+        // Assert
+        resultado.Total.Should().Be(2);
+        resultado.Items.Should().HaveCount(2);
+        resultado.Items[0].AsignacionEvaluacionId.Should().Be(asignacionSinComite.Id);
+        resultado.Items[0].RubricaEvaluacionId.Should().BeNull();
+        resultado.Items[1].AsignacionEvaluacionId.Should().Be(asignacionSinRubrica.Id);
+        resultado.Items[1].RubricaEvaluacionId.Should().BeNull();
+    }
+
+    // HU 6.2 (RF-06 / RF-08): Múltiples asignaciones de la misma convocatoria en la página reutilizan la resolución de rúbrica una sola vez por convocatoriaId distinto.
+    [Fact]
+    public async Task ObtenerMisAsignaciones_ConMultiplesAsignacionesDeMismaConvocatoria_ResuelveRubricaUnaVezPorConvocatoriaDistinta()
+    {
+        // Arrange (Stubs con respuesta única por convocatoria: una segunda lectura devolvería null y fallaría el assert)
+        var evaluadorId = UuidV7.Nuevo();
+        var comiteA = ComiteEvaluadorMother.ActivoConMiembros(jefaturaUsuarioId: evaluadorId);
+        var comiteB = ComiteEvaluadorMother.ActivoConMiembros(jefaturaUsuarioId: evaluadorId);
+        var rubricaA = RubricaEvaluacionMother.Publicada(comiteA.ProgramaBecaId, comiteA.ConvocatoriaId);
+        var rubricaB = RubricaEvaluacionMother.Publicada(comiteB.ProgramaBecaId, comiteB.ConvocatoriaId);
+        var asignacionA1 = AsignacionEvaluacionMother.Pendiente(comiteA, evaluadorId, UuidV7.Nuevo());
+        var asignacionA2 = AsignacionEvaluacionMother.EnProgreso(comiteA, evaluadorId, UuidV7.Nuevo());
+        var asignacionB1 = AsignacionEvaluacionMother.Pendiente(comiteB, evaluadorId, UuidV7.Nuevo());
+        var repo = Substitute.For<IAsignacionEvaluacionRepository>();
+        repo.ListarPorEvaluadorAsync(evaluadorId, null, 1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PaginaResultado<AsignacionEvaluacion>([asignacionA1, asignacionA2, asignacionB1], 3));
+        var repoComites = Substitute.For<IComiteEvaluadorRepository>();
+        repoComites.ObtenerPorIdAsync(comiteA.Id, Arg.Any<CancellationToken>())
+            .Returns(comiteA, (ComiteEvaluador?)null);
+        repoComites.ObtenerPorIdAsync(comiteB.Id, Arg.Any<CancellationToken>())
+            .Returns(comiteB, (ComiteEvaluador?)null);
+        var repoRubricas = Substitute.For<IConsultaRubricaParaEvaluacionRepository>();
+        repoRubricas.ObtenerPorProgramaYConvocatoriaAsync(
+                comiteA.ProgramaBecaId,
+                comiteA.ConvocatoriaId,
+                Arg.Any<CancellationToken>())
+            .Returns(rubricaA, (RubricaEvaluacion?)null);
+        repoRubricas.ObtenerPorProgramaYConvocatoriaAsync(
+                comiteB.ProgramaBecaId,
+                comiteB.ConvocatoriaId,
+                Arg.Any<CancellationToken>())
+            .Returns(rubricaB, (RubricaEvaluacion?)null);
+        var sut = CrearSutMisAsignaciones(
+            usuario: CrearUsuarioAutenticado(evaluadorId),
+            repo: repo,
+            repoComites: repoComites,
+            repoRubricas: repoRubricas);
+
+        // Act
+        var resultado = await sut.HandleAsync(new ObtenerMisAsignacionesQuery(), CancellationToken.None);
+
+        // Assert
+        resultado.Items.Should().HaveCount(3);
+        resultado.Items[0].AsignacionEvaluacionId.Should().Be(asignacionA1.Id);
+        resultado.Items[0].RubricaEvaluacionId.Should().Be(rubricaA.Id);
+        resultado.Items[1].AsignacionEvaluacionId.Should().Be(asignacionA2.Id);
+        resultado.Items[1].RubricaEvaluacionId.Should().Be(rubricaA.Id);
+        resultado.Items[2].AsignacionEvaluacionId.Should().Be(asignacionB1.Id);
+        resultado.Items[2].RubricaEvaluacionId.Should().Be(rubricaB.Id);
+    }
+
+    // HU 6.2 (RF-06 / RF-08): Página vacía de mis asignaciones retorna lista vacía sin invocar repositorios de comité ni rúbrica.
+    [Fact]
+    public async Task ObtenerMisAsignaciones_SinFiltroEstadoConPaginaVacia_RetornaVacioYNoInvocaComiteNiRubrica()
+    {
+        // Arrange (Stub de asignaciones vacío + Dummies de comité y rúbrica)
         var evaluadorId = UuidV7.Nuevo();
         var repo = Substitute.For<IAsignacionEvaluacionRepository>();
         repo.ListarPorEvaluadorAsync(evaluadorId, null, 1, 20, Arg.Any<CancellationToken>())
             .Returns(new PaginaResultado<AsignacionEvaluacion>([], 0));
-        var sut = CrearSutMisAsignaciones(usuario: CrearUsuarioAutenticado(evaluadorId), repo: repo);
+        var comitesDummy = Substitute.For<IComiteEvaluadorRepository>();
+        var rubricasDummy = Substitute.For<IConsultaRubricaParaEvaluacionRepository>();
+        var sut = CrearSutMisAsignaciones(
+            usuario: CrearUsuarioAutenticado(evaluadorId),
+            repo: repo,
+            repoComites: comitesDummy,
+            repoRubricas: rubricasDummy);
 
         // Act
         var resultado = await sut.HandleAsync(new ObtenerMisAsignacionesQuery(), CancellationToken.None);
@@ -250,6 +368,8 @@ public sealed class ConsultasAsignacionesQueryHandlerTests
         resultado.Total.Should().Be(0);
         resultado.Pagina.Should().Be(1);
         resultado.Tamano.Should().Be(20);
+        comitesDummy.ReceivedCalls().Should().BeEmpty();
+        rubricasDummy.ReceivedCalls().Should().BeEmpty();
     }
 
     // HU 6.2 (RF-06): Mis asignaciones con estado inválido o paginación fuera de rango falla con VALIDACION_FALLIDA sin invocar puertos.

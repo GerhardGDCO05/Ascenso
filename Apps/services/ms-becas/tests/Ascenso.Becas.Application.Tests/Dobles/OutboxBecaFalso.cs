@@ -10,10 +10,15 @@ namespace Ascenso.Becas.Application.Tests.Dobles;
 public sealed class OutboxBecaFalso : IOutboxBeca
 {
     private readonly List<IDomainEvent> _pendientes = [];
+    private readonly List<object> _mensajesPendientes = [];
 
     public IReadOnlyList<IDomainEvent> Pendientes => _pendientes;
 
     public List<IDomainEvent> Confirmados { get; } = [];
+
+    public IReadOnlyList<object> MensajesPendientes => _mensajesPendientes;
+
+    public List<object> MensajesConfirmados { get; } = [];
 
     public bool Descartado { get; private set; }
 
@@ -28,15 +33,29 @@ public sealed class OutboxBecaFalso : IOutboxBeca
         return Task.CompletedTask;
     }
 
+    public Task EncolarMensajeAsync<TMensaje>(
+        TMensaje mensaje,
+        CancellationToken cancellationToken = default)
+        where TMensaje : class
+    {
+        ArgumentNullException.ThrowIfNull(mensaje);
+        cancellationToken.ThrowIfCancellationRequested();
+        _mensajesPendientes.Add(mensaje);
+        return Task.CompletedTask;
+    }
+
     public void Confirmar()
     {
         Confirmados.AddRange(_pendientes);
         _pendientes.Clear();
+        MensajesConfirmados.AddRange(_mensajesPendientes);
+        _mensajesPendientes.Clear();
     }
 
     public void Descartar()
     {
         _pendientes.Clear();
+        _mensajesPendientes.Clear();
         Descartado = true;
     }
 }

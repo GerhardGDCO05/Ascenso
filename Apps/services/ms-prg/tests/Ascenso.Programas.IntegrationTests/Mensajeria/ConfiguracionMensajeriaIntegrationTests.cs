@@ -1,3 +1,4 @@
+using Ascenso.Contratos.Auditoria;
 using Ascenso.Programas.Infrastructure;
 using FluentAssertions;
 using MassTransit;
@@ -85,5 +86,35 @@ public sealed class ConfiguracionMensajeriaIntegrationTests
 
         accion.Should().Throw<InvalidOperationException>()
             .WithMessage("*Kafka*");
+    }
+
+    [Theory]
+    [InlineData("InMemory")]
+    [InlineData("RabbitMq")]
+    public async Task Debe_MapearEventoIntegracionHechoReportableAlIntercambioDeAuditoria(string transporte)
+    {
+        var configuracion = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Mensajeria:Transporte"] = transporte,
+                ["RabbitMq:Host"] = "rabbitmq",
+                ["RabbitMq:Port"] = "5672",
+                ["RabbitMq:VirtualHost"] = "/",
+                ["RabbitMq:Username"] = "becas",
+                ["RabbitMq:Password"] = "becas_local_only"
+            })
+            .Build();
+
+        var servicios = new ServiceCollection();
+        servicios.AgregarInfraestructuraProgramas(CadenaConexionFicticia, configuracion);
+
+        await using var provider = servicios.BuildServiceProvider();
+        var bus = provider.GetRequiredService<IBus>();
+        var entityName = bus.Topology.Publish<EventoIntegracion<HechoReportable>>()
+            .TryGetPublishAddress(bus.Address, out var publishAddress);
+
+        entityName.Should().BeTrue();
+        publishAddress.Should().NotBeNull();
+        publishAddress!.AbsolutePath.Should().EndWith("/Ascenso.Auditoria:HechoReportable");
     }
 }

@@ -202,8 +202,7 @@ export function DonantesView() {
             Gestión de Donantes y Aportes Financieros
           </h1>
           <p className="mt-1 text-sm text-[#475569]">
-            Registro de aportantes, liquidez disponible y respaldo documental inmutable en Firebase
-            Storage.
+            Registro de aportantes, liquidez disponible y respaldo documental inmutable.
           </p>
         </div>
 

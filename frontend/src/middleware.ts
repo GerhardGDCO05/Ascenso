@@ -9,6 +9,7 @@ const RUTAS_SOLO_EQUIPO_INTERNO = [
   "/universidades",
   "/rubricas",
   "/comites",
+  "/evaluaciones",
   "/convocatorias",
   "/administracion",
 ];
@@ -67,6 +68,7 @@ export const config = {
     "/universidades/:path*",
     "/rubricas/:path*",
     "/comites/:path*",
+    "/evaluaciones/:path*",
     "/convocatorias/:path*",
     "/administracion/:path*",
     "/mi-perfil/:path*",

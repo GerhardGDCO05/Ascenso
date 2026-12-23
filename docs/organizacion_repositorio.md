@@ -12,7 +12,7 @@ Ascenso/
 │       ├── ms-postulaciones/     # MS-POS — Ascenso.Postulaciones (equipo de admisión)
 │       ├── ms-plt/               # MS-PLT — Ascenso.Plataforma (pendiente)
 │       ├── ms-prg/               # MS-PRG — Ascenso.Programas
-│       └── ms-aud/               # MS-AUD — Ascenso.Auditoria (pendiente)
+│       └── ms-aud/               # MS-AUD — Ascenso.Auditoria (equipo de auditoría y reportería)
 ├── docs/                         # Contexto general y documentación compartida
 ├── frontend/                     # Aplicación web
 ├── openspec/
@@ -32,12 +32,13 @@ Ascenso/
 | **MS-PRG** | `Apps/services/ms-prg/` | `Ascenso.Programas.sln` | `openspec/specs/ms-prg/spec_prg.md` |
 | **MS-POS** | `Apps/services/ms-postulaciones/` | `Ascenso.Postulaciones.sln` | `openspec/specs/ms-pos/spec_pos.md` |
 | **MS-BECA** | `Apps/services/ms-becas/` | `Ascenso.Becas.sln` | `openspec/specs/ms-beca/spec_beca.md` |
-| **MS-AUD** | `Apps/services/ms-aud/` | `Ascenso.Auditoria.sln` | `openspec/specs/ms-aud/spec_aud.md` (pendiente) |
+| **MS-AUD** | `Apps/services/ms-aud/` | `Ascenso.Auditoria.sln` | `openspec/specs/ms-aud/spec_aud.md` |
 
 Estado actual:
 
 - `ms-becas`, `ms-postulaciones` y `ms-prg` cuentan con carpeta de código y solución .NET.
-- `ms-plt` y `ms-aud` aún no cuentan con carpeta de código en este repositorio.
+- `ms-aud` cuenta con carpeta de código y solución .NET (`tech-setup-int5-msaud`).
+- `ms-plt` aún no cuenta con carpeta de código en este repositorio.
 - Cada equipo es responsable de su carpeta; los cambios que afecten a otro microservicio se coordinan con su equipo y se documentan en el cambio correspondiente.
 
 ## 3. Dónde Va Cada Cosa

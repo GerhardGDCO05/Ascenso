@@ -1,6 +1,7 @@
 using Ascenso.Becas.Application.Comun;
 using Ascenso.Becas.Application.Despacho;
 using Ascenso.Becas.Application.Excepciones;
+using Ascenso.Becas.Application.IntegracionEventos;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Application.Otorgamiento.Servicios;
 using Ascenso.Becas.Domain.Enums;
@@ -94,6 +95,24 @@ public sealed class ExpirarOfertaBecaHandler
                 }
 
                 await EncolarEventosAsync(beca, token);
+                await _outbox.EncolarMensajeAsync(
+                    FabricaEventosAuditoria.CrearDecision(
+                        tipoAccion: "CIERRE_OFERTA",
+                        entidadAfectada: "OfertaBeca",
+                        idEntidadAfectada: command.OfertaId,
+                        estadoAnterior: EstadoBeca.Otorgada.ACodigo(),
+                        estadoNuevo: EstadoBeca.Revocada.ACodigo(),
+                        motivoJustificado: "Oferta expirada automáticamente tras vencer el plazo de aceptación",
+                        becaId: beca.Id,
+                        programaBecaId: beca.ProgramaBecaId,
+                        postulanteEstudianteId: beca.PostulanteEstudianteId,
+                        contexto: contexto,
+                        aggregateVersion: beca.Version,
+                        rolAutor: _contextoActual.RolAutor,
+                        nombreAutor: _contextoActual.NombreAutor,
+                        rolPorDefecto: FabricaEventosAuditoria.RolSistema,
+                        nombrePorDefecto: FabricaEventosAuditoria.NombreSistema),
+                    token);
                 await _unidadDeTrabajo.GuardarCambiosAsync(token);
                 expirada = true;
             },

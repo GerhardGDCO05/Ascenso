@@ -31,6 +31,16 @@ public sealed class OutboxBeca : IOutboxBeca
 
         return _publishEndpoint.Publish(mensaje, cancellationToken);
     }
+
+    public Task EncolarMensajeAsync<TMensaje>(
+        TMensaje mensaje,
+        CancellationToken cancellationToken = default)
+        where TMensaje : class
+    {
+        ArgumentNullException.ThrowIfNull(mensaje);
+
+        return _publishEndpoint.Publish(mensaje, cancellationToken);
+    }
 }
 
 /// <summary>
@@ -43,6 +53,13 @@ public sealed class OutboxBecaNoDisponible : IOutboxBeca
         IDomainEvent evento,
         int aggregateVersion = 0,
         CancellationToken cancellationToken = default)
+        => throw new InvalidOperationException(
+            "La mensajería no está habilitada; no es posible encolar eventos de integración.");
+
+    public Task EncolarMensajeAsync<TMensaje>(
+        TMensaje mensaje,
+        CancellationToken cancellationToken = default)
+        where TMensaje : class
         => throw new InvalidOperationException(
             "La mensajería no está habilitada; no es posible encolar eventos de integración.");
 }

@@ -5,6 +5,8 @@ import type {
   AutorizarExcepcionEvaluadorUnicoRequest,
   CargaEvaluadorDto,
   ExcepcionEvaluadorUnicoDto,
+  MiAsignacionDto,
+  PaginaPosDto,
 } from "@/lib/api/ms-pos/types";
 
 const BASE = "api/v1/asignaciones-evaluacion";
@@ -61,4 +63,22 @@ export function obtenerExcepcionEvaluadorUnico(
     "postulaciones",
     `${BASE}/postulaciones/${postulacionId}/excepcion-evaluador-unico`,
   );
+}
+
+export interface ConsultarMisAsignacionesParams {
+  estado?: string;
+  pagina?: number;
+  tamano?: number;
+}
+
+export function obtenerMisAsignaciones(
+  params?: ConsultarMisAsignacionesParams,
+): Promise<PaginaPosDto<MiAsignacionDto>> {
+  return apiGet<PaginaPosDto<MiAsignacionDto>>("postulaciones", `${BASE}/mis-asignaciones`, {
+    query: {
+      estado: params?.estado || undefined,
+      pagina: params?.pagina,
+      tamano: params?.tamano,
+    },
+  });
 }

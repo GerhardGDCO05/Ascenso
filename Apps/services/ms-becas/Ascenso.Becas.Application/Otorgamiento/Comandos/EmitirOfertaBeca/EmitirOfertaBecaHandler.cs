@@ -195,7 +195,9 @@ public sealed class EmitirOfertaBecaHandler
                 archivo,
                 archivoPlantilla?.Url,
                 referenciaJob,
-                contexto);
+                contexto,
+                _contextoActual.RolAutor,
+                _contextoActual.NombreAutor);
 
             registroIntentado = true;
             await _intenciones.GuardarAsync(intencion, cancellationToken);
@@ -558,7 +560,9 @@ public sealed class EmitirOfertaBecaHandler
         ArchivoAlmacenado archivo,
         string? urlPlantillaCompromiso,
         string referenciaJob,
-        ContextoOperacion contexto)
+        ContextoOperacion contexto,
+        string? rolAutor,
+        string? nombreAutor)
     {
         try
         {
@@ -592,7 +596,8 @@ public sealed class EmitirOfertaBecaHandler
                     referenciaJob,
                     contexto.AutorizacionOtpId);
             var intencion = new IntencionEmisionOferta(becaId, ofertaId,
-                adjudicacion.PostulacionId, datosBeca, datosOferta, contexto);
+                adjudicacion.PostulacionId, datosBeca, datosOferta, contexto,
+                rolAutor, nombreAutor);
             _ = intencion.Reconstruir();
             return intencion;
         }

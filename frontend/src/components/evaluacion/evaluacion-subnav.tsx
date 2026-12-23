@@ -2,13 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ClipboardCheck, Users, type LucideIcon } from "lucide-react";
+import { ClipboardCheck, FileCheck2, Users, type LucideIcon } from "lucide-react";
+import { useSession } from "next-auth/react";
+import { tieneAlgunPermiso } from "@/lib/auth/permissions";
 
 interface EvaluacionTabItem {
   href: string;
   label: string;
   description: string;
   icon: LucideIcon;
+  permisos: readonly string[];
 }
 
 const EVALUACION_TABS: readonly EvaluacionTabItem[] = [
@@ -17,24 +20,44 @@ const EVALUACION_TABS: readonly EvaluacionTabItem[] = [
     label: "Rúbricas de Evaluación",
     description: "Criterios, pesos porcentuales, publicación y clonación",
     icon: ClipboardCheck,
+    permisos: ["rubricas:gestionar", "evaluaciones:calificar"],
   },
   {
     href: "/comites",
     label: "Comités y Asignaciones",
     description: "Conformación, carga de evaluadores y excepciones",
     icon: Users,
+    permisos: ["comites:gestionar", "asignaciones:autorizar_excepcion"],
+  },
+  {
+    href: "/evaluaciones",
+    label: "Evaluaciones",
+    description: "Bandeja ciega, calificación por criterios y supervisión",
+    icon: FileCheck2,
+    permisos: ["evaluaciones:calificar", "comites:gestionar"],
   },
 ];
 
 export function EvaluacionSubnav() {
   const pathname = usePathname();
+  const { data: session, status } = useSession();
+  const permissions = session?.user?.permissions ?? [];
+
+  const tabsVisibles =
+    status === "loading"
+      ? EVALUACION_TABS
+      : EVALUACION_TABS.filter((tab) => tieneAlgunPermiso(permissions, tab.permisos));
+
+  if (tabsVisibles.length === 0) {
+    return null;
+  }
 
   return (
     <nav
       aria-label="Sub-navegación de Evaluación y Comité"
       className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E2E8F0] bg-white p-1.5 shadow-xs"
     >
-      {EVALUACION_TABS.map(({ href, label, icon: Icon }) => {
+      {tabsVisibles.map(({ href, label, icon: Icon }) => {
         const activo = pathname === href || pathname.startsWith(`${href}/`);
         return (
           <Link

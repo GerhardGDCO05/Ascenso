@@ -399,6 +399,27 @@
         },
         {
           "name": "auditoria:leer"
+        },
+        {
+          "name": "historial:leer_propio"
+        },
+        {
+          "name": "historial:leer"
+        },
+        {
+          "name": "reportes:leer_institucional"
+        },
+        {
+          "name": "reportes:leer_impacto_donante"
+        },
+        {
+          "name": "reportes:exportar_impacto_donante"
+        },
+        {
+          "name": "consentimiento:gestionar_propio"
+        },
+        {
+          "name": "auditoria:exportar_externa"
         }
       ]
     }
@@ -406,6 +427,22 @@
   "clientScopes": [
     {
       "name": "becas.internal.read",
+      "protocol": "openid-connect",
+      "attributes": {
+        "display.on.consent.screen": "false",
+        "include.in.token.scope": "true"
+      }
+    },
+    {
+      "name": "postulaciones.internal.read",
+      "protocol": "openid-connect",
+      "attributes": {
+        "display.on.consent.screen": "false",
+        "include.in.token.scope": "true"
+      }
+    },
+    {
+      "name": "postulaciones.internal.write",
       "protocol": "openid-connect",
       "attributes": {
         "display.on.consent.screen": "false",
@@ -544,6 +581,8 @@
       "serviceAccountsEnabled": true,
       "defaultClientScopes": [
         "becas.internal.read",
+        "postulaciones.internal.read",
+        "postulaciones.internal.write",
         "ascenso-permissions"
       ],
       "protocolMappers": [

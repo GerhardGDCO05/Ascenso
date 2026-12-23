@@ -160,8 +160,56 @@ services:
       keycloak:
         condition: service_healthy
 
+  postgres-aud:
+    profiles: ["ms-aud"]
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${AUD_POSTGRES_DB:-ascenso_auditoria}
+      POSTGRES_USER: ${AUD_POSTGRES_USER:-ascenso_auditoria}
+      POSTGRES_PASSWORD: ${AUD_POSTGRES_PASSWORD:-auditoria_local_only}
+    ports:
+      - "${AUD_POSTGRES_BIND_ADDRESS:-127.0.0.1}:${AUD_POSTGRES_PORT:-5435}:5432"
+    volumes:
+      - aud-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  ms-aud:
+    profiles: ["ms-aud"]
+    build:
+      context: ./Apps/services/ms-aud
+      dockerfile: Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Auditoria: Host=postgres-aud;Port=5432;Database=${AUD_POSTGRES_DB:-ascenso_auditoria};Username=${AUD_POSTGRES_USER:-ascenso_auditoria};Password=${AUD_POSTGRES_PASSWORD:-auditoria_local_only}
+      Persistencia__MigrarAlIniciar: "true"
+      Keycloak__Authority: http://keycloak:8080/realms/ascenso
+      Keycloak__Issuer: http://localhost:8080/realms/ascenso
+      Keycloak__RequireHttpsMetadata: "false"
+      Mensajeria__Habilitada: "true"
+      RabbitMq__Host: rabbitmq
+      RabbitMq__Puerto: 5672
+      RabbitMq__VirtualHost: /
+      RabbitMq__Usuario: ${RABBITMQ_DEFAULT_USER:-becas}
+      RabbitMq__Clave: ${RABBITMQ_DEFAULT_PASS:-becas_local_only}
+    ports:
+      - "${AUD_API_BIND_ADDRESS:-127.0.0.1}:${AUD_API_PORT:-8084}:8080"
+    depends_on:
+      postgres-aud:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
 volumes:
   becas-postgres-data:
   becas-rabbitmq-data:
   becas-storage:
   prg-postgres-data:
+  aud-postgres-data:

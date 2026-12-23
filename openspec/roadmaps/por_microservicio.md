@@ -70,8 +70,8 @@
 
 *Otorgamiento, ciclo de vida de la beca, desembolsos y seguimiento académico.*
 
-- [ ] **RF-15**: Emisión de carta de otorgamiento / Oferta (flujo base implementado; integraciones pendientes)
-- [ ] **RF-16**: Aceptación o rechazo formal de la beca (flujo base implementado; cierre de reserva pendiente)
+- [x] **RF-15**: Emisión de carta de otorgamiento / Oferta (`cerrar-otorgamiento-rf15-rf16-int3-msbec`, 2026-12-23)
+- [x] **RF-16**: Aceptación o rechazo formal de la beca (`cerrar-otorgamiento-rf15-rf16-int3-msbec`, 2026-12-23)
 - [x] **RF-17**: Firma de compromiso del becario (HU-17.1 y HU-17.2 cubiertas con pruebas de dominio, aplicación y API)
 - [ ] **RF-19**: Programación de calendarios de desembolsos
 - [ ] **RF-20**: Registro y confirmación de pagos con OTP
@@ -82,19 +82,29 @@
 - [ ] **RF-26**: Solicitud y evaluación de renovación / Cadena de becas
 - [ ] **RF-27**: Solicitud de pausa o aplazamiento
 
-**Revisión de cierre MS-BEC:** RF-17 conserva su marca por las dos HUs locales verificadas. RF-15 y RF-16 esperan 15.1, 15.3, 15.4 y 15.6; RF-19 a RF-27 conservan tareas abiertas en las secciones 16–20. Las contribuciones de MS-BEC a RF-18 y RF-28 no cierran las consultas de MS-AUD. Se volverán a evaluar las marcas de RF-15/16/17 cuando terminen las integraciones de la sección 15.
+**Revisión de cierre MS-BEC:** RF-15, RF-16 y RF-17 están cerrados con integraciones de otorgamiento verificadas (`cerrar-otorgamiento-rf15-rf16-int3-msbec`, 2026-12-23; 995/995 pruebas en verde). RF-19 a RF-27 conservan tareas abiertas en las secciones 16–20. Las contribuciones de MS-BEC a RF-18 y RF-28 se validan con MS-AUD en la fase de cierre de RF-18.
 
 ## 📊 MS-AUD (Auditoría y Reportería CQRS)
 
 *Auditoría inmutable, historial unificado y reportería institucional.*
 
-- [ ] **RF-18**: Historial de becas por persona
+- [x] **RF-18**: Historial de becas por persona (E2E real `MS-BEC → RabbitMQ → MS-AUD` verificado, `cerrar-rf18-historial-persona-int3`, 2026-12-23)
 - [ ] **RF-23**: Reporte de estado financiero por programa
-- [ ] **RF-28**: Historial completo y consolidado del becario
-- [ ] **RF-33**: Reporte de impacto anonimizado para donantes
-- [ ] **RF-34**: Reporte consolidado institucional
-- [ ] **RF-35**: Trazabilidad inmutable y auditoría de decisiones
-- [ ] **RF-36**: Exportación de paquetes para auditorías externas
+- [x] **RF-28**: Historial completo y consolidado del becario
+  - [x] HU-28A: Consulta personal del historial de beca (2026-12-20)
+  - [x] HU-28B: Auditoría del historial integral por la Fundación (2026-12-21)
+- [x] **RF-33**: Reporte de impacto anonimizado para donantes
+  - [x] HU-33A: Reporte de impacto anonimizado para donantes (2026-12-21)
+  - [x] HU-33B: Exportación del reporte de impacto con sello institucional (2026-12-21)
+- [x] **RF-34**: Reporte consolidado institucional
+  - [x] HU-34A: Visualización del cuadro de mando consolidado institucional (2026-12-21)
+  - [x] HU-34B: Procesamiento de reportes en segundo plano (2026-12-21)
+- [x] **RF-35**: Trazabilidad inmutable y auditoría de decisiones
+  - [x] HU-35A: Registro automático e inmutable de bitácora de decisiones (2026-12-02)
+  - [x] HU-35B: Búsqueda y auditoría de la bitácora por la Dirección (2026-12-20)
+- [x] **RF-36**: Exportación de paquetes para auditorías externas
+  - [x] HU-36A: Parámetros de exportación para auditorías externas (2026-12-21)
+  - [x] HU-36B: Paquete descargable para auditorías externas con sumas verificadas (2026-12-21)
 - [ ] **RF-40**: Panel de indicadores para dirección en tiempo real
 
 ## 🖥️ Frontend (Portal Web Next.js)

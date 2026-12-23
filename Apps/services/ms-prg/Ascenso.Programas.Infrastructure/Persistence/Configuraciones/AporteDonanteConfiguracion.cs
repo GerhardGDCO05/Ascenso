@@ -44,7 +44,7 @@ internal sealed class AporteDonanteConfiguracion : IEntityTypeConfiguration<Apor
 
         builder.Property(aporte => aporte.PeriodoAcademicoId)
             .HasColumnName("periodo_academico_id")
-            .HasMaxLength(20)
+            .HasMaxLength(36)
             .IsRequired();
 
         builder.Property(aporte => aporte.FechaAporte)

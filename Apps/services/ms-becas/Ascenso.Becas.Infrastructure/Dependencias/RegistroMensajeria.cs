@@ -64,6 +64,10 @@ public static class RegistroMensajeria
         transporte.Message<EventoIntegracion<HechoHistorialBecario>>(
             mensaje => mensaje.SetEntityName(
                 NombresMensajeria.IntercambioSalida(nameof(HechoHistorialBecario))));
+        transporte.Message<Ascenso.Contratos.Auditoria.EventoIntegracion<Ascenso.Contratos.Auditoria.DecisionAuditable>>(
+            mensaje => mensaje.SetEntityName("Ascenso.Auditoria:DecisionAuditable"));
+        transporte.Message<Ascenso.Contratos.Auditoria.EventoIntegracion<Ascenso.Contratos.Auditoria.HechoReportable>>(
+            mensaje => mensaje.SetEntityName("Ascenso.Auditoria:HechoReportable"));
         transporte.Message<EventoIntegracion<RenovacionBecaAprobada>>(
             mensaje => mensaje.SetEntityName(NombresMensajeria.IntercambioSalida(nameof(RenovacionBecaAprobada))));
         transporte.Message<EventoIntegracion<BecaActivadaNuevoPeriodo>>(
