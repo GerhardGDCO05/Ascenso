@@ -129,3 +129,31 @@ Cada consulta de la ficha o búsqueda SHALL registrarse antes de responder en `a
 - **GIVEN** constancias registradas
 - **WHEN** se ejecuta `DELETE` o `TRUNCATE` sobre la tabla
 - **THEN** PostgreSQL rechaza la operación
+
+### Requirement: Hitos de pausa en la línea de tiempo
+
+`MS-AUD` SHALL proyectar `PausaBecaSolicitada`, `PausaBecaAprobada` y `BecaReactivadaTrasPausa` de `MS-BEC` como hechos con tipo de entidad `PAUSA_APLAZAMIENTO`, asociados al becario por el último hecho de la beca, una sola vez por `eventId`, sin texto libre y sin cambiar el estado vigente de la beca.
+
+#### Scenario: Ciclo de una pausa
+
+- **GIVEN** una beca con hechos en el historial
+- **WHEN** `MS-BEC` publica la solicitud, la aprobación y la reactivación de su pausa
+- **THEN** la línea de tiempo del becario muestra `SOLICITADA`, `APROBADA_ACTIVA` y `REACTIVADA` con el identificador de la pausa
+
+#### Scenario: Reentrega del hito
+
+- **GIVEN** un hito de pausa ya proyectado
+- **WHEN** RabbitMQ lo entrega de nuevo con el mismo `eventId`
+- **THEN** no se agrega otra fila
+
+#### Scenario: Hito antes que los hechos de su beca
+
+- **GIVEN** una beca sin hechos en el historial
+- **WHEN** llega un hito de pausa
+- **THEN** no se proyecta y la entrega se reintenta
+
+#### Scenario: Estado vigente de la beca
+
+- **GIVEN** una beca suspendida por una pausa aprobada
+- **WHEN** la Fundación consulta la ficha del becario
+- **THEN** el estado vigente de la beca es `SUSPENDIDA` y los hitos de pausa aparecen solo en la línea de tiempo

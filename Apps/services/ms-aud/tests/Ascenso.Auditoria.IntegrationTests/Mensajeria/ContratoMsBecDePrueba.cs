@@ -26,3 +26,14 @@ public sealed record HechoHistorialBecario(Guid HistorialId,
     string EstadoNuevo, Guid UsuarioAutorId, string MotivoJustificado,
     bool TieneJustificacionDetallada, Guid? AutorizacionOtpId,
     bool EstadoTerminalIrreversible);
+
+public sealed record PausaBecaSolicitada(Guid PausaId, Guid BecaId,
+    string TipoPausa, int DuracionPeriodosSolicitada,
+    DateOnly FechaInicio, DateOnly FechaFinEstimada);
+
+public sealed record PausaBecaAprobada(Guid PausaId, Guid BecaId,
+    Guid SuspensionId, DateOnly FechaRevisionObligatoria);
+
+public sealed record BecaReactivadaTrasPausa(Guid PausaId, Guid BecaId,
+    Guid SuspensionId, Guid ReporteAcademicoId,
+    Guid EvaluacionPermanenciaId);

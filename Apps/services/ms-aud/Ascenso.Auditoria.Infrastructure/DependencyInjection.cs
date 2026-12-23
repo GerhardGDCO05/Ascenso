@@ -9,6 +9,7 @@ using Ascenso.Auditoria.Application.Consentimientos.Comandos.OtorgarConsentimien
 using Ascenso.Auditoria.Application.Consentimientos.Comandos.RevocarConsentimiento;
 using Ascenso.Auditoria.Application.Consentimientos.Consultas;
 using Ascenso.Auditoria.Application.Historial.Comandos.RegistrarHechoHistorial;
+using Ascenso.Auditoria.Application.Historial.Comandos.RegistrarHitoPausa;
 using Ascenso.Auditoria.Application.Historial.Consultas.BuscarBecarios;
 using Ascenso.Auditoria.Application.Historial.Consultas.ObtenerHistorialIntegral;
 using Ascenso.Auditoria.Application.Historial.Consultas.ObtenerMiHistorial;
@@ -58,6 +59,8 @@ public static class DependencyInjection
         services.AddScoped<IEventoHistorialBecarioRepository, EventoHistorialBecarioRepository>();
         services.AddScoped<IHistorialBecarioLectura, HistorialBecarioLectura>();
         services.AddScoped<RegistrarHechoHistorialCommandHandler>();
+        services.AddScoped<IContextoBecaHistorial, ContextoBecaHistorialLectura>();
+        services.AddScoped<RegistrarHitoPausaCommandHandler>();
         services.AddScoped<ObtenerMiHistorialQueryHandler>();
         services.AddScoped<IRegistroAccesoConsultaRepository, RegistroAccesoConsultaRepository>();
         services.AddScoped<ObtenerHistorialIntegralQueryHandler>();
@@ -138,6 +141,7 @@ public static class DependencyInjection
         {
             bus.AddConsumer<DecisionAuditableConsumidor>();
             bus.AddConsumer<HechoHistorialBecarioConsumidor>();
+            bus.AddConsumer<PausaBecaConsumidor>();
             bus.AddConsumer<HechoReportableConsumidor>();
 
             bus.UsingRabbitMq((contexto, transporte) =>
@@ -172,6 +176,24 @@ public static class DependencyInjection
                         reintentos.Exponential(5, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5));
                     });
                     endpoint.ConfigureConsumer<HechoHistorialBecarioConsumidor>(contexto);
+                });
+
+                // Hitos de pausa de MS-BEC (RF-27). Si la beca aún no tiene hechos, la entrega
+                // se reintenta: los eventos pueden llegar fuera de orden.
+                transporte.ReceiveEndpoint(NombresMensajeria.ColaPausasBeca, endpoint =>
+                {
+                    endpoint.ConfigureConsumeTopology = false;
+                    foreach (var intercambio in NombresMensajeria.IntercambiosPausaBeca)
+                    {
+                        endpoint.Bind(intercambio);
+                    }
+
+                    endpoint.UseMessageRetry(reintentos =>
+                    {
+                        reintentos.Ignore<HechoHistorialInvalidoException>();
+                        reintentos.Exponential(8, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(2), TimeSpan.FromSeconds(5));
+                    });
+                    endpoint.ConfigureConsumer<PausaBecaConsumidor>(contexto);
                 });
 
                 transporte.Message<EventoIntegracion<HechoReportable>>(
