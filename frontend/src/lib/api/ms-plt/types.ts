@@ -1,0 +1,195 @@
+export interface PermisoDto {
+  id: string;
+  codigo: string;
+  nombre: string;
+  descripcion: string;
+  modulo: string;
+  esSensible: boolean;
+}
+
+export interface RolResumenDto {
+  id: string;
+  codigo: string;
+  nombre: string;
+  descripcion: string;
+  esSistema: boolean;
+  exige2FA: boolean;
+  activo: boolean;
+  version: number;
+  cantidadPermisos: number;
+}
+
+export interface RolDto {
+  id: string;
+  codigo: string;
+  nombre: string;
+  descripcion: string;
+  esSistema: boolean;
+  exige2FA: boolean;
+  activo: boolean;
+  version: number;
+  fechaCreacion: string;
+  fechaUltimaModificacion: string;
+  permisosCodigos: string[];
+}
+
+export interface CrearRolRequest {
+  codigo?: string | null;
+  nombre: string;
+  descripcion?: string | null;
+  exige2FA: boolean;
+  permisosCodigos: string[];
+}
+
+export interface ActualizarRolRequest {
+  nombre: string;
+  descripcion?: string | null;
+  exige2FA: boolean;
+  permisosCodigos: string[];
+  versionEsperada?: number | null;
+}
+
+export interface ListaPaginadaPltDto<T> {
+  elementos: T[];
+  pagina: number;
+  tamanoPagina: number;
+  totalRegistros: number;
+  totalPaginas: number;
+}
+
+export type TipoUsuarioCodigo = "INTERNO" | "ENLACE_INSTITUCIONAL";
+export type TipoUsuarioValorSolicitud = 1 | 2;
+export type EstadoUsuarioCodigo = "PENDIENTE_ACTIVACION" | "ACTIVO" | "INACTIVO";
+export type EstadoUsuarioFiltroQuery = "PendienteActivacion" | "Activo" | "Inactivo";
+export type AlcanceRolCodigo = "GLOBAL" | "PROGRAMA";
+
+export interface AsignacionRolSolicitudDto {
+  codigoRol: string;
+  programaIds?: string[] | null;
+}
+
+export interface AsignacionRolDto {
+  id: string;
+  rolId: string;
+  codigoRol: string;
+  alcance: AlcanceRolCodigo;
+  programaBecaId: string | null;
+  fechaAsignacionUtc: string;
+}
+
+export interface UsuarioInternoResumenDto {
+  id: string;
+  nombres: string;
+  apellidos: string;
+  emailLogin: string;
+  tipoUsuario: TipoUsuarioCodigo;
+  estado: EstadoUsuarioCodigo;
+  requiere2FA: boolean;
+  version: number;
+  rolesCodigos: string[];
+  programaIds: string[];
+}
+
+export interface UsuarioInternoDto {
+  id: string;
+  personaId: string;
+  nombres: string;
+  apellidos: string;
+  emailLogin: string;
+  tipoDocumento: string | null;
+  numeroDocumento: string | null;
+  telefono: string | null;
+  tipoUsuario: TipoUsuarioCodigo;
+  estado: EstadoUsuarioCodigo;
+  requiere2FA: boolean;
+  keycloakSubjectId: string | null;
+  ultimoAcceso: string | null;
+  fechaDesactivacionUtc: string | null;
+  motivoDesactivacion: string | null;
+  version: number;
+  fechaCreacion: string;
+  fechaUltimaModificacion: string;
+  asignaciones: AsignacionRolDto[];
+  programaIds: string[];
+}
+
+export interface RegistrarUsuarioInternoPayload {
+  nombres: string;
+  apellidos: string;
+  email: string;
+  tipoUsuario: TipoUsuarioCodigo;
+  solicitar2FA: boolean;
+  asignaciones: AsignacionRolSolicitudDto[];
+  tipoDocumento?: string | null;
+  numeroDocumento?: string | null;
+  telefono?: string | null;
+}
+
+export interface ActualizarAsignacionesUsuarioRequest {
+  solicitar2FA: boolean;
+  asignaciones: AsignacionRolSolicitudDto[];
+  versionEsperada?: number | null;
+}
+
+export interface DesactivarUsuarioInternoRequest {
+  motivo?: string | null;
+  versionEsperada?: number | null;
+}
+
+export interface ActivarUsuarioInternoRequest {
+  versionEsperada?: number | null;
+}
+
+export type EstadoPeriodoCodigo = "PROGRAMADO" | "VIGENTE" | "FINALIZADO";
+
+export interface PeriodoAcademicoDto {
+  id: string;
+  codigo: string;
+  nombre: string;
+  ordenSecuencia: number;
+  fechaInicio: string;
+  fechaFin: string;
+  estado: EstadoPeriodoCodigo;
+  esActual: boolean;
+  motivoUltimaExtension: string | null;
+  version: number;
+  fechaCreacionUtc: string;
+  fechaUltimaModificacionUtc: string;
+}
+
+export interface CrearPeriodoAcademicoRequest {
+  codigo: string;
+  nombre: string;
+  ordenSecuencia: number;
+  fechaInicio: string;
+  fechaFin: string;
+}
+
+export interface ActualizarPeriodoAcademicoRequest {
+  codigo: string;
+  nombre: string;
+  ordenSecuencia: number;
+  fechaInicio: string;
+  fechaFin: string;
+  motivo?: string | null;
+  version: number;
+}
+
+export interface EstadoActivacionCalendarioDto {
+  periodoVigenteActual: PeriodoAcademicoDto | null;
+  siguientePeriodoProgramado: PeriodoAcademicoDto | null;
+  requiereAlertaPreventiva: boolean;
+  diasTranscurridosDesdeFechaInicio: number;
+  fechaReferenciaServidor: string;
+}
+
+export interface ActivarPeriodoAcademicoRequest {
+  confirmacionExplicita: boolean;
+  versionEntrante: number;
+  versionSaliente: number | null;
+}
+
+export interface ResultadoActivacionPeriodoDto {
+  periodoActivado: PeriodoAcademicoDto;
+  periodoFinalizado: PeriodoAcademicoDto | null;
+}

@@ -672,6 +672,15 @@ public sealed class SwaggerApiTests : IClassFixture<WebApplicationFactory<Progra
             ["200", "400", "401", "403", "404"],
             "AdjudicabilidadPostulacionDto");
 
+        var respuestasOtorgarInterno = rutas
+            .GetProperty("/internal/v1/postulaciones/{postulacionId}/otorgar")
+            .GetProperty("post")
+            .GetProperty("responses");
+        foreach (var codigo in new[] { "204", "400", "401", "403", "404", "409", "422" })
+        {
+            respuestasOtorgarInterno.TryGetProperty(codigo, out _).Should().BeTrue();
+        }
+
         var esquemas = raiz.GetProperty("components").GetProperty("schemas");
         esquemas.TryGetProperty("ConfirmarRankingConvocatoriaRequest", out _).Should().BeTrue();
         esquemas.TryGetProperty("ResolverCasoLimiteRankingRequest", out _).Should().BeTrue();

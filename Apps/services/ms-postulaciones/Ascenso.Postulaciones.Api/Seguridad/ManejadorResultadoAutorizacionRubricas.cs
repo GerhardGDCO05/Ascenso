@@ -25,6 +25,7 @@ public sealed class ManejadorResultadoAutorizacionRubricas : IAuthorizationMiddl
             [PoliticasAutorizacionConsolidacion.GestionConsolidacion] = "los resultados consolidados y alertas de discrepancia",
             [PoliticasAutorizacionConsolidacion.ResolucionCasosLimiteRanking] = "los resultados consolidados y alertas de discrepancia",
             [PoliticasAutorizacionConsolidacion.ConsultaAdjudicabilidadInterna] = "los resultados consolidados y alertas de discrepancia",
+            [PoliticasAutorizacionConsolidacion.OtorgamientoPostulacionInterna] = "el otorgamiento interno de postulaciones",
             [PoliticasAutorizacionListaEspera.ConsultaListaEspera] = "la lista de espera de postulaciones",
             [PoliticasAutorizacionListaEspera.GestionListaEspera] = "la lista de espera de postulaciones",
             [PoliticasAutorizacionListaEspera.RegistroVacanteListaEsperaInterna] = "la lista de espera de postulaciones",

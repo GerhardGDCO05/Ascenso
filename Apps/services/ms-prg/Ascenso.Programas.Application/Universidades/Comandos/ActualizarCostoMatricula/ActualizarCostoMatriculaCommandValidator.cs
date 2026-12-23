@@ -8,7 +8,7 @@ public sealed class ActualizarCostoMatriculaCommandValidator : AbstractValidator
     {
         RuleFor(x => x.UniversidadAliadaId).NotEmpty();
         RuleFor(x => x.CarreraElegibleId).NotEmpty();
-        RuleFor(x => x.PeriodoAcademicoId).NotEmpty().MaximumLength(20);
+        RuleFor(x => x.PeriodoAcademicoId).NotEmpty().MaximumLength(36);
 
         RuleFor(x => x.MontoReferenciaMatricula)
             .GreaterThan(0)

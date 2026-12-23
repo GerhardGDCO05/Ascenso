@@ -1,3 +1,5 @@
+using Ascenso.Contratos.Auditoria;
+using Ascenso.Programas.Application.Auditoria.Abstracciones;
 using Ascenso.Programas.Application.Convocatorias.Abstracciones;
 using Ascenso.Programas.Application.Donantes.Abstracciones;
 using Ascenso.Programas.Application.Programas.Abstracciones;
@@ -51,6 +53,7 @@ public static class DependencyInjection
         services.AddScoped<CerrarConvocatoriasVencidasJob>();
         services.AddScoped<ExpirarReservasPendientesJob>();
         services.AddScoped<IIntegrationEventPublisher, MassTransitIntegrationEventPublisher>();
+        services.AddSingleton<IAuditoriaIntegracionLogger, AuditoriaIntegracionLogger>();
 
         if (configuration is not null)
         {
@@ -121,6 +124,9 @@ public static class DependencyInjection
                             }
                         });
 
+                    configuracion.Message<EventoIntegracion<HechoReportable>>(
+                        m => m.SetEntityName("Ascenso.Auditoria:HechoReportable"));
+
                     configuracion.ConfigureEndpoints(contexto);
                 });
             }
@@ -128,6 +134,9 @@ public static class DependencyInjection
             {
                 bus.UsingInMemory((contexto, configuracion) =>
                 {
+                    configuracion.Message<EventoIntegracion<HechoReportable>>(
+                        m => m.SetEntityName("Ascenso.Auditoria:HechoReportable"));
+
                     configuracion.ConfigureEndpoints(contexto);
                 });
             }
