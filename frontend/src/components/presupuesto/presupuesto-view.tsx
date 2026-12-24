@@ -40,6 +40,25 @@ import {
 
 const TAMANO_PAGINA = 15;
 
+const ETIQUETAS_TIPO_MOVIMIENTO: Record<string, string> = {
+  ASIGNACION_DONANTE: "Asignación de donante",
+  REAJUSTE_DONANTE: "Reajuste de donante",
+  RESERVA_CUPO: "Reserva de cupo",
+  CONFIRMACION_RESERVA: "Confirmación de reserva",
+  ACTIVACION_BECA: "Activación de beca",
+  CONFIRMACION_DESEMBOLSO: "Confirmación de desembolso",
+  LIBERACION_RESERVA: "Liberación de reserva",
+  CIERRE_PERIODO: "Cierre de período",
+  SUSPENSION_BECA: "Suspensión de beca",
+  REANUDACION_BECA: "Reanudación de beca",
+  REVOCACION_BECA: "Revocación de beca",
+  EXPIRACION_RESERVA: "Expiración de reserva",
+};
+
+function etiquetaTipoMovimiento(tipo: string): string {
+  return ETIQUETAS_TIPO_MOVIMIENTO[tipo] ?? tipo;
+}
+
 function badgeTipoMovimiento(tipo: string): BadgeVariant {
   switch (tipo) {
     case "ASIGNACION_DONANTE":
@@ -492,7 +511,7 @@ export function PresupuestoView() {
                         : "border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#F1F5F9]"
                     }`}
                   >
-                    {tipo}
+                    {etiquetaTipoMovimiento(tipo)}
                   </button>
                 ))}
               </div>
@@ -571,7 +590,7 @@ export function PresupuestoView() {
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
                             <Badge variant={badgeTipoMovimiento(m.tipoMovimiento)}>
-                              {m.tipoMovimiento}
+                              {etiquetaTipoMovimiento(m.tipoMovimiento)}
                             </Badge>
                           </td>
                           <td className="px-4 py-3 font-medium text-[#475569]">
