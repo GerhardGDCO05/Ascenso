@@ -239,7 +239,7 @@
 
 ### RF-13: Alta y gestión de donantes o patrocinadores · **Responsable:** Integrante 3 · **Microservicio(s):** `MS-PRG` · **Estado en roadmap:** `Implementado`
 
-- [ ] **HU 13.1: Registro y gestión del perfil de donante (contacto, desactivación y reactivación)**
+- [x] **HU 13.1: Registro y gestión del perfil de donante (contacto, desactivación y reactivación)**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/donantes` · API `POST/GET /api/v1/donantes`, `GET /api/v1/donantes/{donanteId}`, `PUT .../contacto`, `POST .../desactivar|reactivar` (`MS-PRG`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA`, `ADMIN_FINANCIERO` o `DIRECCION` (2FA).

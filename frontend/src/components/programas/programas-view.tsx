@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, CheckCircle2, GraduationCap, Plus, Search } from "lucide-react";
 import { PermissionGate } from "@/components/auth/permission-gate";
 import { ProgramaPasoBase } from "@/components/programas/programa-paso-base";
@@ -152,12 +152,17 @@ export function ProgramasView() {
     };
   }, [seleccionadoId, modoCreacion]);
 
+  const wizardRef = useRef<HTMLElement | null>(null);
+
   function iniciarCreacion() {
     setMensajeExito(null);
     setModoCreacion(true);
     setSeleccionadoId(null);
     setDetalle(null);
     setPasoActivo(1);
+    requestAnimationFrame(() => {
+      wizardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   }
 
   return (
@@ -369,18 +374,35 @@ export function ProgramasView() {
         )}
       </section>
 
-      <section className="space-y-5 rounded-xl border border-[#E2E8F0] bg-white p-6 shadow-xs">
+      <section
+        ref={wizardRef}
+        className="scroll-mt-6 space-y-5 rounded-xl border border-[#E2E8F0] bg-white p-6 shadow-xs"
+      >
         <div className="flex flex-col gap-3 rounded-xl bg-[#F8FAFC] p-3 md:flex-row md:items-center md:justify-between">
           {[
             { num: 1 as const, label: "Datos Base y Cobertura" },
             { num: 2 as const, label: "Fondos y Donantes" },
             { num: 3 as const, label: "Elegibilidad y Permanencia" },
           ].map((step, idx) => {
-            const habilitado = step.num === 1 || Boolean(detalle);
+            const esMontoFijo = detalle?.politicaCobertura.modalidad === "MONTO_FIJO";
+            const objetivoFijo =
+              detalle && esMontoFijo
+                ? Number((detalle.cupoTotal * detalle.politicaCobertura.montoFijoPeriodo).toFixed(2))
+                : null;
+            const paso2Completo = Boolean(
+              detalle &&
+                (objetivoFijo !== null
+                  ? Math.abs(detalle.presupuestoTotalAsignado - objetivoFijo) < 0.01
+                  : detalle.presupuestoTotalAsignado > 0),
+            );
+            const habilitado =
+              step.num === 1 ||
+              (step.num === 2 && Boolean(detalle)) ||
+              (step.num === 3 && paso2Completo);
             const activo = pasoActivo === step.num;
             const completado =
               (step.num === 1 && Boolean(detalle)) ||
-              (step.num === 2 && Boolean(detalle && detalle.asignacionesFondo.length > 0)) ||
+              (step.num === 2 && paso2Completo) ||
               (step.num === 3 && Boolean(detalle?.criteriosElegibilidad));
             return (
               <div key={step.num} className="flex flex-1 items-center gap-3">
@@ -449,6 +471,7 @@ export function ProgramasView() {
               void cargarProgramas();
               void cargarCatalogosAuxiliares();
             }}
+            onContinuarPaso3={() => setPasoActivo(3)}
           />
         ) : (
           <ProgramaPasoElegibilidad

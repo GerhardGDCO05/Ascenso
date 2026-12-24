@@ -502,12 +502,19 @@ export function DonantesView() {
               <ReceiptText className="h-4 w-4" />
             </span>
             <div>
-              <h2 className="font-display text-sm font-bold text-[#0F172A]">
-                Historial de Aportes Financieros
-              </h2>
-              <p className="text-xs text-[#64748B]">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-sm font-bold text-[#0F172A]">
+                  Historial de Aportes Financieros
+                </h2>
+                {donanteSeleccionado && (
+                  <span className="inline-flex items-center rounded-md border border-[#FED7AA] bg-[#FFF7ED] px-2 py-0.5 text-xs font-bold text-[#EA580C]">
+                    {donanteSeleccionado.razonSocialNombre}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-xs text-[#64748B]">
                 {donanteSeleccionado
-                  ? `Comprobantes acreditados para ${donanteSeleccionado.razonSocialNombre}`
+                  ? "Comprobantes acreditados del donante seleccionado (haz clic en otra fila arriba para cambiar)."
                   : "Selecciona un donante en la tabla superior para ver sus aportes."}
               </p>
             </div>
@@ -556,8 +563,8 @@ export function DonantesView() {
           <div className="p-6">
             <EmptyState
               icon={<ReceiptText className="h-5 w-5" />}
-              title="Sin aportes registrados"
-              description="Registra el primer aporte financiero para incrementar el saldo disponible del donante."
+              title={`Sin aportes registrados para ${donanteSeleccionado.razonSocialNombre}`}
+              description="Registra el primer aporte financiero para incrementar el saldo disponible de este donante."
             />
           </div>
         ) : (
@@ -635,12 +642,14 @@ export function DonantesView() {
         open={drawerAporteAbierto}
         onClose={() => setDrawerAporteAbierto(false)}
         donante={donanteParaAporte}
-        onSuccess={() => {
+        onSelectDonante={(nuevo) => {
+          setDonanteParaAporte(nuevo);
+          setDonanteSeleccionado(nuevo);
+        }}
+        onSuccess={(_aporte, donanteId) => {
           setMensajeExito("Aporte registrado exitosamente. Saldos actualizados.");
           void cargarDonantes();
-          if (donanteParaAporte) {
-            void cargarAportes(donanteParaAporte.id, filtroPeriodoAporte);
-          }
+          void cargarAportes(donanteId, filtroPeriodoAporte);
         }}
       />
     </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Wallet } from "lucide-react";
+import { ArrowRight, CheckCircle2, Plus, Wallet } from "lucide-react";
 import { PermissionGate } from "@/components/auth/permission-gate";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
@@ -17,15 +17,33 @@ export interface ProgramaPasoFondosProps {
   programa: ProgramaBecaDetalleDto;
   donantes: DonanteResumenDto[];
   onActualizado: (actualizado: ProgramaBecaDetalleDto, mensaje: string) => void;
+  onContinuarPaso3: () => void;
 }
 
 export function ProgramaPasoFondos({
   programa,
   donantes,
   onActualizado,
+  onContinuarPaso3,
 }: ProgramaPasoFondosProps) {
   const donantesActivos = donantes.filter((d) => d.estadoDonante === "ACTIVO");
   const mapaDonantes = new Map(donantes.map((d) => [d.id, d.razonSocialNombre]));
+
+  const esMontoFijo = programa.politicaCobertura.modalidad === "MONTO_FIJO";
+  const objetivoPresupuesto = esMontoFijo
+    ? Number((programa.cupoTotal * programa.politicaCobertura.montoFijoPeriodo).toFixed(2))
+    : null;
+  const diferenciaObjetivo =
+    objetivoPresupuesto !== null
+      ? Number((objetivoPresupuesto - programa.presupuestoTotalAsignado).toFixed(2))
+      : null;
+  const presupuestoCubierto =
+    objetivoPresupuesto !== null
+      ? Math.abs(programa.presupuestoTotalAsignado - objetivoPresupuesto) < 0.01
+      : programa.presupuestoTotalAsignado > 0;
+  const excedeObjetivo = diferenciaObjetivo !== null && diferenciaObjetivo < -0.009;
+  const restantePorAsignar =
+    diferenciaObjetivo !== null ? Math.max(0, diferenciaObjetivo) : null;
 
   const [donanteId, setDonanteId] = useState(donantesActivos[0]?.id ?? "");
   const [periodoAcademicoId, setPeriodoAcademicoId] = useState(programa.periodoInicialId);
@@ -44,6 +62,15 @@ export function ProgramaPasoFondos({
     const monto = Number.parseFloat(montoAsignado.replace(/,/g, ""));
     if (!donanteId || !Number.isFinite(monto) || monto <= 0) {
       setErrorAsignar(new Error("Selecciona un donante activo y un monto mayor a 0."));
+      return;
+    }
+
+    if (esMontoFijo && restantePorAsignar !== null && monto > restantePorAsignar + 0.001) {
+      setErrorAsignar(
+        new Error(
+          `El monto supera lo que falta para cubrir el programa. Máximo permitido: ${formatearMonedaUsd(restantePorAsignar)} USD.`,
+        ),
+      );
       return;
     }
 
@@ -95,17 +122,60 @@ export function ProgramaPasoFondos({
 
   return (
     <div className="space-y-5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#FDE68A] bg-[#FEF3C7]/70 p-4">
-        <div className="flex items-center gap-2.5 text-[#92400E]">
-          <Wallet className="h-5 w-5" />
-          <span className="text-sm font-semibold">
-            Presupuesto Total Asignado:{" "}
-            <strong className="font-display text-base tabular-nums">
-              {formatearMonedaUsd(programa.presupuestoTotalAsignado)} USD
-            </strong>
-          </span>
+      <div
+        className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 ${
+          presupuestoCubierto && esMontoFijo
+            ? "border-[#BBF7D0] bg-[#DCFCE7]/70"
+            : excedeObjetivo
+              ? "border-[#FECACA] bg-[#FEF2F2]"
+              : "border-[#FDE68A] bg-[#FEF3C7]/70"
+        }`}
+      >
+        <div
+          className={`flex flex-col gap-1 ${
+            presupuestoCubierto && esMontoFijo
+              ? "text-[#166534]"
+              : excedeObjetivo
+                ? "text-[#991B1B]"
+                : "text-[#92400E]"
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            {presupuestoCubierto && esMontoFijo ? (
+              <CheckCircle2 className="h-5 w-5 shrink-0" />
+            ) : (
+              <Wallet className="h-5 w-5 shrink-0" />
+            )}
+            <span className="text-sm font-semibold">
+              Presupuesto Total Asignado:{" "}
+              <strong className="font-display text-base tabular-nums">
+                {formatearMonedaUsd(programa.presupuestoTotalAsignado)} USD
+              </strong>
+              {objetivoPresupuesto !== null && (
+                <>
+                  {" "}
+                  /{" "}
+                  <strong className="font-display text-base tabular-nums">
+                    {formatearMonedaUsd(objetivoPresupuesto)} USD
+                  </strong>{" "}
+                  necesarios
+                </>
+              )}
+            </span>
+          </div>
+          {objetivoPresupuesto !== null && (
+            <span className="pl-7 text-xs opacity-90">
+              {programa.cupoTotal} cupo(s) ×{" "}
+              {formatearMonedaUsd(programa.politicaCobertura.montoFijoPeriodo)} por becario
+              {restantePorAsignar !== null && restantePorAsignar > 0
+                ? ` · Faltan ${formatearMonedaUsd(restantePorAsignar)} USD por asignar`
+                : excedeObjetivo && diferenciaObjetivo !== null
+                  ? ` · Excede el total por ${formatearMonedaUsd(Math.abs(diferenciaObjetivo))} USD (reajusta una asignación)`
+                  : " · Presupuesto completo (100%)"}
+            </span>
+          )}
         </div>
-        <span className="text-xs text-[#92400E]">
+        <span className="text-xs font-medium text-[#475569]">
           {programa.asignacionesFondo.length} asignación(es) registradas
         </span>
       </div>
@@ -171,8 +241,8 @@ export function ProgramaPasoFondos({
             <div className="lg:col-span-2">
               <button
                 type="submit"
-                disabled={asignando}
-                className="inline-flex h-10 w-full items-center justify-center gap-1 rounded-lg bg-[#F97316] px-4 text-xs font-semibold text-white hover:bg-[#EA580C] disabled:opacity-60"
+                disabled={asignando || (esMontoFijo && restantePorAsignar === 0)}
+                className="inline-flex h-10 w-full items-center justify-center gap-1 rounded-lg bg-[#F97316] px-4 text-xs font-semibold text-white hover:bg-[#EA580C] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
               >
                 <Plus className="h-4 w-4" />
                 {asignando ? "..." : "Asignar"}
@@ -236,6 +306,27 @@ export function ProgramaPasoFondos({
             )}
           </tbody>
         </table>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white px-4 py-3">
+        <p className="text-xs text-[#64748B]">
+          {presupuestoCubierto
+            ? "Presupuesto listo. Puedes continuar a configurar elegibilidad y permanencia."
+            : esMontoFijo && objetivoPresupuesto !== null
+              ? excedeObjetivo
+                ? `Reduce el exceso asignado para igualar exactamente ${formatearMonedaUsd(objetivoPresupuesto)} USD antes de continuar.`
+                : `Asigna ${formatearMonedaUsd(restantePorAsignar ?? 0)} USD restantes para completar ${formatearMonedaUsd(objetivoPresupuesto)} USD y habilitar el Paso 3.`
+              : "Asigna al menos un fondo mayor a $0.00 USD para habilitar el Paso 3."}
+        </p>
+        <button
+          type="button"
+          disabled={!presupuestoCubierto}
+          onClick={onContinuarPaso3}
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-[#F97316] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#EA580C] disabled:cursor-not-allowed disabled:bg-[#E2E8F0] disabled:text-[#94A3B8]"
+        >
+          <span>Continuar al Paso 3</span>
+          <ArrowRight className="h-4 w-4" />
+        </button>
       </div>
 
       <Modal

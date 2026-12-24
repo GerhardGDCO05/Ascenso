@@ -8,11 +8,74 @@ export interface ProblemAlertProps {
   ocultarMetadatosTecnicos?: boolean;
 }
 
+const ETIQUETAS_CAMPO: Record<string, string> = {
+  universidadeselegiblesids: "Universidades elegibles",
+  carreraselegiblesids: "Carreras elegibles",
+  identificacionfiscal: "Identificación fiscal",
+  numeroreferenciabancaria: "Número de referencia bancaria",
+  urlcomprobantefirebase: "Comprobante de transferencia",
+  montoaporte: "Monto del aporte",
+  montoasignado: "Monto asignado",
+  periodoacademicoid: "Período académico",
+  razonsocialnombre: "Razón social o nombre",
+  direccionfiscal: "Dirección fiscal",
+  nombrerepresentante: "Nombre del representante",
+  emailcontacto: "Correo del contacto",
+  telefonocontacto: "Teléfono del contacto",
+};
+
+function limpiarDetalleUsuario(texto: string): string {
+  return texto
+    .replace(/\s*\(RN-[A-Z]{2,5}-\d{1,3}\)/gi, "")
+    .replace(
+      /\s*'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'/gi,
+      " seleccionado",
+    )
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+function humanizarNombreCampo(campo: string): string {
+  const segmento = campo.split(".").pop() ?? campo;
+  const clave = segmento.replace(/[\[\]\d]/g, "").toLowerCase();
+  if (ETIQUETAS_CAMPO[clave]) {
+    return ETIQUETAS_CAMPO[clave];
+  }
+  return segmento
+    .replace(/Ids?$/i, "")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .trim();
+}
+
+function humanizarMensajeValidacion(mensaje: string): string {
+  const limpio = mensaje.trim();
+  if (/must not be empty\.?$/i.test(limpio)) {
+    return "Este campo es obligatorio.";
+  }
+  const mayorQue = limpio.match(/must be greater than '([^']+)'\.?$/i);
+  if (mayorQue) {
+    return `Debe ser mayor que ${mayorQue[1]}.`;
+  }
+  return limpiarDetalleUsuario(limpio);
+}
+
+function humanizarTitulo(titulo: string, esPermisoDenegado: boolean): string {
+  if (esPermisoDenegado) return "No tienes permiso para realizar esta acción";
+  const normalizado = titulo.trim().toLowerCase();
+  if (normalizado === "error de validación de solicitud" || normalizado === "one or more validation errors occurred.") {
+    return "Revisa los datos ingresados";
+  }
+  if (normalizado === "error de regla de negocio") {
+    return "No se pudo realizar la operación";
+  }
+  return titulo;
+}
+
 export function ProblemAlert({
   error,
   onDismiss,
   className = "",
-  ocultarMetadatosTecnicos = false,
+  ocultarMetadatosTecnicos = true,
 }: ProblemAlertProps) {
   if (!error) {
     return null;
@@ -20,12 +83,16 @@ export function ProblemAlert({
 
   const esProblem = error instanceof ApiProblemError;
   const esPermisoDenegado = esProblem && error.esPermisoDenegado;
-  const titulo = esProblem ? error.title : "No se pudo completar la operación";
-  const detalle = esProblem
+  const tituloCrudo = esProblem ? error.title : "No se pudo completar la operación";
+  const titulo = ocultarMetadatosTecnicos
+    ? humanizarTitulo(tituloCrudo, esPermisoDenegado)
+    : tituloCrudo;
+  const detalleCrudo = esProblem
     ? error.detail ?? error.message
     : error instanceof Error
       ? error.message
       : "Ocurrió un error inesperado.";
+  const detalle = ocultarMetadatosTecnicos ? limpiarDetalleUsuario(detalleCrudo) : detalleCrudo;
   const codigo = esProblem ? error.codigo : undefined;
   const status = esProblem && error.status > 0 ? error.status : undefined;
   const fieldErrors = esProblem && error.errors ? Object.entries(error.errors) : [];
@@ -72,7 +139,12 @@ export function ProblemAlert({
             <ul className="mt-2 list-disc space-y-0.5 pl-4 text-xs">
               {fieldErrors.map(([campo, mensajes]) => (
                 <li key={campo}>
-                  <strong className="font-semibold">{campo}:</strong> {mensajes.join(" ")}
+                  <strong className="font-semibold">
+                    {ocultarMetadatosTecnicos ? humanizarNombreCampo(campo) : campo}:
+                  </strong>{" "}
+                  {mensajes
+                    .map((m) => (ocultarMetadatosTecnicos ? humanizarMensajeValidacion(m) : m))
+                    .join(" ")}
                 </li>
               ))}
             </ul>
