@@ -1,0 +1,209 @@
+using System.Globalization;
+using Ascenso.Plataforma.Application.Comunicaciones.DTOs;
+using Ascenso.Plataforma.Application.Comunicaciones.Interfaces;
+using Ascenso.Plataforma.Application.Comunicaciones.Servicios;
+using Ascenso.Plataforma.Domain.Comun;
+using Ascenso.Plataforma.Domain.Comunicaciones.Agregados;
+using Ascenso.Plataforma.Domain.Comunicaciones.Entidades;
+using Ascenso.Plataforma.Domain.Comunicaciones.Enums;
+using Ascenso.Plataforma.Domain.Excepciones;
+using Ascenso.Plataforma.Domain.Interfaces;
+
+namespace Ascenso.Plataforma.Application.Comunicaciones.Comandos.ProcesarReporteAcademicoEntregado;
+
+/// <summary>
+/// Cierra los <see cref="PlazoVigilado"/> activos de entrega de reporte académico para <c>(BecaId, PeriodoAcademicoId)</c>
+/// y genera la notificación de confirmación cuando existe un destinatario resoluble, garantizando deduplicación por <c>eventId</c> (RN-PLT-06).
+/// </summary>
+public sealed class ProcesarReporteAcademicoEntregadoCommandHandler
+{
+    public const string NombreTipoEvento = "ReporteAcademicoEntregado";
+
+    private readonly IEventoIntegracionProcesadoRepository _eventosProcesadosRepository;
+    private readonly IPlazoVigiladoRepository _plazoVigiladoRepository;
+    private readonly INotificacionRepository _notificacionRepository;
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly IResolvedorDestinatarioCorreo _resolvedorCorreo;
+    private readonly IServicioCorreoElectronico _servicioCorreo;
+    private readonly TimeProvider _timeProvider;
+
+    public ProcesarReporteAcademicoEntregadoCommandHandler(
+        IEventoIntegracionProcesadoRepository eventosProcesadosRepository,
+        IPlazoVigiladoRepository plazoVigiladoRepository,
+        INotificacionRepository notificacionRepository,
+        IUnitOfWork unitOfWork,
+        IResolvedorDestinatarioCorreo resolvedorCorreo,
+        IServicioCorreoElectronico servicioCorreo,
+        TimeProvider timeProvider)
+    {
+        ArgumentNullException.ThrowIfNull(eventosProcesadosRepository);
+        ArgumentNullException.ThrowIfNull(plazoVigiladoRepository);
+        ArgumentNullException.ThrowIfNull(notificacionRepository);
+        ArgumentNullException.ThrowIfNull(unitOfWork);
+        ArgumentNullException.ThrowIfNull(resolvedorCorreo);
+        ArgumentNullException.ThrowIfNull(servicioCorreo);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+
+        _eventosProcesadosRepository = eventosProcesadosRepository;
+        _plazoVigiladoRepository = plazoVigiladoRepository;
+        _notificacionRepository = notificacionRepository;
+        _unitOfWork = unitOfWork;
+        _resolvedorCorreo = resolvedorCorreo;
+        _servicioCorreo = servicioCorreo;
+        _timeProvider = timeProvider;
+    }
+
+    public async Task<ResultadoProcesamientoEventoAcademico> EjecutarAsync(
+        ProcesarReporteAcademicoEntregadoCommand command,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        if (command.EventId == Guid.Empty)
+        {
+            throw new NotificacionComiteInvalidaException("El identificador de evento es obligatorio.");
+        }
+
+        if (command.CorrelationId == Guid.Empty)
+        {
+            throw new NotificacionComiteInvalidaException("El identificador de correlación es obligatorio.");
+        }
+
+        if (command.ReporteAcademicoId == Guid.Empty
+            || command.BecaId == Guid.Empty
+            || command.PeriodoAcademicoId == Guid.Empty)
+        {
+            throw new NotificacionComiteInvalidaException(
+                "Los identificadores de reporte académico, beca y periodo académico son obligatorios.");
+        }
+
+        if (await _eventosProcesadosRepository.ExistePorEventIdAsync(command.EventId, ct))
+        {
+            return new ResultadoProcesamientoEventoAcademico(
+                Procesado: false,
+                OmitidoPorDuplicado: true,
+                PlazosCerrados: 0,
+                NotificacionesGeneradas: 0);
+        }
+
+        var ahoraUtc = _timeProvider.GetUtcNow();
+        var plazosCerrados = 0;
+        var notificacionesCreadas = new List<Notificacion>();
+        string? codigoAdvertencia = null;
+
+        try
+        {
+            await _unitOfWork.EjecutarEnTransaccionAsync(async token =>
+            {
+                var eventoProcesado = EventoIntegracionProcesado.Crear(
+                    command.EventId,
+                    NombreTipoEvento,
+                    command.CorrelationId,
+                    command.BecaId,
+                    claveDeduplicacionCorrelacion: null,
+                    ahoraUtc);
+
+                await _eventosProcesadosRepository.AgregarAsync(eventoProcesado, token);
+
+                var plazosPendientes = await _plazoVigiladoRepository.ListarPendientesPorBecaYPeriodoAsync(
+                    command.BecaId,
+                    command.PeriodoAcademicoId,
+                    token);
+
+                foreach (var plazo in plazosPendientes)
+                {
+                    plazo.MarcarCumplido(ahoraUtc, UsuarioSistema.Id);
+                    plazosCerrados++;
+                }
+
+                var destinatarios = ResolverDestinatarios(command.PostulanteEstudianteId, plazosPendientes);
+                if (destinatarios.Count == 0)
+                {
+                    codigoAdvertencia = ResultadoProcesamientoEventoAcademico.AdvertenciaDestinatarioNoResoluble;
+                }
+                else
+                {
+                    var fechaLimiteTexto = command.FechaLimitePeriodo.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                    var titulo = "Confirmación de recepción de reporte académico";
+                    var mensaje =
+                        $"Se registró la recepción del reporte académico {command.ReporteAcademicoId:D} "
+                        + $"correspondiente a la beca {command.BecaId:D} para el periodo académico {command.PeriodoAcademicoId:D} "
+                        + $"(fecha límite {fechaLimiteTexto}).";
+
+                    foreach (var destinatarioId in destinatarios)
+                    {
+                        var notificacion = Notificacion.CrearParaSeguimientoAcademico(
+                            UuidV7.Nuevo(ahoraUtc),
+                            destinatarioId,
+                            TipoHitoNotificacion.ReporteAcademicoEntregado,
+                            PrioridadNotificacion.Normal,
+                            titulo,
+                            mensaje,
+                            accionEsperada: "Consultar el estado del reporte académico",
+                            urlAccion: null,
+                            Notificacion.EntidadTipoReporteAcademico,
+                            command.ReporteAcademicoId,
+                            UsuarioSistema.Id,
+                            ahoraUtc);
+
+                        await _notificacionRepository.AgregarAsync(notificacion, token);
+                        notificacionesCreadas.Add(notificacion);
+                    }
+                }
+
+                await _unitOfWork.GuardarCambiosAsync(token);
+            }, ct);
+        }
+        catch (ExcepcionConflictoConcurrencia)
+        {
+            if (await _eventosProcesadosRepository.ExistePorEventIdAsync(command.EventId, ct))
+            {
+                return new ResultadoProcesamientoEventoAcademico(
+                    Procesado: false,
+                    OmitidoPorDuplicado: true,
+                    PlazosCerrados: 0,
+                    NotificacionesGeneradas: 0);
+            }
+
+            throw;
+        }
+
+        foreach (var notificacion in notificacionesCreadas)
+        {
+            var destinatario = await _resolvedorCorreo.ResolverPorUsuarioIdAsync(
+                notificacion.UsuarioDestinatarioId,
+                ct);
+
+            await EntregaCorreoHelper.IntentarEntregarCorreoAsync(
+                notificacion,
+                destinatario,
+                _servicioCorreo,
+                _unitOfWork,
+                _timeProvider,
+                ct);
+        }
+
+        return new ResultadoProcesamientoEventoAcademico(
+            Procesado: true,
+            OmitidoPorDuplicado: false,
+            PlazosCerrados: plazosCerrados,
+            NotificacionesGeneradas: notificacionesCreadas.Count,
+            CodigoAdvertencia: codigoAdvertencia);
+    }
+
+    private static List<Guid> ResolverDestinatarios(
+        Guid? postulanteEstudianteId,
+        IReadOnlyList<PlazoVigilado> plazosCerrados)
+    {
+        if (postulanteEstudianteId.HasValue && postulanteEstudianteId.Value != Guid.Empty)
+        {
+            return [postulanteEstudianteId.Value];
+        }
+
+        return plazosCerrados
+            .Select(p => p.UsuarioDestinatarioId)
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .ToList();
+    }
+}

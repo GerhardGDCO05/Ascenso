@@ -53,6 +53,7 @@ public sealed class ConsumidoresComiteMassTransitPostgreSqlTests(PostgreSqlFixtu
             .AgregarInfraestructuraPlataforma(fixture.CadenaConexion)
             .Replace(ServiceDescriptor.Scoped(_ => resolvedor))
             .Replace(ServiceDescriptor.Scoped(_ => servicioCorreo))
+            .Configure<TestHarnessOptions>(o => o.TestInactivityTimeout = TimeSpan.FromSeconds(5))
             .AddMassTransitTestHarness(cfg =>
             {
                 cfg.AddConsumer<EvaluadoresAsignadosAPostulacionConsumidor>();

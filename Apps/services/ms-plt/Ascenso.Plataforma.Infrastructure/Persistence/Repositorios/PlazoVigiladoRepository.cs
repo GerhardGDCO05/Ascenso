@@ -51,6 +51,17 @@ internal sealed class PlazoVigiladoRepository : IPlazoVigiladoRepository
                 && p.FechaLimite >= fechaDesde)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<PlazoVigilado>> ListarPendientesPorBecaYPeriodoAsync(
+        Guid becaId,
+        Guid periodoAcademicoId,
+        CancellationToken ct = default)
+        => await _dbContext.PlazosVigilados
+            .Where(p => p.TipoPlazo == TipoPlazoVencimiento.EntregaReporteAcademico
+                && !p.Cumplido
+                && p.BecaId == becaId
+                && p.PeriodoAcademicoId == periodoAcademicoId)
+            .ToListAsync(ct);
+
     public async Task AgregarAsync(PlazoVigilado plazo, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(plazo);

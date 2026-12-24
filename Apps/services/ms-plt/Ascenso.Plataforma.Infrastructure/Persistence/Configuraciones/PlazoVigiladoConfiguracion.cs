@@ -8,7 +8,21 @@ internal sealed class PlazoVigiladoConfiguracion : IEntityTypeConfiguration<Plaz
 {
     public void Configure(EntityTypeBuilder<PlazoVigilado> builder)
     {
-        builder.ToTable("plazos_vigilados", PlataformaDbContext.Esquema);
+        builder.ToTable(
+            "plazos_vigilados",
+            PlataformaDbContext.Esquema,
+            tabla =>
+            {
+                tabla.HasCheckConstraint(
+                    "ck_plazos_vigilados_datos_academicos",
+                    "(tipo_plazo <> 'ENTREGA_REPORTE_ACADEMICO') OR (beca_id IS NOT NULL AND periodo_academico_id IS NOT NULL)");
+                tabla.HasCheckConstraint(
+                    "ck_plazos_vigilados_datos_comite",
+                    "(tipo_plazo <> 'EVALUACION_COMITE') OR (convocatoria_id IS NOT NULL AND codigo_expediente IS NOT NULL AND nombre_programa IS NOT NULL)");
+                tabla.HasCheckConstraint(
+                    "ck_plazos_vigilados_tipo_plazo",
+                    "tipo_plazo IN ('EVALUACION_COMITE', 'ENTREGA_REPORTE_ACADEMICO')");
+            });
 
         builder.HasKey(p => p.Id);
         builder.Property(p => p.Id)
@@ -36,18 +50,21 @@ internal sealed class PlazoVigiladoConfiguracion : IEntityTypeConfiguration<Plaz
             .IsRequired();
 
         builder.Property(p => p.ConvocatoriaId)
-            .HasColumnName("convocatoria_id")
-            .IsRequired();
+            .HasColumnName("convocatoria_id");
 
         builder.Property(p => p.CodigoExpediente)
             .HasColumnName("codigo_expediente")
-            .HasMaxLength(PlazoVigilado.LongitudMaximaCodigoExpediente)
-            .IsRequired();
+            .HasMaxLength(PlazoVigilado.LongitudMaximaCodigoExpediente);
 
         builder.Property(p => p.NombrePrograma)
             .HasColumnName("nombre_programa")
-            .HasMaxLength(PlazoVigilado.LongitudMaximaNombrePrograma)
-            .IsRequired();
+            .HasMaxLength(PlazoVigilado.LongitudMaximaNombrePrograma);
+
+        builder.Property(p => p.BecaId)
+            .HasColumnName("beca_id");
+
+        builder.Property(p => p.PeriodoAcademicoId)
+            .HasColumnName("periodo_academico_id");
 
         builder.Property(p => p.FechaLimite)
             .HasColumnName("fecha_limite")
@@ -88,5 +105,9 @@ internal sealed class PlazoVigiladoConfiguracion : IEntityTypeConfiguration<Plaz
 
         builder.HasIndex(p => new { p.TipoPlazo, p.Cumplido, p.FechaLimite })
             .HasDatabaseName("ix_plazos_vigilados_pendientes");
+
+        builder.HasIndex(p => new { p.TipoPlazo, p.BecaId, p.PeriodoAcademicoId })
+            .HasFilter("beca_id IS NOT NULL AND periodo_academico_id IS NOT NULL")
+            .HasDatabaseName("ix_plazos_vigilados_beca_periodo");
     }
 }

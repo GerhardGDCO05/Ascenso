@@ -87,11 +87,13 @@ public sealed class EnviarRecordatoriosPreventivosCommandHandler
         var enviados = 0;
         var omitidosPorIdempotencia = 0;
 
-        var grupos = plazosPendientes.GroupBy(p => (
-            p.UsuarioDestinatarioId,
-            p.ProgramaBecaId,
-            p.ConvocatoriaId,
-            p.FechaLimite));
+        var grupos = plazosPendientes
+            .Where(p => p.TipoPlazo == TipoPlazoVencimiento.EvaluacionComite && p.ConvocatoriaId.HasValue)
+            .GroupBy(p => (
+                p.UsuarioDestinatarioId,
+                p.ProgramaBecaId,
+                ConvocatoriaId: p.ConvocatoriaId!.Value,
+                p.FechaLimite));
 
         foreach (var grupo in grupos)
         {
@@ -130,7 +132,7 @@ public sealed class EnviarRecordatoriosPreventivosCommandHandler
             var primerPlazo = grupo.First();
             var cantidadPendientes = grupo.Count();
             var mensajeConstruido = _constructorMensaje.ConstruirRecordatorio(
-                primerPlazo.NombrePrograma,
+                primerPlazo.NombrePrograma ?? string.Empty,
                 grupo.Key.ProgramaBecaId,
                 grupo.Key.ConvocatoriaId,
                 grupo.Key.FechaLimite,

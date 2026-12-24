@@ -25,5 +25,10 @@ public interface IPlazoVigiladoRepository
         DateOnly fechaDesde,
         CancellationToken ct = default);
 
+    Task<IReadOnlyList<PlazoVigilado>> ListarPendientesPorBecaYPeriodoAsync(
+        Guid becaId,
+        Guid periodoAcademicoId,
+        CancellationToken ct = default);
+
     Task AgregarAsync(PlazoVigilado plazo, CancellationToken ct = default);
 }

@@ -139,6 +139,23 @@ public sealed class UsuarioActualJwt : IUsuarioActual
         }
     }
 
+    public string? CorreoElectronico
+    {
+        get
+        {
+            var usuario = ObtenerPrincipal();
+            if (usuario?.Identity?.IsAuthenticated != true)
+            {
+                return null;
+            }
+
+            var correo = usuario.FindFirst("email")?.Value
+                ?? usuario.FindFirst(ClaimTypes.Email)?.Value;
+
+            return string.IsNullOrWhiteSpace(correo) ? null : correo.Trim();
+        }
+    }
+
     private ClaimsPrincipal? ObtenerPrincipal()
         => ContextoPrincipalSignalR.Actual ?? _httpContextAccessor.HttpContext?.User;
 }

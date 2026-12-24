@@ -44,6 +44,7 @@ internal static class ComunicacionesMapeador
     public static string FormatearTipoPlazo(TipoPlazoVencimiento tipo) => tipo switch
     {
         TipoPlazoVencimiento.EvaluacionComite => "EVALUACION_COMITE",
+        TipoPlazoVencimiento.EntregaReporteAcademico => "ENTREGA_REPORTE_ACADEMICO",
         _ => throw new InvalidOperationException($"Tipo de plazo no soportado: {tipo}.")
     };
 
@@ -51,6 +52,10 @@ internal static class ComunicacionesMapeador
     {
         TipoHitoNotificacion.AsignacionComite => "ASIGNACION_COMITE",
         TipoHitoNotificacion.RecordatorioEvaluacionComite => "RECORDATORIO_EVALUACION_COMITE",
+        TipoHitoNotificacion.ReporteAcademicoEntregado => "REPORTE_ACADEMICO_ENTREGADO",
+        TipoHitoNotificacion.AlertaReporteAcademicoTardio => "ALERTA_REPORTE_ACADEMICO_TARDIO",
+        TipoHitoNotificacion.EvaluacionPermanenciaIncumplimiento => "EVALUACION_PERMANENCIA_INCUMPLIMIENTO",
+        TipoHitoNotificacion.ConsecuenciaPermanenciaAplicada => "CONSECUENCIA_PERMANENCIA_APLICADA",
         _ => throw new InvalidOperationException($"Tipo de hito no soportado: {tipo}.")
     };
 

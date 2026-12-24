@@ -18,4 +18,6 @@ public interface IUsuarioActual
     IReadOnlyCollection<Guid> ProgramaIds { get; }
 
     Guid? PostulanteId { get; }
+
+    string? CorreoElectronico => null;
 }

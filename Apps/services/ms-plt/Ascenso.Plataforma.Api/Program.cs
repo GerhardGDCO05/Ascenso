@@ -9,6 +9,7 @@ using Ascenso.Plataforma.Infrastructure;
 using Ascenso.Plataforma.Infrastructure.Persistence;
 using Ascenso.Plataforma.Infrastructure.Persistence.Semilla;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
@@ -135,7 +136,13 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(
         PoliticasPermisosPlataforma.ActivacionPeriodoCalendario,
         policy => policy.RequerirPermiso(PoliticasPermisosPlataforma.PermisoCalendarioActivarPeriodo));
+
+    options.AddPolicy(
+        PoliticasPermisosPlataforma.ServicioInterno,
+        policy => policy.AddRequirements(new ServicioInternoRequirement()));
 });
+
+builder.Services.AddSingleton<IAuthorizationHandler, ServicioInternoAuthorizationHandler>();
 
 builder.Services.AgregarAplicacionPlataforma();
 

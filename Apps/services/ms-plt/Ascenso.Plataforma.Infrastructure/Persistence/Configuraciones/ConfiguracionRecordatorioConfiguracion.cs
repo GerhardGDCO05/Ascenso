@@ -82,12 +82,14 @@ internal sealed class ConfiguracionRecordatorioConfiguracion : IEntityTypeConfig
     internal static string FormatearTipoPlazo(TipoPlazoVencimiento valor) => valor switch
     {
         TipoPlazoVencimiento.EvaluacionComite => "EVALUACION_COMITE",
+        TipoPlazoVencimiento.EntregaReporteAcademico => "ENTREGA_REPORTE_ACADEMICO",
         _ => throw new InvalidOperationException($"Tipo de plazo no soportado: {valor}.")
     };
 
     internal static TipoPlazoVencimiento ParsearTipoPlazo(string texto) => texto switch
     {
         "EVALUACION_COMITE" => TipoPlazoVencimiento.EvaluacionComite,
+        "ENTREGA_REPORTE_ACADEMICO" => TipoPlazoVencimiento.EntregaReporteAcademico,
         _ => throw new InvalidOperationException($"Valor tipo_plazo inválido en BD: '{texto}'.")
     };
 

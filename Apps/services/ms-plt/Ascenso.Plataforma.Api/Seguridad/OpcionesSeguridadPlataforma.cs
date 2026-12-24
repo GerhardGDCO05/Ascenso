@@ -11,6 +11,8 @@ public sealed class OpcionesSeguridadPlataforma
 
     public bool ExigirAutenticacionContratosInternos { get; set; } = true;
 
+    public string[] ClientesInternosPermitidos { get; set; } = [];
+
     public static OpcionesSeguridadPlataforma Leer(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);

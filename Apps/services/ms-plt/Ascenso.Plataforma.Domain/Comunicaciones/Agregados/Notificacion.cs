@@ -17,6 +17,9 @@ public sealed class Notificacion : AggregateRoot
     public const int LongitudMaximaEntidadTipo = 40;
     public const int LongitudMaximaDetalleError = 500;
     public const string EntidadTipoConvocatoria = "CONVOCATORIA";
+    public const string EntidadTipoBeca = "BECA";
+    public const string EntidadTipoReporteAcademico = "REPORTE_ACADEMICO";
+    public const string EntidadTipoEvaluacionPermanencia = "EVALUACION_PERMANENCIA";
     public const string DetalleDestinatarioSinCorreo = "DESTINATARIO_SIN_CORREO";
 
     private Notificacion()
@@ -103,6 +106,61 @@ public sealed class Notificacion : AggregateRoot
         if (usuarioDestinatarioId == Guid.Empty)
         {
             throw new NotificacionComiteInvalidaException("El identificador del evaluador destinatario es obligatorio.");
+        }
+
+        if (entidadId == Guid.Empty)
+        {
+            throw new NotificacionComiteInvalidaException("El identificador de la entidad referenciada es obligatorio.");
+        }
+
+        var tituloLimpio = ValidarTextoObligatorio(titulo, "título", LongitudMaximaTitulo);
+        var mensajeLimpio = ValidarTextoObligatorio(mensaje, "mensaje", LongitudMaximaMensaje);
+        var entidadTipoLimpia = ValidarTextoObligatorio(entidadTipo, "tipo de entidad", LongitudMaximaEntidadTipo);
+        var accionLimpia = ValidarTextoOpcional(accionEsperada, "acción esperada", LongitudMaximaAccionEsperada);
+        var urlLimpia = ValidarTextoOpcional(urlAccion, "URL de acción", LongitudMaximaUrlAccion);
+
+        return new Notificacion(
+            id,
+            usuarioDestinatarioId,
+            tipoHito,
+            CanalNotificacion.CorreoEInterna,
+            prioridad,
+            tituloLimpio,
+            mensajeLimpio,
+            accionLimpia,
+            urlLimpia,
+            entidadTipoLimpia,
+            entidadId,
+            actorId,
+            ahoraUtc);
+    }
+
+    public static Notificacion CrearParaSeguimientoAcademico(
+        Guid id,
+        Guid usuarioDestinatarioId,
+        TipoHitoNotificacion tipoHito,
+        PrioridadNotificacion prioridad,
+        string titulo,
+        string mensaje,
+        string? accionEsperada,
+        string? urlAccion,
+        string entidadTipo,
+        Guid entidadId,
+        Guid actorId,
+        DateTimeOffset ahoraUtc)
+    {
+        if (tipoHito is not (TipoHitoNotificacion.ReporteAcademicoEntregado
+            or TipoHitoNotificacion.AlertaReporteAcademicoTardio
+            or TipoHitoNotificacion.EvaluacionPermanenciaIncumplimiento
+            or TipoHitoNotificacion.ConsecuenciaPermanenciaAplicada))
+        {
+            throw new NotificacionComiteInvalidaException(
+                "El tipo de hito no corresponde a seguimiento académico de becas.");
+        }
+
+        if (usuarioDestinatarioId == Guid.Empty)
+        {
+            throw new NotificacionComiteInvalidaException("El identificador del usuario destinatario es obligatorio.");
         }
 
         if (entidadId == Guid.Empty)

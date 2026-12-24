@@ -18,6 +18,7 @@ public static class PoliticasPermisosPlataforma
     public const string AtencionMensajeria = "PoliticaAtencionMensajeria";
     public const string GestionCalendario = "PoliticaGestionCalendario";
     public const string ActivacionPeriodoCalendario = "PoliticaActivacionPeriodoCalendario";
+    public const string ServicioInterno = "PoliticaServicioInterno";
 
     public const string PermisoRolesGestionar = "roles:gestionar";
     public const string PermisoUsuariosAsignarRoles = "usuarios:asignar_roles";
@@ -65,5 +66,39 @@ public static class PoliticasPermisosPlataforma
         return usuario.FindAll(ClaimPermissions)
             .SelectMany(c => VerificadorSegundoFactorJwt.ExtraerValores(c.Value))
             .Any(valor => string.Equals(valor, esperado, StringComparison.Ordinal));
+    }
+
+    public static bool EsClienteInternoPermitido(
+        ClaimsPrincipal usuario,
+        IReadOnlyCollection<string>? clientesPermitidos)
+    {
+        ArgumentNullException.ThrowIfNull(usuario);
+
+        if (clientesPermitidos is null || clientesPermitidos.Count == 0)
+        {
+            return true;
+        }
+
+        var permitidosNormalizados = clientesPermitidos
+            .Where(valor => !string.IsNullOrWhiteSpace(valor))
+            .Select(valor => valor.Trim())
+            .ToArray();
+
+        if (permitidosNormalizados.Length == 0)
+        {
+            return true;
+        }
+
+        var clienteId = usuario.FindFirst("client_id")?.Value
+            ?? usuario.FindFirst("azp")?.Value;
+
+        if (string.IsNullOrWhiteSpace(clienteId))
+        {
+            return false;
+        }
+
+        var clienteLimpio = clienteId.Trim();
+        return permitidosNormalizados.Any(permitido =>
+            string.Equals(permitido, clienteLimpio, StringComparison.OrdinalIgnoreCase));
     }
 }

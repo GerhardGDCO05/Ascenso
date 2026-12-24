@@ -2,6 +2,7 @@ using Ascenso.Plataforma.Domain.Calendario.Eventos;
 using Ascenso.Plataforma.Domain.Identidad.Eventos;
 using Ascenso.Plataforma.Domain.Mensajeria.Eventos;
 using Ascenso.Plataforma.Domain.Rbac.Eventos;
+using Ascenso.Plataforma.Domain.SeguridadOtp.Eventos;
 
 namespace Ascenso.Plataforma.Domain.Interfaces;
 
@@ -37,4 +38,9 @@ public interface IPublicadorEventosPlataforma
     Task PublicarPeriodoAcademicoActivadoAsync(
         PeriodoAcademicoActivadoEvento evento,
         CancellationToken ct = default);
+
+    Task PublicarEventoSeguridadOtpAsync(
+        EventoSeguridadOtpRegistrado evento,
+        CancellationToken ct = default)
+        => Task.CompletedTask;
 }
