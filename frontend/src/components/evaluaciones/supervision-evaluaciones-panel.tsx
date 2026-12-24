@@ -7,6 +7,7 @@ import {
   History,
   RefreshCw,
   Search,
+  ShieldAlert,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
@@ -34,11 +35,13 @@ import { esGuidValido, formatearFechaHora, truncarGuid } from "@/lib/api/ms-prg/
 export interface SupervisionEvaluacionesPanelProps {
   initialPostulacionId?: string;
   convocatoriasPorId: ReadonlyMap<string, ConvocatoriaAuxiliarOption>;
+  onDeclararConflictoCoordinador?: (postulacionId: string) => void;
 }
 
 export function SupervisionEvaluacionesPanel({
   initialPostulacionId,
   convocatoriasPorId,
+  onDeclararConflictoCoordinador,
 }: SupervisionEvaluacionesPanelProps) {
   const [postulacionInput, setPostulacionInput] = useState(initialPostulacionId ?? "");
   const [historial, setHistorial] = useState<HistorialSupervisionItem[]>([]);
@@ -185,15 +188,28 @@ export function SupervisionEvaluacionesPanel({
           </button>
 
           {resultado && (
-            <button
-              type="button"
-              onClick={() => void consultarPostulacion(resultado.postulacionId)}
-              disabled={cargando}
-              className="inline-flex h-9.5 items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#475569] transition-colors hover:bg-[#F8FAFC] disabled:opacity-60"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${cargando ? "animate-spin" : ""}`} />
-              Actualizar
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => void consultarPostulacion(resultado.postulacionId)}
+                disabled={cargando}
+                className="inline-flex h-9.5 items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#475569] transition-colors hover:bg-[#F8FAFC] disabled:opacity-60"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${cargando ? "animate-spin" : ""}`} />
+                Actualizar
+              </button>
+              {onDeclararConflictoCoordinador && (
+                <button
+                  type="button"
+                  disabled={cargando}
+                  onClick={() => onDeclararConflictoCoordinador(resultado.postulacionId)}
+                  className="inline-flex h-9.5 items-center justify-center gap-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 text-xs font-semibold text-[#B91C1C] transition-colors hover:bg-[#FEE2E2] disabled:opacity-60"
+                >
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                  Declarar conflicto
+                </button>
+              )}
+            </>
           )}
         </div>
 

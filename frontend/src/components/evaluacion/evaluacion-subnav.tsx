@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ClipboardCheck, FileCheck2, Users, type LucideIcon } from "lucide-react";
+import { ClipboardCheck, FileCheck2, ShieldAlert, Users, type LucideIcon } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { tieneAlgunPermiso } from "@/lib/auth/permissions";
 
@@ -35,6 +35,13 @@ const EVALUACION_TABS: readonly EvaluacionTabItem[] = [
     description: "Bandeja ciega, calificación por criterios y supervisión",
     icon: FileCheck2,
     permisos: ["evaluaciones:calificar", "comites:gestionar"],
+  },
+  {
+    href: "/conflictos-interes",
+    label: "Conflictos de Interés",
+    description: "Declaración irreversible, alertas operativas y autoridad delegada",
+    icon: ShieldAlert,
+    permisos: ["conflictos_interes:gestionar", "comites:gestionar"],
   },
 ];
 

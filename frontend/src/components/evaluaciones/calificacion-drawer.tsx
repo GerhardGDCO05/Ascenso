@@ -9,8 +9,10 @@ import {
   Lock,
   Save,
   Send,
+  ShieldAlert,
   Users,
 } from "lucide-react";
+import { esAsignacionHabilitadaParaDeclararConflicto } from "@/components/conflictos-interes/conflictos-utils";
 import { ConfirmarEnvioModal } from "@/components/evaluaciones/confirmar-envio-modal";
 import {
   LONGITUD_MAXIMA_COMENTARIO_CRITERIO,
@@ -53,18 +55,22 @@ export interface CalificacionDrawerProps {
   open: boolean;
   objetivo: ObjetivoCalificacion | null;
   etiquetaConvocatoria?: string;
+  bloqueoCierreExterno?: boolean;
   onClose: () => void;
   onEvaluacionActualizada: (evaluacion: EvaluacionDto) => void;
   onVerCoevaluadores: (postulacionId: string) => void;
+  onDeclararConflicto?: (objetivo: ObjetivoCalificacion) => void;
 }
 
 export function CalificacionDrawer({
   open,
   objetivo,
   etiquetaConvocatoria,
+  bloqueoCierreExterno = false,
   onClose,
   onEvaluacionActualizada,
   onVerCoevaluadores,
+  onDeclararConflicto,
 }: CalificacionDrawerProps) {
   const [cargando, setCargando] = useState(false);
   const [evaluacion, setEvaluacion] = useState<EvaluacionDto | null>(null);
@@ -352,12 +358,20 @@ export function CalificacionDrawer({
     !guardando &&
     !enviando;
 
+  const puedeDeclararConflicto =
+    Boolean(onDeclararConflicto) &&
+    Boolean(objetivo) &&
+    (objetivo?.estadoAsignacion
+      ? esAsignacionHabilitadaParaDeclararConflicto(objetivo.estadoAsignacion)
+      : true) &&
+    evaluacion?.estado !== "INVALIDADA_POR_CONFLICTO";
+
   return (
     <>
       <Drawer
         open={open}
         onClose={() => {
-          if (!guardando && !enviando && !modalEnvioAbierto) {
+          if (!guardando && !enviando && !modalEnvioAbierto && !bloqueoCierreExterno) {
             onClose();
           }
         }}
@@ -459,14 +473,27 @@ export function CalificacionDrawer({
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => onVerCoevaluadores(objetivo.postulacionId)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#334155] transition-colors hover:border-[#CBD5E1] hover:text-[#0F172A]"
-              >
-                <Users className="h-3.5 w-3.5 text-[#F97316]" />
-                Ver coevaluadores
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {puedeDeclararConflicto && onDeclararConflicto && (
+                  <button
+                    type="button"
+                    disabled={guardando || enviando}
+                    onClick={() => onDeclararConflicto(objetivo)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1 text-[11px] font-semibold text-[#B91C1C] transition-colors hover:bg-[#FEE2E2] disabled:opacity-50"
+                  >
+                    <ShieldAlert className="h-3.5 w-3.5" />
+                    Declarar conflicto
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onVerCoevaluadores(objetivo.postulacionId)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#334155] transition-colors hover:border-[#CBD5E1] hover:text-[#0F172A]"
+                >
+                  <Users className="h-3.5 w-3.5 text-[#F97316]" />
+                  Ver coevaluadores
+                </button>
+              </div>
             </div>
 
             {sinBorradorAun && !evaluacion && !soloLectura && (

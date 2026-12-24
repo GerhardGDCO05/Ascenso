@@ -14,6 +14,9 @@ import {
 } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { PermissionGate } from "@/components/auth/permission-gate";
+import { esAsignacionHabilitadaParaDeclararConflicto } from "@/components/conflictos-interes/conflictos-utils";
+import { DeclararConflictoModal } from "@/components/conflictos-interes/declarar-conflicto-modal";
+import { DetalleConflictoDrawer } from "@/components/conflictos-interes/detalle-conflicto-drawer";
 import { EvaluacionSubnav } from "@/components/evaluacion/evaluacion-subnav";
 import { CalificacionDrawer } from "@/components/evaluaciones/calificacion-drawer";
 import { CoevaluadoresPanel } from "@/components/evaluaciones/coevaluadores-panel";
@@ -34,16 +37,19 @@ import { obtenerMisAsignaciones } from "@/lib/api/ms-pos/asignaciones.service";
 import { cargarConvocatoriasAuxiliares } from "@/lib/api/ms-pos/catalogos-auxiliares.service";
 import { obtenerMisEvaluaciones } from "@/lib/api/ms-pos/evaluaciones.service";
 import type {
+  ConflictoInteresDto,
   ConvocatoriaAuxiliarOption,
   EvaluacionDto,
   MiAsignacionDto,
   ResumenMiEvaluacionDto,
+  RolConflicto,
 } from "@/lib/api/ms-pos/types";
 import { esGuidValido, formatearFechaHora, truncarGuid } from "@/lib/api/ms-prg/formatters";
 import { tieneAlgunPermiso, tienePermiso } from "@/lib/auth/permissions";
 
 const PERMISO_CALIFICAR = "evaluaciones:calificar";
 const PERMISO_SUPERVISAR = "comites:gestionar";
+const PERMISO_CONFLICTOS = "conflictos_interes:gestionar";
 const PERMISOS_ACCESO_RUBRICAS = ["rubricas:gestionar", "evaluaciones:calificar"] as const;
 const PERMISOS_ACCESO_COMITES = ["comites:gestionar", "asignaciones:autorizar_excepcion"] as const;
 const TAMANO_PAGINA = 10;
@@ -59,10 +65,12 @@ export function EvaluacionesView({
 }: EvaluacionesViewProps) {
   const { data: session, status } = useSession();
   const permissions = session?.user?.permissions ?? [];
+  const usuarioActualId = session?.user?.id ?? null;
   const puedeCalificar = tienePermiso(permissions, PERMISO_CALIFICAR);
   const puedeSupervisar = tienePermiso(permissions, PERMISO_SUPERVISAR);
   const puedeAccederRubricas = tieneAlgunPermiso(permissions, PERMISOS_ACCESO_RUBRICAS);
   const puedeAccederComites = tieneAlgunPermiso(permissions, PERMISOS_ACCESO_COMITES);
+  const puedeAccederConflictos = tienePermiso(permissions, PERMISO_CONFLICTOS);
 
   const [convocatorias, setConvocatorias] = useState<ConvocatoriaAuxiliarOption[]>([]);
   const [pestanaActiva, setPestanaActiva] = useState<"asignaciones" | "evaluaciones">(
@@ -85,9 +93,18 @@ export function EvaluacionesView({
   const [cargandoEvaluaciones, setCargandoEvaluaciones] = useState(false);
   const [errorEvaluaciones, setErrorEvaluaciones] = useState<unknown>(null);
 
-  // Drawer calificación y modal coevaluadores
+  // Drawer calificación, coevaluadores y conflictos de interés
   const [objetivoDrawer, setObjetivoDrawer] = useState<ObjetivoCalificacion | null>(null);
   const [coevaluadoresTarget, setCoevaluadoresTarget] = useState<{
+    postulacionId: string;
+    convocatoriaId?: string;
+  } | null>(null);
+  const [declararConflictoTarget, setDeclararConflictoTarget] = useState<{
+    postulacionId: string;
+    rolDeclarante: RolConflicto;
+    convocatoriaId?: string;
+  } | null>(null);
+  const [verConflictoTarget, setVerConflictoTarget] = useState<{
     postulacionId: string;
     convocatoriaId?: string;
   } | null>(null);
@@ -220,6 +237,28 @@ export function EvaluacionesView({
     [refrescarBandejas],
   );
 
+  const manejarConflictoDeclarado = useCallback(
+    (registrado: ConflictoInteresDto) => {
+      if (registrado.rolDeclarante === "EVALUADOR") {
+        setAvisoGlobal(
+          `Conflicto de Interés registrado de manera irreversible para la postulación ${truncarGuid(registrado.postulacionId)}. Tu asignación pasó a reasignada por conflicto y las bandejas fueron actualizadas.`,
+        );
+        setObjetivoDrawer((prev) =>
+          prev && prev.postulacionId.toLowerCase() === registrado.postulacionId.toLowerCase()
+            ? { ...prev, estadoAsignacion: "REASIGNADA_POR_CONFLICTO" }
+            : prev,
+        );
+        refrescarBandejas();
+        return;
+      }
+
+      setAvisoGlobal(
+        `Conflicto de Interés registrado de manera irreversible para la postulación ${truncarGuid(registrado.postulacionId)}. Quedó pendiente de asignación de Autoridad Delegada.`,
+      );
+    },
+    [refrescarBandejas],
+  );
+
   const pendientesOEnProgreso = useMemo(
     () =>
       asignaciones.filter((a) => a.estado === "PENDIENTE" || a.estado === "EN_PROGRESO").length,
@@ -299,6 +338,14 @@ export function EvaluacionesView({
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[#F59E0B] bg-white px-3 py-1.5 text-xs font-semibold text-[#92400E] transition-colors hover:bg-[#FFFBEB]"
                 >
                   Ir a Comités y Asignaciones
+                </Link>
+              )}
+              {puedeAccederConflictos && (
+                <Link
+                  href="/conflictos-interes"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#F59E0B] bg-white px-3 py-1.5 text-xs font-semibold text-[#92400E] transition-colors hover:bg-[#FFFBEB]"
+                >
+                  Ir a Conflictos de Interés
                 </Link>
               )}
             </div>
@@ -575,6 +622,37 @@ export function EvaluacionesView({
                                       <Users className="h-3.5 w-3.5" />
                                       Coevaluadores
                                     </button>
+                                    {esAsignacionHabilitadaParaDeclararConflicto(asig.estado) && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setDeclararConflictoTarget({
+                                            postulacionId: asig.postulacionId,
+                                            rolDeclarante: "EVALUADOR",
+                                            convocatoriaId: asig.convocatoriaId,
+                                          })
+                                        }
+                                        className="inline-flex items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1.5 text-xs font-semibold text-[#B91C1C] transition-colors hover:bg-[#FEE2E2]"
+                                      >
+                                        <ShieldAlert className="h-3.5 w-3.5" />
+                                        Declarar conflicto
+                                      </button>
+                                    )}
+                                    {asig.estado === "REASIGNADA_POR_CONFLICTO" && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setVerConflictoTarget({
+                                            postulacionId: asig.postulacionId,
+                                            convocatoriaId: asig.convocatoriaId,
+                                          })
+                                        }
+                                        className="inline-flex items-center gap-1 rounded-lg border border-[#FED7AA] bg-[#FFF7ED] px-2.5 py-1.5 text-xs font-semibold text-[#C2410C] transition-colors hover:bg-[#FFEDD5]"
+                                      >
+                                        <ShieldAlert className="h-3.5 w-3.5" />
+                                        Ver conflicto
+                                      </button>
+                                    )}
                                   </div>
                                 </td>
                               </tr>
@@ -683,14 +761,27 @@ export function EvaluacionesView({
                                   <div className="inline-flex flex-wrap items-center justify-end gap-2">
                                     <button
                                       type="button"
-                                      onClick={() =>
+                                      onClick={() => {
+                                        const asignacionAsociada = asignaciones.find(
+                                          (a) =>
+                                            a.asignacionEvaluacionId === ev.asignacionEvaluacionId,
+                                        );
                                         setObjetivoDrawer({
                                           asignacionEvaluacionId: ev.asignacionEvaluacionId,
                                           postulacionId: ev.postulacionId,
                                           convocatoriaId: ev.convocatoriaId,
                                           rubricaEvaluacionId: ev.rubricaEvaluacionId,
-                                        })
-                                      }
+                                          estadoAsignacion:
+                                            ev.estado === "INVALIDADA_POR_CONFLICTO"
+                                              ? "REASIGNADA_POR_CONFLICTO"
+                                              : asignacionAsociada?.estado ??
+                                                (ev.estado === "ENVIADA_DEFINITIVA"
+                                                  ? "COMPLETADA"
+                                                  : "EN_PROGRESO"),
+                                          fechaLimiteEvaluacion:
+                                            asignacionAsociada?.fechaLimiteEvaluacion,
+                                        });
+                                      }}
                                       className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                                         esBorrador
                                           ? "bg-[#F97316] text-white shadow-2xs hover:bg-[#EA580C]"
@@ -741,6 +832,12 @@ export function EvaluacionesView({
         <SupervisionEvaluacionesPanel
           initialPostulacionId={initialPostulacionId}
           convocatoriasPorId={convocatoriasPorId}
+          onDeclararConflictoCoordinador={(postulacionId) =>
+            setDeclararConflictoTarget({
+              postulacionId,
+              rolDeclarante: "COORDINADOR",
+            })
+          }
         />
       </PermissionGate>
 
@@ -749,12 +846,20 @@ export function EvaluacionesView({
         open={objetivoDrawer !== null}
         objetivo={objetivoDrawer}
         etiquetaConvocatoria={obtenerEtiquetaConvocatoria(objetivoDrawer?.convocatoriaId)}
+        bloqueoCierreExterno={declararConflictoTarget !== null}
         onClose={() => setObjetivoDrawer(null)}
         onEvaluacionActualizada={manejarEvaluacionActualizada}
         onVerCoevaluadores={(postulacionId) =>
           setCoevaluadoresTarget({
             postulacionId,
             convocatoriaId: objetivoDrawer?.convocatoriaId,
+          })
+        }
+        onDeclararConflicto={(objetivo) =>
+          setDeclararConflictoTarget({
+            postulacionId: objetivo.postulacionId,
+            rolDeclarante: "EVALUADOR",
+            convocatoriaId: objetivo.convocatoriaId,
           })
         }
       />
@@ -765,6 +870,26 @@ export function EvaluacionesView({
         postulacionId={coevaluadoresTarget?.postulacionId ?? null}
         etiquetaConvocatoria={obtenerEtiquetaConvocatoria(coevaluadoresTarget?.convocatoriaId)}
         onClose={() => setCoevaluadoresTarget(null)}
+      />
+
+      {/* Modal Reutilizable de Declaración de Conflicto de Interés */}
+      <DeclararConflictoModal
+        open={declararConflictoTarget !== null}
+        onClose={() => setDeclararConflictoTarget(null)}
+        rolDeclarante={declararConflictoTarget?.rolDeclarante ?? "EVALUADOR"}
+        postulacionIdInicial={declararConflictoTarget?.postulacionId ?? ""}
+        postulacionBloqueada
+        etiquetaConvocatoria={obtenerEtiquetaConvocatoria(declararConflictoTarget?.convocatoriaId)}
+        onDeclarado={manejarConflictoDeclarado}
+      />
+
+      {/* Drawer de Consulta Bajo Demanda de Conflicto de Interés */}
+      <DetalleConflictoDrawer
+        open={verConflictoTarget !== null}
+        onClose={() => setVerConflictoTarget(null)}
+        postulacionId={verConflictoTarget?.postulacionId ?? null}
+        usuarioActualId={usuarioActualId}
+        etiquetaConvocatoria={obtenerEtiquetaConvocatoria(verConflictoTarget?.convocatoriaId)}
       />
     </div>
   );

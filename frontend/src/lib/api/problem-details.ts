@@ -180,6 +180,18 @@ const TITULOS_LEGIBLES_POR_CODIGO: Record<string, string> = {
   CONCURRENCY_CONFLICT: "Conflicto de edición concurrente",
   SEGUNDO_FACTOR_REQUERIDO: "Verificación en dos pasos requerida",
   PERMISO_DENEGADO: "Sin permisos para esta acción",
+  ROL_DECLARANTE_NO_AUTORIZADO: "Acción no autorizada para esta función",
+  ROL_DECLARANTE_REQUERIDO: "Función declarante requerida",
+  EVALUADOR_SIN_ASIGNACION_VIGENTE: "Sin asignación vigente sobre esta postulación",
+  POSTULACION_SIN_CONTEXTO_EVALUACION: "Postulación sin proceso de evaluación",
+  CONFLICTO_INTERES_YA_DECLARADO: "Conflicto de interés ya registrado",
+  CONSOLIDACION_CERRADA: "Consolidación de ranking cerrada",
+  VALIDACION_FALLIDA: "Revisa los datos ingresados",
+  CONFLICTO_INTERES_NO_ENCONTRADO: "Conflicto de interés no encontrado",
+  DELEGACION_YA_ASIGNADA: "Autoridad delegada ya asignada",
+  CONFLICTO_NO_REQUIERE_DELEGACION: "Este conflicto no admite delegación",
+  DELEGADO_INVALIDO: "Persona seleccionada no elegible",
+  CONFLICTO_INTERES_DECISOR: "No puedes delegar sobre tu propio conflicto",
 };
 
 /**

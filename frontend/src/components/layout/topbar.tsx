@@ -49,6 +49,7 @@ const PERMISOS_EVALUACION_COMITE = [
   "comites:gestionar",
   "asignaciones:autorizar_excepcion",
   "evaluaciones:calificar",
+  "conflictos_interes:gestionar",
 ] as const;
 
 const PERMISOS_COMITES = [
@@ -65,6 +66,9 @@ function resolverHrefEvaluacionComite(permissions: readonly string[]): string {
   }
   if (tienePermiso(permissions, "evaluaciones:calificar")) {
     return "/evaluaciones";
+  }
+  if (tienePermiso(permissions, "conflictos_interes:gestionar")) {
+    return "/conflictos-interes";
   }
   return "/rubricas";
 }
@@ -96,7 +100,7 @@ const NAV_ITEMS: NavItem[] = [
     href: "/rubricas",
     label: "Evaluación y Comité",
     icon: Scale,
-    matchPrefixes: ["/rubricas", "/comites", "/evaluaciones"],
+    matchPrefixes: ["/rubricas", "/comites", "/evaluaciones", "/conflictos-interes"],
     soloEquipoInterno: true,
     permisosVisibilidad: PERMISOS_EVALUACION_COMITE,
   },
