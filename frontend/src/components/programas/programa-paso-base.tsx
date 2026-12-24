@@ -1,18 +1,49 @@
 "use client";
 
-import { useState } from "react";
-import { Lock } from "lucide-react";
+import { useMemo, useState } from "react";
+import { AlertTriangle, Lock, X } from "lucide-react";
 import { PermissionGate } from "@/components/auth/permission-gate";
-import { ProblemAlert } from "@/components/ui/problem-alert";
+import { ApiProblemError } from "@/lib/api/problem-details";
 import { formatearMonedaUsd } from "@/lib/api/ms-prg/formatters";
 import { crearProgramaBeca } from "@/lib/api/ms-prg/programas.service";
 import type { ModalidadCobertura, ProgramaBecaDetalleDto } from "@/lib/api/ms-prg/types";
+import {
+  sanitizarMontoDecimal,
+  validarPeriodoAcademico,
+} from "@/lib/validation/donantes-form";
 
 export interface ProgramaPasoBaseProps {
   programa: ProgramaBecaDetalleDto | null;
   modoCreacion: boolean;
   onProgramaCreado: (creado: ProgramaBecaDetalleDto) => void;
 }
+
+type CampoProgramaBase =
+  | "codigo"
+  | "nombre"
+  | "periodoInicialId"
+  | "cupoTotal"
+  | "duracionPeriodos"
+  | "vigenciaDesde"
+  | "vigenciaHasta"
+  | "descripcion"
+  | "porcentajeCobertura"
+  | "montoFijoPeriodo";
+
+const TODOS_CAMPOS: Record<CampoProgramaBase, boolean> = {
+  codigo: true,
+  nombre: true,
+  periodoInicialId: true,
+  cupoTotal: true,
+  duracionPeriodos: true,
+  vigenciaDesde: true,
+  vigenciaHasta: true,
+  descripcion: true,
+  porcentajeCobertura: true,
+  montoFijoPeriodo: true,
+};
+
+const CODIGO_PROGRAMA_REGEX = /^[A-Z0-9-]{3,30}$/;
 
 const MODALIDADES: Array<{ value: ModalidadCobertura; label: string; desc: string }> = [
   {
@@ -28,7 +59,7 @@ const MODALIDADES: Array<{ value: ModalidadCobertura; label: string; desc: strin
   {
     value: "MONTO_FIJO",
     label: "Monto Fijo",
-    desc: "Estipendio fijo asignado por becario en cada período.",
+    desc: "Estipendio fijo en USD asignado por becario en cada período.",
   },
 ];
 
@@ -41,6 +72,13 @@ function etiquetaModalidad(programa: ProgramaBecaDetalleDto): string {
     return `Monto fijo (${formatearMonedaUsd(montoFijoPeriodo)} / becario)`;
   }
   return "Cobertura total (100%)";
+}
+
+function claseInput(tieneError: boolean, extra = ""): string {
+  const borde = tieneError
+    ? "border-[#EF4444] focus:border-[#DC2626] focus:ring-1 focus:ring-[#FCA5A5]"
+    : "border-[#E2E8F0] focus:border-[#F97316]";
+  return `${borde} ${extra}`.trim();
 }
 
 export function ProgramaPasoBase({
@@ -64,8 +102,105 @@ export function ProgramaPasoBase({
   const [permiteAcumulacion, setPermiteAcumulacion] = useState(false);
   const [requiereCompromisoFirmado, setRequiereCompromisoFirmado] = useState(true);
   const [terminosCompromisoEspecial, setTerminosCompromisoEspecial] = useState("");
+  const [tocados, setTocados] = useState<Partial<Record<CampoProgramaBase, boolean>>>({});
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<unknown>(null);
+
+  const erroresCampos = useMemo<Record<CampoProgramaBase, string | null>>(() => {
+    const codLimpio = codigo.trim().toUpperCase();
+    const cupoNum = Number.parseInt(cupoTotal, 10);
+    const durNum = Number.parseInt(duracionPeriodos, 10);
+    const pctNum = Number.parseFloat(porcentajeCobertura);
+    const fijoNum = Number.parseFloat(montoFijoPeriodo);
+
+    return {
+      codigo: !codLimpio
+        ? "El código del programa es obligatorio."
+        : !CODIGO_PROGRAMA_REGEX.test(codLimpio)
+          ? "Solo letras, números y guiones (3 a 30 caracteres, ej. PRG-STEM-2026)."
+          : null,
+      nombre:
+        nombre.trim().length < 3 ? "El nombre debe tener al menos 3 caracteres." : null,
+      periodoInicialId: validarPeriodoAcademico(periodoInicialId),
+      cupoTotal:
+        !cupoTotal.trim() || !Number.isInteger(cupoNum) || cupoNum < 1
+          ? "El cupo total debe ser un número entero mayor o igual a 1."
+          : null,
+      duracionPeriodos:
+        !duracionPeriodos.trim() || !Number.isInteger(durNum) || durNum < 1
+          ? "La duración debe ser un número entero mayor o igual a 1."
+          : null,
+      vigenciaDesde: !vigenciaDesde.trim() ? "La fecha de inicio es obligatoria." : null,
+      vigenciaHasta: !vigenciaHasta.trim()
+        ? "La fecha de fin es obligatoria."
+        : vigenciaDesde && vigenciaHasta <= vigenciaDesde
+          ? "La fecha de fin de vigencia debe ser posterior a la fecha de inicio."
+          : null,
+      descripcion:
+        descripcion.trim().length < 5
+          ? "Ingresa una descripción más completa (mínimo 5 caracteres)."
+          : null,
+      porcentajeCobertura:
+        modalidad !== "PARCIAL"
+          ? null
+          : !porcentajeCobertura.trim() ||
+              !Number.isFinite(pctNum) ||
+              pctNum <= 0 ||
+              pctNum >= 100
+            ? "Ingresa un porcentaje mayor a 0% y menor a 100%."
+            : null,
+      montoFijoPeriodo:
+        modalidad !== "MONTO_FIJO"
+          ? null
+          : !montoFijoPeriodo.trim() || !Number.isFinite(fijoNum) || fijoNum <= 0
+            ? "Ingresa un monto fijo en USD mayor a 0.00."
+            : null,
+    };
+  }, [
+    codigo,
+    nombre,
+    periodoInicialId,
+    cupoTotal,
+    duracionPeriodos,
+    vigenciaDesde,
+    vigenciaHasta,
+    descripcion,
+    modalidad,
+    porcentajeCobertura,
+    montoFijoPeriodo,
+  ]);
+
+  const formularioValido = useMemo(
+    () => Object.values(erroresCampos).every((msg) => msg === null),
+    [erroresCampos],
+  );
+
+  function marcarTocado(campo: CampoProgramaBase) {
+    setTocados((prev) => (prev[campo] ? prev : { ...prev, [campo]: true }));
+    if (error) {
+      setError(null);
+    }
+  }
+
+  function errorVisible(campo: CampoProgramaBase): string | null {
+    if (
+      campo === "codigo" &&
+      error instanceof ApiProblemError &&
+      error.codigo === "CODIGO_PROGRAMA_DUPLICADO"
+    ) {
+      return error.detail ?? error.message;
+    }
+    return tocados[campo] ? erroresCampos[campo] : null;
+  }
+
+  const mensajeErrorServidor = useMemo(() => {
+    if (!error) return null;
+    if (error instanceof ApiProblemError) {
+      const detalle = error.detail ?? error.message;
+      return detalle.replace(/\s*\(RN-[A-Z]{2,5}-\d{1,3}\)/gi, "");
+    }
+    return error instanceof Error ? error.message : "No se pudo completar la operación.";
+  }, [error]);
 
   if (soloLectura && programa) {
     return (
@@ -75,7 +210,9 @@ export function ProgramaPasoBase({
             <h3 className="font-display text-base font-bold text-[#0F172A]">
               Datos Base y Política de Cobertura
             </h3>
-            <p className="text-xs text-[#64748B]">{programa.codigo} — {programa.nombre}</p>
+            <p className="text-xs text-[#64748B]">
+              {programa.codigo} — {programa.nombre}
+            </p>
           </div>
           <span className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#64748B]">
             <Lock className="h-3.5 w-3.5" />
@@ -85,31 +222,31 @@ export function ProgramaPasoBase({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
           <div className="rounded-lg border border-[#E2E8F0] bg-white p-3">
-            <span className="text-[#64748B] block">Período Inicial</span>
+            <span className="block text-[#64748B]">Período Inicial</span>
             <strong className="mt-0.5 block text-sm text-[#0F172A]">
               {programa.periodoInicialId}
             </strong>
           </div>
           <div className="rounded-lg border border-[#E2E8F0] bg-white p-3">
-            <span className="text-[#64748B] block">Cupo Total / Ocupados</span>
+            <span className="block text-[#64748B]">Cupo Total / Ocupados</span>
             <strong className="mt-0.5 block text-sm text-[#0F172A] tabular-nums">
               {programa.cuposOcupados} / {programa.cupoTotal}
             </strong>
           </div>
           <div className="rounded-lg border border-[#E2E8F0] bg-white p-3">
-            <span className="text-[#64748B] block">Duración</span>
+            <span className="block text-[#64748B]">Duración</span>
             <strong className="mt-0.5 block text-sm text-[#0F172A]">
               {programa.duracionPeriodos} períodos
             </strong>
           </div>
           <div className="rounded-lg border border-[#E2E8F0] bg-white p-3">
-            <span className="text-[#64748B] block">Modalidad Cobertura</span>
+            <span className="block text-[#64748B]">Modalidad Cobertura</span>
             <strong className="mt-0.5 block text-sm text-[#EA580C]">
               {etiquetaModalidad(programa)}
             </strong>
           </div>
           <div className="rounded-lg border border-[#E2E8F0] bg-white p-3 sm:col-span-2 lg:col-span-4">
-            <span className="text-[#64748B] block">Descripción</span>
+            <span className="block text-[#64748B]">Descripción</span>
             <p className="mt-1 text-sm text-[#0F172A]">{programa.descripcion}</p>
           </div>
         </div>
@@ -120,6 +257,12 @@ export function ProgramaPasoBase({
   async function manejarSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
+    setTocados(TODOS_CAMPOS);
+
+    if (!formularioValido) {
+      return;
+    }
+
     setGuardando(true);
 
     try {
@@ -168,6 +311,7 @@ export function ProgramaPasoBase({
     >
       <form
         onSubmit={manejarSubmit}
+        noValidate
         className="space-y-5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-5"
       >
         <div>
@@ -180,30 +324,54 @@ export function ProgramaPasoBase({
           </p>
         </div>
 
-        <ProblemAlert error={error} onDismiss={() => setError(null)} />
-
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label className="mb-1 block text-xs font-semibold text-[#0F172A]">Código *</label>
             <input
               type="text"
               required
+              aria-invalid={Boolean(errorVisible("codigo"))}
               value={codigo}
-              onChange={(e) => setCodigo(e.target.value)}
+              onChange={(e) => {
+                setCodigo(e.target.value.replace(/[^A-Za-z0-9-]/g, "").toUpperCase());
+                marcarTocado("codigo");
+              }}
+              onBlur={() => marcarTocado("codigo")}
               placeholder="PRG-STEM-2026"
-              className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 font-mono text-sm uppercase focus:border-[#F97316] focus:outline-none"
+              className={claseInput(
+                Boolean(errorVisible("codigo")),
+                "h-10 w-full rounded-lg border bg-white px-3 font-mono text-sm uppercase focus:outline-none",
+              )}
             />
+            {errorVisible("codigo") && (
+              <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626]">
+                {errorVisible("codigo")}
+              </p>
+            )}
           </div>
           <div className="lg:col-span-2">
             <label className="mb-1 block text-xs font-semibold text-[#0F172A]">Nombre *</label>
             <input
               type="text"
               required
+              aria-invalid={Boolean(errorVisible("nombre"))}
               value={nombre}
-              onChange={(e) => setNombre(e.target.value)}
+              onChange={(e) => {
+                setNombre(e.target.value);
+                marcarTocado("nombre");
+              }}
+              onBlur={() => marcarTocado("nombre")}
               placeholder="Beca Excelencia Ingeniería"
-              className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm focus:border-[#F97316] focus:outline-none"
+              className={claseInput(
+                Boolean(errorVisible("nombre")),
+                "h-10 w-full rounded-lg border bg-white px-3 text-sm focus:outline-none",
+              )}
             />
+            {errorVisible("nombre") && (
+              <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626]">
+                {errorVisible("nombre")}
+              </p>
+            )}
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-[#0F172A]">
@@ -212,37 +380,78 @@ export function ProgramaPasoBase({
             <input
               type="text"
               required
+              aria-invalid={Boolean(errorVisible("periodoInicialId"))}
               value={periodoInicialId}
-              onChange={(e) => setPeriodoInicialId(e.target.value)}
+              onChange={(e) => {
+                setPeriodoInicialId(e.target.value.replace(/\s+/g, ""));
+                marcarTocado("periodoInicialId");
+              }}
+              onBlur={() => marcarTocado("periodoInicialId")}
               placeholder="2026-2"
-              className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm focus:border-[#F97316] focus:outline-none"
+              className={claseInput(
+                Boolean(errorVisible("periodoInicialId")),
+                "h-10 w-full rounded-lg border bg-white px-3 text-sm focus:outline-none",
+              )}
             />
+            {errorVisible("periodoInicialId") && (
+              <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626]">
+                {errorVisible("periodoInicialId")}
+              </p>
+            )}
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-[#0F172A]">
               Cupo Total *
             </label>
             <input
-              type="number"
-              min="1"
+              type="text"
+              inputMode="numeric"
               required
+              aria-invalid={Boolean(errorVisible("cupoTotal"))}
               value={cupoTotal}
-              onChange={(e) => setCupoTotal(e.target.value)}
-              className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm tabular-nums focus:border-[#F97316] focus:outline-none"
+              onChange={(e) => {
+                setCupoTotal(e.target.value.replace(/\D/g, "").slice(0, 5));
+                marcarTocado("cupoTotal");
+              }}
+              onBlur={() => marcarTocado("cupoTotal")}
+              placeholder="20"
+              className={claseInput(
+                Boolean(errorVisible("cupoTotal")),
+                "h-10 w-full rounded-lg border bg-white px-3 text-sm tabular-nums focus:outline-none",
+              )}
             />
+            {errorVisible("cupoTotal") && (
+              <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626]">
+                {errorVisible("cupoTotal")}
+              </p>
+            )}
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-[#0F172A]">
               Duración (períodos) *
             </label>
             <input
-              type="number"
-              min="1"
+              type="text"
+              inputMode="numeric"
               required
+              aria-invalid={Boolean(errorVisible("duracionPeriodos"))}
               value={duracionPeriodos}
-              onChange={(e) => setDuracionPeriodos(e.target.value)}
-              className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm tabular-nums focus:border-[#F97316] focus:outline-none"
+              onChange={(e) => {
+                setDuracionPeriodos(e.target.value.replace(/\D/g, "").slice(0, 2));
+                marcarTocado("duracionPeriodos");
+              }}
+              onBlur={() => marcarTocado("duracionPeriodos")}
+              placeholder="8"
+              className={claseInput(
+                Boolean(errorVisible("duracionPeriodos")),
+                "h-10 w-full rounded-lg border bg-white px-3 text-sm tabular-nums focus:outline-none",
+              )}
             />
+            {errorVisible("duracionPeriodos") && (
+              <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626]">
+                {errorVisible("duracionPeriodos")}
+              </p>
+            )}
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-[#0F172A]">
@@ -251,10 +460,23 @@ export function ProgramaPasoBase({
             <input
               type="date"
               required
+              aria-invalid={Boolean(errorVisible("vigenciaDesde"))}
               value={vigenciaDesde}
-              onChange={(e) => setVigenciaDesde(e.target.value)}
-              className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm focus:border-[#F97316] focus:outline-none"
+              onChange={(e) => {
+                setVigenciaDesde(e.target.value);
+                marcarTocado("vigenciaDesde");
+              }}
+              onBlur={() => marcarTocado("vigenciaDesde")}
+              className={claseInput(
+                Boolean(errorVisible("vigenciaDesde")),
+                "h-10 w-full rounded-lg border bg-white px-3 text-sm focus:outline-none",
+              )}
             />
+            {errorVisible("vigenciaDesde") && (
+              <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626]">
+                {errorVisible("vigenciaDesde")}
+              </p>
+            )}
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-[#0F172A]">
@@ -263,10 +485,24 @@ export function ProgramaPasoBase({
             <input
               type="date"
               required
+              min={vigenciaDesde || undefined}
+              aria-invalid={Boolean(errorVisible("vigenciaHasta"))}
               value={vigenciaHasta}
-              onChange={(e) => setVigenciaHasta(e.target.value)}
-              className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm focus:border-[#F97316] focus:outline-none"
+              onChange={(e) => {
+                setVigenciaHasta(e.target.value);
+                marcarTocado("vigenciaHasta");
+              }}
+              onBlur={() => marcarTocado("vigenciaHasta")}
+              className={claseInput(
+                Boolean(errorVisible("vigenciaHasta")),
+                "h-10 w-full rounded-lg border bg-white px-3 text-sm focus:outline-none",
+              )}
             />
+            {errorVisible("vigenciaHasta") && (
+              <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626]">
+                {errorVisible("vigenciaHasta")}
+              </p>
+            )}
           </div>
           <div className="sm:col-span-2 lg:col-span-4">
             <label className="mb-1 block text-xs font-semibold text-[#0F172A]">
@@ -275,11 +511,24 @@ export function ProgramaPasoBase({
             <textarea
               rows={2}
               required
+              aria-invalid={Boolean(errorVisible("descripcion"))}
               value={descripcion}
-              onChange={(e) => setDescripcion(e.target.value)}
+              onChange={(e) => {
+                setDescripcion(e.target.value);
+                marcarTocado("descripcion");
+              }}
+              onBlur={() => marcarTocado("descripcion")}
               placeholder="Alcance académico, beneficiarios y objetivos del programa..."
-              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm focus:border-[#F97316] focus:outline-none"
+              className={claseInput(
+                Boolean(errorVisible("descripcion")),
+                "w-full rounded-lg border bg-white px-3 py-2 text-sm focus:outline-none",
+              )}
             />
+            {errorVisible("descripcion") && (
+              <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626]">
+                {errorVisible("descripcion")}
+              </p>
+            )}
           </div>
         </div>
 
@@ -291,7 +540,10 @@ export function ProgramaPasoBase({
               return (
                 <div
                   key={m.value}
-                  onClick={() => setModalidad(m.value)}
+                  onClick={() => {
+                    setModalidad(m.value);
+                    if (error) setError(null);
+                  }}
                   className={`cursor-pointer rounded-xl border p-4 transition-all ${
                     sel
                       ? "border-[#FED7AA] bg-[#FFF7ED] shadow-xs"
@@ -306,37 +558,84 @@ export function ProgramaPasoBase({
                       type="radio"
                       name="modalidad"
                       checked={sel}
-                      onChange={() => setModalidad(m.value)}
+                      onChange={() => {
+                        setModalidad(m.value);
+                        if (error) setError(null);
+                      }}
                       className="accent-[#F97316]"
                     />
                   </div>
                   <p className="mt-1 text-xs text-[#64748B]">{m.desc}</p>
                   {m.value === "PARCIAL" && (
-                    <input
-                      type="number"
-                      min="1"
-                      max="99"
-                      step="0.01"
-                      disabled={!sel}
-                      value={porcentajeCobertura}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => setPorcentajeCobertura(e.target.value)}
-                      className="mt-2 h-9 w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs tabular-nums disabled:bg-[#F1F5F9]"
-                      placeholder="Porcentaje %"
-                    />
+                    <div className="mt-2" onClick={(e) => e.stopPropagation()}>
+                      <div
+                        className={`flex overflow-hidden rounded-lg border ${
+                          sel && errorVisible("porcentajeCobertura")
+                            ? "border-[#EF4444]"
+                            : "border-[#E2E8F0] focus-within:border-[#F97316]"
+                        }`}
+                      >
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          disabled={!sel}
+                          aria-invalid={Boolean(sel && errorVisible("porcentajeCobertura"))}
+                          value={porcentajeCobertura}
+                          onChange={(e) => {
+                            setPorcentajeCobertura(sanitizarMontoDecimal(e.target.value));
+                            marcarTocado("porcentajeCobertura");
+                          }}
+                          onBlur={() => marcarTocado("porcentajeCobertura")}
+                          className="h-9 flex-1 bg-white px-2.5 text-xs tabular-nums focus:outline-none disabled:bg-[#F1F5F9]"
+                          placeholder="75"
+                        />
+                        <span className="inline-flex items-center bg-[#F1F5F9] px-2.5 text-xs font-semibold text-[#475569]">
+                          %
+                        </span>
+                      </div>
+                      {sel && errorVisible("porcentajeCobertura") && (
+                        <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626]">
+                          {errorVisible("porcentajeCobertura")}
+                        </p>
+                      )}
+                    </div>
                   )}
                   {m.value === "MONTO_FIJO" && (
-                    <input
-                      type="number"
-                      min="1"
-                      step="0.01"
-                      disabled={!sel}
-                      value={montoFijoPeriodo}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => setMontoFijoPeriodo(e.target.value)}
-                      className="mt-2 h-9 w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs tabular-nums disabled:bg-[#F1F5F9]"
-                      placeholder="USD por período"
-                    />
+                    <div className="mt-2" onClick={(e) => e.stopPropagation()}>
+                      <div
+                        className={`flex overflow-hidden rounded-lg border ${
+                          sel && errorVisible("montoFijoPeriodo")
+                            ? "border-[#EF4444]"
+                            : "border-[#E2E8F0] focus-within:border-[#F97316]"
+                        }`}
+                      >
+                        <span className="inline-flex items-center bg-[#F1F5F9] px-2.5 text-xs font-semibold text-[#0F172A]">
+                          $
+                        </span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          disabled={!sel}
+                          aria-invalid={Boolean(sel && errorVisible("montoFijoPeriodo"))}
+                          value={montoFijoPeriodo}
+                          onChange={(e) => {
+                            setMontoFijoPeriodo(sanitizarMontoDecimal(e.target.value));
+                            marcarTocado("montoFijoPeriodo");
+                          }}
+                          onBlur={() => marcarTocado("montoFijoPeriodo")}
+                          className="h-9 flex-1 bg-white px-2.5 text-xs tabular-nums focus:outline-none disabled:bg-[#F1F5F9]"
+                          placeholder="1200.00"
+                        />
+                        <span className="inline-flex items-center bg-[#F1F5F9] px-2.5 text-[11px] font-semibold text-[#475569]">
+                          USD / período
+                        </span>
+                      </div>
+                      {sel && errorVisible("montoFijoPeriodo") && (
+                        <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626]">
+                          {errorVisible("montoFijoPeriodo")}
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
               );
@@ -384,11 +683,28 @@ export function ProgramaPasoBase({
           </div>
         </div>
 
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {mensajeErrorServidor && (
+            <div
+              role="alert"
+              className="mr-auto flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs font-medium text-[#991B1B]"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0 text-[#DC2626]" />
+              <span className="min-w-0 flex-1 leading-snug">{mensajeErrorServidor}</span>
+              <button
+                type="button"
+                onClick={() => setError(null)}
+                className="shrink-0 rounded p-0.5 text-[#991B1B]/70 hover:text-[#991B1B]"
+                aria-label="Ocultar error"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
           <button
             type="submit"
             disabled={guardando}
-            className="h-10 rounded-lg bg-[#F97316] px-5 text-sm font-semibold text-white hover:bg-[#EA580C] disabled:opacity-70"
+            className="h-10 shrink-0 rounded-lg bg-[#F97316] px-5 text-sm font-semibold text-white hover:bg-[#EA580C] disabled:opacity-70"
           >
             {guardando ? "Creando programa..." : "Crear programa (BORRADOR)"}
           </button>

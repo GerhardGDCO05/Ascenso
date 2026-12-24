@@ -33,6 +33,7 @@ import {
 interface NavItem {
   href: string;
   label: string;
+  shortLabel?: string;
   icon: LucideIcon;
   matchPrefixes?: readonly string[];
   soloEquipoInterno?: boolean;
@@ -119,18 +120,32 @@ function resolverHrefEvaluacionComite(permissions: readonly string[]): string {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/becas", label: "Panel de Becas", icon: ClipboardList },
-  { href: "/donantes", label: "Donantes y Aportes", icon: HeartHandshake, soloEquipoInterno: true },
+  { href: "/becas", label: "Panel de Becas", shortLabel: "Becas", icon: ClipboardList },
+  {
+    href: "/donantes",
+    label: "Donantes y Aportes",
+    shortLabel: "Donantes",
+    icon: HeartHandshake,
+    soloEquipoInterno: true,
+  },
   {
     href: "/universidades",
     label: "Universidades y Convenios",
+    shortLabel: "Universidades",
     icon: Building2,
     soloEquipoInterno: true,
   },
-  { href: "/programas", label: "Programas de Becas", icon: GraduationCap, soloEquipoInterno: true },
+  {
+    href: "/programas",
+    label: "Programas de Becas",
+    shortLabel: "Programas",
+    icon: GraduationCap,
+    soloEquipoInterno: true,
+  },
   {
     href: "/convocatorias",
     label: "Admisión",
+    shortLabel: "Admisión",
     icon: Megaphone,
     matchPrefixes: ["/convocatorias", "/postulaciones"],
     soloEquipoInterno: true,
@@ -138,12 +153,14 @@ const NAV_ITEMS: NavItem[] = [
   {
     href: "/presupuesto",
     label: "Control Presupuestario",
+    shortLabel: "Presupuesto",
     icon: Wallet,
     soloEquipoInterno: true,
   },
   {
     href: "/rubricas",
     label: "Evaluación y Comité",
+    shortLabel: "Evaluación",
     icon: Scale,
     matchPrefixes: ["/rubricas", "/comites", "/evaluaciones", "/conflictos-interes"],
     soloEquipoInterno: true,
@@ -152,6 +169,7 @@ const NAV_ITEMS: NavItem[] = [
   {
     href: "/administracion/calendario",
     label: "Administración",
+    shortLabel: "Admin",
     icon: Settings2,
     matchPrefixes: ["/administracion"],
     soloEquipoInterno: true,
@@ -310,9 +328,9 @@ export function Topbar() {
     <header className="fixed inset-x-0 top-0 z-40 h-16 border-b border-[#E2E8F0] bg-white shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
       <div
         ref={menuContenedorRef}
-        className="relative mx-auto flex h-full w-full max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6"
+        className="relative mx-auto flex h-full w-full max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6"
       >
-        <div className="flex min-w-0 flex-1 items-center gap-5 lg:gap-7">
+        <div className="flex min-w-0 flex-1 items-center gap-4 lg:gap-6">
           <Link
             href={mostrarPortalPostulante ? "/convocatorias-abiertas" : "/donantes"}
             className="flex shrink-0 items-center gap-2.5"
@@ -333,27 +351,28 @@ export function Topbar() {
           </Link>
 
           <nav
-            className={`hidden min-w-0 items-center gap-1 overflow-hidden ${
+            className={`hidden min-w-0 items-center gap-1 overflow-x-auto ${
               mostrarPortalPostulante ? "md:flex" : "2xl:flex"
             }`}
             aria-label="Navegación principal"
           >
             {navItemsVisibles.map((item) => {
-              const { href, label, icon: Icon } = item;
+              const { href, label, shortLabel, icon: Icon } = item;
               const activo = esNavItemActivo(pathname, item);
               return (
                 <Link
                   key={label}
                   href={href}
+                  title={label}
                   aria-current={activo ? "page" : undefined}
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-2 text-xs transition-colors ${
                     activo
                       ? "border border-[#FED7AA] bg-[#FFF7ED] font-semibold text-[#EA580C]"
                       : "border border-transparent font-medium text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
-                  <span>{label}</span>
+                  <span>{shortLabel ?? label}</span>
                 </Link>
               );
             })}

@@ -15,6 +15,8 @@ using Ascenso.Programas.Domain.Convocatorias.ObjetosValor;
 using Ascenso.Programas.Domain.Enums;
 using Ascenso.Programas.Domain.Excepciones;
 using Ascenso.Programas.Domain.Interfaces;
+using Ascenso.Programas.Domain.Programas.Agregados;
+using Ascenso.Programas.Domain.Programas.ObjetosValor;
 using FluentAssertions;
 using NSubstitute;
 
@@ -31,6 +33,7 @@ public sealed class ConvocatoriaApplicationHandlersTests
     private static readonly DateTimeOffset _ahora = new(2026, 11, 25, 16, 0, 0, TimeSpan.Zero);
 
     private readonly IConvocatoriaRepository _convocatoriaRepository = Substitute.For<IConvocatoriaRepository>();
+    private readonly IProgramaBecaRepository _programaBecaRepository = Substitute.For<IProgramaBecaRepository>();
     private readonly IUnitOfWork _unitOfWork = Substitute.For<IUnitOfWork>();
     private readonly ICatalogoConvocatoriaReader _catalogoReader = Substitute.For<ICatalogoConvocatoriaReader>();
     private readonly IPeriodoAcademicoClient _periodoClient = Substitute.For<IPeriodoAcademicoClient>();
@@ -190,6 +193,50 @@ public sealed class ConvocatoriaApplicationHandlersTests
     }
 
     [Fact]
+    public async Task Debe_ActivarElProgramaConfigurado_AlPublicarUnaConvocatoria()
+    {
+        var convocatoria = CrearConvocatoria();
+        convocatoria.AgregarDocumento(
+            "IDENTIDAD", "Documento de identidad", null, true, ["application/pdf"], 5, _usuarioId, _ahora);
+        var programa = ProgramaBeca.Crear(
+            "BECA-TEST",
+            "Beca Prueba",
+            "Descripción",
+            new PoliticaCobertura(ModalidadCobertura.Total, 100.00m, 0.00m, "USD"),
+            5,
+            4,
+            _periodoId,
+            new DateOnly(2026, 1, 1),
+            new DateOnly(2027, 12, 31),
+            false,
+            true,
+            null,
+            _usuarioId,
+            _ahora);
+        programa.AsignarFondoDonante(Guid.NewGuid(), _periodoId, 10000.00m, _usuarioId, _ahora);
+        programa.ConfigurarElegibilidadYPermanencia(
+            new CriteriosElegibilidadPrograma(15.00m, 17, 25, 1200.00m, [_universidadId], [_carreraId]),
+            new CondicionesPermanencia(14.50m, 4, 1, 12, FrecuenciaReporteAcademico.Semestral, ConsecuenciaIncumplimiento.Suspension, 0.50m, 2, true),
+            todasLasUniversidadesTienenConvenioVigente: true,
+            todasLasCarrerasSonElegibles: true,
+            _usuarioId,
+            _ahora);
+        programa.Estado.Should().Be(EstadoProgramaBeca.Configurado);
+
+        _convocatoriaRepository.ObtenerPorIdAsync(convocatoria.Id, Arg.Any<CancellationToken>())
+            .Returns(convocatoria);
+        _programaBecaRepository.ObtenerPorIdAsync(convocatoria.ProgramaBecaId, Arg.Any<CancellationToken>())
+            .Returns(programa);
+
+        var resultado = await CrearHandlerPublicacion().HandleAsync(
+            new PublicarConvocatoriaCommand(convocatoria.Id, _usuarioId));
+
+        resultado.Estado.Should().Be("PUBLICADA");
+        programa.Estado.Should().Be(EstadoProgramaBeca.Activo);
+        await _unitOfWork.Received(1).GuardarCambiosAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task Debe_AgregarYQuitarDocumentoRequeridoEnBorrador()
     {
         var convocatoria = CrearConvocatoria();
@@ -337,6 +384,7 @@ public sealed class ConvocatoriaApplicationHandlersTests
     private PublicarConvocatoriaCommandHandler CrearHandlerPublicacion()
         => new(
             _convocatoriaRepository,
+            _programaBecaRepository,
             _unitOfWork,
             CrearValidadorDisponibilidad(),
             new ConvocatoriaTransactionExecutorFalso(),

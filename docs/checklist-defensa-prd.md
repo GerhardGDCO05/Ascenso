@@ -201,19 +201,19 @@
 
 ### RF-11: Registro y configuración de programas de becas · **Responsable:** Integrante 3 · **Microservicio(s):** `MS-PRG` · **Estado en roadmap:** `Implementado`
 
-- [ ] **HU 11.1: Creación de estructura base y parámetros del programa de becas**
+- [x] **HU 11.1: Creación de estructura base y parámetros del programa de becas**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/programas` (Paso 1 del wizard *Nuevo programa*) · API `POST /api/v1/programas`, `GET /api/v1/programas`, `GET /api/v1/programas/{programaId}` (`MS-PRG`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` o `DIRECCION` (2FA).
   - **Qué verificar (criterio de paso):** Crea programa en estado `BORRADOR` con política de cobertura (`TOTAL`, `PARCIAL` o `MONTO_FIJO`), cupo y duración; rechaza código duplicado (`409`) o fechas inválidas.
 
-- [ ] **HU 11.2: Asignación atómica de presupuesto de donantes al programa y reajustes**
+- [x] **HU 11.2: Asignación atómica de presupuesto de donantes al programa y reajustes**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/programas` (Paso 2 del wizard / detalle de asignaciones) · API `POST /api/v1/programas/{programaId}/asignaciones-presupuesto`, `POST .../reajustar` (`MS-PRG`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` o `ADMIN_FINANCIERO` (2FA). Requiere al menos un `Donante` `ACTIVO` con saldo disponible (`RF-13`).
   - **Qué verificar (criterio de paso):** Descuenta saldo del donante e incrementa `presupuestoTotalAsignado` en una sola transacción (admite multi-donante); rechaza si el saldo es insuficiente (`409`) o al intentar reducir fondos en un programa `ACTIVO`.
 
-- [ ] **HU 11.3: Configuración de criterios de elegibilidad, permanencia y transición a `CONFIGURADO`**
+- [x] **HU 11.3: Configuración de criterios de elegibilidad, permanencia y transición a `CONFIGURADO`**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/programas` (Paso 3 del wizard) · API `PUT /api/v1/programas/{programaId}/configuracion-elegibilidad` (`MS-PRG`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` o `DIRECCION` (2FA). Presupuesto asignado `> 0`, cupo `> 0` y universidades seleccionadas con convenio `VIGENTE` (`RF-14`).
