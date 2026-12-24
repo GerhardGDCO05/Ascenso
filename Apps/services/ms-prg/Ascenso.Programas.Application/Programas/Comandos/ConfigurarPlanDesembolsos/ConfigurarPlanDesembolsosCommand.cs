@@ -11,4 +11,7 @@ public sealed record ConfigurarPlanDesembolsosCommand(
     DateOnly FechaFin,
     bool Activo,
     IReadOnlyList<CuotaPlanDesembolsoInternoDto> Cuotas,
-    Guid UsuarioModificacionId);
+    Guid UsuarioModificacionId,
+    Guid? CostoMatriculaReferenciaId = null,
+    bool RequiereNuevaFirma = false,
+    string? UrlPlantillaCompromiso = null);

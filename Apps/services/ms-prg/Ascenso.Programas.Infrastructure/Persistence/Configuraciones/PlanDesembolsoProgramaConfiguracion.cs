@@ -1,5 +1,6 @@
 using Ascenso.Programas.Domain.Enums;
 using Ascenso.Programas.Domain.Programas.Entidades;
+using Ascenso.Programas.Domain.Universidades.Entidades;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -58,9 +59,28 @@ internal sealed class PlanDesembolsoProgramaConfiguracion : IEntityTypeConfigura
             .HasColumnType("date")
             .IsRequired();
 
+        builder.Property(plan => plan.CostoMatriculaReferenciaId)
+            .HasColumnName("costo_matricula_referencia_id")
+            .HasColumnType("uuid");
+
+        builder.Property(plan => plan.RequiereNuevaFirma)
+            .HasColumnName("requiere_nueva_firma")
+            .HasDefaultValue(false)
+            .IsRequired();
+
+        builder.Property(plan => plan.UrlPlantillaCompromiso)
+            .HasColumnName("url_plantilla_compromiso")
+            .HasMaxLength(2048);
+
         builder.Property(plan => plan.Activo)
             .HasColumnName("activo")
             .IsRequired();
+
+        builder.HasOne<CostoMatriculaReferencia>()
+            .WithMany()
+            .HasForeignKey(plan => plan.CostoMatriculaReferenciaId)
+            .HasConstraintName("fk_planes_desembolso_programa_costo_matricula")
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasMany(plan => plan.Cuotas)
             .WithOne()

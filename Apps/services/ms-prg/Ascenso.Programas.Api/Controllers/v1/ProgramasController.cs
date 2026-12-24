@@ -270,7 +270,8 @@ public sealed class ProgramasController : ControllerBase
             request.VentanaRenovacionInicio,
             request.VentanaRenovacionFin,
             request.Activo,
-            ResolverActorId(request.UsuarioModificacionId));
+            ResolverActorId(request.UsuarioModificacionId),
+            request.PeriodoSiguienteId);
 
         var resultado = await _configurarCalendarioHandler.HandleAsync(comando, cancellationToken);
         return Ok(resultado);
@@ -301,7 +302,10 @@ public sealed class ProgramasController : ControllerBase
             request.FechaFin,
             request.Activo,
             request.Cuotas,
-            ResolverActorId(request.UsuarioModificacionId));
+            ResolverActorId(request.UsuarioModificacionId),
+            request.CostoMatriculaReferenciaId,
+            request.RequiereNuevaFirma,
+            request.UrlPlantillaCompromiso);
 
         var resultado = await _configurarPlanDesembolsosHandler.HandleAsync(comando, cancellationToken);
         return Ok(resultado);
@@ -470,7 +474,8 @@ public sealed record ConfigurarCalendarioAcademicoRequest(
     DateOnly? VentanaRenovacionInicio = null,
     DateOnly? VentanaRenovacionFin = null,
     bool Activo = true,
-    Guid? UsuarioModificacionId = null);
+    Guid? UsuarioModificacionId = null,
+    Guid? PeriodoSiguienteId = null);
 
 public sealed record ConfigurarPlanDesembolsosRequest(
     string Frecuencia,
@@ -479,4 +484,7 @@ public sealed record ConfigurarPlanDesembolsosRequest(
     DateOnly FechaFin,
     IReadOnlyList<CuotaPlanDesembolsoInternoDto> Cuotas,
     bool Activo = true,
-    Guid? UsuarioModificacionId = null);
+    Guid? UsuarioModificacionId = null,
+    Guid? CostoMatriculaReferenciaId = null,
+    bool RequiereNuevaFirma = false,
+    string? UrlPlantillaCompromiso = null);

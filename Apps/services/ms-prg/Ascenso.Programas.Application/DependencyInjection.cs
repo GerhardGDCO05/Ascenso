@@ -45,8 +45,13 @@ using Ascenso.Programas.Application.Programas.Consultas.ObtenerBalancePrograma;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerCalendarioAcademicoInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerCondicionesProgramaInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerDisponibilidadProgramaInterno;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerDisponibilidadRenovacionInterna;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerPeriodoSiguienteRenovacionInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerPlanDesembolsosInterno;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerPlanRenovacionInterno;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerPoliticaPausaInterna;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerProgramaPorId;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerVentanaRenovacionInterna;
 using Ascenso.Programas.Application.Universidades.Comandos.ActualizarCostoMatricula;
 using Ascenso.Programas.Application.Universidades.Comandos.AgregarCarreraElegible;
 using Ascenso.Programas.Application.Universidades.Comandos.MarcarConvenioVencido;
@@ -118,6 +123,11 @@ public static class DependencyInjection
         services.AddScoped<ObtenerDisponibilidadProgramaInternoQueryHandler>();
         services.AddScoped<ObtenerCalendarioAcademicoInternoQueryHandler>();
         services.AddScoped<ObtenerPlanDesembolsosInternoQueryHandler>();
+        services.AddScoped<ObtenerVentanaRenovacionInternaQueryHandler>();
+        services.AddScoped<ObtenerPeriodoSiguienteRenovacionInternoQueryHandler>();
+        services.AddScoped<ObtenerPlanRenovacionInternoQueryHandler>();
+        services.AddScoped<ObtenerDisponibilidadRenovacionInternaQueryHandler>();
+        services.AddScoped<ObtenerPoliticaPausaInternaQueryHandler>();
 
         services.AddSingleton<IRelojConvocatorias, RelojSistema>();
         services.AddScoped<ValidadorDisponibilidadConvocatoria>();

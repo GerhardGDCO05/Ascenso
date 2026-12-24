@@ -101,7 +101,8 @@ public sealed record CalendarioAcademicoConfiguradoDto(
     DateOnly FechaLimiteReporteAcademico,
     DateOnly? VentanaRenovacionInicio,
     DateOnly? VentanaRenovacionFin,
-    bool Activo);
+    bool Activo,
+    Guid? PeriodoSiguienteId = null);
 
 public sealed record PlanDesembolsoConfiguradoDto(
     Guid Id,
@@ -112,7 +113,70 @@ public sealed record PlanDesembolsoConfiguradoDto(
     DateOnly FechaInicio,
     DateOnly FechaFin,
     bool Activo,
+    IReadOnlyList<CuotaPlanDesembolsoInternoDto> Cuotas,
+    Guid? CostoMatriculaReferenciaId = null,
+    bool RequiereNuevaFirma = false,
+    string? UrlPlantillaCompromiso = null);
+
+public sealed record VentanaRenovacionInternaDto(
+    Guid ProgramaBecaId,
+    Guid PeriodoAcademicoId,
+    DateOnly VentanaRenovacionInicio,
+    DateOnly VentanaRenovacionFin,
+    bool Activo,
+    bool PermiteRenovacionTardiaExcepcional);
+
+public sealed record VentanaRenovacionAnidadaDto(
+    Guid PeriodoAcademicoId,
+    DateOnly VentanaRenovacionInicio,
+    DateOnly VentanaRenovacionFin,
+    bool Activo,
+    bool PermiteRenovacionTardiaExcepcional);
+
+public sealed record PeriodoSiguienteRenovacionInternoDto(
+    Guid ProgramaBecaId,
+    Guid PeriodoOrigenId,
+    Guid PeriodoSiguienteId,
+    VentanaRenovacionAnidadaDto Ventana);
+
+public sealed record CostoMatriculaRenovacionInternoDto(
+    Guid CostoMatriculaReferenciaId,
+    Guid PeriodoAcademicoId,
+    decimal MontoReferenciaMatricula,
+    string Moneda,
+    int NumeroVersion,
+    DateOnly FechaVigenciaDesde,
+    DateOnly? FechaVigenciaHasta,
+    string Estado);
+
+public sealed record PlanRenovacionInternoDto(
+    Guid ProgramaBecaId,
+    Guid PeriodoAcademicoId,
+    string NombrePrograma,
+    bool PermiteAcumulacion,
+    CostoMatriculaRenovacionInternoDto CostoMatricula,
+    PoliticaCoberturaInternaDto PoliticaCobertura,
+    CondicionesPermanenciaInternaDto CondicionesPermanencia,
+    bool RequiereCompromisoFirmado,
+    bool RequiereNuevaFirma,
+    string? UrlPlantillaCompromiso,
+    string Frecuencia,
+    string Destinatario,
+    DateOnly FechaInicio,
+    DateOnly FechaFin,
     IReadOnlyList<CuotaPlanDesembolsoInternoDto> Cuotas);
+
+public sealed record DisponibilidadRenovacionInternaDto(
+    Guid ProgramaBecaId,
+    Guid PeriodoAcademicoId,
+    decimal MontoSolicitado,
+    bool TieneDisponibilidad);
+
+public sealed record PoliticaPausaInternaDto(
+    Guid ProgramaBecaId,
+    Guid PeriodoAcademicoId,
+    int DuracionMaximaPausaPeriodos,
+    string Estado);
 
 public sealed record ResultadoOperacionInternaDto<T>(
     T Datos,

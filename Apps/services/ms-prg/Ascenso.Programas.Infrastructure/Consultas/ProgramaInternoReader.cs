@@ -1,5 +1,7 @@
 using Ascenso.Programas.Application.Programas.Abstracciones;
 using Ascenso.Programas.Domain.Enums;
+using Ascenso.Programas.Domain.Programas.Agregados;
+using Ascenso.Programas.Domain.Universidades.Entidades;
 using Ascenso.Programas.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,6 +18,13 @@ public sealed class ProgramaInternoReader : IProgramaInternoReader
     {
         _contexto = contexto ?? throw new ArgumentNullException(nameof(contexto));
     }
+
+    public Task<ProgramaBeca?> ObtenerProgramaPorIdAsync(
+        Guid programaBecaId,
+        CancellationToken cancellationToken = default)
+        => _contexto.ProgramasBeca
+            .AsNoTracking()
+            .SingleOrDefaultAsync(item => item.Id == programaBecaId, cancellationToken);
 
     public async Task<DatosCondicionesProgramaInterno?> ObtenerDatosCondicionesAsync(
         Guid programaBecaId,
@@ -130,5 +139,99 @@ public sealed class ProgramaInternoReader : IProgramaInternoReader
                 cancellationToken);
 
         return new DatosPlanDesembolsosInterno(programa, plan);
+    }
+
+    public async Task<DatosPeriodoSiguienteRenovacionInterno?> ObtenerDatosPeriodoSiguienteRenovacionAsync(
+        Guid programaBecaId,
+        Guid periodoOrigenId,
+        CancellationToken cancellationToken = default)
+    {
+        var programa = await _contexto.ProgramasBeca
+            .AsNoTracking()
+            .SingleOrDefaultAsync(item => item.Id == programaBecaId, cancellationToken);
+
+        if (programa is null)
+        {
+            return null;
+        }
+
+        var calendarioOrigen = await _contexto.CalendariosAcademicosPrograma
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                item => item.ProgramaBecaId == programaBecaId
+                    && item.PeriodoAcademicoId == periodoOrigenId,
+                cancellationToken);
+
+        if (calendarioOrigen is null || !calendarioOrigen.PeriodoSiguienteId.HasValue)
+        {
+            return new DatosPeriodoSiguienteRenovacionInterno(programa, calendarioOrigen, null);
+        }
+
+        var periodoSiguienteId = calendarioOrigen.PeriodoSiguienteId.Value;
+
+        var calendarioSiguiente = await _contexto.CalendariosAcademicosPrograma
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                item => item.ProgramaBecaId == programaBecaId
+                    && item.PeriodoAcademicoId == periodoSiguienteId,
+                cancellationToken);
+
+        return new DatosPeriodoSiguienteRenovacionInterno(programa, calendarioOrigen, calendarioSiguiente);
+    }
+
+    public async Task<DatosPlanRenovacionInterno?> ObtenerDatosPlanRenovacionAsync(
+        Guid programaBecaId,
+        Guid periodoSolicitadoId,
+        CancellationToken cancellationToken = default)
+    {
+        var programa = await _contexto.ProgramasBeca
+            .AsNoTracking()
+            .SingleOrDefaultAsync(item => item.Id == programaBecaId, cancellationToken);
+
+        if (programa is null)
+        {
+            return null;
+        }
+
+        var plan = await _contexto.PlanesDesembolsoPrograma
+            .AsNoTracking()
+            .Include(item => item.Cuotas)
+            .SingleOrDefaultAsync(
+                item => item.ProgramaBecaId == programaBecaId
+                    && item.PeriodoAcademicoId == periodoSolicitadoId,
+                cancellationToken);
+
+        if (plan is null)
+        {
+            return new DatosPlanRenovacionInterno(programa, null, null);
+        }
+
+        var periodoTexto = periodoSolicitadoId.ToString("D");
+        CostoMatriculaReferencia? costoVigente = null;
+
+        if (plan.CostoMatriculaReferenciaId.HasValue)
+        {
+            costoVigente = await _contexto.CostosMatriculaReferencia
+                .AsNoTracking()
+                .SingleOrDefaultAsync(
+                    costo => costo.Id == plan.CostoMatriculaReferenciaId.Value
+                        && costo.Estado == EstadoVersionCosto.Vigente
+                        && EF.Functions.ILike(costo.PeriodoAcademicoId, periodoTexto),
+                    cancellationToken);
+        }
+        else if (programa.CriteriosElegibilidad is not null
+            && programa.CriteriosElegibilidad.CarrerasElegiblesIds.Count > 0)
+        {
+            var carrerasIds = programa.CriteriosElegibilidad.CarrerasElegiblesIds;
+            costoVigente = await _contexto.CostosMatriculaReferencia
+                .AsNoTracking()
+                .Where(costo => carrerasIds.Contains(costo.CarreraElegibleId)
+                    && costo.Estado == EstadoVersionCosto.Vigente
+                    && EF.Functions.ILike(costo.PeriodoAcademicoId, periodoTexto))
+                .OrderByDescending(costo => costo.NumeroVersion)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
+        return new DatosPlanRenovacionInterno(programa, plan, costoVigente);
     }
 }

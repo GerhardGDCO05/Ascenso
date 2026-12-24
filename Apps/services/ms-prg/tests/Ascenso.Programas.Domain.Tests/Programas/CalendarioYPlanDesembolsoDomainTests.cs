@@ -283,6 +283,84 @@ public sealed class CalendarioYPlanDesembolsoDomainTests
         montoCero.Should().Throw<PlanDesembolsosInvalidoException>();
     }
 
+    [Fact]
+    public void Debe_ValidarPeriodoSiguienteYMetadatosDeRenovacionEnDominio()
+    {
+        var programa = CrearProgramaActivo();
+        var siguienteId = Guid.Parse("01966000-0000-7000-8000-000000000909");
+
+        var cal = programa.ConfigurarCalendarioAcademico(
+            _periodoId,
+            new DateOnly(2027, 6, 15),
+            new DateOnly(2027, 6, 20),
+            new DateOnly(2027, 6, 30),
+            true,
+            _actorId,
+            _ahoraFijo,
+            siguienteId);
+        cal.PeriodoSiguienteId.Should().Be(siguienteId);
+
+        Action mismoPeriodo = () => programa.ConfigurarCalendarioAcademico(
+            _periodoId,
+            new DateOnly(2027, 6, 15),
+            null,
+            null,
+            true,
+            _actorId,
+            _ahoraFijo,
+            _periodoId);
+        mismoPeriodo.Should().Throw<CalendarioAcademicoInvalidoException>();
+
+        var costoId = Guid.Parse("01966000-0000-7000-8000-000000000910");
+        var plan = programa.ConfigurarPlanDesembolsos(
+            _periodoId,
+            FrecuenciaDesembolso.Mensual,
+            DestinatarioPago.Becario,
+            new DateOnly(2027, 1, 1),
+            new DateOnly(2027, 6, 30),
+            [new DefinicionCuotaPlanDesembolso(1, new DateOnly(2027, 2, 1), 500.00m)],
+            true,
+            _actorId,
+            _ahoraFijo,
+            costoId,
+            true,
+            "https://ascenso.edu/plantillas/compromiso-v2.pdf");
+        plan.CostoMatriculaReferenciaId.Should().Be(costoId);
+        plan.RequiereNuevaFirma.Should().BeTrue();
+        plan.UrlPlantillaCompromiso.Should().Be("https://ascenso.edu/plantillas/compromiso-v2.pdf");
+
+        var sinCompromiso = ProgramaBeca.Crear(
+            "BECA-NOCOMP",
+            "Sin Compromiso",
+            "Programa sin firma",
+            new PoliticaCobertura(ModalidadCobertura.MontoFijo, 0.00m, 500.00m, "USD"),
+            5,
+            4,
+            _periodoId.ToString("D"),
+            new DateOnly(2026, 1, 1),
+            new DateOnly(2028, 12, 31),
+            false,
+            requiereCompromisoFirmado: false,
+            null,
+            _actorId,
+            _ahoraFijo);
+
+        Action nuevaFirmaSinCompromiso = () => sinCompromiso.ConfigurarPlanDesembolsos(
+            _periodoId,
+            FrecuenciaDesembolso.Mensual,
+            DestinatarioPago.Becario,
+            new DateOnly(2027, 1, 1),
+            new DateOnly(2027, 6, 30),
+            [new DefinicionCuotaPlanDesembolso(1, new DateOnly(2027, 2, 1), 500.00m)],
+            true,
+            _actorId,
+            _ahoraFijo,
+            costoId,
+            requiereNuevaFirma: true,
+            null);
+        nuevaFirmaSinCompromiso.Should().Throw<PlanDesembolsosInvalidoException>();
+    }
+
     private static ProgramaBeca CrearProgramaActivo()
     {
         var programa = ProgramaBeca.Crear(

@@ -697,6 +697,10 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("periodo_academico_id");
 
+                    b.Property<Guid?>("PeriodoSiguienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("periodo_siguiente_id");
+
                     b.Property<Guid>("ProgramaBecaId")
                         .HasColumnType("uuid")
                         .HasColumnName("programa_beca_id");
@@ -731,6 +735,8 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
 
                     b.ToTable("calendarios_academicos_programa", "programas", t =>
                         {
+                            t.HasCheckConstraint("ck_calendarios_academicos_periodo_siguiente_distinto", "periodo_siguiente_id IS NULL OR periodo_siguiente_id <> periodo_academico_id");
+
                             t.HasCheckConstraint("ck_calendarios_academicos_ventana_renovacion", "(ventana_renovacion_inicio IS NULL AND ventana_renovacion_fin IS NULL) OR (ventana_renovacion_inicio IS NOT NULL AND ventana_renovacion_fin IS NOT NULL AND ventana_renovacion_fin >= ventana_renovacion_inicio)");
                         });
                 });
@@ -891,6 +897,10 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("activo");
 
+                    b.Property<Guid?>("CostoMatriculaReferenciaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("costo_matricula_referencia_id");
+
                     b.Property<string>("Destinatario")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -927,6 +937,17 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("programa_beca_id");
 
+                    b.Property<bool>("RequiereNuevaFirma")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("requiere_nueva_firma");
+
+                    b.Property<string>("UrlPlantillaCompromiso")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("url_plantilla_compromiso");
+
                     b.Property<Guid>("UsuarioCreacionId")
                         .HasColumnType("uuid")
                         .HasColumnName("usuario_creacion_id");
@@ -942,6 +963,8 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_planes_desembolso_programa");
+
+                    b.HasIndex("CostoMatriculaReferenciaId");
 
                     b.HasIndex("ProgramaBecaId", "PeriodoAcademicoId")
                         .IsUnique()
@@ -1893,6 +1916,12 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Ascenso.Programas.Domain.Programas.Entidades.PlanDesembolsoPrograma", b =>
                 {
+                    b.HasOne("Ascenso.Programas.Domain.Universidades.Entidades.CostoMatriculaReferencia", null)
+                        .WithMany()
+                        .HasForeignKey("CostoMatriculaReferenciaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_planes_desembolso_programa_costo_matricula");
+
                     b.HasOne("Ascenso.Programas.Domain.Programas.Agregados.ProgramaBeca", null)
                         .WithMany("PlanesDesembolso")
                         .HasForeignKey("ProgramaBecaId")

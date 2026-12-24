@@ -7,4 +7,5 @@ public sealed record ConfigurarCalendarioAcademicoCommand(
     DateOnly? VentanaRenovacionInicio,
     DateOnly? VentanaRenovacionFin,
     bool Activo,
-    Guid UsuarioModificacionId);
+    Guid UsuarioModificacionId,
+    Guid? PeriodoSiguienteId = null);

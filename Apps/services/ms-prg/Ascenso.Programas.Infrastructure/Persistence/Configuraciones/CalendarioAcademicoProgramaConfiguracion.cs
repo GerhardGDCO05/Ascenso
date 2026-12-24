@@ -13,6 +13,9 @@ internal sealed class CalendarioAcademicoProgramaConfiguracion : IEntityTypeConf
             tabla.HasCheckConstraint(
                 "ck_calendarios_academicos_ventana_renovacion",
                 "(ventana_renovacion_inicio IS NULL AND ventana_renovacion_fin IS NULL) OR (ventana_renovacion_inicio IS NOT NULL AND ventana_renovacion_fin IS NOT NULL AND ventana_renovacion_fin >= ventana_renovacion_inicio)");
+            tabla.HasCheckConstraint(
+                "ck_calendarios_academicos_periodo_siguiente_distinto",
+                "periodo_siguiente_id IS NULL OR periodo_siguiente_id <> periodo_academico_id");
         });
 
         builder.HasKey(calendario => calendario.Id).HasName("pk_calendarios_academicos_programa");
@@ -41,6 +44,10 @@ internal sealed class CalendarioAcademicoProgramaConfiguracion : IEntityTypeConf
         builder.Property(calendario => calendario.VentanaRenovacionFin)
             .HasColumnName("ventana_renovacion_fin")
             .HasColumnType("date");
+
+        builder.Property(calendario => calendario.PeriodoSiguienteId)
+            .HasColumnName("periodo_siguiente_id")
+            .HasColumnType("uuid");
 
         builder.Property(calendario => calendario.Activo)
             .HasColumnName("activo")

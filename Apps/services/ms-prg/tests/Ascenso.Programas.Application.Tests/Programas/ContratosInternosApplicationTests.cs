@@ -12,7 +12,12 @@ using Ascenso.Programas.Application.Programas.Comandos.ReservarPresupuestoIntern
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerCalendarioAcademicoInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerCondicionesProgramaInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerDisponibilidadProgramaInterno;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerDisponibilidadRenovacionInterna;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerPeriodoSiguienteRenovacionInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerPlanDesembolsosInterno;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerPlanRenovacionInterno;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerPoliticaPausaInterna;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerVentanaRenovacionInterna;
 using Ascenso.Programas.Application.Programas.DTOs;
 using Ascenso.Programas.Application.Universidades.Abstracciones;
 using Ascenso.Programas.Application.Universidades.Consultas.ConsultarUniversidadesActivasInterno;
@@ -705,6 +710,125 @@ public sealed class ContratosInternosApplicationTests
         await invalido.Should().ThrowAsync<ValidationException>();
 
         await _unitOfWork.Received(2).GuardarCambiosAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Debe_ConsultarLasCincoRutasDeRenovacionYPausa_YValidarErrores400Y404()
+    {
+        var (programa, universidad, carreraId, periodo1Id) = CrearEscenarioCondiciones();
+        var periodo2Id = Guid.Parse("01966000-0000-7000-8000-000000000599");
+        var costoP2 = universidad.ActualizarCostoMatricula(carreraId, periodo2Id.ToString("D"), 2000.00m, "USD", _actorId, _ahoraFijo);
+
+        var calP1 = programa.ConfigurarCalendarioAcademico(
+            periodo1Id,
+            new DateOnly(2027, 6, 15),
+            new DateOnly(2027, 6, 20),
+            new DateOnly(2027, 6, 30),
+            true,
+            _actorId,
+            _ahoraFijo,
+            periodo2Id);
+
+        var calP2 = programa.ConfigurarCalendarioAcademico(
+            periodo2Id,
+            new DateOnly(2027, 12, 15),
+            new DateOnly(2027, 12, 1),
+            new DateOnly(2027, 12, 20),
+            true,
+            _actorId,
+            _ahoraFijo);
+
+        // Cobertura TOTAL 100% sobre 2000.00 = 2000.00
+        var planP2 = programa.ConfigurarPlanDesembolsos(
+            periodo2Id,
+            FrecuenciaDesembolso.Semestral,
+            DestinatarioPago.Institucion,
+            new DateOnly(2027, 7, 1),
+            new DateOnly(2027, 12, 31),
+            [
+                new DefinicionCuotaPlanDesembolso(1, new DateOnly(2027, 8, 1), 1000.00m),
+                new DefinicionCuotaPlanDesembolso(2, new DateOnly(2027, 11, 1), 1000.00m)
+            ],
+            true,
+            _actorId,
+            _ahoraFijo,
+            costoP2.Id,
+            requiereNuevaFirma: true,
+            urlPlantillaCompromiso: "https://ascenso.edu/plantillas/compromiso-renovacion.pdf");
+
+        _programaReader.ObtenerDatosCalendarioAcademicoAsync(programa.Id, periodo2Id, Arg.Any<CancellationToken>())
+            .Returns(new DatosCalendarioAcademicoInterno(programa, calP2));
+        _programaReader.ObtenerDatosPeriodoSiguienteRenovacionAsync(programa.Id, periodo1Id, Arg.Any<CancellationToken>())
+            .Returns(new DatosPeriodoSiguienteRenovacionInterno(programa, calP1, calP2));
+        _programaReader.ObtenerDatosPlanRenovacionAsync(programa.Id, periodo2Id, Arg.Any<CancellationToken>())
+            .Returns(new DatosPlanRenovacionInterno(programa, planP2, costoP2));
+        _programaReader.ObtenerProgramaPorIdAsync(programa.Id, Arg.Any<CancellationToken>())
+            .Returns(programa);
+
+        // 1. Ventana renovación
+        var ventanaHandler = new ObtenerVentanaRenovacionInternaQueryHandler(_programaReader);
+        var ventana = await ventanaHandler.HandleAsync(new ObtenerVentanaRenovacionInternaQuery(programa.Id, periodo2Id));
+        ventana.VentanaRenovacionInicio.Should().Be(new DateOnly(2027, 12, 1));
+        ventana.VentanaRenovacionFin.Should().Be(new DateOnly(2027, 12, 20));
+        ventana.Activo.Should().BeTrue();
+        ventana.PermiteRenovacionTardiaExcepcional.Should().BeTrue();
+
+        // 2. Período siguiente
+        var sigHandler = new ObtenerPeriodoSiguienteRenovacionInternoQueryHandler(_programaReader);
+        var sig = await sigHandler.HandleAsync(new ObtenerPeriodoSiguienteRenovacionInternoQuery(programa.Id, periodo1Id));
+        sig.PeriodoOrigenId.Should().Be(periodo1Id);
+        sig.PeriodoSiguienteId.Should().Be(periodo2Id);
+        sig.Ventana.PeriodoAcademicoId.Should().Be(periodo2Id);
+
+        // 3. Plan de renovación (1:1 con PlanNuevoPeriodoProgramaClient)
+        var planRenHandler = new ObtenerPlanRenovacionInternoQueryHandler(_programaReader);
+        var planRen = await planRenHandler.HandleAsync(new ObtenerPlanRenovacionInternoQuery(programa.Id, periodo2Id));
+        planRen.NombrePrograma.Should().Be(programa.Nombre);
+        planRen.CostoMatricula.CostoMatriculaReferenciaId.Should().Be(costoP2.Id);
+        planRen.CostoMatricula.MontoReferenciaMatricula.Should().Be(2000.00m);
+        planRen.RequiereNuevaFirma.Should().BeTrue();
+        planRen.UrlPlantillaCompromiso.Should().Be("https://ascenso.edu/plantillas/compromiso-renovacion.pdf");
+        planRen.Cuotas.Sum(c => c.Monto).Should().Be(2000.00m);
+
+        // Si las cuotas no coinciden con la cobertura calculada -> 404 PLAN_RENOVACION_NO_ENCONTRADO
+        programa.ConfigurarPlanDesembolsos(
+            periodo2Id,
+            FrecuenciaDesembolso.Semestral,
+            DestinatarioPago.Institucion,
+            new DateOnly(2027, 7, 1),
+            new DateOnly(2027, 12, 31),
+            [new DefinicionCuotaPlanDesembolso(1, new DateOnly(2027, 8, 1), 1000.00m)],
+            true,
+            _actorId,
+            _ahoraFijo,
+            costoP2.Id,
+            true,
+            "https://ascenso.edu/plantillas/compromiso-renovacion.pdf");
+        var inconsistente = async () => await planRenHandler.HandleAsync(new ObtenerPlanRenovacionInternoQuery(programa.Id, periodo2Id));
+        (await inconsistente.Should().ThrowAsync<PlanRenovacionNoEncontradoException>())
+            .Which.EstadoHttp.Should().Be(404);
+
+        // 4. Disponibilidad renovación (sin mutar presupuesto)
+        var dispHandler = new ObtenerDisponibilidadRenovacionInternaQueryHandler(_programaReader);
+        var dispOk = await dispHandler.HandleAsync(new ObtenerDisponibilidadRenovacionInternaQuery(programa.Id, periodo2Id, 5000.00m));
+        dispOk.TieneDisponibilidad.Should().BeTrue();
+        var dispNo = await dispHandler.HandleAsync(new ObtenerDisponibilidadRenovacionInternaQuery(programa.Id, periodo2Id, 99999.00m));
+        dispNo.TieneDisponibilidad.Should().BeFalse();
+
+        var montoInvalido = async () => await dispHandler.HandleAsync(new ObtenerDisponibilidadRenovacionInternaQuery(programa.Id, periodo2Id, 0.00m));
+        await montoInvalido.Should().ThrowAsync<ArgumentException>();
+
+        // 5. Política de pausa
+        var pausaHandler = new ObtenerPoliticaPausaInternaQueryHandler(_programaReader);
+        var pausa = await pausaHandler.HandleAsync(new ObtenerPoliticaPausaInternaQuery(programa.Id, periodo1Id));
+        pausa.DuracionMaximaPausaPeriodos.Should().Be(2);
+        pausa.Estado.Should().Be("ACTIVO");
+
+        // Política de pausa rechaza programa no ACTIVO con 404 PROGRAMA_BECA_INACTIVO
+        programa.CerrarPeriodo(periodo1Id.ToString("D"), "Cierre", true, _actorId, _ahoraFijo);
+        var pausaCerrado = async () => await pausaHandler.HandleAsync(new ObtenerPoliticaPausaInternaQuery(programa.Id, periodo1Id));
+        (await pausaCerrado.Should().ThrowAsync<ProgramaBecaInactivoException>())
+            .Which.EstadoHttp.Should().Be(404);
     }
 
     private sealed class RelojFijo(DateTimeOffset ahora) : IRelojConvocatorias

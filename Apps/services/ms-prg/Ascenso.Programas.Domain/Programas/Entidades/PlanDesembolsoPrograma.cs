@@ -31,6 +31,9 @@ public sealed class PlanDesembolsoPrograma : EntidadAuditable<Guid>
         DestinatarioPago destinatario,
         DateOnly fechaInicio,
         DateOnly fechaFin,
+        Guid? costoMatriculaReferenciaId,
+        bool requiereNuevaFirma,
+        string? urlPlantillaCompromiso,
         bool activo,
         DateTimeOffset fechaCreacion,
         Guid usuarioCreacionId)
@@ -42,6 +45,9 @@ public sealed class PlanDesembolsoPrograma : EntidadAuditable<Guid>
         Destinatario = destinatario;
         FechaInicio = fechaInicio;
         FechaFin = fechaFin;
+        CostoMatriculaReferenciaId = costoMatriculaReferenciaId;
+        RequiereNuevaFirma = requiereNuevaFirma;
+        UrlPlantillaCompromiso = urlPlantillaCompromiso;
         Activo = activo;
     }
 
@@ -57,6 +63,12 @@ public sealed class PlanDesembolsoPrograma : EntidadAuditable<Guid>
 
     public DateOnly FechaFin { get; private set; }
 
+    public Guid? CostoMatriculaReferenciaId { get; private set; }
+
+    public bool RequiereNuevaFirma { get; private set; }
+
+    public string? UrlPlantillaCompromiso { get; private set; }
+
     public bool Activo { get; private set; }
 
     public IReadOnlyCollection<CuotaPlanDesembolso> Cuotas => _cuotas.AsReadOnly();
@@ -71,7 +83,10 @@ public sealed class PlanDesembolsoPrograma : EntidadAuditable<Guid>
         IReadOnlyList<DefinicionCuotaPlanDesembolso> cuotas,
         bool activo,
         Guid usuarioCreacionId,
-        DateTimeOffset fechaCreacion)
+        DateTimeOffset fechaCreacion,
+        Guid? costoMatriculaReferenciaId = null,
+        bool requiereNuevaFirma = false,
+        string? urlPlantillaCompromiso = null)
     {
         if (programaBecaId == Guid.Empty)
         {
@@ -89,6 +104,7 @@ public sealed class PlanDesembolsoPrograma : EntidadAuditable<Guid>
         }
 
         ValidarParametrosYCuotas(frecuencia, destinatario, fechaInicio, fechaFin, cuotas);
+        var urlNormalizada = ValidarYNormalizarMetadatosRenovacion(costoMatriculaReferenciaId, urlPlantillaCompromiso);
 
         var fechaUtc = fechaCreacion.ToUniversalTime();
         var plan = new PlanDesembolsoPrograma(
@@ -99,6 +115,9 @@ public sealed class PlanDesembolsoPrograma : EntidadAuditable<Guid>
             destinatario,
             fechaInicio,
             fechaFin,
+            costoMatriculaReferenciaId,
+            requiereNuevaFirma,
+            urlNormalizada,
             activo,
             fechaUtc,
             usuarioCreacionId);
@@ -125,7 +144,10 @@ public sealed class PlanDesembolsoPrograma : EntidadAuditable<Guid>
         IReadOnlyList<DefinicionCuotaPlanDesembolso> cuotas,
         bool activo,
         Guid usuarioModificacionId,
-        DateTimeOffset fechaModificacion)
+        DateTimeOffset fechaModificacion,
+        Guid? costoMatriculaReferenciaId = null,
+        bool requiereNuevaFirma = false,
+        string? urlPlantillaCompromiso = null)
     {
         if (usuarioModificacionId == Guid.Empty)
         {
@@ -133,6 +155,7 @@ public sealed class PlanDesembolsoPrograma : EntidadAuditable<Guid>
         }
 
         ValidarParametrosYCuotas(frecuencia, destinatario, fechaInicio, fechaFin, cuotas);
+        var urlNormalizada = ValidarYNormalizarMetadatosRenovacion(costoMatriculaReferenciaId, urlPlantillaCompromiso);
 
         var fechaUtc = fechaModificacion.ToUniversalTime();
 
@@ -140,6 +163,9 @@ public sealed class PlanDesembolsoPrograma : EntidadAuditable<Guid>
         Destinatario = destinatario;
         FechaInicio = fechaInicio;
         FechaFin = fechaFin;
+        CostoMatriculaReferenciaId = costoMatriculaReferenciaId;
+        RequiereNuevaFirma = requiereNuevaFirma;
+        UrlPlantillaCompromiso = urlNormalizada;
         Activo = activo;
 
         // Reconciliación in-place por NumeroCuota para evitar colisiones con el índice único
@@ -240,5 +266,30 @@ public sealed class PlanDesembolsoPrograma : EntidadAuditable<Guid>
 
             fechaAnterior = cuota.FechaProgramada;
         }
+    }
+
+    private static string? ValidarYNormalizarMetadatosRenovacion(
+        Guid? costoMatriculaReferenciaId,
+        string? urlPlantillaCompromiso)
+    {
+        if (costoMatriculaReferenciaId.HasValue && costoMatriculaReferenciaId.Value == Guid.Empty)
+        {
+            throw new PlanDesembolsosInvalidoException(
+                "El identificador del costo de matrícula de referencia no puede ser vacío.");
+        }
+
+        if (string.IsNullOrWhiteSpace(urlPlantillaCompromiso))
+        {
+            return null;
+        }
+
+        var normalizada = urlPlantillaCompromiso.Trim();
+        if (normalizada.Length > 2048)
+        {
+            throw new PlanDesembolsosInvalidoException(
+                "La URL de plantilla de compromiso no puede superar los 2048 caracteres.");
+        }
+
+        return normalizada;
     }
 }
