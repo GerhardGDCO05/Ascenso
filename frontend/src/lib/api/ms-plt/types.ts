@@ -193,3 +193,133 @@ export interface ResultadoActivacionPeriodoDto {
   periodoActivado: PeriodoAcademicoDto;
   periodoFinalizado: PeriodoAcademicoDto | null;
 }
+
+// ============================================================================
+// Mensajería contextual en tiempo real (RF-32.1 / RF-32.2 — MS-PLT)
+// ============================================================================
+
+export type EstadoConsultaCodigo = "ABIERTA" | "RESPONDIDA" | "CERRADA";
+export type TipoReferenciaConsultaCodigo = "POSTULACION" | "BECA";
+
+export interface MensajeConsultaDto {
+  id: string;
+  consultaId: string;
+  usuarioRemitenteId: string;
+  rolRemitente: string;
+  contenido: string;
+  leido: boolean;
+  fechaEnvioUtc: string;
+  fechaLecturaUtc: string | null;
+}
+
+export interface ConsultaResumenDto {
+  id: string;
+  tipoReferencia: TipoReferenciaConsultaCodigo;
+  referenciaId: string;
+  postulacionId: string | null;
+  becaId: string | null;
+  programaId: string;
+  asunto: string;
+  estado: EstadoConsultaCodigo;
+  coordinadorAsignadoId: string | null;
+  fechaUltimoMensajeUtc: string;
+  fechaCreacionUtc: string;
+  version: number;
+}
+
+export interface ConsultaDetalleDto {
+  id: string;
+  usuarioSolicitanteId: string;
+  tipoReferencia: TipoReferenciaConsultaCodigo;
+  referenciaId: string;
+  postulacionId: string | null;
+  becaId: string | null;
+  programaId: string;
+  asunto: string;
+  estado: EstadoConsultaCodigo;
+  coordinadorAsignadoId: string | null;
+  fechaUltimoMensajeUtc: string;
+  fechaCreacionUtc: string;
+  version: number;
+  mensajes: MensajeConsultaDto[];
+}
+
+export interface EstadoConsultaActualizadoDto {
+  consultaId: string;
+  estadoAnterior: EstadoConsultaCodigo;
+  estadoActual: EstadoConsultaCodigo;
+  fechaActualizacionUtc: string;
+  version: number;
+}
+
+export interface ResultadoSincronizacionMensajesDto {
+  consultaId: string;
+  estadoActual: EstadoConsultaCodigo;
+  version: number;
+  mensajes: MensajeConsultaDto[];
+}
+
+export interface ConsultaBandejaEquipoDto {
+  id: string;
+  usuarioSolicitanteId: string;
+  nombreSolicitante: string | null;
+  tipoReferencia: TipoReferenciaConsultaCodigo;
+  referenciaId: string;
+  postulacionId: string | null;
+  becaId: string | null;
+  programaId: string;
+  asunto: string;
+  estado: EstadoConsultaCodigo;
+  coordinadorAsignadoId: string | null;
+  fechaUltimoMensajeUtc: string;
+  fechaCreacionUtc: string;
+  usuarioCierreId: string | null;
+  fechaCierreUtc: string | null;
+  tieneNotaInternaCierre: boolean;
+  urlEntidadAsociada: string;
+  version: number;
+}
+
+export interface ConsultaDetalleEquipoDto {
+  id: string;
+  usuarioSolicitanteId: string;
+  nombreSolicitante: string | null;
+  tipoReferencia: TipoReferenciaConsultaCodigo;
+  referenciaId: string;
+  postulacionId: string | null;
+  becaId: string | null;
+  programaId: string;
+  asunto: string;
+  estado: EstadoConsultaCodigo;
+  coordinadorAsignadoId: string | null;
+  fechaUltimoMensajeUtc: string;
+  fechaCreacionUtc: string;
+  usuarioCierreId: string | null;
+  fechaCierreUtc: string | null;
+  notaInternaCierre: string | null;
+  urlEntidadAsociada: string;
+  version: number;
+  mensajes: MensajeConsultaDto[];
+}
+
+export interface CrearConsultaRequest {
+  tipoReferencia: TipoReferenciaConsultaCodigo;
+  referenciaId: string;
+  programaId: string;
+  asunto: string;
+  mensajeInicial: string;
+}
+
+export interface EnviarMensajeConsultaRequest {
+  contenido: string;
+}
+
+export interface ResponderConsultaEquipoRequest {
+  contenido: string;
+  versionEsperada?: number | null;
+}
+
+export interface CerrarConsultaEquipoRequest {
+  versionEsperada?: number | null;
+  notaInterna?: string | null;
+}

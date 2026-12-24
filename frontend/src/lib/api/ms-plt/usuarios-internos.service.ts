@@ -26,6 +26,7 @@ function mapearTipoUsuarioASolicitud(tipo: TipoUsuarioCodigo): TipoUsuarioValorS
 
 export function listarUsuariosInternos(
   filtros: FiltrosUsuariosInternos = {},
+  signal?: AbortSignal,
 ): Promise<ListaPaginadaPltDto<UsuarioInternoResumenDto>> {
   return apiGet<ListaPaginadaPltDto<UsuarioInternoResumenDto>>(
     "plt",
@@ -38,14 +39,19 @@ export function listarUsuariosInternos(
         pagina: filtros.pagina ?? 1,
         tamanoPagina: filtros.tamanoPagina ?? 20,
       },
+      signal,
     },
   );
 }
 
-export function obtenerUsuarioInternoPorId(usuarioId: string): Promise<UsuarioInternoDto> {
+export function obtenerUsuarioInternoPorId(
+  usuarioId: string,
+  signal?: AbortSignal,
+): Promise<UsuarioInternoDto> {
   return apiGet<UsuarioInternoDto>(
     "plt",
     `api/v1/usuarios-internos/${encodeURIComponent(usuarioId)}`,
+    signal ? { signal } : undefined,
   );
 }
 

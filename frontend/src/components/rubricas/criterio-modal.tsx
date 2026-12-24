@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { RefreshCw } from "lucide-react";
+import { EYEBROW_EVALUACION_COMITE } from "@/components/evaluacion/etiquetas-dominio";
 import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import {
@@ -157,7 +158,7 @@ export function CriterioModal({
     <Modal
       open={open}
       onClose={onClose}
-      eyebrow="RF-07 · HU 7.1"
+      eyebrow={EYEBROW_EVALUACION_COMITE}
       title={esEdicion ? "Editar Criterio de Evaluación" : "Agregar Criterio de Evaluación"}
       subtitle="Define la ponderación porcentual y el rango numérico que utilizarán los evaluadores."
       maxWidthClass="max-w-xl"
@@ -200,7 +201,7 @@ export function CriterioModal({
 
         {esRubricaBloqueada && (
           <div className="flex items-center justify-between gap-3 rounded-lg border border-[#FED7AA] bg-[#FFF7ED] px-3.5 py-2.5 text-xs text-[#9A3412]">
-            <span>La rúbrica pasó a estado BLOQUEADA en el servidor.</span>
+            <span>La rúbrica pasó a estado Bloqueada en el servidor.</span>
             <button
               type="button"
               onClick={() => {

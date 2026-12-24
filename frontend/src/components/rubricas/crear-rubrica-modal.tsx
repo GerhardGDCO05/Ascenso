@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { EYEBROW_EVALUACION_COMITE } from "@/components/evaluacion/etiquetas-dominio";
+import { SelectorConvocatoria } from "@/components/evaluacion/selector-convocatoria";
+import { SelectorPrograma } from "@/components/evaluacion/selector-programa";
 import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import { crearRubrica } from "@/lib/api/ms-pos/rubricas.service";
@@ -32,8 +35,6 @@ export function CrearRubricaModal({
   const [programaBecaId, setProgramaBecaId] = useState("");
   const [convocatoriaId, setConvocatoriaId] = useState("");
   const [nombre, setNombre] = useState("");
-  const [modoManualPrograma, setModoManualPrograma] = useState(false);
-  const [modoManualConvocatoria, setModoManualConvocatoria] = useState(false);
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
   const [errorApi, setErrorApi] = useState<unknown>(null);
   const [guardando, setGuardando] = useState(false);
@@ -42,14 +43,7 @@ export function CrearRubricaModal({
     if (!open) return;
     setErrorValidacion(null);
     setErrorApi(null);
-    setModoManualPrograma(programas.length === 0);
-    setModoManualConvocatoria(convocatorias.length === 0);
-  }, [open, programas.length, convocatorias.length]);
-
-  const convocatoriasFiltradas = useMemo(() => {
-    if (!programaBecaId.trim()) return convocatorias;
-    return convocatorias.filter((c) => c.programaBecaId === programaBecaId.trim());
-  }, [convocatorias, programaBecaId]);
+  }, [open]);
 
   const esDuplicada = errorApi instanceof ApiProblemError && errorApi.codigo === "RUBRICA_DUPLICADA";
 
@@ -63,11 +57,19 @@ export function CrearRubricaModal({
     const nombreTrim = nombre.trim();
 
     if (!esGuidValido(progTrim)) {
-      setErrorValidacion("Selecciona o ingresa un UUID válido para el Programa de Beca.");
+      setErrorValidacion(
+        programas.length > 0
+          ? "Selecciona un Programa de Beca de la lista."
+          : "Ingresa una referencia válida para el Programa de Beca.",
+      );
       return;
     }
     if (!esGuidValido(convTrim)) {
-      setErrorValidacion("Selecciona o ingresa un UUID válido para la Convocatoria.");
+      setErrorValidacion(
+        convocatorias.length > 0
+          ? "Selecciona una Convocatoria de la lista."
+          : "Ingresa una referencia válida para la Convocatoria.",
+      );
       return;
     }
     if (!nombreTrim) {
@@ -102,9 +104,9 @@ export function CrearRubricaModal({
     <Modal
       open={open}
       onClose={onClose}
-      eyebrow="RF-07 · HU 7.1"
+      eyebrow={EYEBROW_EVALUACION_COMITE}
       title="Crear Rúbrica de Evaluación"
-      subtitle="Se creará en estado BORRADOR para configurar criterios y pesos porcentuales."
+      subtitle="Se creará en estado Borrador para configurar criterios y pesos porcentuales."
       maxWidthClass="max-w-xl"
       footer={
         <>
@@ -142,111 +144,44 @@ export function CrearRubricaModal({
         {esDuplicada && (
           <p className="rounded-lg border border-[#FED7AA] bg-[#FFF7ED] px-3.5 py-2.5 text-xs text-[#9A3412]">
             Ya existe una Rúbrica de Evaluación para esta combinación de Programa de Beca y
-            Convocatoria. Cierra esta ventana y ábrela desde el buscador ingresando su UUID de
-            rúbrica.
+            Convocatoria. Cierra esta ventana y ábrela mediante el buscador{" "}
+            <strong>Buscar rúbrica por nombre o referencia</strong>.
           </p>
         )}
 
-        <div>
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <label htmlFor="crear-rubrica-programa" className="text-xs font-semibold text-[#0F172A]">
-              Programa de Beca <span className="text-[#EF4444]">*</span>
-            </label>
-            {programas.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setModoManualPrograma((prev) => !prev)}
-                className="text-[11px] font-medium text-[#EA580C] hover:underline"
-              >
-                {modoManualPrograma ? "Usar selector de catálogo" : "Ingresar UUID manual"}
-              </button>
-            )}
-          </div>
+        <SelectorPrograma
+          id="crear-rubrica-programa"
+          programas={programas}
+          valorId={programaBecaId}
+          obligatorio
+          deshabilitado={guardando}
+          onCambiar={(nuevoId) => {
+            setProgramaBecaId(nuevoId);
+            setErrorValidacion(null);
+            if (programas.length > 0 && convocatoriaId) {
+              const convActual = convocatorias.find((c) => c.id === convocatoriaId);
+              if (convActual && nuevoId && convActual.programaBecaId !== nuevoId) {
+                setConvocatoriaId("");
+              }
+            }
+          }}
+        />
 
-          {!modoManualPrograma && programas.length > 0 ? (
-            <select
-              id="crear-rubrica-programa"
-              value={programaBecaId}
-              onChange={(e) => {
-                setProgramaBecaId(e.target.value);
-                if (!modoManualConvocatoria) setConvocatoriaId("");
-              }}
-              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none"
-            >
-              <option value="">Selecciona un Programa de Beca...</option>
-              {programas.map((programa) => (
-                <option key={programa.id} value={programa.id}>
-                  {programa.codigo} — {programa.nombre} ({programa.estado})
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              id="crear-rubrica-programa"
-              type="text"
-              value={programaBecaId}
-              onChange={(e) => setProgramaBecaId(e.target.value)}
-              placeholder="01966000-0000-7000-8000-000000000000"
-              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 font-mono text-xs text-[#0F172A] focus:border-[#F97316] focus:outline-none"
-            />
-          )}
-        </div>
-
-        <div>
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <label
-              htmlFor="crear-rubrica-convocatoria"
-              className="text-xs font-semibold text-[#0F172A]"
-            >
-              Convocatoria <span className="text-[#EF4444]">*</span>
-            </label>
-            {convocatorias.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setModoManualConvocatoria((prev) => !prev)}
-                className="text-[11px] font-medium text-[#EA580C] hover:underline"
-              >
-                {modoManualConvocatoria ? "Usar selector disponible" : "Ingresar UUID manual"}
-              </button>
-            )}
-          </div>
-
-          {!modoManualConvocatoria && convocatoriasFiltradas.length > 0 ? (
-            <select
-              id="crear-rubrica-convocatoria"
-              value={convocatoriaId}
-              onChange={(e) => {
-                const elegidaId = e.target.value;
-                setConvocatoriaId(elegidaId);
-                const conv = convocatoriasFiltradas.find((c) => c.id === elegidaId);
-                if (conv && !programaBecaId) {
-                  setProgramaBecaId(conv.programaBecaId);
-                }
-              }}
-              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none"
-            >
-              <option value="">Selecciona una Convocatoria...</option>
-              {convocatoriasFiltradas.map((conv) => (
-                <option key={conv.id} value={conv.id}>
-                  {conv.codigo} — {conv.nombre} ({conv.estado})
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              id="crear-rubrica-convocatoria"
-              type="text"
-              value={convocatoriaId}
-              onChange={(e) => setConvocatoriaId(e.target.value)}
-              placeholder="UUID de la Convocatoria (ej. 01966000-...)"
-              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 font-mono text-xs text-[#0F172A] focus:border-[#F97316] focus:outline-none"
-            />
-          )}
-          <p className="mt-1 text-[11px] text-[#64748B]">
-            Si la convocatoria aún está en borrador o no aparece en el selector auxiliar, ingresa su
-            UUID directamente.
-          </p>
-        </div>
+        <SelectorConvocatoria
+          id="crear-rubrica-convocatoria"
+          convocatorias={convocatorias}
+          programaBecaId={programaBecaId}
+          valorId={convocatoriaId}
+          obligatorio
+          deshabilitado={guardando}
+          onCambiar={(nuevoId, conv) => {
+            setConvocatoriaId(nuevoId);
+            setErrorValidacion(null);
+            if (conv && !programaBecaId) {
+              setProgramaBecaId(conv.programaBecaId);
+            }
+          }}
+        />
 
         <div>
           <div className="mb-1.5 flex items-center justify-between">

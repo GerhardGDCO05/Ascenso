@@ -12,7 +12,7 @@
 - [x] **Fase 2 (Archivada — PR #113):** `pantallas-convocatorias-int1-frontend` — Gestión de Convocatorias y Documentos Requeridos (`RF-02.1`, `RF-03.1` en `MS-PRG`)
 - [x] **Fase 3 (Archivada — PR #121):** `pantallas-postulante-int1-frontend` — Portal del Postulante (`RF-01.1`, `RF-01.2`, `RF-02.2`, `RF-03.2`, `RF-03.3`, `RF-04`, `RF-05` en `MS-POS`)
 - [x] **Fase 4 (Archivada — PR #122):** `pantallas-revision-doc-int1-frontend` — Bandeja/Visor de Revisión Documental y Anulación de Elegibilidad (`RF-03.4`, `RF-04` en `MS-POS`)
-- [ ] **Fase 5:** `pantallas-mensajeria-int1-frontend` — Mensajería Contextual en Tiempo Real con SignalR (`RF-32.1`, `RF-32.2` en `MS-PLT`)
+- [x] **Fase 5 (Archivada):** `pantallas-mensajeria-int1-frontend` — Mensajería Contextual en Tiempo Real con SignalR (`RF-32.1`, `RF-32.2` en `MS-PLT`)
 
 ---
 

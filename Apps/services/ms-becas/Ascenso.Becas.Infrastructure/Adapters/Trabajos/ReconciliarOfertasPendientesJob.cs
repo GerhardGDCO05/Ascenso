@@ -1,8 +1,8 @@
 using Ascenso.Becas.Application.Despacho;
 using Ascenso.Becas.Application.Otorgamiento.Comandos.ExpirarOfertaBeca;
 using Ascenso.Becas.Domain.Ports;
-using Ascenso.Becas.Infrastructure.Dependencias;
 using Ascenso.Becas.Infrastructure.Adapters.Observabilidad;
+using Ascenso.Becas.Infrastructure.Dependencias;
 using Hangfire;
 using Microsoft.Extensions.Options;
 

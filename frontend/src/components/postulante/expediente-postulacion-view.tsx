@@ -8,6 +8,7 @@ import {
   Calendar,
   CheckCircle2,
   FileText,
+  MessageSquare,
   Upload,
   XCircle,
 } from "lucide-react";
@@ -252,6 +253,13 @@ export function ExpedientePostulacionView({ postulacionId }: ExpedientePostulaci
           <Badge variant={estadoMeta.variant} className="px-3 py-1 text-xs">
             {estadoMeta.label}
           </Badge>
+          <Link
+            href={`/consultas?nueva=1&tipo=POSTULACION&referenciaId=${postulacion.id}`}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#FED7AA] bg-[#FFF7ED] px-3.5 text-xs font-semibold text-[#EA580C] transition-colors hover:bg-[#FFEDD5]"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            <span>Consultar sobre esta postulación</span>
+          </Link>
           {postulacion.puedeRetirar && (
             <button
               type="button"

@@ -11,6 +11,9 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
+import { EYEBROW_EVALUACION_COMITE } from "@/components/evaluacion/etiquetas-dominio";
+import { SelectorPostulacion } from "@/components/evaluacion/selector-postulacion";
+import { useDirectorioUsuarios } from "@/components/evaluacion/use-directorio-usuarios";
 import {
   badgeEstadoEvaluacion,
   formatearPuntaje,
@@ -43,7 +46,10 @@ export function SupervisionEvaluacionesPanel({
   convocatoriasPorId,
   onDeclararConflictoCoordinador,
 }: SupervisionEvaluacionesPanelProps) {
+  const { obtenerNombrePorSubjectId } = useDirectorioUsuarios({ habilitado: false });
+
   const [postulacionInput, setPostulacionInput] = useState(initialPostulacionId ?? "");
+  const [codigosPorPostulacion, setCodigosPorPostulacion] = useState<Record<string, string>>({});
   const [historial, setHistorial] = useState<HistorialSupervisionItem[]>([]);
   const [cargando, setCargando] = useState(false);
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
@@ -55,8 +61,24 @@ export function SupervisionEvaluacionesPanel({
   const cacheRubricasRef = useRef<Map<string, CriterioEvaluacionDto[]>>(new Map());
 
   useEffect(() => {
-    setHistorial(leerHistorialSupervision());
+    const inicial = leerHistorialSupervision();
+    setHistorial(inicial);
+    const mapa: Record<string, string> = {};
+    for (const item of inicial) {
+      if (item.codigoPostulacion) {
+        mapa[item.postulacionId.toLowerCase()] = item.codigoPostulacion;
+      }
+    }
+    setCodigosPorPostulacion((prev) => ({ ...mapa, ...prev }));
   }, []);
+
+  const resolverEtiquetaPostulacion = useCallback(
+    (postulacionId: string): string => {
+      const codigo = codigosPorPostulacion[postulacionId.trim().toLowerCase()];
+      return codigo || `Referencia ${truncarGuid(postulacionId)}`;
+    },
+    [codigosPorPostulacion],
+  );
 
   const cargarCriteriosBestEffort = useCallback(async (rubricaIds: readonly string[]) => {
     const distintos = Array.from(new Set(rubricaIds.filter(Boolean)));
@@ -86,13 +108,22 @@ export function SupervisionEvaluacionesPanel({
   }, []);
 
   const consultarPostulacion = useCallback(
-    async (idBruto: string) => {
+    async (idBruto: string, codigoExplicito?: string) => {
       const limpio = idBruto.trim();
       if (!esGuidValido(limpio)) {
         setErrorValidacion(
-          "Ingresa un identificador de postulación válido para consultar sus evaluaciones.",
+          "Elige una postulación de la lista o ingresa una referencia válida para consultar sus evaluaciones.",
         );
         return;
+      }
+
+      const codigoConocido =
+        codigoExplicito?.trim() || codigosPorPostulacion[limpio.toLowerCase()] || undefined;
+      if (codigoConocido) {
+        setCodigosPorPostulacion((prev) => ({
+          ...prev,
+          [limpio.toLowerCase()]: codigoConocido,
+        }));
       }
 
       setCargando(true);
@@ -103,7 +134,9 @@ export function SupervisionEvaluacionesPanel({
         const data = await obtenerEvaluacionesPostulacion(limpio);
         setResultado(data);
         setPostulacionInput(data.postulacionId);
-        setHistorial(guardarPostulacionEnHistorialSupervision(data.postulacionId));
+        setHistorial(
+          guardarPostulacionEnHistorialSupervision(data.postulacionId, codigoConocido),
+        );
         const rubricaIds = data.evaluaciones.map((ev) => ev.rubricaEvaluacionId);
         if (rubricaIds.length > 0) {
           await cargarCriteriosBestEffort(rubricaIds);
@@ -116,7 +149,7 @@ export function SupervisionEvaluacionesPanel({
         setCargando(false);
       }
     },
-    [cargarCriteriosBestEffort],
+    [cargarCriteriosBestEffort, codigosPorPostulacion],
   );
 
   useEffect(() => {
@@ -141,10 +174,10 @@ export function SupervisionEvaluacionesPanel({
         <div>
           <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#EA580C]">
             <ShieldCheck className="h-3.5 w-3.5" />
-            Supervisión de Comité
+            {EYEBROW_EVALUACION_COMITE}
           </span>
           <h2 className="mt-0.5 font-display text-lg font-bold text-[#0F172A]">
-            Evaluaciones Definitivas e Invalidadas por Postulación
+            Supervisión de Evaluaciones Definitivas e Invalidadas
           </h2>
           <p className="mt-0.5 text-xs text-[#64748B]">
             Consulta las evaluaciones enviadas definitivamente o invalidadas por conflicto de
@@ -156,26 +189,25 @@ export function SupervisionEvaluacionesPanel({
       <form onSubmit={manejarSubmit} className="space-y-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1">
-            <label
-              htmlFor="supervision-postulacion-id"
-              className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
-            >
-              Identificador de postulación
-            </label>
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
-              <input
-                id="supervision-postulacion-id"
-                type="text"
-                value={postulacionInput}
-                onChange={(e) => {
-                  setPostulacionInput(e.target.value);
-                  setErrorValidacion(null);
-                }}
-                placeholder="Pega el identificador completo de la postulación"
-                className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-2 pr-3 pl-9 font-mono text-xs text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none"
-              />
-            </div>
+            <SelectorPostulacion
+              id="supervision-postulacion-id"
+              valorId={postulacionInput}
+              deshabilitado={cargando}
+              historialReciente={historial}
+              etiqueta="Postulación"
+              placeholder="Busca por código de postulación..."
+              onCambiar={(nuevoId, postulacion) => {
+                setPostulacionInput(nuevoId);
+                setErrorValidacion(null);
+                if (postulacion) {
+                  setCodigosPorPostulacion((prev) => ({
+                    ...prev,
+                    [postulacion.id.toLowerCase()]: postulacion.codigoPostulacion,
+                  }));
+                  void consultarPostulacion(postulacion.id, postulacion.codigoPostulacion);
+                }
+              }}
+            />
           </div>
 
           <button
@@ -242,14 +274,16 @@ export function SupervisionEvaluacionesPanel({
                 <button
                   key={item.postulacionId}
                   type="button"
-                  onClick={() => void consultarPostulacion(item.postulacionId)}
+                  onClick={() => void consultarPostulacion(item.postulacionId, item.codigoPostulacion)}
                   className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition-colors ${
                     activa
                       ? "border-[#FED7AA] bg-[#FFF7ED] font-semibold text-[#9A3412]"
                       : "border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:border-[#CBD5E1] hover:bg-white"
                   }`}
                 >
-                  <span className="font-mono">{truncarGuid(item.postulacionId)}</span>
+                  <span className="font-mono">
+                    {item.codigoPostulacion || `Referencia ${truncarGuid(item.postulacionId)}`}
+                  </span>
                   <span className="text-[10px] text-[#94A3B8]">
                     {formatearFechaHora(item.consultadoEn)}
                   </span>
@@ -277,7 +311,7 @@ export function SupervisionEvaluacionesPanel({
         <EmptyState
           icon={<ClipboardList className="h-5 w-5 text-[#F97316]" />}
           title="Ninguna postulación consultada"
-          description="Ingresa el identificador de postulación o selecciona una consulta reciente para revisar sus evaluaciones definitivas e invalidadas."
+          description="Elige una postulación por su código o selecciona una consulta reciente para revisar sus evaluaciones definitivas e invalidadas."
         />
       )}
 
@@ -293,9 +327,9 @@ export function SupervisionEvaluacionesPanel({
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-xs">
             <span className="text-[#475569]">
-              <strong className="text-[#0F172A]">Identificador de postulación:</strong>{" "}
+              <strong className="text-[#0F172A]">Referencia de la postulación:</strong>{" "}
               <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] text-[#0F172A]">
-                {truncarGuid(resultado.postulacionId)}
+                {resolverEtiquetaPostulacion(resultado.postulacionId)}
               </code>
             </span>
             <Badge variant="primary">
@@ -309,6 +343,7 @@ export function SupervisionEvaluacionesPanel({
           {resultado.evaluaciones.map((ev) => {
             const badge = badgeEstadoEvaluacion(ev.estado);
             const convocatoria = convocatoriasPorId.get(ev.convocatoriaId);
+            const nombreEvaluador = obtenerNombrePorSubjectId(ev.evaluadorId);
             return (
               <article
                 key={ev.id}
@@ -322,13 +357,19 @@ export function SupervisionEvaluacionesPanel({
                       </Badge>
                       <span className="text-xs text-[#475569]">
                         <strong className="text-[#0F172A]">Evaluador:</strong>{" "}
-                        <code className="font-mono text-[11px]">{truncarGuid(ev.evaluadorId)}</code>
+                        {nombreEvaluador ? (
+                          <span className="font-semibold text-[#0F172A]">{nombreEvaluador}</span>
+                        ) : (
+                          <code className="font-mono text-[11px]">
+                            Referencia {truncarGuid(ev.evaluadorId)}
+                          </code>
+                        )}
                       </span>
                       <span className="text-xs text-[#475569]">
                         <strong className="text-[#0F172A]">Convocatoria:</strong>{" "}
                         {convocatoria
                           ? `${convocatoria.codigo} — ${convocatoria.nombre}`
-                          : truncarGuid(ev.convocatoriaId)}
+                          : `Referencia ${truncarGuid(ev.convocatoriaId)}`}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#64748B]">
@@ -402,7 +443,7 @@ export function SupervisionEvaluacionesPanel({
                                   </p>
                                 ) : (
                                   <p className="font-mono text-[10px] text-[#94A3B8]">
-                                    Ref. {truncarGuid(cal.criterioEvaluacionId)}
+                                    Criterio · {truncarGuid(cal.criterioEvaluacionId)}
                                   </p>
                                 )}
                               </td>
