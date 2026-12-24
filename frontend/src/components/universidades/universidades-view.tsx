@@ -51,7 +51,9 @@ export function UniversidadesView() {
   const [pagina, setPagina] = useState(1);
   const [totalRegistros, setTotalRegistros] = useState(0);
   const [busqueda, setBusqueda] = useState("");
-  const [estadoFiltro, setEstadoFiltro] = useState("");
+  const [filtroConvenio, setFiltroConvenio] = useState<"TODAS" | "VIGENTE" | "SIN_CONVENIO">(
+    "TODAS",
+  );
   const [cargandoLista, setCargandoLista] = useState(true);
   const [errorLista, setErrorLista] = useState<unknown>(null);
 
@@ -85,7 +87,6 @@ export function UniversidadesView() {
       const resp = await consultarUniversidades({
         pagina,
         tamanoPagina: TAMANO_PAGINA,
-        estado: estadoFiltro || undefined,
         busqueda: busqueda.trim() || undefined,
       });
       setLista(resp.items);
@@ -99,7 +100,17 @@ export function UniversidadesView() {
     } finally {
       setCargandoLista(false);
     }
-  }, [pagina, estadoFiltro, busqueda]);
+  }, [pagina, busqueda]);
+
+  const listaFiltrada = useMemo(() => {
+    if (filtroConvenio === "VIGENTE") {
+      return lista.filter((u) => u.tieneConvenioVigente);
+    }
+    if (filtroConvenio === "SIN_CONVENIO") {
+      return lista.filter((u) => !u.tieneConvenioVigente);
+    }
+    return lista;
+  }, [lista, filtroConvenio]);
 
   const cargarDetalle = useCallback(async (id: string) => {
     setCargandoDetalle(true);
@@ -361,19 +372,18 @@ export function UniversidadesView() {
             </div>
             <div className="flex items-center gap-1 rounded-lg bg-[#F1F5F9] p-1">
               {[
-                { label: "Todas", value: "" },
-                { label: "Activas", value: "ACTIVA" },
-                { label: "Inactivas", value: "INACTIVA" },
+                { label: "Todas", value: "TODAS" as const },
+                { label: "Con convenio", value: "VIGENTE" as const },
+                { label: "Sin convenio", value: "SIN_CONVENIO" as const },
               ].map((tab) => (
                 <button
                   key={tab.label}
                   type="button"
                   onClick={() => {
-                    setPagina(1);
-                    setEstadoFiltro(tab.value);
+                    setFiltroConvenio(tab.value);
                   }}
                   className={`flex-1 rounded-md px-2 py-1 text-xs font-semibold transition-colors ${
-                    estadoFiltro === tab.value
+                    filtroConvenio === tab.value
                       ? "bg-white text-[#EA580C] shadow-xs"
                       : "text-[#64748B] hover:text-[#0F172A]"
                   }`}
@@ -391,15 +401,19 @@ export function UniversidadesView() {
               <Skeleton className="h-24 w-full" />
               <Skeleton className="h-24 w-full" />
             </div>
-          ) : lista.length === 0 ? (
+          ) : listaFiltrada.length === 0 ? (
             <EmptyState
               icon={<Building2 className="h-5 w-5" />}
               title="Sin universidades"
-              description="Registra una institución aliada con su convenio PDF."
+              description={
+                filtroConvenio === "TODAS"
+                  ? "Registra una institución aliada con su convenio PDF."
+                  : "Ninguna institución en esta página coincide con el filtro de vigencia."
+              }
             />
           ) : (
             <div className="space-y-2">
-              {lista.map((u) => {
+              {listaFiltrada.map((u) => {
                 const activa = seleccionadaId === u.id;
                 return (
                   <button
@@ -438,9 +452,8 @@ export function UniversidadesView() {
                     </div>
                     <div className="mt-2.5 flex items-center justify-between border-t border-[#E2E8F0]/70 pt-2">
                       <Badge variant={u.tieneConvenioVigente ? "success" : "danger"} dot>
-                        {u.tieneConvenioVigente ? "Convenio VIGENTE" : "Sin convenio vigente"}
+                        {u.tieneConvenioVigente ? "Convenio vigente" : "Sin convenio vigente"}
                       </Badge>
-                      <span className="text-[11px] font-medium text-[#64748B]">{u.estado}</span>
                     </div>
                   </button>
                 );
@@ -481,9 +494,9 @@ export function UniversidadesView() {
                   <div>
                     <p className="font-bold">Alerta de vigencia contractual</p>
                     <p className="mt-0.5">
-                      Esta universidad no mantiene ningún convenio en estado VIGENTE. Nuevas
-                      postulaciones u ofertas vinculadas serán rechazadas con{" "}
-                      <code>422 CONVENIO_VENCIDO</code>; las becas activas continúan normalmente.
+                      Esta universidad no mantiene ningún convenio vigente. No se admitirán nuevas
+                      postulaciones ni ofertas vinculadas hasta registrar un nuevo convenio; las
+                      becas activas continúan normalmente.
                     </p>
                   </div>
                 </div>
@@ -500,8 +513,13 @@ export function UniversidadesView() {
                         <h2 className="font-display text-xl font-bold text-[#0F172A]">
                           {detalle.nombre}
                         </h2>
-                        <Badge variant={detalle.estado === "ACTIVA" ? "success" : "neutral"}>
-                          {detalle.estado}
+                        <Badge
+                          variant={detalle.tieneConvenioVigente ? "success" : "danger"}
+                          dot
+                        >
+                          {detalle.tieneConvenioVigente
+                            ? "Convenio vigente"
+                            : "Sin convenio vigente"}
                         </Badge>
                         <Badge variant="neutral">{detalle.codigoInstitucional}</Badge>
                       </div>
@@ -559,9 +577,9 @@ export function UniversidadesView() {
                   <button
                     type="button"
                     onClick={() => setModalConvenio(true)}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#F97316] px-3.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C]"
                   >
-                    <Plus className="h-3.5 w-3.5" />
+                    <Plus className="h-4 w-4" />
                     Nuevo convenio
                   </button>
                 </div>
@@ -639,9 +657,9 @@ export function UniversidadesView() {
                   <button
                     type="button"
                     onClick={() => setModalCarrera(true)}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#F97316] px-3.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C]"
                   >
-                    <Plus className="h-3.5 w-3.5" />
+                    <Plus className="h-4 w-4" />
                     Agregar carrera
                   </button>
                 </div>
