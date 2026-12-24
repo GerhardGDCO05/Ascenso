@@ -43,7 +43,8 @@ public sealed class ConfigurarCalendarioAcademicoCommandHandler
             comando.VentanaRenovacionFin,
             comando.Activo,
             comando.UsuarioModificacionId,
-            _reloj.Ahora);
+            _reloj.Ahora,
+            comando.PeriodoSiguienteId);
 
         await _unitOfWork.GuardarCambiosAsync(cancellationToken);
 
@@ -54,6 +55,7 @@ public sealed class ConfigurarCalendarioAcademicoCommandHandler
             calendario.FechaLimiteReporteAcademico,
             calendario.VentanaRenovacionInicio,
             calendario.VentanaRenovacionFin,
-            calendario.Activo);
+            calendario.Activo,
+            calendario.PeriodoSiguienteId);
     }
 }

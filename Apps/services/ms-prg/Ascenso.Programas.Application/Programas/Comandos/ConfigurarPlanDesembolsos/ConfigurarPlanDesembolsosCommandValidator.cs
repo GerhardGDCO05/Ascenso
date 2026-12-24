@@ -40,6 +40,20 @@ public sealed class ConfigurarPlanDesembolsosCommandValidator : AbstractValidato
             .NotEmpty()
             .WithMessage("El plan de desembolsos debe incluir al menos una cuota.");
 
+        When(x => x.CostoMatriculaReferenciaId.HasValue, () =>
+        {
+            RuleFor(x => x.CostoMatriculaReferenciaId!.Value)
+                .NotEmpty()
+                .WithMessage("El identificador del costo de matrícula de referencia no puede ser vacío.");
+        });
+
+        When(x => !string.IsNullOrWhiteSpace(x.UrlPlantillaCompromiso), () =>
+        {
+            RuleFor(x => x.UrlPlantillaCompromiso!)
+                .MaximumLength(2048)
+                .WithMessage("La URL de plantilla de compromiso no puede superar los 2048 caracteres.");
+        });
+
         RuleFor(x => x.UsuarioModificacionId)
             .NotEmpty()
             .WithMessage("El identificador del usuario modificador es obligatorio.");

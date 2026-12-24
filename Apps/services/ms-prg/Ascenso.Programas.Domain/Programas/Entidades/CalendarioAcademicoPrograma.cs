@@ -19,6 +19,7 @@ public sealed class CalendarioAcademicoPrograma : EntidadAuditable<Guid>
         DateOnly fechaLimiteReporteAcademico,
         DateOnly? ventanaRenovacionInicio,
         DateOnly? ventanaRenovacionFin,
+        Guid? periodoSiguienteId,
         bool activo,
         DateTimeOffset fechaCreacion,
         Guid usuarioCreacionId)
@@ -29,6 +30,7 @@ public sealed class CalendarioAcademicoPrograma : EntidadAuditable<Guid>
         FechaLimiteReporteAcademico = fechaLimiteReporteAcademico;
         VentanaRenovacionInicio = ventanaRenovacionInicio;
         VentanaRenovacionFin = ventanaRenovacionFin;
+        PeriodoSiguienteId = periodoSiguienteId;
         Activo = activo;
     }
 
@@ -42,6 +44,8 @@ public sealed class CalendarioAcademicoPrograma : EntidadAuditable<Guid>
 
     public DateOnly? VentanaRenovacionFin { get; private set; }
 
+    public Guid? PeriodoSiguienteId { get; private set; }
+
     public bool Activo { get; private set; }
 
     internal static CalendarioAcademicoPrograma Crear(
@@ -52,7 +56,8 @@ public sealed class CalendarioAcademicoPrograma : EntidadAuditable<Guid>
         DateOnly? ventanaRenovacionFin,
         bool activo,
         Guid usuarioCreacionId,
-        DateTimeOffset fechaCreacion)
+        DateTimeOffset fechaCreacion,
+        Guid? periodoSiguienteId = null)
     {
         if (programaBecaId == Guid.Empty)
         {
@@ -69,7 +74,12 @@ public sealed class CalendarioAcademicoPrograma : EntidadAuditable<Guid>
             throw new ArgumentException("El identificador del usuario creador es obligatorio.", nameof(usuarioCreacionId));
         }
 
-        ValidarFechas(fechaLimiteReporteAcademico, ventanaRenovacionInicio, ventanaRenovacionFin);
+        ValidarFechasYEnlace(
+            periodoAcademicoId,
+            fechaLimiteReporteAcademico,
+            ventanaRenovacionInicio,
+            ventanaRenovacionFin,
+            periodoSiguienteId);
 
         var fechaUtc = fechaCreacion.ToUniversalTime();
 
@@ -80,6 +90,7 @@ public sealed class CalendarioAcademicoPrograma : EntidadAuditable<Guid>
             fechaLimiteReporteAcademico,
             ventanaRenovacionInicio,
             ventanaRenovacionFin,
+            periodoSiguienteId,
             activo,
             fechaUtc,
             usuarioCreacionId);
@@ -91,32 +102,56 @@ public sealed class CalendarioAcademicoPrograma : EntidadAuditable<Guid>
         DateOnly? ventanaRenovacionFin,
         bool activo,
         Guid usuarioModificacionId,
-        DateTimeOffset fechaModificacion)
+        DateTimeOffset fechaModificacion,
+        Guid? periodoSiguienteId = null)
     {
         if (usuarioModificacionId == Guid.Empty)
         {
             throw new ArgumentException("El identificador del usuario modificador es obligatorio.", nameof(usuarioModificacionId));
         }
 
-        ValidarFechas(fechaLimiteReporteAcademico, ventanaRenovacionInicio, ventanaRenovacionFin);
+        ValidarFechasYEnlace(
+            PeriodoAcademicoId,
+            fechaLimiteReporteAcademico,
+            ventanaRenovacionInicio,
+            ventanaRenovacionFin,
+            periodoSiguienteId);
 
         FechaLimiteReporteAcademico = fechaLimiteReporteAcademico;
         VentanaRenovacionInicio = ventanaRenovacionInicio;
         VentanaRenovacionFin = ventanaRenovacionFin;
+        PeriodoSiguienteId = periodoSiguienteId;
         Activo = activo;
 
         ActualizarAuditoria(usuarioModificacionId, fechaModificacion.ToUniversalTime());
     }
 
-    private static void ValidarFechas(
+    private static void ValidarFechasYEnlace(
+        Guid periodoAcademicoId,
         DateOnly fechaLimiteReporteAcademico,
         DateOnly? ventanaRenovacionInicio,
-        DateOnly? ventanaRenovacionFin)
+        DateOnly? ventanaRenovacionFin,
+        Guid? periodoSiguienteId)
     {
         if (fechaLimiteReporteAcademico == default)
         {
             throw new CalendarioAcademicoInvalidoException(
                 "La fecha límite de reporte académico es obligatoria.");
+        }
+
+        if (periodoSiguienteId.HasValue)
+        {
+            if (periodoSiguienteId.Value == Guid.Empty)
+            {
+                throw new CalendarioAcademicoInvalidoException(
+                    "El identificador del período siguiente no puede ser vacío.");
+            }
+
+            if (periodoSiguienteId.Value == periodoAcademicoId)
+            {
+                throw new CalendarioAcademicoInvalidoException(
+                    "El período siguiente no puede ser igual al período académico actual.");
+            }
         }
 
         if (ventanaRenovacionInicio.HasValue != ventanaRenovacionFin.HasValue)

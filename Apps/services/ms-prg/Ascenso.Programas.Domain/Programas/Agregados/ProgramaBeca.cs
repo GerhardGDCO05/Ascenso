@@ -1349,7 +1349,8 @@ public sealed class ProgramaBeca : AggregateRoot
         DateOnly? ventanaRenovacionFin,
         bool activo,
         Guid usuarioModificacionId,
-        DateTimeOffset? fechaConfiguracion = null)
+        DateTimeOffset? fechaConfiguracion = null,
+        Guid? periodoSiguienteId = null)
     {
         if (periodoAcademicoId == Guid.Empty)
         {
@@ -1377,7 +1378,8 @@ public sealed class ProgramaBeca : AggregateRoot
                 ventanaRenovacionFin,
                 activo,
                 usuarioModificacionId,
-                fechaEfectiva);
+                fechaEfectiva,
+                periodoSiguienteId);
 
             ActualizarAuditoria(usuarioModificacionId, fechaEfectiva);
             return existente;
@@ -1391,7 +1393,8 @@ public sealed class ProgramaBeca : AggregateRoot
             ventanaRenovacionFin,
             activo,
             usuarioModificacionId,
-            fechaEfectiva);
+            fechaEfectiva,
+            periodoSiguienteId);
 
         _calendariosAcademicos.Add(nuevo);
         ActualizarAuditoria(usuarioModificacionId, fechaEfectiva);
@@ -1408,7 +1411,10 @@ public sealed class ProgramaBeca : AggregateRoot
         IReadOnlyList<DefinicionCuotaPlanDesembolso> cuotas,
         bool activo,
         Guid usuarioModificacionId,
-        DateTimeOffset? fechaConfiguracion = null)
+        DateTimeOffset? fechaConfiguracion = null,
+        Guid? costoMatriculaReferenciaId = null,
+        bool requiereNuevaFirma = false,
+        string? urlPlantillaCompromiso = null)
     {
         if (periodoAcademicoId == Guid.Empty)
         {
@@ -1425,6 +1431,12 @@ public sealed class ProgramaBeca : AggregateRoot
             throw new EstadoProgramaInvalidoParaOperacionException(Id, Estado, nameof(ConfigurarPlanDesembolsos));
         }
 
+        if (requiereNuevaFirma && !RequiereCompromisoFirmado)
+        {
+            throw new PlanDesembolsosInvalidoException(
+                "No se puede exigir una nueva firma si el programa no requiere compromiso firmado.");
+        }
+
         var fechaEfectiva = (fechaConfiguracion ?? DateTimeOffset.UtcNow).ToUniversalTime();
         var existente = _planesDesembolso.SingleOrDefault(item => item.PeriodoAcademicoId == periodoAcademicoId);
 
@@ -1438,7 +1450,10 @@ public sealed class ProgramaBeca : AggregateRoot
                 cuotas,
                 activo,
                 usuarioModificacionId,
-                fechaEfectiva);
+                fechaEfectiva,
+                costoMatriculaReferenciaId,
+                requiereNuevaFirma,
+                urlPlantillaCompromiso);
 
             ActualizarAuditoria(usuarioModificacionId, fechaEfectiva);
             return existente;
@@ -1454,7 +1469,10 @@ public sealed class ProgramaBeca : AggregateRoot
             cuotas,
             activo,
             usuarioModificacionId,
-            fechaEfectiva);
+            fechaEfectiva,
+            costoMatriculaReferenciaId,
+            requiereNuevaFirma,
+            urlPlantillaCompromiso);
 
         _planesDesembolso.Add(nuevo);
         ActualizarAuditoria(usuarioModificacionId, fechaEfectiva);

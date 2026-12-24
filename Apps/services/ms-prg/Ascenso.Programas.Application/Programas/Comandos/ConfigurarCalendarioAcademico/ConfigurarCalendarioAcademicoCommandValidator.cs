@@ -29,6 +29,14 @@ public sealed class ConfigurarCalendarioAcademicoCommandValidator : AbstractVali
                 .WithMessage("La fecha de fin de la ventana de renovación no puede ser anterior a la fecha de inicio.");
         });
 
+        When(x => x.PeriodoSiguienteId.HasValue, () =>
+        {
+            RuleFor(x => x.PeriodoSiguienteId!.Value)
+                .NotEmpty()
+                .NotEqual(x => x.PeriodoAcademicoId)
+                .WithMessage("El período siguiente debe ser un identificador válido y distinto al período actual.");
+        });
+
         RuleFor(x => x.UsuarioModificacionId)
             .NotEmpty()
             .WithMessage("El identificador del usuario modificador es obligatorio.");

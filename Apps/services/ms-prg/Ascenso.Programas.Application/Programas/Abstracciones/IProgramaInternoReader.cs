@@ -23,11 +23,25 @@ public sealed record DatosPlanDesembolsosInterno(
     ProgramaBeca Programa,
     PlanDesembolsoPrograma? Plan);
 
+public sealed record DatosPeriodoSiguienteRenovacionInterno(
+    ProgramaBeca Programa,
+    CalendarioAcademicoPrograma? CalendarioOrigen,
+    CalendarioAcademicoPrograma? CalendarioSiguiente);
+
+public sealed record DatosPlanRenovacionInterno(
+    ProgramaBeca Programa,
+    PlanDesembolsoPrograma? Plan,
+    CostoMatriculaReferencia? CostoMatriculaVigente);
+
 /// <summary>
 /// Puerto de lectura optimizada para los contratos internos de programas.
 /// </summary>
 public interface IProgramaInternoReader
 {
+    Task<ProgramaBeca?> ObtenerProgramaPorIdAsync(
+        Guid programaBecaId,
+        CancellationToken cancellationToken = default);
+
     Task<DatosCondicionesProgramaInterno?> ObtenerDatosCondicionesAsync(
         Guid programaBecaId,
         Guid carreraId,
@@ -46,5 +60,15 @@ public interface IProgramaInternoReader
     Task<DatosPlanDesembolsosInterno?> ObtenerDatosPlanDesembolsosAsync(
         Guid programaBecaId,
         Guid periodoAcademicoId,
+        CancellationToken cancellationToken = default);
+
+    Task<DatosPeriodoSiguienteRenovacionInterno?> ObtenerDatosPeriodoSiguienteRenovacionAsync(
+        Guid programaBecaId,
+        Guid periodoOrigenId,
+        CancellationToken cancellationToken = default);
+
+    Task<DatosPlanRenovacionInterno?> ObtenerDatosPlanRenovacionAsync(
+        Guid programaBecaId,
+        Guid periodoSolicitadoId,
         CancellationToken cancellationToken = default);
 }

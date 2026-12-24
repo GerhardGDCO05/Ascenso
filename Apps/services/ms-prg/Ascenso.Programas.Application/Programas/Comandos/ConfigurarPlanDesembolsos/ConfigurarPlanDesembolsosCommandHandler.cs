@@ -56,7 +56,10 @@ public sealed class ConfigurarPlanDesembolsosCommandHandler
             definiciones,
             comando.Activo,
             comando.UsuarioModificacionId,
-            _reloj.Ahora);
+            _reloj.Ahora,
+            comando.CostoMatriculaReferenciaId,
+            comando.RequiereNuevaFirma,
+            comando.UrlPlantillaCompromiso);
 
         await _unitOfWork.GuardarCambiosAsync(cancellationToken);
 
@@ -77,6 +80,9 @@ public sealed class ConfigurarPlanDesembolsosCommandHandler
             plan.FechaInicio,
             plan.FechaFin,
             plan.Activo,
-            cuotasDto);
+            cuotasDto,
+            plan.CostoMatriculaReferenciaId,
+            plan.RequiereNuevaFirma,
+            plan.UrlPlantillaCompromiso);
     }
 }

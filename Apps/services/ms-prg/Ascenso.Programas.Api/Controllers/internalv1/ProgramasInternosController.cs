@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
 using Ascenso.Programas.Api.Seguridad;
@@ -10,7 +11,12 @@ using Ascenso.Programas.Application.Programas.Comandos.ReservarPresupuestoIntern
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerCalendarioAcademicoInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerCondicionesProgramaInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerDisponibilidadProgramaInterno;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerDisponibilidadRenovacionInterna;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerPeriodoSiguienteRenovacionInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerPlanDesembolsosInterno;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerPlanRenovacionInterno;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerPoliticaPausaInterna;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerVentanaRenovacionInterna;
 using Ascenso.Programas.Application.Programas.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -33,6 +39,11 @@ public sealed class ProgramasInternosController : ControllerBase
     private readonly ObtenerDisponibilidadProgramaInternoQueryHandler _obtenerDisponibilidadHandler;
     private readonly ObtenerCalendarioAcademicoInternoQueryHandler _obtenerCalendarioHandler;
     private readonly ObtenerPlanDesembolsosInternoQueryHandler _obtenerPlanDesembolsosHandler;
+    private readonly ObtenerVentanaRenovacionInternaQueryHandler _obtenerVentanaRenovacionHandler;
+    private readonly ObtenerPeriodoSiguienteRenovacionInternoQueryHandler _obtenerPeriodoSiguienteHandler;
+    private readonly ObtenerPlanRenovacionInternoQueryHandler _obtenerPlanRenovacionHandler;
+    private readonly ObtenerDisponibilidadRenovacionInternaQueryHandler _obtenerDisponibilidadRenovacionHandler;
+    private readonly ObtenerPoliticaPausaInternaQueryHandler _obtenerPoliticaPausaHandler;
     private readonly ReservarPresupuestoInternoCommandHandler _reservarHandler;
     private readonly ConfirmarReservaInternaCommandHandler _confirmarHandler;
     private readonly ActivarReservaInternaCommandHandler _activarHandler;
@@ -45,6 +56,11 @@ public sealed class ProgramasInternosController : ControllerBase
         ObtenerDisponibilidadProgramaInternoQueryHandler obtenerDisponibilidadHandler,
         ObtenerCalendarioAcademicoInternoQueryHandler obtenerCalendarioHandler,
         ObtenerPlanDesembolsosInternoQueryHandler obtenerPlanDesembolsosHandler,
+        ObtenerVentanaRenovacionInternaQueryHandler obtenerVentanaRenovacionHandler,
+        ObtenerPeriodoSiguienteRenovacionInternoQueryHandler obtenerPeriodoSiguienteHandler,
+        ObtenerPlanRenovacionInternoQueryHandler obtenerPlanRenovacionHandler,
+        ObtenerDisponibilidadRenovacionInternaQueryHandler obtenerDisponibilidadRenovacionHandler,
+        ObtenerPoliticaPausaInternaQueryHandler obtenerPoliticaPausaHandler,
         ReservarPresupuestoInternoCommandHandler reservarHandler,
         ConfirmarReservaInternaCommandHandler confirmarHandler,
         ActivarReservaInternaCommandHandler activarHandler,
@@ -56,6 +72,11 @@ public sealed class ProgramasInternosController : ControllerBase
         _obtenerDisponibilidadHandler = obtenerDisponibilidadHandler ?? throw new ArgumentNullException(nameof(obtenerDisponibilidadHandler));
         _obtenerCalendarioHandler = obtenerCalendarioHandler ?? throw new ArgumentNullException(nameof(obtenerCalendarioHandler));
         _obtenerPlanDesembolsosHandler = obtenerPlanDesembolsosHandler ?? throw new ArgumentNullException(nameof(obtenerPlanDesembolsosHandler));
+        _obtenerVentanaRenovacionHandler = obtenerVentanaRenovacionHandler ?? throw new ArgumentNullException(nameof(obtenerVentanaRenovacionHandler));
+        _obtenerPeriodoSiguienteHandler = obtenerPeriodoSiguienteHandler ?? throw new ArgumentNullException(nameof(obtenerPeriodoSiguienteHandler));
+        _obtenerPlanRenovacionHandler = obtenerPlanRenovacionHandler ?? throw new ArgumentNullException(nameof(obtenerPlanRenovacionHandler));
+        _obtenerDisponibilidadRenovacionHandler = obtenerDisponibilidadRenovacionHandler ?? throw new ArgumentNullException(nameof(obtenerDisponibilidadRenovacionHandler));
+        _obtenerPoliticaPausaHandler = obtenerPoliticaPausaHandler ?? throw new ArgumentNullException(nameof(obtenerPoliticaPausaHandler));
         _reservarHandler = reservarHandler ?? throw new ArgumentNullException(nameof(reservarHandler));
         _confirmarHandler = confirmarHandler ?? throw new ArgumentNullException(nameof(confirmarHandler));
         _activarHandler = activarHandler ?? throw new ArgumentNullException(nameof(activarHandler));
@@ -136,6 +157,121 @@ public sealed class ProgramasInternosController : ControllerBase
     {
         var resultado = await _obtenerPlanDesembolsosHandler.HandleAsync(
             new ObtenerPlanDesembolsosInternoQuery(programaBecaId, periodoAcademicoId),
+            cancellationToken);
+
+        return Ok(resultado);
+    }
+
+    [HttpGet("{programaBecaId:guid}/periodos/{periodoSolicitadoId:guid}/renovacion")]
+    [Authorize(Policy = PermisosPrograma.Leer)]
+    [ProducesResponseType(typeof(VentanaRenovacionInternaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<VentanaRenovacionInternaDto>> ObtenerVentanaRenovacion(
+        Guid programaBecaId,
+        Guid periodoSolicitadoId,
+        CancellationToken cancellationToken = default)
+    {
+        var resultado = await _obtenerVentanaRenovacionHandler.HandleAsync(
+            new ObtenerVentanaRenovacionInternaQuery(programaBecaId, periodoSolicitadoId),
+            cancellationToken);
+
+        return Ok(resultado);
+    }
+
+    [HttpGet("{programaBecaId:guid}/periodos/{periodoOrigenId:guid}/siguiente")]
+    [Authorize(Policy = PermisosPrograma.Leer)]
+    [ProducesResponseType(typeof(PeriodoSiguienteRenovacionInternoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PeriodoSiguienteRenovacionInternoDto>> ObtenerPeriodoSiguienteRenovacion(
+        Guid programaBecaId,
+        Guid periodoOrigenId,
+        CancellationToken cancellationToken = default)
+    {
+        var resultado = await _obtenerPeriodoSiguienteHandler.HandleAsync(
+            new ObtenerPeriodoSiguienteRenovacionInternoQuery(programaBecaId, periodoOrigenId),
+            cancellationToken);
+
+        return Ok(resultado);
+    }
+
+    [HttpGet("{programaBecaId:guid}/periodos/{periodoSolicitadoId:guid}/plan-renovacion")]
+    [Authorize(Policy = PermisosPrograma.Leer)]
+    [ProducesResponseType(typeof(PlanRenovacionInternoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PlanRenovacionInternoDto>> ObtenerPlanRenovacion(
+        Guid programaBecaId,
+        Guid periodoSolicitadoId,
+        CancellationToken cancellationToken = default)
+    {
+        var resultado = await _obtenerPlanRenovacionHandler.HandleAsync(
+            new ObtenerPlanRenovacionInternoQuery(programaBecaId, periodoSolicitadoId),
+            cancellationToken);
+
+        return Ok(resultado);
+    }
+
+    [HttpGet("{programaBecaId:guid}/periodos/{periodoSolicitadoId:guid}/disponibilidad-renovacion")]
+    [Authorize(Policy = PermisosPrograma.Leer)]
+    [ProducesResponseType(typeof(DisponibilidadRenovacionInternaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DisponibilidadRenovacionInternaDto>> ObtenerDisponibilidadRenovacion(
+        Guid programaBecaId,
+        Guid periodoSolicitadoId,
+        [FromQuery] string? montoSolicitado,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(montoSolicitado)
+            || !decimal.TryParse(
+                montoSolicitado.Trim(),
+                NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign,
+                CultureInfo.InvariantCulture,
+                out var montoDecimal))
+        {
+            throw new ArgumentException(
+                "El parámetro montoSolicitado es obligatorio y debe ser un decimal válido en formato invariante.",
+                nameof(montoSolicitado));
+        }
+
+        var resultado = await _obtenerDisponibilidadRenovacionHandler.HandleAsync(
+            new ObtenerDisponibilidadRenovacionInternaQuery(programaBecaId, periodoSolicitadoId, montoDecimal),
+            cancellationToken);
+
+        return Ok(resultado);
+    }
+
+    [HttpGet("{programaBecaId:guid}/politica-pausa")]
+    [Authorize(Policy = PermisosPrograma.Leer)]
+    [ProducesResponseType(typeof(PoliticaPausaInternaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PoliticaPausaInternaDto>> ObtenerPoliticaPausa(
+        Guid programaBecaId,
+        [FromQuery] Guid? periodoId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!periodoId.HasValue || periodoId.Value == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "El parámetro periodoId es obligatorio y debe ser un UUID válido.",
+                nameof(periodoId));
+        }
+
+        var resultado = await _obtenerPoliticaPausaHandler.HandleAsync(
+            new ObtenerPoliticaPausaInternaQuery(programaBecaId, periodoId.Value),
             cancellationToken);
 
         return Ok(resultado);

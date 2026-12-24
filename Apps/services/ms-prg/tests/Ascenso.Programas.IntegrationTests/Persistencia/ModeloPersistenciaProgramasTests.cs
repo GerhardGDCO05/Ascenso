@@ -451,8 +451,20 @@ public sealed class ModeloPersistenciaProgramasTests
             .Should().Contain(idx => idx.IsUnique && idx.GetDatabaseName() == "ux_calendarios_academicos_programa_periodo");
         calendario.GetCheckConstraints()
             .Should().Contain(ck => ck.Name == "ck_calendarios_academicos_ventana_renovacion");
+        calendario.GetCheckConstraints()
+            .Should().Contain(ck => ck.Name == "ck_calendarios_academicos_periodo_siguiente_distinto");
+        calendario.FindProperty(nameof(CalendarioAcademicoPrograma.PeriodoSiguienteId))!
+            .GetColumnName().Should().Be("periodo_siguiente_id");
 
         var plan = modelo.FindEntityType(typeof(PlanDesembolsoPrograma))!;
+        plan.FindProperty(nameof(PlanDesembolsoPrograma.CostoMatriculaReferenciaId))!
+            .GetColumnName().Should().Be("costo_matricula_referencia_id");
+        plan.FindProperty(nameof(PlanDesembolsoPrograma.RequiereNuevaFirma))!
+            .GetColumnName().Should().Be("requiere_nueva_firma");
+        plan.FindProperty(nameof(PlanDesembolsoPrograma.UrlPlantillaCompromiso))!
+            .GetColumnName().Should().Be("url_plantilla_compromiso");
+        plan.GetForeignKeys()
+            .Should().Contain(fk => fk.GetConstraintName() == "fk_planes_desembolso_programa_costo_matricula");
         plan.GetIndexes()
             .Should().Contain(idx => idx.IsUnique && idx.GetDatabaseName() == "ux_planes_desembolso_programa_periodo");
         plan.GetCheckConstraints()
