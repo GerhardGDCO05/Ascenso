@@ -245,7 +245,7 @@
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA`, `ADMIN_FINANCIERO` o `DIRECCION` (2FA).
   - **Qué verificar (criterio de paso):** Crea donante con saldos en `0.00`, rechaza RIF/identificación fiscal duplicada (`409`), permite actualizar contacto y bloquea desactivación (`409 DONANTE_CON_FONDOS`) si tiene fondos comprometidos en programas activos.
 
-- [ ] **HU 13.2: Registro transaccional de aportes financieros e historial con comprobante Firebase**
+- [x] **HU 13.2: Registro transaccional de aportes financieros e historial con comprobante Firebase**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/donantes` (drawer/panel de aportes con carga de comprobante) · API `POST/GET /api/v1/donantes/{donanteId}/aportes` (`MS-PRG`)
   - **Rol / Precondición:** `ADMIN_FINANCIERO` o `DIRECCION` (2FA). Requiere Firebase Storage (o Emulator) para subir el comprobante.
@@ -255,13 +255,13 @@
 
 ### RF-14: Convenios con universidades aliadas · **Responsable:** Integrante 3 · **Microservicio(s):** `MS-PRG` · **Estado en roadmap:** `Implementado`
 
-- [ ] **HU 14.1: Registro de universidad aliada, convenios en Firebase Storage y vencimiento**
+- [x] **HU 14.1: Registro de universidad aliada, convenios en Firebase Storage y vencimiento**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/universidades` · API `POST/GET /api/v1/universidades`, `POST /api/v1/universidades/{universidadId}/convenios`, `POST .../convenios/{convenioId}/vencer` (`MS-PRG`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` o `DIRECCION` (2FA). Requiere Firebase Storage (o Emulator) para PDF de convenio.
   - **Qué verificar (criterio de paso):** Registra universidad con convenio PDF vigente; al marcarlo `VENCIDO`, conserva becas activas pero bloquea nuevas postulaciones/ofertas vinculadas (`422 CONVENIO_VENCIDO`).
 
-- [ ] **HU 14.2: Catálogo de carreras elegibles y versionado histórico inmutable de costos de matrícula**
+- [x] **HU 14.2: Catálogo de carreras elegibles y versionado histórico inmutable de costos de matrícula**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/universidades` (detalle de carreras y tabla histórica de aranceles) · API `POST /api/v1/universidades/{universidadId}/carreras`, `POST/GET .../carreras/{carreraId}/costos-matricula` (`MS-PRG`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` o `DIRECCION` (2FA). Periodo académico válido.
