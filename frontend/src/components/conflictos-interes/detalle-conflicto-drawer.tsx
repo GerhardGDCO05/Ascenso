@@ -9,6 +9,8 @@ import {
   humanizarErrorConflictoInteres,
   seleccionarConflictoPropio,
 } from "@/components/conflictos-interes/conflictos-utils";
+import { EYEBROW_EVALUACION_COMITE } from "@/components/evaluacion/etiquetas-dominio";
+import { useDirectorioUsuarios } from "@/components/evaluacion/use-directorio-usuarios";
 import { Badge } from "@/components/ui/badge";
 import { Drawer } from "@/components/ui/drawer";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -39,6 +41,8 @@ export function DetalleConflictoDrawer({
   puedeAsignarDelegacion = false,
   onSolicitarDelegacion,
 }: DetalleConflictoDrawerProps) {
+  const { obtenerNombrePorSubjectId } = useDirectorioUsuarios({ habilitado: false });
+
   const [conflictoCargado, setConflictoCargado] = useState<ConflictoInteresDto | null>(null);
   const [cargando, setCargando] = useState(false);
   const [errorCarga, setErrorCarga] = useState<unknown>(null);
@@ -101,21 +105,26 @@ export function DetalleConflictoDrawer({
     activo?.estadoSeguimiento === "DELEGACION_PENDIENTE" &&
     Boolean(onSolicitarDelegacion);
 
+  const nombreDeclarante = activo ? obtenerNombrePorSubjectId(activo.usuarioDeclaranteId) : null;
+  const nombreDelegado = activo?.usuarioReemplazoDelegadoId
+    ? obtenerNombrePorSubjectId(activo.usuarioReemplazoDelegadoId)
+    : null;
+
   return (
     <Drawer
       open={open}
       onClose={onClose}
-      eyebrow="Evaluación y Comité"
+      eyebrow={EYEBROW_EVALUACION_COMITE}
       title="Detalle del Conflicto de Interés"
       subtitle={
         activo
-          ? `Identificador de postulación: ${truncarGuid(activo.postulacionId)}${
+          ? `Referencia de la postulación: ${truncarGuid(activo.postulacionId)}${
               etiquetaConvocatoria && etiquetaConvocatoria !== "—"
                 ? ` · ${etiquetaConvocatoria}`
                 : ""
             }`
           : postulacionId
-            ? `Identificador de postulación: ${truncarGuid(postulacionId)}`
+            ? `Referencia de la postulación: ${truncarGuid(postulacionId)}`
             : undefined
       }
       footer={
@@ -194,7 +203,7 @@ export function DetalleConflictoDrawer({
             <h3 className="font-display text-sm font-bold text-[#0F172A]">Resumen del registro</h3>
             <dl className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div>
-                <dt className="text-[11px] text-[#64748B]">Identificador de postulación</dt>
+                <dt className="text-[11px] text-[#64748B]">Referencia de la postulación</dt>
                 <dd className="mt-0.5 font-mono font-semibold text-[#0F172A]">
                   {truncarGuid(activo.postulacionId)}
                 </dd>
@@ -204,13 +213,17 @@ export function DetalleConflictoDrawer({
                 <dd className="mt-0.5 font-medium text-[#0F172A]">
                   {etiquetaConvocatoria && etiquetaConvocatoria !== "—"
                     ? etiquetaConvocatoria
-                    : truncarGuid(activo.convocatoriaId)}
+                    : `Referencia ${truncarGuid(activo.convocatoriaId)}`}
                 </dd>
               </div>
               <div>
                 <dt className="text-[11px] text-[#64748B]">Declarante</dt>
-                <dd className="mt-0.5 font-mono text-[#0F172A]">
-                  {truncarGuid(activo.usuarioDeclaranteId)}
+                <dd className="mt-0.5 text-[#0F172A]">
+                  {nombreDeclarante ? (
+                    <span className="font-semibold">{nombreDeclarante}</span>
+                  ) : (
+                    <span className="font-mono">Referencia {truncarGuid(activo.usuarioDeclaranteId)}</span>
+                  )}
                 </dd>
               </div>
               <div>
@@ -263,10 +276,10 @@ export function DetalleConflictoDrawer({
                   </dd>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <dt className="text-[#64748B]">Usuario delegado</dt>
-                  <dd className="font-mono font-medium text-[#0F172A]">
+                  <dt className="text-[#64748B]">Persona delegada</dt>
+                  <dd className="font-medium text-[#0F172A]">
                     {activo.usuarioReemplazoDelegadoId
-                      ? truncarGuid(activo.usuarioReemplazoDelegadoId)
+                      ? nombreDelegado ?? `Referencia ${truncarGuid(activo.usuarioReemplazoDelegadoId)}`
                       : "Pendiente de designación"}
                   </dd>
                 </div>

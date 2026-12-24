@@ -1,7 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Copy } from "lucide-react";
+import {
+  etiquetaEstadoRubrica,
+  EYEBROW_EVALUACION_COMITE,
+} from "@/components/evaluacion/etiquetas-dominio";
+import { SelectorConvocatoria } from "@/components/evaluacion/selector-convocatoria";
+import { SelectorPrograma } from "@/components/evaluacion/selector-programa";
 import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import { clonarRubrica } from "@/lib/api/ms-pos/rubricas.service";
@@ -34,8 +40,6 @@ export function ClonarRubricaModal({
   const [programaDestinoId, setProgramaDestinoId] = useState("");
   const [convocatoriaDestinoId, setConvocatoriaDestinoId] = useState("");
   const [nombrePersonalizado, setNombrePersonalizado] = useState("");
-  const [modoManualPrograma, setModoManualPrograma] = useState(false);
-  const [modoManualConvocatoria, setModoManualConvocatoria] = useState(false);
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
   const [errorApi, setErrorApi] = useState<unknown>(null);
   const [clonando, setClonando] = useState(false);
@@ -55,19 +59,7 @@ export function ClonarRubricaModal({
     setProgramaDestinoId("");
     setConvocatoriaDestinoId("");
     setNombrePersonalizado("");
-    setModoManualPrograma(programas.length === 0);
-    setModoManualConvocatoria(convocatorias.length === 0);
-  }, [open, programas.length, convocatorias.length]);
-
-  const programaFiltroEfectivo = programaDestinoId.trim() || rubricaOrigen.programaBecaId;
-
-  const convocatoriasFiltradas = useMemo(() => {
-    const filtradas = convocatorias.filter((c) => c.id !== rubricaOrigen.convocatoriaId);
-    if (!programaDestinoId.trim()) {
-      return filtradas;
-    }
-    return filtradas.filter((c) => c.programaBecaId === programaFiltroEfectivo);
-  }, [convocatorias, programaDestinoId, programaFiltroEfectivo, rubricaOrigen.convocatoriaId]);
+  }, [open]);
 
   async function manejarEnvio(event: FormEvent) {
     event.preventDefault();
@@ -79,11 +71,19 @@ export function ClonarRubricaModal({
     const nombreTrim = nombrePersonalizado.trim();
 
     if (!esGuidValido(convTrim)) {
-      setErrorValidacion("Selecciona o ingresa un UUID válido para la Convocatoria destino.");
+      setErrorValidacion(
+        convocatorias.length > 0
+          ? "Selecciona una Convocatoria destino de la lista."
+          : "Ingresa una referencia válida para la Convocatoria destino.",
+      );
       return;
     }
     if (progTrim && !esGuidValido(progTrim)) {
-      setErrorValidacion("El Programa de Beca destino debe ser un UUID válido o quedar vacío.");
+      setErrorValidacion(
+        programas.length > 0
+          ? "Selecciona un Programa de Beca destino válido o deja el campo vacío."
+          : "Ingresa una referencia válida para el Programa de Beca destino o deja el campo vacío.",
+      );
       return;
     }
     if (nombreTrim.length > MAX_NOMBRE) {
@@ -111,9 +111,9 @@ export function ClonarRubricaModal({
     <Modal
       open={open}
       onClose={onClose}
-      eyebrow="RF-07 · HU 7.3"
+      eyebrow={EYEBROW_EVALUACION_COMITE}
       title="Clonar Rúbrica de Evaluación"
-      subtitle="Genera una nueva rúbrica independiente en estado BORRADOR copiando todos los criterios y pesos."
+      subtitle="Genera una nueva rúbrica independiente en estado Borrador copiando todos los criterios y pesos."
       maxWidthClass="max-w-xl"
       footer={
         <>
@@ -144,15 +144,8 @@ export function ClonarRubricaModal({
           </span>
           <p className="mt-0.5 text-sm font-semibold text-[#0F172A]">{rubricaOrigen.nombre}</p>
           <p className="mt-1 text-[#475569]">
-            Estado:{" "}
-            <strong>
-              {rubricaOrigen.estado === "PUBLICADA"
-                ? "Publicada"
-                : rubricaOrigen.estado === "BLOQUEADA"
-                  ? "Bloqueada"
-                  : "Borrador"}
-            </strong>{" "}
-            · {rubricaOrigen.criterios.length} criterios · Suma{" "}
+            Estado: <strong>{etiquetaEstadoRubrica(rubricaOrigen.estado)}</strong> ·{" "}
+            {rubricaOrigen.criterios.length} criterios · Suma{" "}
             {rubricaOrigen.sumaPesos.toFixed(2)}%
           </p>
         </div>
@@ -168,89 +161,41 @@ export function ClonarRubricaModal({
 
         <ProblemAlert error={errorApi} onDismiss={() => setErrorApi(null)} />
 
-        <div>
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <label htmlFor="clonar-programa" className="text-xs font-semibold text-[#0F172A]">
-              Programa de Beca destino <span className="font-normal text-[#64748B]">(opcional)</span>
-            </label>
-            {programas.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setModoManualPrograma((prev) => !prev)}
-                className="text-[11px] font-medium text-[#EA580C] hover:underline"
-              >
-                {modoManualPrograma ? "Usar selector de catálogo" : "Ingresar UUID manual"}
-              </button>
-            )}
-          </div>
+        <SelectorPrograma
+          id="clonar-programa"
+          programas={programas}
+          valorId={programaDestinoId}
+          etiqueta="Programa de Beca destino"
+          textoOpcional="opcional"
+          placeholder="Dejar vacío para conservar el Programa de Beca origen"
+          deshabilitado={clonando}
+          onCambiar={(nuevoId) => {
+            setProgramaDestinoId(nuevoId);
+            setErrorValidacion(null);
+            if (programas.length > 0 && convocatoriaDestinoId && nuevoId) {
+              const convActual = convocatorias.find((c) => c.id === convocatoriaDestinoId);
+              if (convActual && convActual.programaBecaId !== nuevoId) {
+                setConvocatoriaDestinoId("");
+              }
+            }
+          }}
+        />
 
-          {!modoManualPrograma && programas.length > 0 ? (
-            <select
-              id="clonar-programa"
-              value={programaDestinoId}
-              onChange={(e) => setProgramaDestinoId(e.target.value)}
-              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none"
-            >
-              <option value="">Mantener el mismo Programa de Beca de la rúbrica origen</option>
-              {programas.map((programa) => (
-                <option key={programa.id} value={programa.id}>
-                  {programa.codigo} — {programa.nombre}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              id="clonar-programa"
-              type="text"
-              value={programaDestinoId}
-              onChange={(e) => setProgramaDestinoId(e.target.value)}
-              placeholder="Dejar vacío para conservar el Programa de Beca origen"
-              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 font-mono text-xs text-[#0F172A] focus:border-[#F97316] focus:outline-none"
-            />
-          )}
-        </div>
-
-        <div>
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <label htmlFor="clonar-convocatoria" className="text-xs font-semibold text-[#0F172A]">
-              Convocatoria destino <span className="text-[#EF4444]">*</span>
-            </label>
-            {convocatorias.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setModoManualConvocatoria((prev) => !prev)}
-                className="text-[11px] font-medium text-[#EA580C] hover:underline"
-              >
-                {modoManualConvocatoria ? "Usar selector disponible" : "Ingresar UUID manual"}
-              </button>
-            )}
-          </div>
-
-          {!modoManualConvocatoria && convocatoriasFiltradas.length > 0 ? (
-            <select
-              id="clonar-convocatoria"
-              value={convocatoriaDestinoId}
-              onChange={(e) => setConvocatoriaDestinoId(e.target.value)}
-              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none"
-            >
-              <option value="">Selecciona una Convocatoria destino...</option>
-              {convocatoriasFiltradas.map((conv) => (
-                <option key={conv.id} value={conv.id}>
-                  {conv.codigo} — {conv.nombre} ({conv.estado})
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              id="clonar-convocatoria"
-              type="text"
-              value={convocatoriaDestinoId}
-              onChange={(e) => setConvocatoriaDestinoId(e.target.value)}
-              placeholder="UUID de la Convocatoria destino"
-              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 font-mono text-xs text-[#0F172A] focus:border-[#F97316] focus:outline-none"
-            />
-          )}
-        </div>
+        <SelectorConvocatoria
+          id="clonar-convocatoria"
+          convocatorias={convocatorias}
+          programaBecaId={programaDestinoId}
+          excluirConvocatoriaIds={[rubricaOrigen.convocatoriaId]}
+          valorId={convocatoriaDestinoId}
+          etiqueta="Convocatoria destino"
+          obligatorio
+          placeholder="Buscar Convocatoria destino por nombre o código..."
+          deshabilitado={clonando}
+          onCambiar={(nuevoId) => {
+            setConvocatoriaDestinoId(nuevoId);
+            setErrorValidacion(null);
+          }}
+        />
 
         <div>
           <div className="mb-1.5 flex items-center justify-between">

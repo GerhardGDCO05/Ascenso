@@ -4,6 +4,17 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { CheckCircle2, Search, ShieldAlert, ShieldCheck, Users } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { PermissionGate } from "@/components/auth/permission-gate";
+import { EYEBROW_EVALUACION_COMITE } from "@/components/evaluacion/etiquetas-dominio";
+import { SelectorPostulacion } from "@/components/evaluacion/selector-postulacion";
+import {
+  registrarNombreEnDirectorioMemoria,
+  useDirectorioUsuarios,
+} from "@/components/evaluacion/use-directorio-usuarios";
+import {
+  guardarPostulacionEnHistorialSupervision,
+  leerHistorialSupervision,
+  type HistorialSupervisionItem,
+} from "@/components/evaluaciones/evaluaciones-utils";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
@@ -18,6 +29,8 @@ import { tienePermiso } from "@/lib/auth/permissions";
 
 export interface ExcepcionEvaluadorUnicoPanelProps {
   postulacionIdSugerida?: string;
+  codigoPostulacionSugerido?: string;
+  convocatoriaId?: string;
   onAuthorized?: (excepcion: ExcepcionEvaluadorUnicoDto) => void;
 }
 
@@ -27,12 +40,17 @@ const MAX_JUSTIFICACION = 1000;
 
 export function ExcepcionEvaluadorUnicoPanel({
   postulacionIdSugerida,
+  codigoPostulacionSugerido,
+  convocatoriaId,
   onAuthorized,
 }: ExcepcionEvaluadorUnicoPanelProps) {
   const { data: session } = useSession();
   const puedeAutorizar = tienePermiso(session?.user?.permissions, PERMISO_AUTORIZAR_EXCEPCION);
+  const { obtenerNombrePorSubjectId } = useDirectorioUsuarios({ habilitado: false });
 
   const [postulacionId, setPostulacionId] = useState(postulacionIdSugerida ?? "");
+  const [codigosPorPostulacion, setCodigosPorPostulacion] = useState<Record<string, string>>({});
+  const [historialReciente, setHistorialReciente] = useState<HistorialSupervisionItem[]>([]);
   const [justificacion, setJustificacion] = useState("");
 
   const [consultando, setConsultando] = useState(false);
@@ -50,52 +68,97 @@ export function ExcepcionEvaluadorUnicoPanel({
   const [comprobante, setComprobante] = useState<ExcepcionEvaluadorUnicoDto | null>(null);
 
   useEffect(() => {
+    registrarNombreEnDirectorioMemoria(session?.user?.id, session?.user?.name);
+  }, [session?.user?.id, session?.user?.name]);
+
+  useEffect(() => {
+    const inicial = leerHistorialSupervision();
+    setHistorialReciente(inicial);
+    const mapa: Record<string, string> = {};
+    for (const item of inicial) {
+      if (item.codigoPostulacion) {
+        mapa[item.postulacionId.toLowerCase()] = item.codigoPostulacion;
+      }
+    }
+    setCodigosPorPostulacion((prev) => ({ ...mapa, ...prev }));
+  }, []);
+
+  useEffect(() => {
     if (postulacionIdSugerida && esGuidValido(postulacionIdSugerida)) {
       setPostulacionId(postulacionIdSugerida);
+      if (codigoPostulacionSugerido?.trim()) {
+        setCodigosPorPostulacion((prev) => ({
+          ...prev,
+          [postulacionIdSugerida.toLowerCase()]: codigoPostulacionSugerido.trim(),
+        }));
+      }
       setErrorValidacionConsulta(null);
       setErrorConsulta(null);
       setExcepcionConsultada(null);
       setSinExcepcionRegistrada(false);
       setPostulacionConsultadaId(null);
     }
-  }, [postulacionIdSugerida]);
+  }, [postulacionIdSugerida, codigoPostulacionSugerido]);
+
+  const resolverEtiquetaPersona = useCallback(
+    (subjectId: string): string => {
+      return obtenerNombrePorSubjectId(subjectId) ?? `Referencia ${truncarGuid(subjectId)}`;
+    },
+    [obtenerNombrePorSubjectId],
+  );
+
+  const resolverEtiquetaPostulacion = useCallback(
+    (id: string): string => {
+      const codigo = codigosPorPostulacion[id.trim().toLowerCase()];
+      return codigo || `Referencia ${truncarGuid(id)}`;
+    },
+    [codigosPorPostulacion],
+  );
 
   const longitudLimpia = justificacion.trim().length;
 
-  const consultarEstadoExcepcion = useCallback(async () => {
-    setErrorValidacionConsulta(null);
-    setErrorConsulta(null);
+  const consultarEstadoExcepcion = useCallback(
+    async (idObjetivo?: string, codigoExplicito?: string) => {
+      setErrorValidacionConsulta(null);
+      setErrorConsulta(null);
 
-    const postTrim = postulacionId.trim();
-    if (!esGuidValido(postTrim)) {
-      setErrorValidacionConsulta(
-        "Ingresa un UUID válido de Postulación para consultar el estado de excepción.",
-      );
-      return;
-    }
+      const postTrim = (idObjetivo ?? postulacionId).trim();
+      if (!esGuidValido(postTrim)) {
+        setErrorValidacionConsulta(
+          "Elige una postulación de la lista o ingresa una referencia válida para consultar el estado de excepción.",
+        );
+        return;
+      }
 
-    setConsultando(true);
-    try {
-      const resultado = await obtenerExcepcionEvaluadorUnico(postTrim);
-      setExcepcionConsultada(resultado);
-      setSinExcepcionRegistrada(false);
-      setPostulacionConsultadaId(postTrim);
-      setComprobante(null);
-    } catch (err) {
-      if (err instanceof ApiProblemError && err.status === 404) {
-        setExcepcionConsultada(null);
-        setSinExcepcionRegistrada(true);
+      const codigoConocido =
+        codigoExplicito?.trim() || codigosPorPostulacion[postTrim.toLowerCase()] || undefined;
+
+      setConsultando(true);
+      try {
+        const resultado = await obtenerExcepcionEvaluadorUnico(postTrim);
+        setExcepcionConsultada(resultado);
+        setSinExcepcionRegistrada(false);
         setPostulacionConsultadaId(postTrim);
         setComprobante(null);
-      } else {
-        setExcepcionConsultada(null);
-        setSinExcepcionRegistrada(false);
-        setErrorConsulta(err);
+        setHistorialReciente(guardarPostulacionEnHistorialSupervision(postTrim, codigoConocido));
+      } catch (err) {
+        if (err instanceof ApiProblemError && err.status === 404) {
+          setExcepcionConsultada(null);
+          setSinExcepcionRegistrada(true);
+          setPostulacionConsultadaId(postTrim);
+          setComprobante(null);
+          setHistorialReciente(guardarPostulacionEnHistorialSupervision(postTrim, codigoConocido));
+        } else {
+          setExcepcionConsultada(null);
+          setSinExcepcionRegistrada(false);
+          setErrorConsulta(err);
+        }
+      } finally {
+        setConsultando(false);
       }
-    } finally {
-      setConsultando(false);
-    }
-  }, [postulacionId]);
+    },
+    [postulacionId, codigosPorPostulacion],
+  );
 
   function abrirConfirmacion(event: FormEvent) {
     event.preventDefault();
@@ -106,7 +169,9 @@ export function ExcepcionEvaluadorUnicoPanel({
     const justTrim = justificacion.trim();
 
     if (!esGuidValido(postTrim)) {
-      setErrorValidacion("Ingresa un UUID válido de Postulación en estado EN_EVALUACION.");
+      setErrorValidacion(
+        "Elige una postulación en estado En evaluación o ingresa una referencia válida.",
+      );
       return;
     }
     if (justTrim.length < MIN_JUSTIFICACION) {
@@ -129,9 +194,12 @@ export function ExcepcionEvaluadorUnicoPanel({
     setErrorApi(null);
     setAutorizando(true);
     try {
-      const resultado = await autorizarExcepcionEvaluadorUnico(postulacionId.trim(), {
+      const postTrim = postulacionId.trim();
+      const resultado = await autorizarExcepcionEvaluadorUnico(postTrim, {
         justificacion: justificacion.trim(),
       });
+      const codigoConocido = codigosPorPostulacion[postTrim.toLowerCase()];
+      setHistorialReciente(guardarPostulacionEnHistorialSupervision(postTrim, codigoConocido));
       setComprobante(resultado);
       setExcepcionConsultada(resultado);
       setSinExcepcionRegistrada(false);
@@ -152,15 +220,15 @@ export function ExcepcionEvaluadorUnicoPanel({
       <div className="flex flex-col gap-2 border-b border-[#F1F5F9] pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <span className="text-[11px] font-bold uppercase tracking-wider text-[#EA580C]">
-            RF-06 · HU 6.3
+            {EYEBROW_EVALUACION_COMITE}
           </span>
           <h3 className="font-display text-lg font-bold text-[#0F172A]">
             Excepción de Evaluador Único
           </h3>
           <p className="text-xs text-[#64748B]">
-            Consulta el estado de excepción de una Postulación y, cuando esté habilitado, autoriza
-            excepcionalmente la evaluación con <strong>1 solo evaluador</strong> mediante
-            justificación auditable.
+            Consulta el estado de excepción de una Postulación en estado{" "}
+            <strong>En evaluación</strong> y, cuando esté habilitado, autoriza excepcionalmente la
+            evaluación con <strong>1 solo evaluador</strong> mediante justificación auditable.
           </p>
         </div>
 
@@ -170,27 +238,31 @@ export function ExcepcionEvaluadorUnicoPanel({
       </div>
 
       <div className="mt-4 space-y-4">
-        {/* Identificador de Postulación y consulta independiente (GET .../excepcion-evaluador-unico) */}
+        {/* Selección de Postulación y consulta independiente */}
         <div className="space-y-2.5">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
             <div className="flex-1">
-              <label
-                htmlFor="excepcion-postulacion-id"
-                className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
-              >
-                Identificador de Postulación (UUID) <span className="text-[#EF4444]">*</span>
-              </label>
-              <input
+              <SelectorPostulacion
                 id="excepcion-postulacion-id"
-                type="text"
-                value={postulacionId}
-                onChange={(e) => {
-                  setPostulacionId(e.target.value);
+                valorId={postulacionId}
+                convocatoriaId={convocatoriaId}
+                obligatorio
+                deshabilitado={consultando || autorizando}
+                historialReciente={historialReciente}
+                etiqueta="Postulación"
+                placeholder="Busca por código de postulación..."
+                onCambiar={(nuevoId, postulacion) => {
+                  setPostulacionId(nuevoId);
                   setErrorValidacionConsulta(null);
                   setErrorValidacion(null);
+                  if (postulacion) {
+                    setCodigosPorPostulacion((prev) => ({
+                      ...prev,
+                      [postulacion.id.toLowerCase()]: postulacion.codigoPostulacion,
+                    }));
+                    void consultarEstadoExcepcion(postulacion.id, postulacion.codigoPostulacion);
+                  }
                 }}
-                placeholder="UUID de la postulación en estado EN_EVALUACION"
-                className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 font-mono text-xs text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none"
               />
             </div>
 
@@ -223,17 +295,19 @@ export function ExcepcionEvaluadorUnicoPanel({
             <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
               <div>
                 <span className="block text-[10px] uppercase tracking-wider text-[#15803D]">
-                  ID Excepción
+                  Postulación
                 </span>
-                <code className="font-mono font-semibold">{truncarGuid(comprobante.id)}</code>
+                <span className="font-mono font-semibold">
+                  {resolverEtiquetaPostulacion(comprobante.postulacionId)}
+                </span>
               </div>
               <div>
                 <span className="block text-[10px] uppercase tracking-wider text-[#15803D]">
-                  Postulación
+                  Autorizada por
                 </span>
-                <code className="font-mono font-semibold">
-                  {truncarGuid(comprobante.postulacionId)}
-                </code>
+                <span className="font-semibold">
+                  {resolverEtiquetaPersona(comprobante.usuarioAutorizadorId)}
+                </span>
               </div>
               <div>
                 <span className="block text-[10px] uppercase tracking-wider text-[#15803D]">
@@ -257,19 +331,19 @@ export function ExcepcionEvaluadorUnicoPanel({
             <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
               <div>
                 <span className="block text-[10px] uppercase tracking-wider text-[#1D4ED8]">
-                  ID Excepción
+                  Postulación
                 </span>
-                <code className="font-mono font-semibold">
-                  {truncarGuid(excepcionConsultada.id)}
-                </code>
+                <span className="font-mono font-semibold">
+                  {resolverEtiquetaPostulacion(excepcionConsultada.postulacionId)}
+                </span>
               </div>
               <div>
                 <span className="block text-[10px] uppercase tracking-wider text-[#1D4ED8]">
                   Autorizada por
                 </span>
-                <code className="font-mono font-semibold">
-                  {truncarGuid(excepcionConsultada.usuarioAutorizadorId)}
-                </code>
+                <span className="font-semibold">
+                  {resolverEtiquetaPersona(excepcionConsultada.usuarioAutorizadorId)}
+                </span>
               </div>
               <div>
                 <span className="block text-[10px] uppercase tracking-wider text-[#1D4ED8]">
@@ -289,13 +363,15 @@ export function ExcepcionEvaluadorUnicoPanel({
             <Users className="h-4 w-4 shrink-0 text-[#64748B]" />
             <span>
               Sin Excepción de Evaluador Único registrada para{" "}
-              <code className="font-mono">{truncarGuid(postulacionConsultadaId)}</code> — rige el
-              mínimo estándar de <strong>2 evaluadores</strong>.
+              <strong className="text-[#0F172A]">
+                {resolverEtiquetaPostulacion(postulacionConsultadaId)}
+              </strong>{" "}
+              — rige el mínimo estándar de <strong>2 evaluadores</strong>.
             </span>
           </div>
         ) : null}
 
-        {/* Formulario y confirmación de autorización (POST .../excepcion-evaluador-unico) */}
+        {/* Formulario y confirmación de autorización */}
         <PermissionGate permission={PERMISO_AUTORIZAR_EXCEPCION}>
           <form
             onSubmit={abrirConfirmacion}
@@ -367,7 +443,7 @@ export function ExcepcionEvaluadorUnicoPanel({
           <Modal
             open={modalConfirmarAbierto}
             onClose={() => setModalConfirmarAbierto(false)}
-            eyebrow="Confirmación auditable · HU 6.3"
+            eyebrow={EYEBROW_EVALUACION_COMITE}
             title="Confirmar Excepción de Evaluador Único"
             subtitle="Esta autorización quedará registrada permanentemente y habilitará la asignación con 1 solo evaluador."
             maxWidthClass="max-w-lg"
@@ -399,9 +475,9 @@ export function ExcepcionEvaluadorUnicoPanel({
               <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs">
                 <p className="text-[#64748B]">
                   Postulación:{" "}
-                  <code className="font-mono font-semibold text-[#0F172A]">
-                    {postulacionId.trim()}
-                  </code>
+                  <strong className="font-mono text-[#0F172A]">
+                    {resolverEtiquetaPostulacion(postulacionId.trim())}
+                  </strong>
                 </p>
                 <p className="mt-2 font-semibold text-[#0F172A]">Justificación:</p>
                 <p className="mt-1 leading-relaxed text-[#334155]">{justificacion.trim()}</p>

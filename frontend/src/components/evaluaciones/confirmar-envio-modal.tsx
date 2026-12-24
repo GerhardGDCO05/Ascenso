@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertTriangle, Lock, Send } from "lucide-react";
+import { EYEBROW_EVALUACION_COMITE } from "@/components/evaluacion/etiquetas-dominio";
 import { formatearPuntaje } from "@/components/evaluaciones/evaluaciones-utils";
 import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
@@ -40,7 +41,7 @@ export function ConfirmarEnvioModal({
           onClose();
         }
       }}
-      eyebrow="Acción irreversible · Evaluación Definitiva"
+      eyebrow={EYEBROW_EVALUACION_COMITE}
       title="Confirmar envío de Evaluación Definitiva"
       subtitle="Revisa el resumen antes de registrar de manera definitiva tus puntuaciones y comentarios."
       maxWidthClass="max-w-lg"
@@ -82,7 +83,7 @@ export function ConfirmarEnvioModal({
         <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
           <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
             <div>
-              <dt className="text-[#64748B]">Identificador de postulación</dt>
+              <dt className="text-[#64748B]">Referencia de la postulación</dt>
               <dd className="mt-0.5 font-mono font-semibold text-[#0F172A]">
                 {referenciaPostulacion}
               </dd>

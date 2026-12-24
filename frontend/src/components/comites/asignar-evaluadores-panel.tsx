@@ -13,7 +13,20 @@ import {
   UserCheck,
   Users,
 } from "lucide-react";
-import { Badge, type BadgeVariant } from "@/components/ui/badge";
+import {
+  etiquetaTipoMiembro,
+  EYEBROW_EVALUACION_COMITE,
+} from "@/components/evaluacion/etiquetas-dominio";
+import { SelectorPostulacion } from "@/components/evaluacion/selector-postulacion";
+import { useDirectorioUsuarios } from "@/components/evaluacion/use-directorio-usuarios";
+import {
+  badgeEstadoAsignacion,
+  guardarPostulacionEnHistorialSupervision,
+  leerHistorialSupervision,
+  type HistorialSupervisionItem,
+} from "@/components/evaluaciones/evaluaciones-utils";
+import { Badge } from "@/components/ui/badge";
+import { ComboboxBuscable, type OpcionCombobox } from "@/components/ui/combobox-buscable";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -36,27 +49,15 @@ export interface AsignarEvaluadoresPanelProps {
   carga: readonly CargaEvaluadorDto[];
   usuarioActualId?: string;
   excepcionRecienAutorizada?: ExcepcionEvaluadorUnicoDto | null;
-  onPostulacionSeleccionada?: (postulacionId: string) => void;
+  onPostulacionSeleccionada?: (postulacionId: string, codigoPostulacion?: string) => void;
   onAsignacionExitosa: () => void;
 }
 
 interface PostulacionRecienteItem {
   postulacionId: string;
+  codigoPostulacion?: string;
   cantidadAsignaciones: number;
   tieneExcepcion: boolean;
-}
-
-function badgeEstadoAsignacion(estado: string): { variant: BadgeVariant; label: string } {
-  switch (estado) {
-    case "COMPLETADA":
-      return { variant: "success", label: "Completada" };
-    case "EN_PROGRESO":
-      return { variant: "info", label: "En Progreso" };
-    case "REASIGNADA_POR_CONFLICTO":
-      return { variant: "warning", label: "Reasignada por Conflicto" };
-    default:
-      return { variant: "primary", label: "Pendiente" };
-  }
 }
 
 function sugerirFechaLimiteLocal(): string {
@@ -73,8 +74,12 @@ export function AsignarEvaluadoresPanel({
   onPostulacionSeleccionada,
   onAsignacionExitosa,
 }: AsignarEvaluadoresPanelProps) {
+  const { obtenerNombrePorSubjectId } = useDirectorioUsuarios({ habilitado: false });
+
   const [postulacionIdInput, setPostulacionIdInput] = useState("");
   const [postulacionConsultadaId, setPostulacionConsultadaId] = useState<string | null>(null);
+  const [codigosPorPostulacion, setCodigosPorPostulacion] = useState<Record<string, string>>({});
+  const [historialCompartido, setHistorialCompartido] = useState<HistorialSupervisionItem[]>([]);
   const [asignaciones, setAsignaciones] = useState<AsignacionesPostulacionDto | null>(null);
   const [excepcion, setExcepcion] = useState<ExcepcionEvaluadorUnicoDto | null>(null);
   const [consultandoPostulacion, setConsultandoPostulacion] = useState(false);
@@ -86,6 +91,7 @@ export function AsignarEvaluadoresPanel({
 
   const [modoAsignacion, setModoAsignacion] = useState<"manual" | "automatico">("manual");
   const [evaluadoresSeleccionados, setEvaluadoresSeleccionados] = useState<string[]>([]);
+  const [busquedaMiembroValor, setBusquedaMiembroValor] = useState("");
   const [cantidadEvaluadores, setCantidadEvaluadores] = useState("2");
   const [fechaLimiteLocal, setFechaLimiteLocal] = useState(() => sugerirFechaLimiteLocal());
   const [errorValidacionAsignar, setErrorValidacionAsignar] = useState<string | null>(null);
@@ -93,6 +99,18 @@ export function AsignarEvaluadoresPanel({
   const [asignando, setAsignando] = useState(false);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
   const [copiadoId, setCopiadoId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const inicial = leerHistorialSupervision();
+    setHistorialCompartido(inicial);
+    const mapa: Record<string, string> = {};
+    for (const item of inicial) {
+      if (item.codigoPostulacion) {
+        mapa[item.postulacionId.toLowerCase()] = item.codigoPostulacion;
+      }
+    }
+    setCodigosPorPostulacion((prev) => ({ ...mapa, ...prev }));
+  }, []);
 
   const cargaPorUsuario = useMemo(
     () => new Map(carga.map((c) => [c.usuarioEvaluadorId, c.asignacionesAbiertas])),
@@ -110,22 +128,96 @@ export function AsignarEvaluadoresPanel({
     );
   }, [miembrosActivos]);
 
+  const resolverEtiquetaPersona = useCallback(
+    (subjectId: string): { texto: string; esNombre: boolean } => {
+      const nombre = obtenerNombrePorSubjectId(subjectId);
+      if (nombre) {
+        return { texto: nombre, esNombre: true };
+      }
+      return { texto: `Referencia ${truncarGuid(subjectId)}`, esNombre: false };
+    },
+    [obtenerNombrePorSubjectId],
+  );
+
+  const resolverEtiquetaPostulacion = useCallback(
+    (postulacionId: string): string => {
+      const codigo = codigosPorPostulacion[postulacionId.trim().toLowerCase()];
+      return codigo || `Referencia ${truncarGuid(postulacionId)}`;
+    },
+    [codigosPorPostulacion],
+  );
+
+  const opcionesMiembrosActivos = useMemo<OpcionCombobox<string>[]>(
+    () =>
+      miembrosActivos.map((miembro) => {
+        const persona = resolverEtiquetaPersona(miembro.usuarioEvaluadorId);
+        const abierta = cargaPorUsuario.get(miembro.usuarioEvaluadorId) ?? 0;
+        const rolEtiqueta = miembro.rol === "JEFATURA" ? "Jefatura" : "Evaluador";
+        const tipoEtiqueta = etiquetaTipoMiembro(miembro.tipo);
+        const yaSeleccionado = evaluadoresSeleccionados.includes(miembro.usuarioEvaluadorId);
+        return {
+          valor: miembro.usuarioEvaluadorId,
+          etiqueta: `${persona.texto}${usuarioActualId === miembro.usuarioEvaluadorId ? " (Tú)" : ""}`,
+          detalle: `${rolEtiqueta} · ${tipoEtiqueta} · ${abierta} abiertas${yaSeleccionado ? " · Seleccionado" : ""}`,
+          textoBusqueda: `${persona.texto} ${rolEtiqueta} ${tipoEtiqueta} ${miembro.usuarioEvaluadorId}`,
+          meta: miembro.usuarioEvaluadorId,
+        };
+      }),
+    [miembrosActivos, resolverEtiquetaPersona, cargaPorUsuario, evaluadoresSeleccionados, usuarioActualId],
+  );
+
   const registrarPostulacionReciente = useCallback(
-    (postulacionId: string, cantidadAsignaciones: number, tieneExcepcion: boolean) => {
+    (
+      postulacionId: string,
+      cantidadAsignaciones: number,
+      tieneExcepcion: boolean,
+      codigoPostulacion?: string,
+    ) => {
+      const codigoResuelto =
+        codigoPostulacion?.trim() || codigosPorPostulacion[postulacionId.toLowerCase()];
+
+      if (codigoResuelto) {
+        setCodigosPorPostulacion((prev) => ({
+          ...prev,
+          [postulacionId.toLowerCase()]: codigoResuelto,
+        }));
+      }
+
       setHistorialPostulaciones((prev) => {
+        const previo = prev.find((item) => item.postulacionId === postulacionId);
         const restantes = prev.filter((item) => item.postulacionId !== postulacionId);
-        return [{ postulacionId, cantidadAsignaciones, tieneExcepcion }, ...restantes].slice(0, 10);
+        return [
+          {
+            postulacionId,
+            codigoPostulacion: codigoResuelto || previo?.codigoPostulacion,
+            cantidadAsignaciones,
+            tieneExcepcion,
+          },
+          ...restantes,
+        ].slice(0, 10);
       });
     },
-    [],
+    [codigosPorPostulacion],
   );
 
   const consultarPostulacion = useCallback(
-    async (id: string, limpiarMensaje = true) => {
+    async (id: string, limpiarMensaje = true, codigoExplicito?: string) => {
       const limpio = id.trim();
       if (!esGuidValido(limpio)) {
-        setErrorValidacionConsulta("Ingresa un UUID válido de Postulación para consultar.");
+        setErrorValidacionConsulta(
+          "Elige una postulación de la lista o ingresa una referencia válida para consultar.",
+        );
         return;
+      }
+
+      const codigoConocido =
+        codigoExplicito?.trim() || codigosPorPostulacion[limpio.toLowerCase()] || undefined;
+
+      if (codigoConocido) {
+        setCodigosPorPostulacion((prev) => ({
+          ...prev,
+          [limpio.toLowerCase()]: codigoConocido,
+        }));
       }
 
       setConsultandoPostulacion(true);
@@ -170,20 +262,23 @@ export function AsignarEvaluadoresPanel({
 
         setPostulacionConsultadaId(limpio);
         setPostulacionIdInput(limpio);
-        onPostulacionSeleccionada?.(limpio);
+        onPostulacionSeleccionada?.(limpio, codigoConocido);
 
         if (asigRes.status === "fulfilled") {
+          const actualizado = guardarPostulacionEnHistorialSupervision(limpio, codigoConocido);
+          setHistorialCompartido(actualizado);
           registrarPostulacionReciente(
             limpio,
             asignacionesCargadas.asignaciones.length,
             excepcionCargada !== null,
+            codigoConocido,
           );
         }
       } finally {
         setConsultandoPostulacion(false);
       }
     },
-    [onPostulacionSeleccionada, registrarPostulacionReciente],
+    [codigosPorPostulacion, onPostulacionSeleccionada, registrarPostulacionReciente],
   );
 
   // Sincroniza si se acaba de autorizar la excepción para esta misma postulación
@@ -232,7 +327,9 @@ export function AsignarEvaluadoresPanel({
 
     const postTrim = postulacionIdInput.trim();
     if (!esGuidValido(postTrim)) {
-      setErrorValidacionAsignar("Ingresa un UUID válido de Postulación en estado EN_EVALUACION.");
+      setErrorValidacionAsignar(
+        "Elige una postulación en estado En evaluación o ingresa una referencia válida.",
+      );
       return;
     }
 
@@ -251,7 +348,9 @@ export function AsignarEvaluadoresPanel({
     } else {
       const cantidadNum = Number(cantidadEvaluadores);
       if (!Number.isInteger(cantidadNum) || cantidadNum < 1) {
-        setErrorValidacionAsignar("La cantidad de evaluadores debe ser un número entero mayor o igual a 1.");
+        setErrorValidacionAsignar(
+          "La cantidad de evaluadores debe ser un número entero mayor o igual a 1.",
+        );
         return;
       }
     }
@@ -274,12 +373,15 @@ export function AsignarEvaluadoresPanel({
             };
 
       const resultado = await asignarEvaluadoresPostulacion(payload);
+      const etiquetaPost = resolverEtiquetaPostulacion(postTrim);
+      const codigoConocido = codigosPorPostulacion[postTrim.toLowerCase()];
+      setHistorialCompartido(guardarPostulacionEnHistorialSupervision(postTrim, codigoConocido));
       setMensajeExito(
-        `Se asignaron ${resultado.asignaciones.length} evaluador(es) correctamente a la postulación ${truncarGuid(postTrim)}.`,
+        `Se asignaron ${resultado.asignaciones.length} evaluador(es) correctamente a la postulación ${etiquetaPost}.`,
       );
       setEvaluadoresSeleccionados([]);
       onAsignacionExitosa();
-      await consultarPostulacion(postTrim, false);
+      await consultarPostulacion(postTrim, false, codigoConocido);
     } catch (err) {
       setErrorAsignar(err);
     } finally {
@@ -294,13 +396,13 @@ export function AsignarEvaluadoresPanel({
       <div className="flex flex-col gap-2 border-b border-[#F1F5F9] pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <span className="text-[11px] font-bold uppercase tracking-wider text-[#EA580C]">
-            RF-06 · HU 6.2
+            {EYEBROW_EVALUACION_COMITE}
           </span>
           <h3 className="font-display text-lg font-bold text-[#0F172A]">
             Asignación de Evaluadores a Postulaciones
           </h3>
           <p className="text-xs text-[#64748B]">
-            Consulta una postulación en estado <code>EN_EVALUACION</code> por su UUID y asigna
+            Consulta una postulación en estado <strong>En evaluación</strong> por su código y asigna
             evaluadores en modo manual o automático balanceado por carga.
           </p>
         </div>
@@ -316,22 +418,27 @@ export function AsignarEvaluadoresPanel({
       <div className="mt-4 space-y-3">
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
           <div className="flex-1">
-            <label
-              htmlFor="asignacion-postulacion-id"
-              className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
-            >
-              Identificador de Postulación (UUID) <span className="text-[#EF4444]">*</span>
-            </label>
-            <input
+            <SelectorPostulacion
               id="asignacion-postulacion-id"
-              type="text"
-              value={postulacionIdInput}
-              onChange={(e) => {
-                setPostulacionIdInput(e.target.value);
+              valorId={postulacionIdInput}
+              convocatoriaId={comite.convocatoriaId}
+              obligatorio
+              deshabilitado={consultandoPostulacion || asignando}
+              historialReciente={historialCompartido}
+              etiqueta="Postulación"
+              placeholder="Busca por código de postulación en evaluación..."
+              onCambiar={(nuevoId, postulacion) => {
+                setPostulacionIdInput(nuevoId);
                 setErrorValidacionConsulta(null);
+                setErrorValidacionAsignar(null);
+                if (postulacion) {
+                  setCodigosPorPostulacion((prev) => ({
+                    ...prev,
+                    [postulacion.id.toLowerCase()]: postulacion.codigoPostulacion,
+                  }));
+                  void consultarPostulacion(postulacion.id, true, postulacion.codigoPostulacion);
+                }
               }}
-              placeholder="UUID de la postulación en estado EN_EVALUACION"
-              className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 font-mono text-xs text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none"
             />
           </div>
 
@@ -354,20 +461,24 @@ export function AsignarEvaluadoresPanel({
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#64748B]">
               <History className="h-3.5 w-3.5 text-[#F97316]" />
-              Recientes:
+              Consultadas en esta sesión:
             </span>
             {historialPostulaciones.map((item) => (
               <button
                 key={item.postulacionId}
                 type="button"
-                onClick={() => void consultarPostulacion(item.postulacionId)}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition-colors ${
+                onClick={() =>
+                  void consultarPostulacion(item.postulacionId, true, item.codigoPostulacion)
+                }
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] transition-colors ${
                   postulacionConsultadaId === item.postulacionId
                     ? "border-[#FED7AA] bg-[#FFF7ED] font-semibold text-[#EA580C]"
                     : "border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-white"
                 }`}
               >
-                <span>{truncarGuid(item.postulacionId)}</span>
+                <span className="font-mono">
+                  {item.codigoPostulacion || truncarGuid(item.postulacionId)}
+                </span>
                 <span className="font-sans text-[10px] text-[#64748B]">
                   ({item.cantidadAsignaciones} asig.{item.tieneExcepcion ? " · Exc. 1" : ""})
                 </span>
@@ -405,8 +516,11 @@ export function AsignarEvaluadoresPanel({
                 <strong>Justificación:</strong> {excepcion.justificacion}
               </p>
               <p className="mt-1 text-[11px] text-[#3B82F6]">
-                Autorizada por <code>{truncarGuid(excepcion.usuarioAutorizadorId)}</code> el{" "}
-                {formatearFechaHora(excepcion.fechaAutorizacion)}
+                Autorizada por{" "}
+                <span className="font-semibold">
+                  {resolverEtiquetaPersona(excepcion.usuarioAutorizadorId).texto}
+                </span>{" "}
+                el {formatearFechaHora(excepcion.fechaAutorizacion)}
               </p>
             </div>
           ) : (
@@ -414,8 +528,10 @@ export function AsignarEvaluadoresPanel({
               <Users className="h-4 w-4 shrink-0 text-[#64748B]" />
               <span>
                 Sin Excepción de Evaluador Único registrada para{" "}
-                <code className="font-mono">{truncarGuid(postulacionConsultadaId)}</code> — se
-                requieren al menos <strong>2 evaluadores</strong> vigentes.
+                <strong className="text-[#0F172A]">
+                  {resolverEtiquetaPostulacion(postulacionConsultadaId)}
+                </strong>{" "}
+                — se requieren al menos <strong>2 evaluadores</strong> vigentes.
               </span>
             </div>
           )}
@@ -428,7 +544,7 @@ export function AsignarEvaluadoresPanel({
                 Asignaciones de la Postulación ({asignaciones?.asignaciones.length ?? 0})
               </span>
               <span className="font-mono text-[11px] text-[#64748B]">
-                {truncarGuid(postulacionConsultadaId)}
+                {resolverEtiquetaPostulacion(postulacionConsultadaId)}
               </span>
             </div>
 
@@ -444,7 +560,7 @@ export function AsignarEvaluadoresPanel({
                 <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-xs">
                   <thead className="bg-[#F8FAFC] text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
                     <tr>
-                      <th className="px-4 py-2.5">Evaluador (UUID)</th>
+                      <th className="px-4 py-2.5">Evaluador</th>
                       <th className="px-4 py-2.5">Estado</th>
                       <th className="px-4 py-2.5">Asignada</th>
                       <th className="px-4 py-2.5">Plazo Límite</th>
@@ -453,11 +569,18 @@ export function AsignarEvaluadoresPanel({
                   <tbody className="divide-y divide-[#F1F5F9]">
                     {asignaciones.asignaciones.map((asig) => {
                       const est = badgeEstadoAsignacion(asig.estado);
+                      const persona = resolverEtiquetaPersona(asig.usuarioEvaluadorId);
                       return (
                         <tr key={asig.id}>
-                          <td className="px-4 py-2.5 font-mono text-[#0F172A]">
+                          <td className="px-4 py-2.5 text-[#0F172A]">
                             <span className="inline-flex items-center gap-1.5">
-                              {truncarGuid(asig.usuarioEvaluadorId)}
+                              <span
+                                className={
+                                  persona.esNombre ? "font-semibold" : "font-mono text-xs"
+                                }
+                              >
+                                {persona.texto}
+                              </span>
                               {usuarioActualId === asig.usuarioEvaluadorId && (
                                 <Badge variant="primary">Tú</Badge>
                               )}
@@ -465,7 +588,8 @@ export function AsignarEvaluadoresPanel({
                                 type="button"
                                 onClick={() => copiar(asig.usuarioEvaluadorId)}
                                 className="text-[#94A3B8] hover:text-[#EA580C]"
-                                title="Copiar UUID completo"
+                                title="Copiar referencia completa"
+                                aria-label="Copiar referencia completa"
                               >
                                 {copiadoId === asig.usuarioEvaluadorId ? (
                                   <Check className="h-3.5 w-3.5 text-[#10B981]" />
@@ -549,11 +673,31 @@ export function AsignarEvaluadoresPanel({
         <ProblemAlert error={errorAsignar} onDismiss={() => setErrorAsignar(null)} />
 
         {modoAsignacion === "manual" ? (
-          <div>
-            <p className="mb-2 text-xs font-semibold text-[#0F172A]">
-              Miembros activos del comité ({evaluadoresSeleccionados.length} seleccionados · mínimo
-              recomendado: {minimoEsperado})
-            </p>
+          <div className="space-y-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs font-semibold text-[#0F172A]">
+                Miembros activos del comité ({evaluadoresSeleccionados.length} seleccionados ·
+                mínimo recomendado: {minimoEsperado})
+              </p>
+              {miembrosActivos.length > 0 && (
+                <ComboboxBuscable
+                  opciones={opcionesMiembrosActivos}
+                  valor={busquedaMiembroValor}
+                  onSeleccionar={(nuevoId) => {
+                    if (nuevoId) {
+                      alternarEvaluador(nuevoId);
+                    }
+                    setBusquedaMiembroValor("");
+                  }}
+                  placeholder="Buscar miembro activo por nombre..."
+                  ariaLabel="Buscar miembro activo del comité para seleccionar"
+                  textoSinResultados="Sin miembros activos coincidentes"
+                  tamano="sm"
+                  className="w-full sm:w-72"
+                />
+              )}
+            </div>
+
             {miembrosActivos.length === 0 ? (
               <p className="rounded-lg border border-dashed border-[#CBD5E1] bg-white p-3 text-xs text-[#64748B]">
                 No hay miembros activos en el comité. Agrega evaluadores antes de asignar.
@@ -563,6 +707,7 @@ export function AsignarEvaluadoresPanel({
                 {miembrosActivos.map((miembro) => {
                   const marcado = evaluadoresSeleccionados.includes(miembro.usuarioEvaluadorId);
                   const abierta = cargaPorUsuario.get(miembro.usuarioEvaluadorId) ?? 0;
+                  const persona = resolverEtiquetaPersona(miembro.usuarioEvaluadorId);
                   return (
                     <label
                       key={miembro.id}
@@ -580,13 +725,17 @@ export function AsignarEvaluadoresPanel({
                           className="accent-[#F97316]"
                         />
                         <div className="min-w-0">
-                          <p className="truncate font-mono font-semibold text-[#0F172A]">
-                            {truncarGuid(miembro.usuarioEvaluadorId)}
+                          <p
+                            className={`truncate font-semibold text-[#0F172A] ${
+                              persona.esNombre ? "" : "font-mono"
+                            }`}
+                          >
+                            {persona.texto}
                             {usuarioActualId === miembro.usuarioEvaluadorId && " (Tú)"}
                           </p>
                           <p className="text-[11px] text-[#64748B]">
                             {miembro.rol === "JEFATURA" ? "Jefatura" : "Evaluador"} ·{" "}
-                            {miembro.tipo === "INTERNO" ? "Interno" : "Externo"}
+                            {etiquetaTipoMiembro(miembro.tipo)}
                           </p>
                         </div>
                       </div>

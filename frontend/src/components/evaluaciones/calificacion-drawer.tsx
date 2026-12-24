@@ -13,6 +13,10 @@ import {
   Users,
 } from "lucide-react";
 import { esAsignacionHabilitadaParaDeclararConflicto } from "@/components/conflictos-interes/conflictos-utils";
+import {
+  etiquetaEstadoRubrica,
+  EYEBROW_EVALUACION_COMITE,
+} from "@/components/evaluacion/etiquetas-dominio";
 import { ConfirmarEnvioModal } from "@/components/evaluaciones/confirmar-envio-modal";
 import {
   LONGITUD_MAXIMA_COMENTARIO_CRITERIO,
@@ -375,11 +379,11 @@ export function CalificacionDrawer({
             onClose();
           }
         }}
-        eyebrow="Evaluación Ciega · Calificación por Criterios"
+        eyebrow={EYEBROW_EVALUACION_COMITE}
         title={rubrica ? rubrica.nombre : "Panel de Calificación"}
         subtitle={
           objetivo
-            ? `Identificador de postulación: ${truncarGuid(objetivo.postulacionId)}${
+            ? `Referencia de la postulación: ${truncarGuid(objetivo.postulacionId)}${
                 etiquetaConvocatoria ? ` · ${etiquetaConvocatoria}` : ""
               }`
             : undefined
@@ -576,8 +580,9 @@ export function CalificacionDrawer({
                   <div className="flex items-start gap-2.5 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-3.5 py-3 text-xs text-[#92400E]">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
                     <span>
-                      La Rúbrica de Evaluación aún se encuentra en estado <strong>Borrador</strong>.
-                      Debe publicarse antes de aceptar calificaciones.
+                      La Rúbrica de Evaluación aún se encuentra en estado{" "}
+                      <strong>{etiquetaEstadoRubrica(rubrica.estado)}</strong>. Debe publicarse
+                      antes de aceptar calificaciones.
                     </span>
                   </div>
                 )}

@@ -16,6 +16,7 @@ const BASE = "api/v1/postulaciones";
 
 export function listarPostulacionesEquipo(
   filtros: FiltrosListadoPostulaciones = {},
+  signal?: AbortSignal,
 ): Promise<ListaPaginadaPostulacionesDto> {
   return apiGet<ListaPaginadaPostulacionesDto>("postulaciones", BASE, {
     query: {
@@ -25,6 +26,7 @@ export function listarPostulacionesEquipo(
       pagina: filtros.pagina ?? 1,
       tamanioPagina: filtros.tamanioPagina ?? 10,
     },
+    signal,
   });
 }
 

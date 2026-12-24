@@ -1,3 +1,7 @@
+import {
+  etiquetaEstadoAsignacion,
+  etiquetaEstadoEvaluacion,
+} from "@/components/evaluacion/etiquetas-dominio";
 import type { BadgeVariant } from "@/components/ui/badge";
 import type {
   CriterioEvaluacionDto,
@@ -29,30 +33,32 @@ export interface BadgeEstadoInfo {
 }
 
 export function badgeEstadoAsignacion(estado: string): BadgeEstadoInfo {
+  const label = etiquetaEstadoAsignacion(estado);
   switch (estado) {
     case "PENDIENTE":
-      return { variant: "warning", label: "Pendiente" };
+      return { variant: "warning", label };
     case "EN_PROGRESO":
-      return { variant: "info", label: "En progreso" };
+      return { variant: "info", label };
     case "COMPLETADA":
-      return { variant: "success", label: "Completada" };
+      return { variant: "success", label };
     case "REASIGNADA_POR_CONFLICTO":
-      return { variant: "danger", label: "Reasignada por conflicto" };
+      return { variant: "danger", label };
     default:
-      return { variant: "neutral", label: estado };
+      return { variant: "neutral", label };
   }
 }
 
 export function badgeEstadoEvaluacion(estado: string): BadgeEstadoInfo {
+  const label = etiquetaEstadoEvaluacion(estado);
   switch (estado) {
     case "BORRADOR":
-      return { variant: "warning", label: "Borrador" };
+      return { variant: "warning", label };
     case "ENVIADA_DEFINITIVA":
-      return { variant: "success", label: "Enviada definitiva" };
+      return { variant: "success", label };
     case "INVALIDADA_POR_CONFLICTO":
-      return { variant: "danger", label: "Invalidada por conflicto" };
+      return { variant: "danger", label };
     default:
-      return { variant: "neutral", label: estado };
+      return { variant: "neutral", label };
   }
 }
 
@@ -237,6 +243,7 @@ export function clasificarErrorCoevaluadores(error: unknown): EstadoConsultaCoev
 export interface HistorialSupervisionItem {
   postulacionId: string;
   consultadoEn: string;
+  codigoPostulacion?: string;
 }
 
 export function leerHistorialSupervision(): HistorialSupervisionItem[] {
@@ -255,6 +262,7 @@ export function leerHistorialSupervision(): HistorialSupervisionItem[] {
     }
 
     const validos: HistorialSupervisionItem[] = [];
+    const vistos = new Set<string>();
     for (const item of parsed) {
       if (
         typeof item === "object" &&
@@ -263,12 +271,33 @@ export function leerHistorialSupervision(): HistorialSupervisionItem[] {
         "consultadoEn" in item &&
         typeof item.postulacionId === "string" &&
         typeof item.consultadoEn === "string" &&
+        item.consultadoEn.trim().length > 0 &&
         esGuidValido(item.postulacionId)
       ) {
-        validos.push({
-          postulacionId: item.postulacionId.trim(),
-          consultadoEn: item.consultadoEn,
-        });
+        const postulacionId = item.postulacionId.trim();
+        const clave = postulacionId.toLowerCase();
+        if (vistos.has(clave)) {
+          continue;
+        }
+        vistos.add(clave);
+
+        const codigoBruto =
+          "codigoPostulacion" in item && typeof item.codigoPostulacion === "string"
+            ? item.codigoPostulacion.trim()
+            : "";
+
+        validos.push(
+          codigoBruto
+            ? {
+                postulacionId,
+                consultadoEn: item.consultadoEn,
+                codigoPostulacion: codigoBruto,
+              }
+            : {
+                postulacionId,
+                consultadoEn: item.consultadoEn,
+              },
+        );
       }
     }
 
@@ -280,19 +309,32 @@ export function leerHistorialSupervision(): HistorialSupervisionItem[] {
 
 export function guardarPostulacionEnHistorialSupervision(
   postulacionId: string,
+  codigoPostulacion?: string,
 ): HistorialSupervisionItem[] {
   const limpio = postulacionId.trim();
   if (!esGuidValido(limpio)) {
     return leerHistorialSupervision();
   }
 
-  const actuales = leerHistorialSupervision().filter(
+  const previos = leerHistorialSupervision();
+  const existente = previos.find(
+    (item) => item.postulacionId.toLowerCase() === limpio.toLowerCase(),
+  );
+  const actuales = previos.filter(
     (item) => item.postulacionId.toLowerCase() !== limpio.toLowerCase(),
   );
-  const nuevo: HistorialSupervisionItem = {
-    postulacionId: limpio,
-    consultadoEn: new Date().toISOString(),
-  };
+
+  const codigoLimpio = codigoPostulacion?.trim() || existente?.codigoPostulacion?.trim() || "";
+  const nuevo: HistorialSupervisionItem = codigoLimpio
+    ? {
+        postulacionId: limpio,
+        consultadoEn: new Date().toISOString(),
+        codigoPostulacion: codigoLimpio,
+      }
+    : {
+        postulacionId: limpio,
+        consultadoEn: new Date().toISOString(),
+      };
   const actualizado = [nuevo, ...actuales].slice(0, MAX_HISTORIAL_SUPERVISION);
 
   if (typeof window !== "undefined") {
