@@ -252,12 +252,22 @@ const TITULOS_LEGIBLES_POR_CODIGO: Record<string, string> = {
   MOTIVO_EXTENSION_PERIODO_REQUERIDO: "Motivo de extensión obligatorio",
   CONFIRMACION_ACTIVACION_PERIODO_REQUERIDA: "Confirmación explícita obligatoria",
   TRANSICION_PERIODO_INVALIDA: "Cambio de estado del periodo no permitido",
+  CONSULTA_CERRADA: "Consulta cerrada",
+  CONSULTA_NO_ENCONTRADA: "Consulta no encontrada",
+  ACCESO_CONSULTA_DENEGADO: "Sin acceso a esta consulta",
+  MENSAJE_CONSULTA_INVALIDO: "Revisa el mensaje ingresado",
+  REFERENCIA_CONSULTA_NO_ENCONTRADA: "Expediente relacionado no encontrado",
+  SERVICIO_REFERENCIAS_NO_DISPONIBLE: "No pudimos validar el expediente",
   DEPENDENCIA_NO_DISPONIBLE: "Servicio temporalmente no disponible",
   CONFLICTO_UNICIDAD: "Registro duplicado",
   NO_AUTENTICADO: "Sesión no autenticada",
 };
 
 const IDENTIFICADORES_TECNICOS_LEGIBLES: Record<string, string> = {
+  ABIERTA: "Abierta",
+  RESPONDIDA: "Respondida",
+  POSTULACION: "Postulación",
+  BECA: "Beca",
   NO_ELEGIBLE: "No elegible",
   DOCUMENTACION_NO_SUBSANADA: "documentación no subsanada",
   REGLA_ELEGIBILIDAD: "requisitos de elegibilidad no cumplidos",
@@ -323,6 +333,9 @@ export function humanizarErrorServidor(
       .replace(/\b(?:en|de)\s+Keycloak\b/gi, "")
       .replace(/\bKeycloak\b/gi, "el sistema de autenticación")
       .replace(/\bTOTP\b/gi, "verificación en dos pasos")
+      .replace(/\bSignalR\b/gi, "mensajería en tiempo real")
+      .replace(/\bWebSockets?\b/gi, "conexión en tiempo real")
+      .replace(/\bHubException\b/gi, "")
       .replace(ENUM_TECNICO_REGEX, (token) => {
         const traduccion = IDENTIFICADORES_TECNICOS_LEGIBLES[token];
         if (traduccion) {
