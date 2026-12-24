@@ -1,4 +1,4 @@
-namespace Ascenso.Programas.Infrastructure.Integraciones;
+namespace Ascenso.Programas.Infrastructure.Adapters.Integraciones;
 
 /// <summary>
 /// Configuración del contrato interno de periodos académicos de MS-PLT.

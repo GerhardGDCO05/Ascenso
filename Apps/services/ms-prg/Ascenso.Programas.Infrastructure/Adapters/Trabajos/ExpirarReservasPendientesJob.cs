@@ -1,7 +1,7 @@
 using Ascenso.Programas.Application.Programas.Comandos.ExpirarReservasPendientes;
 using Hangfire;
 
-namespace Ascenso.Programas.Infrastructure.Trabajos;
+namespace Ascenso.Programas.Infrastructure.Adapters.Trabajos;
 
 /// <summary>
 /// Trabajo recurrente de Hangfire que libera reservas pendientes cuyo TTL expiró.

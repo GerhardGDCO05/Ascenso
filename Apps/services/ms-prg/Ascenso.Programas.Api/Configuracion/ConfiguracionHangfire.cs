@@ -1,4 +1,4 @@
-using Ascenso.Programas.Infrastructure.Trabajos;
+using Ascenso.Programas.Infrastructure.Adapters.Trabajos;
 using Hangfire;
 using Hangfire.PostgreSql;
 

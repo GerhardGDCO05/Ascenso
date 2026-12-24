@@ -1,7 +1,7 @@
 using Ascenso.Programas.Application.Convocatorias.Comandos.CerrarConvocatoriasVencidas;
 using Hangfire;
 
-namespace Ascenso.Programas.Infrastructure.Trabajos;
+namespace Ascenso.Programas.Infrastructure.Adapters.Trabajos;
 
 /// <summary>
 /// Trabajo recurrente de Hangfire que cierra las convocatorias publicadas vencidas.

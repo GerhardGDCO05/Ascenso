@@ -1,7 +1,7 @@
 using Ascenso.Programas.Application.Auditoria.Abstracciones;
 using Microsoft.Extensions.Logging;
 
-namespace Ascenso.Programas.Infrastructure.Mensajeria;
+namespace Ascenso.Programas.Infrastructure.Adapters.Mensajeria;
 
 /// <summary>
 /// Adaptador de logging para diagnósticos de publicación hacia MS-AUD.

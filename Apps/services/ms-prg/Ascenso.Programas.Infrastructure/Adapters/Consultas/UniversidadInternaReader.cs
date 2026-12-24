@@ -4,7 +4,7 @@ using Ascenso.Programas.Domain.Universidades.Agregados;
 using Ascenso.Programas.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
-namespace Ascenso.Programas.Infrastructure.Consultas;
+namespace Ascenso.Programas.Infrastructure.Adapters.Consultas;
 
 /// <summary>
 /// Lector EF Core optimizado (<c>AsNoTracking</c>) para los contratos internos de universidades aliadas.

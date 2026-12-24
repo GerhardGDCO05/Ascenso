@@ -8,7 +8,7 @@ using Ascenso.Programas.Domain.Programas.Agregados;
 using Ascenso.Programas.Domain.Programas.ObjetosValor;
 using Ascenso.Programas.Domain.Universidades.Agregados;
 using Ascenso.Programas.Domain.Universidades.ObjetosValor;
-using Ascenso.Programas.Infrastructure.Consultas;
+using Ascenso.Programas.Infrastructure.Adapters.Consultas;
 using Ascenso.Programas.Infrastructure.Persistence;
 using Ascenso.Programas.Infrastructure.Persistence.Repositorios;
 using FluentAssertions;

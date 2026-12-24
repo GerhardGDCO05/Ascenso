@@ -1,4 +1,4 @@
-namespace Ascenso.Programas.Infrastructure.Mensajeria;
+namespace Ascenso.Programas.Infrastructure.Adapters.Mensajeria;
 
 public sealed class OpcionesMensajeriaProgramas
 {
