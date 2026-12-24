@@ -95,7 +95,10 @@ public sealed class EmitirOfertaBecaHandler
         }
 
         ValidarRespuestaAdjudicabilidad(adjudicacion, command.PostulacionId);
-        await ValidarPeriodoActualAsync(adjudicacion, cancellationToken);
+        var codigoPeriodo = await ObtenerCodigoPeriodoActualAsync(
+            adjudicacion.PeriodoAcademicoId,
+            cancellationToken);
+        adjudicacion = adjudicacion with { PeriodoCodigo = codigoPeriodo };
 
         var condiciones = await ObtenerCondicionesAsync(adjudicacion, cancellationToken);
 
@@ -260,8 +263,8 @@ public sealed class EmitirOfertaBecaHandler
         }
     }
 
-    private async Task ValidarPeriodoActualAsync(
-        ResultadoAdjudicabilidad adjudicacion,
+    private async Task<string> ObtenerCodigoPeriodoActualAsync(
+        Guid periodoAcademicoId,
         CancellationToken cancellationToken)
     {
         ResultadoPeriodoAcademico periodoActual;
@@ -277,17 +280,16 @@ public sealed class EmitirOfertaBecaHandler
             throw new DependenciaNoDisponibleException("MS-PLT", excepcion);
         }
 
-        if (periodoActual.PeriodoAcademicoId != adjudicacion.PeriodoAcademicoId
-            || !string.Equals(
-                periodoActual.Codigo,
-                adjudicacion.PeriodoCodigo,
-                StringComparison.Ordinal))
+        if (periodoActual.PeriodoAcademicoId != periodoAcademicoId
+            || string.IsNullOrWhiteSpace(periodoActual.Codigo))
         {
             throw new DependenciaNoDisponibleException(
                 "MS-PLT",
                 new InvalidOperationException(
-                    "El periodo actual no coincide con el periodo de la postulación adjudicable."));
+                    "El periodo actual no coincide con el periodo de la postulación adjudicable o no tiene código."));
         }
+
+        return periodoActual.Codigo;
     }
 
     private async Task<ResultadoReservaPresupuesto> ReservarAsync(
@@ -666,7 +668,6 @@ public sealed class EmitirOfertaBecaHandler
         if (adjudicacion.ProgramaBecaId is null
             || adjudicacion.ProgramaBecaId == Guid.Empty
             || adjudicacion.PeriodoAcademicoId == Guid.Empty
-            || string.IsNullOrWhiteSpace(adjudicacion.PeriodoCodigo)
             || adjudicacion.UniversidadAliadaId == Guid.Empty
             || adjudicacion.CarreraId == Guid.Empty
             || adjudicacion.PostulanteEstudianteId == Guid.Empty

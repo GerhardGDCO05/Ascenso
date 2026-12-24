@@ -225,19 +225,10 @@ public static class DependencyInjection
             OpcionesAlmacenamientoBorrador.ProveedorFirebase,
             StringComparison.OrdinalIgnoreCase))
         {
-            services.AddSingleton(_ =>
-            {
-                if (!string.IsNullOrWhiteSpace(opciones.Firebase.RutaCredenciales))
-                {
-                    var credencial = CredentialFactory
-                        .FromFile<ServiceAccountCredential>(opciones.Firebase.RutaCredenciales)
-                        .ToGoogleCredential();
+            ArgumentException.ThrowIfNullOrWhiteSpace(opciones.Firebase.Bucket);
+            ValidarConfiguracionEmulador(opciones.Firebase);
 
-                    return StorageClient.Create(credencial);
-                }
-
-                return StorageClient.Create();
-            });
+            services.AddSingleton(_ => CrearClienteStorage(opciones.Firebase));
 
             services.AddSingleton<IAlmacenObjetosFirebaseBorrador, AlmacenObjetosGoogleCloudStorageBorrador>();
             services.AddSingleton<IAlmacenamientoArchivosBorrador, AlmacenamientoFirebaseArchivosBorrador>();
@@ -245,6 +236,52 @@ public static class DependencyInjection
         else
         {
             services.AddSingleton<IAlmacenamientoArchivosBorrador, AlmacenamientoLocalArchivosBorrador>();
+        }
+    }
+
+    private static StorageClient CrearClienteStorage(
+        OpcionesAlmacenamientoFirebaseBorrador opciones)
+    {
+        if (opciones.EmulatorHost is not null)
+        {
+            return new StorageClientBuilder
+            {
+                BaseUri = FirebaseStorageEmuladorBorrador.CrearBaseUri(opciones.EmulatorHost).AbsoluteUri,
+                UnauthenticatedAccess = true
+            }.Build();
+        }
+
+        if (!string.IsNullOrWhiteSpace(opciones.RutaCredenciales))
+        {
+            var credencial = CredentialFactory
+                .FromFile<ServiceAccountCredential>(opciones.RutaCredenciales)
+                .ToGoogleCredential();
+
+            return StorageClient.Create(credencial);
+        }
+
+        return StorageClient.Create();
+    }
+
+    private static void ValidarConfiguracionEmulador(
+        OpcionesAlmacenamientoFirebaseBorrador opciones)
+    {
+        if (opciones.EmulatorHost is null)
+        {
+            if (opciones.EmulatorPublicHost is not null)
+            {
+                throw new InvalidOperationException(
+                    "El host público del emulador requiere configurar también el host del emulador.");
+            }
+
+            return;
+        }
+
+        _ = FirebaseStorageEmuladorBorrador.CrearBaseUri(opciones.EmulatorHost);
+
+        if (opciones.EmulatorPublicHost is not null)
+        {
+            _ = FirebaseStorageEmuladorBorrador.CrearBaseUri(opciones.EmulatorPublicHost);
         }
     }
 

@@ -60,7 +60,6 @@ Respuesta `200` esperada:
   "adjudicable": true,
   "programaBecaId": "uuid",
   "periodoAcademicoId": "uuid",
-  "periodoCodigo": "2026-1",
   "universidadAliadaId": "uuid",
   "carreraId": "uuid",
   "postulanteEstudianteId": "uuid",
@@ -72,7 +71,13 @@ Respuesta `200` esperada:
 ```
 
 `nombreEstudiante` y `numeroDocumentoEstudiante` se usan para generar la carta;
-no deben incluirse en eventos ni logs. Respuestas y errores relevantes:
+no deben incluirse en eventos ni logs.
+MS-BEC obtiene el código oficial del periodo desde `MS-PLT`, compara el
+`periodoAcademicoId` devuelto por `MS-POS` con el periodo actual y usa el
+`codigo` de MS-PLT para generar la carta y la plantilla de compromiso.
+`periodoCodigo` no forma parte de la respuesta requerida a MS-POS.
+
+Respuestas y errores relevantes:
 
 | Respuesta de MS-POS | Tratamiento en MS-BEC |
 | :--- | :--- |
@@ -209,10 +214,11 @@ Respuesta `200` esperada:
 
 La respuesta debe identificar un periodo activo y actual. MS-BEC responde
 `503 DEPENDENCIA_NO_DISPONIBLE` si la respuesta falta, es inválida, el
-proveedor no está disponible o el identificador/código no coincide con los
-de la postulación adjudicable o del periodo vigente de la beca, según la
-operación. Los reportes académicos conservan el periodo informado y su fecha
-límite oficial, aunque el periodo actual ya haya cambiado.
+proveedor no está disponible o el identificador no coincide con el periodo de
+la postulación adjudicable o del periodo vigente de la beca, según la
+operación. En la emisión de ofertas, el código de este endpoint es la fuente
+oficial usada en los documentos. Los reportes académicos conservan el periodo
+informado y su fecha límite oficial, aunque el periodo actual ya haya cambiado.
 
 La URL base se configura en `Clientes.Plataforma.BaseUrl` y debe apuntar a
 MS-PLT; no debe asumirse que coincide con la autoridad de Keycloak. La URL

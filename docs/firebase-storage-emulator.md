@@ -114,5 +114,29 @@ Para ejecutar la API en Compose, configura en `.env` `STORAGE_PROVIDER=Firebase`
 
 El enlace de lectura del emulador no está firmado. En desarrollo, la lectura directa queda sujeta a las reglas locales cargadas en el emulador; la regla de lectura permisiva de esta guía es solo para datos locales. El bucket cloud mantiene sus reglas y URLs firmadas, sin cambios.
 
+## MS-POS: ejecutar y comprobar documentos de postulación
+
+MS-POS también conserva `Local` como predeterminado. Para probar documentos de borrador contra el emulador desde un proceso ejecutado en el host, configura estas variables al iniciar la API:
+
+```bash
+Almacenamiento__Proveedor=Firebase \
+Almacenamiento__Firebase__Bucket=ascenso-dev-6def3.firebasestorage.app \
+Almacenamiento__Firebase__EmulatorHost=127.0.0.1:9199 \
+Almacenamiento__Firebase__EmulatorPublicHost=127.0.0.1:9199 \
+dotnet run --no-restore --project Apps/services/ms-postulaciones/Ascenso.Postulaciones.Api
+```
+
+No se necesitan credenciales cloud cuando `EmulatorHost` está configurado. Para ejecutar la prueba de integración opcional de MS-POS:
+
+```bash
+FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9199 \
+FIREBASE_STORAGE_EMULATOR_PUBLIC_HOST=127.0.0.1:9199 \
+FIREBASE_STORAGE_BUCKET=ascenso-dev-6def3.firebasestorage.app \
+dotnet test Apps/services/ms-postulaciones/tests/Ascenso.Postulaciones.IntegrationTests \
+  --filter FullyQualifiedName~FirebaseStorageEmulatorTests
+```
+
+Al igual que en MS-BEC, la previsualización usa una URL directa del emulador, no una URL firmada; la lectura depende de las reglas locales y no debe usarse con documentos reales.
+
 ## Para cambiar a Firebase Cloud (producción / demo con Blaze)
 Eliminar o comentar `NEXT_PUBLIC_FIREBASE_STORAGE_EMULATOR_HOST` en `frontend/.env.local` y reiniciar Next.js. No requiere cambios de código.

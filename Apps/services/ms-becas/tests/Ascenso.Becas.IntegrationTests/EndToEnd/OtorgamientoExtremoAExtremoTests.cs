@@ -341,7 +341,6 @@ public sealed class OtorgamientoExtremoAExtremoTests
                     adjudicable = true,
                     programaBecaId = escenario.ProgramaId,
                     periodoAcademicoId = escenario.PeriodoId,
-                    periodoCodigo = "2026-1",
                     universidadAliadaId = escenario.UniversidadId,
                     carreraId = escenario.CarreraId,
                     postulanteEstudianteId = escenario.EstudianteId,

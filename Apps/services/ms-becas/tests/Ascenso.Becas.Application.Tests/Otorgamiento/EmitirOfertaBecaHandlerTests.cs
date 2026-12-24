@@ -356,6 +356,22 @@ public sealed class EmitirOfertaBecaHandlerTests
     }
 
     [Fact]
+    public async Task Debe_UsarCodigoDelPeriodoActualDeMS_PLT_Cuando_MS_POSNoLoIncluye()
+    {
+        var escenario = new EscenarioOtorgamiento();
+        escenario.Postulaciones.Resultado = escenario.Postulaciones.Resultado! with
+        {
+            PeriodoCodigo = string.Empty
+        };
+
+        await escenario.CrearEmitir().HandleAsync(
+            new EmitirOfertaBecaCommand(escenario.PostulacionId));
+
+        escenario.Generador.Datos!.PeriodoCodigo.Should().Be("2026-2");
+        escenario.Periodos.Llamadas.Should().Be(1);
+    }
+
+    [Fact]
     public async Task Debe_FallarCerrado_Cuando_MS_PRGNoDevuelveLasCondicionesDelPrograma()
     {
         var escenario = new EscenarioOtorgamiento();

@@ -126,6 +126,7 @@ public sealed class AlmacenamientoFirebaseArchivosBorrador : IAlmacenamientoArch
     private readonly IAlmacenObjetosFirebaseBorrador _objetos;
     private readonly string _bucket;
     private readonly TimeProvider _timeProvider;
+    private readonly Uri? _hostPublicoEmulador;
 
     public AlmacenamientoFirebaseArchivosBorrador(
         IAlmacenObjetosFirebaseBorrador objetos,
@@ -143,6 +144,20 @@ public sealed class AlmacenamientoFirebaseArchivosBorrador : IAlmacenamientoArch
         }
 
         _bucket = opciones.Firebase.Bucket.Trim();
+
+        if (opciones.Firebase.EmulatorHost is null)
+        {
+            if (opciones.Firebase.EmulatorPublicHost is not null)
+            {
+                throw new InvalidOperationException(
+                    "El host público del emulador requiere configurar también el host del emulador.");
+            }
+        }
+        else
+        {
+            _hostPublicoEmulador = FirebaseStorageEmuladorBorrador.CrearBaseUri(
+                opciones.Firebase.EmulatorPublicHost ?? opciones.Firebase.EmulatorHost);
+        }
     }
 
     public async Task<ResultadoArchivoAlmacenado> SubirAsync(
@@ -185,6 +200,16 @@ public sealed class AlmacenamientoFirebaseArchivosBorrador : IAlmacenamientoArch
 
         var objeto = ExtraerNombreObjeto(rutaAlmacenamiento);
         var expiraEn = _timeProvider.GetUtcNow().Add(vigencia);
+
+        if (_hostPublicoEmulador is not null)
+        {
+            var urlEmulador = FirebaseStorageEmuladorBorrador.CrearUrlLectura(
+                _hostPublicoEmulador,
+                _bucket,
+                objeto);
+
+            return new UrlPrevisualizacionDocumento(urlEmulador, expiraEn);
+        }
 
         try
         {

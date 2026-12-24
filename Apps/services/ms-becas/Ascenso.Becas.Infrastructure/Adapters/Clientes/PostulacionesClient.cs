@@ -110,7 +110,6 @@ public sealed class PostulacionesClient : IPostulacionesClient
             resultado.ProgramaBecaId)
         {
             PeriodoAcademicoId = resultado.PeriodoAcademicoId,
-            PeriodoCodigo = resultado.PeriodoCodigo ?? string.Empty,
             UniversidadAliadaId = resultado.UniversidadAliadaId,
             CarreraId = resultado.CarreraId,
             PostulanteEstudianteId = resultado.PostulanteEstudianteId,
@@ -271,9 +270,6 @@ public sealed class PostulacionesClient : IPostulacionesClient
 
         [JsonPropertyName("periodoAcademicoId")]
         public Guid PeriodoAcademicoId { get; init; }
-
-        [JsonPropertyName("periodoCodigo")]
-        public string? PeriodoCodigo { get; init; }
 
         [JsonPropertyName("universidadAliadaId")]
         public Guid UniversidadAliadaId { get; init; }

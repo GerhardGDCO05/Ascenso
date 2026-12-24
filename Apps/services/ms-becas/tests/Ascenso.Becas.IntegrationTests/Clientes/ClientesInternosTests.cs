@@ -59,6 +59,7 @@ public sealed class ClientesInternosTests
         resultado.EstadoConfirmacionRanking.Should().Be("CONFIRMADO");
         resultado.PosicionRanking.Should().Be(1);
         resultado.MontoEstimadoBeca.Should().Be(2000m);
+        resultado.PeriodoCodigo.Should().BeEmpty();
 
         var peticion = servidor.LogEntries.Should().ContainSingle().Subject.RequestMessage!;
         peticion.Headers![CorrelacionConstantes.Encabezado]!.Single().Should().Be(Correlacion);
