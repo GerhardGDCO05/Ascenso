@@ -26,6 +26,12 @@ public interface IAlmacenObjetosFirebaseBorrador
         TimeSpan vigencia,
         CancellationToken cancellationToken);
 
+    Task<bool> DescargarAsync(
+        string bucket,
+        string objeto,
+        Stream destino,
+        CancellationToken cancellationToken);
+
     Task EliminarAsync(
         string bucket,
         string objeto,
@@ -88,6 +94,28 @@ public sealed class AlmacenObjetosGoogleCloudStorageBorrador : IAlmacenObjetosFi
             HttpMethod.Get,
             SigningVersion.V4,
             cancellationToken);
+
+    public async Task<bool> DescargarAsync(
+        string bucket,
+        string objeto,
+        Stream destino,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _cliente.DownloadObjectAsync(
+                bucket,
+                objeto,
+                destino,
+                options: null,
+                cancellationToken: cancellationToken);
+            return true;
+        }
+        catch (GoogleApiException ex) when (ex.HttpStatusCode == HttpStatusCode.NotFound)
+        {
+            return false;
+        }
+    }
 }
 
 /// <summary>
@@ -172,6 +200,38 @@ public sealed class AlmacenamientoFirebaseArchivosBorrador : IAlmacenamientoArch
         {
             throw new DependenciaNoDisponibleException(
                 "No fue posible generar la URL firmada de previsualización en Firebase Storage.");
+        }
+    }
+
+    public async Task<ResultadoLecturaArchivo?> AbrirLecturaAsync(
+        string rutaAlmacenamiento,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(rutaAlmacenamiento))
+        {
+            return null;
+        }
+
+        var objeto = ExtraerNombreObjeto(rutaAlmacenamiento);
+        var memoria = new MemoryStream();
+
+        try
+        {
+            var encontrado = await _objetos.DescargarAsync(_bucket, objeto, memoria, cancellationToken);
+            if (!encontrado)
+            {
+                await memoria.DisposeAsync();
+                return null;
+            }
+
+            memoria.Position = 0;
+            return new ResultadoLecturaArchivo(memoria, memoria.Length);
+        }
+        catch (Exception ex) when (ex is GoogleApiException or HttpRequestException)
+        {
+            await memoria.DisposeAsync();
+            throw new DependenciaNoDisponibleException(
+                "No fue posible leer el documento desde Firebase Storage.");
         }
     }
 

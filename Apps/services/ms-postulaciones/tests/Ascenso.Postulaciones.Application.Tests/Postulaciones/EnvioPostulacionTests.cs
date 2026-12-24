@@ -641,6 +641,11 @@ public sealed class EnvioPostulacionTests
             => Task.FromResult<IReadOnlyList<Postulacion>>(
                 Almacen.Where(p => p.PostulanteId == postulanteId).ToArray());
 
+        public Task<ResultadoListadoPostulacionesEquipo> ListarPaginadoEquipoAsync(
+            FiltroListadoPostulacionesEquipo filtro,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(new ResultadoListadoPostulacionesEquipo([], 0));
+
         public Task<IReadOnlyList<Postulacion>> ListarConSubsanacionVencidaAsync(
             DateTimeOffset ahoraUtc,
             CancellationToken cancellationToken = default)

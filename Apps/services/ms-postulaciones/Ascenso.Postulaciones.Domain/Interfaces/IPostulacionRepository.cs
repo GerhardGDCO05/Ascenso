@@ -1,3 +1,4 @@
+using Ascenso.Postulaciones.Domain.Interfaces.Contratos;
 using Ascenso.Postulaciones.Domain.Postulaciones.Agregados;
 
 namespace Ascenso.Postulaciones.Domain.Interfaces;
@@ -22,6 +23,10 @@ public interface IPostulacionRepository
 
     Task<IReadOnlyList<Postulacion>> ListarPorPostulanteAsync(
         Guid postulanteId,
+        CancellationToken cancellationToken = default);
+
+    Task<ResultadoListadoPostulacionesEquipo> ListarPaginadoEquipoAsync(
+        FiltroListadoPostulacionesEquipo filtro,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<Postulacion>> ListarConSubsanacionVencidaAsync(

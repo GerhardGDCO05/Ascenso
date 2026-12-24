@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Ascenso.Postulaciones.Domain.Comun;
 
 namespace Ascenso.Postulaciones.ArchitectureTests.Arquitectura;
@@ -42,6 +43,34 @@ public sealed class EncapsulamientoTests
             .Where(propiedad => tiposMutables.Contains(propiedad.PropertyType.GetGenericTypeDefinitionOrSelf()));
 
         Assert.Empty(propiedadesExpuestas);
+    }
+
+    [Fact]
+    public void Debe_CentralizarTransicionesDeEstadoDePostulacion_Cuando_SeInspeccionaElAgregado()
+    {
+        var directorio = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directorio is not null
+            && !File.Exists(Path.Combine(directorio.FullName, "Ascenso.Postulaciones.sln")))
+        {
+            directorio = directorio.Parent;
+        }
+
+        Assert.NotNull(directorio);
+
+        var rutaPostulacion = Path.Combine(
+            directorio.FullName,
+            "Ascenso.Postulaciones.Domain",
+            "Postulaciones",
+            "Agregados",
+            "Postulacion.cs");
+
+        Assert.True(File.Exists(rutaPostulacion));
+
+        var codigo = File.ReadAllText(rutaPostulacion);
+        var asignacionesDirectas = Regex.Count(codigo, @"(?<!\.)\bEstado\s*=\s*(?!=)");
+
+        // Solo el constructor inicial (Recibida) y el punto único TransicionarEstado deben asignar Estado.
+        Assert.Equal(2, asignacionesDirectas);
     }
 
     private static bool EsEntidad(Type tipo)

@@ -82,9 +82,10 @@ public sealed class AnulacionElegibilidadTests
 
         postulacion.Estado.Should().Be(EstadoPostulacion.EnEvaluacion);
         postulacion.EstadoElegibilidadAutomatica.Should().Be(EstadoElegibilidadAutomatica.AnuladaPorExcepcion);
-        postulacion.HistorialEstados.Should().HaveCount(2);
+        postulacion.HistorialEstados.Should().HaveCount(3);
         postulacion.HistorialEstados.Select(h => (h.EstadoAnterior, h.EstadoNuevo))
             .Should().Equal(
+                (EstadoPostulacion.Recibida, EstadoPostulacion.NoElegible),
                 (EstadoPostulacion.NoElegible, EstadoPostulacion.EnVerificacion),
                 (EstadoPostulacion.EnVerificacion, EstadoPostulacion.EnEvaluacion));
 

@@ -202,7 +202,7 @@ public sealed class AnulacionElegibilidadApplicationTests
                 "Excepción aprobada en convocatoria sin revisión documental previa."));
 
         dto.Estado.Should().Be("EN_EVALUACION");
-        dto.HistorialEstados.Should().HaveCount(2);
+        dto.HistorialEstados.Should().HaveCount(3);
 
         await escenario.PublicadorEventos.Received(1).PublicarElegibilidadAnuladaPorExcepcionAsync(
             Arg.Is<ElegibilidadAnuladaPorExcepcionEvento>(e =>
@@ -414,6 +414,11 @@ public sealed class AnulacionElegibilidadApplicationTests
             CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<Postulacion>>(
                 _almacen.Where(p => p.PostulanteId == postulanteId).ToArray());
+
+        public Task<ResultadoListadoPostulacionesEquipo> ListarPaginadoEquipoAsync(
+            FiltroListadoPostulacionesEquipo filtro,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(new ResultadoListadoPostulacionesEquipo([], 0));
 
         public Task<IReadOnlyList<Postulacion>> ListarConSubsanacionVencidaAsync(
             DateTimeOffset ahoraUtc,
