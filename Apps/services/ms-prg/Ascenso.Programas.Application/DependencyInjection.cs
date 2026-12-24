@@ -25,7 +25,9 @@ using Ascenso.Programas.Application.Donantes.Consultas.ObtenerDonantePorId;
 using Ascenso.Programas.Application.Programas.Comandos.ActivarReservaInterna;
 using Ascenso.Programas.Application.Programas.Comandos.AsignarPresupuestoDonantes;
 using Ascenso.Programas.Application.Programas.Comandos.CerrarPeriodoPrograma;
+using Ascenso.Programas.Application.Programas.Comandos.ConfigurarCalendarioAcademico;
 using Ascenso.Programas.Application.Programas.Comandos.ConfigurarCriteriosElegibilidad;
+using Ascenso.Programas.Application.Programas.Comandos.ConfigurarPlanDesembolsos;
 using Ascenso.Programas.Application.Programas.Comandos.ConfirmarReservaInterna;
 using Ascenso.Programas.Application.Programas.Comandos.ConfirmarReservaPresupuesto;
 using Ascenso.Programas.Application.Programas.Comandos.CrearProgramaBeca;
@@ -40,8 +42,10 @@ using Ascenso.Programas.Application.Programas.Comandos.ReservarPresupuestoProgra
 using Ascenso.Programas.Application.Programas.Consultas.ConsultarMovimientosPresupuestarios;
 using Ascenso.Programas.Application.Programas.Consultas.ConsultarProgramas;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerBalancePrograma;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerCalendarioAcademicoInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerCondicionesProgramaInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerDisponibilidadProgramaInterno;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerPlanDesembolsosInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerProgramaPorId;
 using Ascenso.Programas.Application.Universidades.Comandos.ActualizarCostoMatricula;
 using Ascenso.Programas.Application.Universidades.Comandos.AgregarCarreraElegible;
@@ -92,6 +96,8 @@ public static class DependencyInjection
         services.AddScoped<AsignarPresupuestoDonantesCommandHandler>();
         services.AddScoped<ReajustarPresupuestoDonanteCommandHandler>();
         services.AddScoped<ConfigurarCriteriosElegibilidadCommandHandler>();
+        services.AddScoped<ConfigurarCalendarioAcademicoCommandHandler>();
+        services.AddScoped<ConfigurarPlanDesembolsosCommandHandler>();
         services.AddScoped<ReservarPresupuestoProgramaCommandHandler>();
         services.AddScoped<ConfirmarReservaPresupuestoCommandHandler>();
         services.AddScoped<LiberarReservaPresupuestoCommandHandler>();
@@ -110,6 +116,8 @@ public static class DependencyInjection
         services.AddScoped<ConsultarMovimientosPresupuestariosQueryHandler>();
         services.AddScoped<ObtenerCondicionesProgramaInternoQueryHandler>();
         services.AddScoped<ObtenerDisponibilidadProgramaInternoQueryHandler>();
+        services.AddScoped<ObtenerCalendarioAcademicoInternoQueryHandler>();
+        services.AddScoped<ObtenerPlanDesembolsosInternoQueryHandler>();
 
         services.AddSingleton<IRelojConvocatorias, RelojSistema>();
         services.AddScoped<ValidadorDisponibilidadConvocatoria>();

@@ -35,6 +35,9 @@ public sealed class ModeloPersistenciaProgramasTests
     [InlineData(typeof(CostoMatriculaReferencia), "costos_matricula_referencia")]
     [InlineData(typeof(Convocatoria), "convocatorias")]
     [InlineData(typeof(DocumentoRequerido), "documentos_requeridos")]
+    [InlineData(typeof(CalendarioAcademicoPrograma), "calendarios_academicos_programa")]
+    [InlineData(typeof(PlanDesembolsoPrograma), "planes_desembolso_programa")]
+    [InlineData(typeof(CuotaPlanDesembolso), "cuotas_plan_desembolso")]
     [InlineData(typeof(InboxState), "inbox_state")]
     [InlineData(typeof(OutboxState), "outbox_state")]
     [InlineData(typeof(OutboxMessage), "outbox_message")]
@@ -101,6 +104,8 @@ public sealed class ModeloPersistenciaProgramasTests
     [InlineData(typeof(Donante), nameof(Donante.TipoDonante))]
     [InlineData(typeof(Donante), nameof(Donante.EstadoDonante))]
     [InlineData(typeof(AporteDonante), nameof(AporteDonante.EstadoAporte))]
+    [InlineData(typeof(PlanDesembolsoPrograma), nameof(PlanDesembolsoPrograma.Frecuencia))]
+    [InlineData(typeof(PlanDesembolsoPrograma), nameof(PlanDesembolsoPrograma.Destinatario))]
     public void Debe_PersistirEnumeracionesComoVarchar(
         Type tipo,
         string rutaPropiedad)
@@ -433,6 +438,97 @@ public sealed class ModeloPersistenciaProgramasTests
         sqlTipoMovimiento.Should().Contain("REVOCACION_BECA");
         sqlTipoMovimiento.Should().Contain("EXPIRACION_RESERVA");
         sqlTipoMovimiento.Should().Contain("CONCLUSION_BECA");
+    }
+
+    [Fact]
+    public void Debe_ConfigurarCalendarioAcademicoYPlanDesembolsos_ConIndicesUnicosCheckConstraintsYReconciliacionCuotas()
+    {
+        using var contexto = CrearContextoModelo();
+        var modelo = contexto.GetService<IDesignTimeModel>().Model;
+
+        var calendario = modelo.FindEntityType(typeof(CalendarioAcademicoPrograma))!;
+        calendario.GetIndexes()
+            .Should().Contain(idx => idx.IsUnique && idx.GetDatabaseName() == "ux_calendarios_academicos_programa_periodo");
+        calendario.GetCheckConstraints()
+            .Should().Contain(ck => ck.Name == "ck_calendarios_academicos_ventana_renovacion");
+
+        var plan = modelo.FindEntityType(typeof(PlanDesembolsoPrograma))!;
+        plan.GetIndexes()
+            .Should().Contain(idx => idx.IsUnique && idx.GetDatabaseName() == "ux_planes_desembolso_programa_periodo");
+        plan.GetCheckConstraints()
+            .Single(ck => ck.Name == "ck_planes_desembolso_frecuencia_valida")
+            .Sql.Should().Contain("MENSUAL").And.Contain("SEMESTRAL");
+        plan.GetCheckConstraints()
+            .Single(ck => ck.Name == "ck_planes_desembolso_destinatario_valido")
+            .Sql.Should().Contain("BECARIO").And.Contain("INSTITUCION");
+        plan.GetCheckConstraints()
+            .Should().Contain(ck => ck.Name == "ck_planes_desembolso_fechas_validas");
+
+        var cuota = modelo.FindEntityType(typeof(CuotaPlanDesembolso))!;
+        cuota.GetIndexes()
+            .Should().Contain(idx => idx.IsUnique && idx.GetDatabaseName() == "ux_cuotas_plan_desembolso_plan_numero");
+        cuota.GetCheckConstraints()
+            .Should().Contain(ck => ck.Name == "ck_cuotas_plan_desembolso_numero_positivo");
+        cuota.GetCheckConstraints()
+            .Should().Contain(ck => ck.Name == "ck_cuotas_plan_desembolso_monto_positivo");
+
+        // Verifica que el upsert de cuotas modifica in-place 1..2 y elimina la 3 sin generar INSERT duplicado.
+        var actorId = UuidV7.Nuevo();
+        var periodoId = UuidV7.Nuevo();
+        var programa = ProgramaBeca.Crear(
+            "BECA-EF-PLAN",
+            "Beca Plan EF",
+            "Programa prueba EF",
+            new PoliticaCobertura(ModalidadCobertura.MontoFijo, 0.00m, 300.00m, "USD"),
+            5,
+            4,
+            periodoId.ToString("D"),
+            new DateOnly(2027, 1, 1),
+            new DateOnly(2028, 12, 31),
+            false,
+            true,
+            null,
+            actorId);
+
+        var planInicial = programa.ConfigurarPlanDesembolsos(
+            periodoId,
+            FrecuenciaDesembolso.Mensual,
+            DestinatarioPago.Becario,
+            new DateOnly(2027, 1, 1),
+            new DateOnly(2027, 6, 30),
+            [
+                new DefinicionCuotaPlanDesembolso(1, new DateOnly(2027, 2, 1), 100.00m),
+                new DefinicionCuotaPlanDesembolso(2, new DateOnly(2027, 3, 1), 100.00m),
+                new DefinicionCuotaPlanDesembolso(3, new DateOnly(2027, 4, 1), 100.00m)
+            ],
+            true,
+            actorId);
+
+        contexto.Attach(programa);
+        contexto.ChangeTracker.DetectChanges();
+
+        var cuota1 = planInicial.Cuotas.Single(c => c.NumeroCuota == 1);
+        var cuota2 = planInicial.Cuotas.Single(c => c.NumeroCuota == 2);
+        var cuota3 = planInicial.Cuotas.Single(c => c.NumeroCuota == 3);
+
+        programa.ConfigurarPlanDesembolsos(
+            periodoId,
+            FrecuenciaDesembolso.Semestral,
+            DestinatarioPago.Institucion,
+            new DateOnly(2027, 1, 1),
+            new DateOnly(2027, 6, 30),
+            [
+                new DefinicionCuotaPlanDesembolso(1, new DateOnly(2027, 2, 15), 250.50m),
+                new DefinicionCuotaPlanDesembolso(2, new DateOnly(2027, 5, 15), 250.50m)
+            ],
+            true,
+            actorId);
+
+        contexto.ChangeTracker.DetectChanges();
+
+        contexto.Entry(cuota1).State.Should().Be(EntityState.Modified);
+        contexto.Entry(cuota2).State.Should().Be(EntityState.Modified);
+        contexto.Entry(cuota3).State.Should().Be(EntityState.Deleted);
     }
 
     private static IProperty ObtenerPropiedad(

@@ -671,6 +671,129 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ascenso.Programas.Domain.Programas.Entidades.CalendarioAcademicoPrograma", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateOnly>("FechaLimiteReporteAcademico")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_limite_reporte_academico");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<Guid>("PeriodoAcademicoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("periodo_academico_id");
+
+                    b.Property<Guid>("ProgramaBecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("programa_beca_id");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<DateOnly?>("VentanaRenovacionFin")
+                        .HasColumnType("date")
+                        .HasColumnName("ventana_renovacion_fin");
+
+                    b.Property<DateOnly?>("VentanaRenovacionInicio")
+                        .HasColumnType("date")
+                        .HasColumnName("ventana_renovacion_inicio");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_calendarios_academicos_programa");
+
+                    b.HasIndex("ProgramaBecaId", "PeriodoAcademicoId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_calendarios_academicos_programa_periodo");
+
+                    b.ToTable("calendarios_academicos_programa", "programas", t =>
+                        {
+                            t.HasCheckConstraint("ck_calendarios_academicos_ventana_renovacion", "(ventana_renovacion_inicio IS NULL AND ventana_renovacion_fin IS NULL) OR (ventana_renovacion_inicio IS NOT NULL AND ventana_renovacion_fin IS NOT NULL AND ventana_renovacion_fin >= ventana_renovacion_inicio)");
+                        });
+                });
+
+            modelBuilder.Entity("Ascenso.Programas.Domain.Programas.Entidades.CuotaPlanDesembolso", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateOnly>("FechaProgramada")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_programada");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<decimal>("Monto")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("monto");
+
+                    b.Property<int>("NumeroCuota")
+                        .HasColumnType("integer")
+                        .HasColumnName("numero_cuota");
+
+                    b.Property<Guid>("PlanDesembolsoProgramaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("plan_desembolso_programa_id");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_cuotas_plan_desembolso");
+
+                    b.HasIndex("PlanDesembolsoProgramaId", "NumeroCuota")
+                        .IsUnique()
+                        .HasDatabaseName("ux_cuotas_plan_desembolso_plan_numero");
+
+                    b.ToTable("cuotas_plan_desembolso", "programas", t =>
+                        {
+                            t.HasCheckConstraint("ck_cuotas_plan_desembolso_monto_positivo", "monto > 0");
+
+                            t.HasCheckConstraint("ck_cuotas_plan_desembolso_numero_positivo", "numero_cuota >= 1");
+                        });
+                });
+
             modelBuilder.Entity("Ascenso.Programas.Domain.Programas.Entidades.MovimientoPresupuestario", b =>
                 {
                     b.Property<Guid>("Id")
@@ -755,6 +878,82 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_movimiento_presupuestario_monto_no_negativo", "monto >= 0");
 
                             t.HasCheckConstraint("ck_movimiento_presupuestario_tipo_valido", "tipo_movimiento IN ('ASIGNACION_DONANTE', 'REAJUSTE_DONANTE', 'RESERVA_CUPO', 'CONFIRMACION_DESEMBOLSO', 'LIBERACION_RESERVA', 'CIERRE_PERIODO', 'CONFIRMACION_RESERVA', 'ACTIVACION_BECA', 'SUSPENSION_BECA', 'REANUDACION_BECA', 'REVOCACION_BECA', 'EXPIRACION_RESERVA', 'CONCLUSION_BECA')");
+                        });
+                });
+
+            modelBuilder.Entity("Ascenso.Programas.Domain.Programas.Entidades.PlanDesembolsoPrograma", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
+                    b.Property<string>("Destinatario")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar")
+                        .HasColumnName("destinatario");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateOnly>("FechaFin")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_fin");
+
+                    b.Property<DateOnly>("FechaInicio")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_inicio");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<string>("Frecuencia")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar")
+                        .HasColumnName("frecuencia");
+
+                    b.Property<Guid>("PeriodoAcademicoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("periodo_academico_id");
+
+                    b.Property<Guid>("ProgramaBecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("programa_beca_id");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_planes_desembolso_programa");
+
+                    b.HasIndex("ProgramaBecaId", "PeriodoAcademicoId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_planes_desembolso_programa_periodo");
+
+                    b.ToTable("planes_desembolso_programa", "programas", t =>
+                        {
+                            t.HasCheckConstraint("ck_planes_desembolso_destinatario_valido", "destinatario IN ('BECARIO', 'INSTITUCION')");
+
+                            t.HasCheckConstraint("ck_planes_desembolso_fechas_validas", "fecha_fin >= fecha_inicio");
+
+                            t.HasCheckConstraint("ck_planes_desembolso_frecuencia_valida", "frecuencia IN ('MENSUAL', 'SEMESTRAL')");
                         });
                 });
 
@@ -1662,6 +1861,26 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_asignaciones_fondo_programa_programa");
                 });
 
+            modelBuilder.Entity("Ascenso.Programas.Domain.Programas.Entidades.CalendarioAcademicoPrograma", b =>
+                {
+                    b.HasOne("Ascenso.Programas.Domain.Programas.Agregados.ProgramaBeca", null)
+                        .WithMany("CalendariosAcademicos")
+                        .HasForeignKey("ProgramaBecaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_calendarios_academicos_programa_programa");
+                });
+
+            modelBuilder.Entity("Ascenso.Programas.Domain.Programas.Entidades.CuotaPlanDesembolso", b =>
+                {
+                    b.HasOne("Ascenso.Programas.Domain.Programas.Entidades.PlanDesembolsoPrograma", null)
+                        .WithMany("Cuotas")
+                        .HasForeignKey("PlanDesembolsoProgramaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_cuotas_plan_desembolso_plan");
+                });
+
             modelBuilder.Entity("Ascenso.Programas.Domain.Programas.Entidades.MovimientoPresupuestario", b =>
                 {
                     b.HasOne("Ascenso.Programas.Domain.Programas.Agregados.ProgramaBeca", null)
@@ -1670,6 +1889,16 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_movimientos_presupuestarios_programa");
+                });
+
+            modelBuilder.Entity("Ascenso.Programas.Domain.Programas.Entidades.PlanDesembolsoPrograma", b =>
+                {
+                    b.HasOne("Ascenso.Programas.Domain.Programas.Agregados.ProgramaBeca", null)
+                        .WithMany("PlanesDesembolso")
+                        .HasForeignKey("ProgramaBecaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_planes_desembolso_programa_programa");
                 });
 
             modelBuilder.Entity("Ascenso.Programas.Domain.Programas.Entidades.ReservaPresupuestaria", b =>
@@ -1814,9 +2043,18 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                 {
                     b.Navigation("AsignacionesFondo");
 
+                    b.Navigation("CalendariosAcademicos");
+
                     b.Navigation("MovimientosPresupuestarios");
 
+                    b.Navigation("PlanesDesembolso");
+
                     b.Navigation("ReservasPresupuestarias");
+                });
+
+            modelBuilder.Entity("Ascenso.Programas.Domain.Programas.Entidades.PlanDesembolsoPrograma", b =>
+                {
+                    b.Navigation("Cuotas");
                 });
 
             modelBuilder.Entity("Ascenso.Programas.Domain.Universidades.Agregados.UniversidadAliada", b =>

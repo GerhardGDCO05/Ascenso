@@ -74,6 +74,46 @@ public sealed record LiberacionCupoInternoAcuseDto(
     string ClaveIdempotencia,
     string Estado);
 
+public sealed record CalendarioAcademicoInternoDto(
+    Guid ProgramaBecaId,
+    Guid PeriodoAcademicoId,
+    DateOnly FechaLimiteReporteAcademico,
+    bool Activo);
+
+public sealed record CuotaPlanDesembolsoInternoDto(
+    int NumeroCuota,
+    DateOnly FechaProgramada,
+    decimal Monto);
+
+public sealed record PlanDesembolsoInternoDto(
+    Guid ProgramaBecaId,
+    Guid PeriodoAcademicoId,
+    string Frecuencia,
+    string Destinatario,
+    DateOnly FechaInicio,
+    DateOnly FechaFin,
+    IReadOnlyList<CuotaPlanDesembolsoInternoDto> Cuotas);
+
+public sealed record CalendarioAcademicoConfiguradoDto(
+    Guid Id,
+    Guid ProgramaBecaId,
+    Guid PeriodoAcademicoId,
+    DateOnly FechaLimiteReporteAcademico,
+    DateOnly? VentanaRenovacionInicio,
+    DateOnly? VentanaRenovacionFin,
+    bool Activo);
+
+public sealed record PlanDesembolsoConfiguradoDto(
+    Guid Id,
+    Guid ProgramaBecaId,
+    Guid PeriodoAcademicoId,
+    string Frecuencia,
+    string Destinatario,
+    DateOnly FechaInicio,
+    DateOnly FechaFin,
+    bool Activo,
+    IReadOnlyList<CuotaPlanDesembolsoInternoDto> Cuotas);
+
 public sealed record ResultadoOperacionInternaDto<T>(
     T Datos,
     bool EsReintento);
