@@ -1,7 +1,7 @@
 using Ascenso.Programas.Application.Donantes.Abstracciones;
 using MassTransit;
 
-namespace Ascenso.Programas.Infrastructure.Mensajeria;
+namespace Ascenso.Programas.Infrastructure.Adapters.Mensajeria;
 
 /// <summary>
 /// Adaptador de mensajería sobre MassTransit que encola eventos de integración en el Outbox transaccional.

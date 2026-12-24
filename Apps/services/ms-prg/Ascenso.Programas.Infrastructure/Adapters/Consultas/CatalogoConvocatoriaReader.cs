@@ -4,7 +4,7 @@ using Ascenso.Programas.Domain.Universidades.Agregados;
 using Ascenso.Programas.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
-namespace Ascenso.Programas.Infrastructure.Consultas;
+namespace Ascenso.Programas.Infrastructure.Adapters.Consultas;
 
 /// <summary>
 /// Lee el programa, sus cupos, convenios vigentes y carreras elegibles sin modificar

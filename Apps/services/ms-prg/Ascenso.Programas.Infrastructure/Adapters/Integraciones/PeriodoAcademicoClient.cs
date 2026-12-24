@@ -6,7 +6,7 @@ using Ascenso.Programas.Application.Convocatorias.Abstracciones;
 using Ascenso.Programas.Domain.Excepciones;
 using Microsoft.Extensions.Options;
 
-namespace Ascenso.Programas.Infrastructure.Integraciones;
+namespace Ascenso.Programas.Infrastructure.Adapters.Integraciones;
 
 /// <summary>
 /// Cliente *fail-closed* hacia MS-PLT para validar el periodo académico por identificador.
