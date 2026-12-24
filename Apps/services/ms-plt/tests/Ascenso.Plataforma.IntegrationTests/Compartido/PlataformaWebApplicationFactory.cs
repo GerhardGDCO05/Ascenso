@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using Ascenso.Plataforma.Application.Auditoria.Interfaces;
 using Ascenso.Plataforma.Application.Comunicaciones.Interfaces;
 using Ascenso.Plataforma.Application.Mensajeria.Interfaces;
+using Ascenso.Plataforma.Application.SeguridadOtp.Interfaces;
 using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Domain.Mensajeria.Enums;
 using Microsoft.AspNetCore.Authentication;
@@ -217,12 +218,16 @@ public sealed class PlataformaWebApplicationFactory : WebApplicationFactory<Prog
         ReemplazarServicio(servicios, Substitute.For<IConfiguracionRecordatorioRepository>());
         ReemplazarServicio(servicios, Substitute.For<IPlazoVigiladoRepository>());
         ReemplazarServicio(servicios, Substitute.For<IRegistroRecordatorioRepository>());
+        ReemplazarServicio(servicios, Substitute.For<IEventoIntegracionProcesadoRepository>());
         ReemplazarServicio(servicios, Substitute.For<IResolvedorDestinatarioCorreo>());
+        ReemplazarServicio(servicios, Substitute.For<IResolvedorCoordinadoresPrograma>());
         ReemplazarServicio(servicios, Substitute.For<IServicioCorreoElectronico>());
         ReemplazarServicio(servicios, Substitute.For<IConsultaRepository>());
         ReemplazarServicio(servicios, Substitute.For<IDespachadorAvisoRespuestaOffline>());
         ReemplazarServicio(servicios, Substitute.For<IPeriodoAcademicoRepository>());
         ReemplazarServicio(servicios, Substitute.For<IVerificadorUsoPeriodoAcademico>());
+        ReemplazarServicio(servicios, Substitute.For<IAutorizacionOtpRepository>());
+        ReemplazarServicio(servicios, Substitute.For<IProveedorCodigoOtp>());
 
         var verificadorTitularidad = Substitute.For<IVerificadorTitularidadReferenciaClient>();
         verificadorTitularidad

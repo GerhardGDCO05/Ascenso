@@ -3,6 +3,7 @@ using Ascenso.Plataforma.Domain.Identidad.Eventos;
 using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Domain.Mensajeria.Eventos;
 using Ascenso.Plataforma.Domain.Rbac.Eventos;
+using Ascenso.Plataforma.Domain.SeguridadOtp.Eventos;
 
 namespace Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria;
 
@@ -63,6 +64,11 @@ internal sealed class PublicadorEventosPlataformaSinOperacion : IPublicadorEvent
 
     public Task PublicarPeriodoAcademicoActivadoAsync(
         PeriodoAcademicoActivadoEvento evento,
+        CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    public Task PublicarEventoSeguridadOtpAsync(
+        EventoSeguridadOtpRegistrado evento,
         CancellationToken ct = default)
         => Task.CompletedTask;
 }

@@ -3,6 +3,8 @@ using Ascenso.Plataforma.Application.Comunicaciones.Interfaces;
 using Ascenso.Plataforma.Application.Comunicaciones.Opciones;
 using Ascenso.Plataforma.Application.Mensajeria.Interfaces;
 using Ascenso.Plataforma.Application.Mensajeria.Opciones;
+using Ascenso.Plataforma.Application.SeguridadOtp.Interfaces;
+using Ascenso.Plataforma.Domain.Excepciones;
 using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Infrastructure.Adapters.Auditoria;
 using Ascenso.Plataforma.Infrastructure.Adapters.Calendario;
@@ -11,6 +13,7 @@ using Ascenso.Plataforma.Infrastructure.Adapters.Keycloak;
 using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria;
 using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Consumidores;
 using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Contratos;
+using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Contratos.Becas;
 using Ascenso.Plataforma.Infrastructure.Adapters.Programas;
 using Ascenso.Plataforma.Infrastructure.Adapters.Referencias;
 using Ascenso.Plataforma.Infrastructure.Adapters.Seguridad;
@@ -61,12 +64,16 @@ public static class DependencyInjection
         services.AddScoped<IConfiguracionRecordatorioRepository, ConfiguracionRecordatorioRepository>();
         services.AddScoped<IPlazoVigiladoRepository, PlazoVigiladoRepository>();
         services.AddScoped<IRegistroRecordatorioRepository, RegistroRecordatorioRepository>();
+        services.AddScoped<IEventoIntegracionProcesadoRepository, EventoIntegracionProcesadoRepository>();
         services.AddScoped<IResolvedorDestinatarioCorreo, ResolvedorDestinatarioCorreoEf>();
+        services.AddScoped<IResolvedorCoordinadoresPrograma, ResolvedorCoordinadoresProgramaEf>();
         services.AddScoped<EnviarRecordatoriosPreventivosJob>();
         services.AddScoped<IConsultaRepository, ConsultaRepository>();
         services.AddScoped<IDespachadorAvisoRespuestaOffline, DespachadorAvisoRespuestaOffline>();
         services.AddScoped<IPeriodoAcademicoRepository, PeriodoAcademicoRepository>();
         services.AddScoped<IVerificadorUsoPeriodoAcademico, VerificadorUsoPeriodoAcademicoSinOperacion>();
+        services.AddScoped<IAutorizacionOtpRepository, AutorizacionOtpRepository>();
+        services.AddSingleton<IProveedorCodigoOtp, ProveedorCodigoOtpCriptografico>();
 
         RegistrarComunicaciones(services, configuration);
         RegistrarMensajeriaConsultas(services, configuration);
@@ -261,6 +268,10 @@ public static class DependencyInjection
                 bus.AddConsumer<EvaluadoresAsignadosAPostulacionConsumidor>();
                 bus.AddConsumer<EvaluacionCompletadaConsumidor>();
                 bus.AddConsumer<AsignacionEvaluacionDesasignadaPorConflictoConsumidor>();
+                bus.AddConsumer<ReporteAcademicoEntregadoConsumidor>();
+                bus.AddConsumer<AlertaReporteAcademicoTardioConsumidor>();
+                bus.AddConsumer<EvaluacionPermanenciaRegistradaConsumidor>();
+                bus.AddConsumer<ConsecuenciaPermanenciaAplicadaConsumidor>();
 
                 bus.AddEntityFrameworkOutbox<PlataformaDbContext>(outbox => outbox.UsePostgres());
 
@@ -278,6 +289,8 @@ public static class DependencyInjection
                         m.SetEntityName(RutasMensajeriaComite.ExchangeEvaluacionCompletada));
                     cfg.Message<AsignacionEvaluacionDesasignadaPorConflictoMensaje>(m =>
                         m.SetEntityName(RutasMensajeriaComite.ExchangeAsignacionDesasignadaPorConflicto));
+                    cfg.Message<EventoSeguridadOtpMensaje>(m =>
+                        m.SetEntityName(RutasMensajeriaSeguridadOtp.ExchangeEventoSeguridadOtp));
 
                     cfg.ReceiveEndpoint("ms-plt-evaluadores-asignados", endpoint =>
                     {
@@ -295,6 +308,32 @@ public static class DependencyInjection
                     {
                         endpoint.UseEntityFrameworkOutbox<PlataformaDbContext>(contexto);
                         endpoint.ConfigureConsumer<AsignacionEvaluacionDesasignadaPorConflictoConsumidor>(contexto);
+                    });
+
+                    // Intercambios declarados por MS-BEC: MS-PLT solo enlaza su cola dedicada.
+                    cfg.ReceiveEndpoint(RutasMensajeriaEventosAcademicosBecas.ColaEventosAcademicosBecas, endpoint =>
+                    {
+                        endpoint.ConfigureConsumeTopology = false;
+                        foreach (var exchange in RutasMensajeriaEventosAcademicosBecas.ExchangesEventosAcademicos)
+                        {
+                            endpoint.Bind(exchange);
+                        }
+
+                        endpoint.UseMessageRetry(reintentos =>
+                        {
+                            reintentos.Ignore<NotificacionComiteInvalidaException>();
+                            reintentos.Ignore<ArgumentException>();
+                            reintentos.Exponential(
+                                5,
+                                TimeSpan.FromSeconds(1),
+                                TimeSpan.FromSeconds(30),
+                                TimeSpan.FromSeconds(5));
+                        });
+
+                        endpoint.ConfigureConsumer<ReporteAcademicoEntregadoConsumidor>(contexto);
+                        endpoint.ConfigureConsumer<AlertaReporteAcademicoTardioConsumidor>(contexto);
+                        endpoint.ConfigureConsumer<EvaluacionPermanenciaRegistradaConsumidor>(contexto);
+                        endpoint.ConfigureConsumer<ConsecuenciaPermanenciaAplicadaConsumidor>(contexto);
                     });
                 });
             });

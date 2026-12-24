@@ -5,8 +5,8 @@ using Ascenso.Plataforma.Domain.Excepciones;
 namespace Ascenso.Plataforma.Domain.Comunicaciones.Entidades;
 
 /// <summary>
-/// Entidad operativa que rastrea un plazo de evaluación asignado a un miembro del comité
-/// hasta su cumplimiento o desasignación por conflicto de interés (RF-31).
+/// Entidad operativa que rastrea un plazo vigilado hasta su cumplimiento o cierre
+/// (evaluación de comité en RF-31 y entrega de reporte académico en RN-PLT-06).
 /// </summary>
 public sealed class PlazoVigilado : EntidadAuditable
 {
@@ -23,9 +23,11 @@ public sealed class PlazoVigilado : EntidadAuditable
         Guid referenciaId,
         Guid usuarioDestinatarioId,
         Guid programaBecaId,
-        Guid convocatoriaId,
-        string codigoExpediente,
-        string nombrePrograma,
+        Guid? convocatoriaId,
+        string? codigoExpediente,
+        string? nombrePrograma,
+        Guid? becaId,
+        Guid? periodoAcademicoId,
         DateOnly fechaLimite,
         Guid actorId,
         DateTimeOffset ahoraUtc)
@@ -38,6 +40,8 @@ public sealed class PlazoVigilado : EntidadAuditable
         ConvocatoriaId = convocatoriaId;
         CodigoExpediente = codigoExpediente;
         NombrePrograma = nombrePrograma;
+        BecaId = becaId;
+        PeriodoAcademicoId = periodoAcademicoId;
         FechaLimite = fechaLimite;
         Cumplido = false;
     }
@@ -50,11 +54,15 @@ public sealed class PlazoVigilado : EntidadAuditable
 
     public Guid ProgramaBecaId { get; private set; }
 
-    public Guid ConvocatoriaId { get; private set; }
+    public Guid? ConvocatoriaId { get; private set; }
 
-    public string CodigoExpediente { get; private set; } = string.Empty;
+    public string? CodigoExpediente { get; private set; }
 
-    public string NombrePrograma { get; private set; } = string.Empty;
+    public string? NombrePrograma { get; private set; }
+
+    public Guid? BecaId { get; private set; }
+
+    public Guid? PeriodoAcademicoId { get; private set; }
 
     public DateOnly FechaLimite { get; private set; }
 
@@ -75,6 +83,12 @@ public sealed class PlazoVigilado : EntidadAuditable
         Guid actorId,
         DateTimeOffset ahoraUtc)
     {
+        if (tipoPlazo != TipoPlazoVencimiento.EvaluacionComite)
+        {
+            throw new NotificacionComiteInvalidaException(
+                "El método Registrar corresponde exclusivamente a plazos de evaluación de comité.");
+        }
+
         if (referenciaId == Guid.Empty)
         {
             throw new NotificacionComiteInvalidaException("El identificador de asignación es obligatorio.");
@@ -112,6 +126,65 @@ public sealed class PlazoVigilado : EntidadAuditable
             convocatoriaId,
             expedienteLimpio,
             programaLimpio,
+            becaId: null,
+            periodoAcademicoId: null,
+            fechaLimite,
+            actorId,
+            ahoraUtc);
+    }
+
+    public static PlazoVigilado RegistrarReporteAcademico(
+        Guid id,
+        Guid referenciaId,
+        Guid becaId,
+        Guid periodoAcademicoId,
+        Guid programaBecaId,
+        Guid usuarioDestinatarioId,
+        DateOnly fechaLimite,
+        Guid actorId,
+        DateTimeOffset ahoraUtc)
+    {
+        if (referenciaId == Guid.Empty)
+        {
+            throw new NotificacionComiteInvalidaException("El identificador de referencia del plazo académico es obligatorio.");
+        }
+
+        if (becaId == Guid.Empty)
+        {
+            throw new NotificacionComiteInvalidaException("El identificador de la beca es obligatorio.");
+        }
+
+        if (periodoAcademicoId == Guid.Empty)
+        {
+            throw new NotificacionComiteInvalidaException("El identificador del periodo académico es obligatorio.");
+        }
+
+        if (programaBecaId == Guid.Empty)
+        {
+            throw new NotificacionComiteInvalidaException("El identificador del programa es obligatorio.");
+        }
+
+        if (usuarioDestinatarioId == Guid.Empty)
+        {
+            throw new NotificacionComiteInvalidaException("El identificador del destinatario es obligatorio.");
+        }
+
+        if (fechaLimite == default)
+        {
+            throw new NotificacionComiteInvalidaException("La fecha límite de entrega es obligatoria.");
+        }
+
+        return new PlazoVigilado(
+            id,
+            TipoPlazoVencimiento.EntregaReporteAcademico,
+            referenciaId,
+            usuarioDestinatarioId,
+            programaBecaId,
+            convocatoriaId: null,
+            codigoExpediente: null,
+            nombrePrograma: null,
+            becaId,
+            periodoAcademicoId,
             fechaLimite,
             actorId,
             ahoraUtc);

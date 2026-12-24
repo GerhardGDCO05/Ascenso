@@ -67,6 +67,11 @@ internal static class TraductorExcepcionesPersistencia
                 "Ya existe un periodo académico marcado como actual.");
         }
 
+        if (string.Equals(pg.ConstraintName, "ux_autorizaciones_otp_clave_idempotencia", StringComparison.OrdinalIgnoreCase))
+        {
+            return new OtpIdempotenciaConflictoException();
+        }
+
         return new ExcepcionConflictoConcurrencia(
             "Ya existe un registro con los mismos datos únicos.",
             ExcepcionConflictoConcurrencia.CodigoRestriccionUnicidad);

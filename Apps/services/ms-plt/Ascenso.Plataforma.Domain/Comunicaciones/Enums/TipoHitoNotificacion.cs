@@ -6,5 +6,9 @@ namespace Ascenso.Plataforma.Domain.Comunicaciones.Enums;
 public enum TipoHitoNotificacion
 {
     AsignacionComite = 1,
-    RecordatorioEvaluacionComite = 2
+    RecordatorioEvaluacionComite = 2,
+    ReporteAcademicoEntregado = 3,
+    AlertaReporteAcademicoTardio = 4,
+    EvaluacionPermanenciaIncumplimiento = 5,
+    ConsecuenciaPermanenciaAplicada = 6
 }

@@ -294,19 +294,68 @@ namespace Ascenso.Plataforma.Infrastructure.Persistence.Migrations
                     b.ToTable("notificaciones", "plataforma");
                 });
 
+            modelBuilder.Entity("Ascenso.Plataforma.Domain.Comunicaciones.Entidades.EventoIntegracionProcesado", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("event_id");
+
+                    b.Property<Guid?>("BecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("beca_id");
+
+                    b.Property<string>("ClaveDeduplicacionCorrelacion")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("clave_deduplicacion_correlacion");
+
+                    b.Property<Guid>("CorrelacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correlation_id");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_procesamiento_utc");
+
+                    b.Property<string>("TipoEvento")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("tipo_evento");
+
+                    b.Property<Guid>("UsuarioAutorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_autor_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClaveDeduplicacionCorrelacion")
+                        .IsUnique()
+                        .HasDatabaseName("ux_eventos_integracion_procesados_correlacion")
+                        .HasFilter("clave_deduplicacion_correlacion IS NOT NULL");
+
+                    b.HasIndex("CorrelacionId", "BecaId")
+                        .HasDatabaseName("ix_eventos_integracion_procesados_correlacion_beca");
+
+                    b.ToTable("eventos_integracion_procesados", "plataforma");
+                });
+
             modelBuilder.Entity("Ascenso.Plataforma.Domain.Comunicaciones.Entidades.PlazoVigilado", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("BecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("beca_id");
+
                     b.Property<string>("CodigoExpediente")
-                        .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
                         .HasColumnName("codigo_expediente");
 
-                    b.Property<Guid>("ConvocatoriaId")
+                    b.Property<Guid?>("ConvocatoriaId")
                         .HasColumnType("uuid")
                         .HasColumnName("convocatoria_id");
 
@@ -331,10 +380,13 @@ namespace Ascenso.Plataforma.Infrastructure.Persistence.Migrations
                         .HasColumnName("fecha_ultima_modificacion");
 
                     b.Property<string>("NombrePrograma")
-                        .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("nombre_programa");
+
+                    b.Property<Guid?>("PeriodoAcademicoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("periodo_academico_id");
 
                     b.Property<Guid>("ProgramaBecaId")
                         .HasColumnType("uuid")
@@ -369,6 +421,10 @@ namespace Ascenso.Plataforma.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("TipoPlazo", "BecaId", "PeriodoAcademicoId")
+                        .HasDatabaseName("ix_plazos_vigilados_beca_periodo")
+                        .HasFilter("beca_id IS NOT NULL AND periodo_academico_id IS NOT NULL");
+
                     b.HasIndex("TipoPlazo", "Cumplido", "FechaLimite")
                         .HasDatabaseName("ix_plazos_vigilados_pendientes");
 
@@ -376,7 +432,14 @@ namespace Ascenso.Plataforma.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_plazos_vigilados_clave");
 
-                    b.ToTable("plazos_vigilados", "plataforma");
+                    b.ToTable("plazos_vigilados", "plataforma", t =>
+                        {
+                            t.HasCheckConstraint("ck_plazos_vigilados_datos_academicos", "(tipo_plazo <> 'ENTREGA_REPORTE_ACADEMICO') OR (beca_id IS NOT NULL AND periodo_academico_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_plazos_vigilados_datos_comite", "(tipo_plazo <> 'EVALUACION_COMITE') OR (convocatoria_id IS NOT NULL AND codigo_expediente IS NOT NULL AND nombre_programa IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_plazos_vigilados_tipo_plazo", "tipo_plazo IN ('EVALUACION_COMITE', 'ENTREGA_REPORTE_ACADEMICO')");
+                        });
                 });
 
             modelBuilder.Entity("Ascenso.Plataforma.Domain.Comunicaciones.Entidades.RegistroRecordatorio", b =>
@@ -948,6 +1011,147 @@ namespace Ascenso.Plataforma.Infrastructure.Persistence.Migrations
                     b.HasIndex("PermisoId");
 
                     b.ToTable("roles_permisos", "plataforma");
+                });
+
+            modelBuilder.Entity("Ascenso.Plataforma.Domain.SeguridadOtp.Agregados.AutorizacionOTP", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("BloqueadoHasta")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("bloqueado_hasta");
+
+                    b.Property<string>("Canal")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("canal");
+
+                    b.Property<string>("ClaveIdempotencia")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("clave_idempotencia");
+
+                    b.Property<string>("CodigoHash")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("codigo_hash");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("estado");
+
+                    b.Property<DateTimeOffset?>("FechaConsumo")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_consumo");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateTimeOffset>("FechaExpiracion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_expiracion");
+
+                    b.Property<DateTimeOffset>("FechaGeneracion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_generacion");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<string>("HuellaPayload")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("huella_payload");
+
+                    b.Property<string>("HuellaVinculacion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("huella_vinculacion");
+
+                    b.Property<int>("IntentosFallidos")
+                        .HasColumnType("integer")
+                        .HasColumnName("intentos_fallidos");
+
+                    b.Property<string>("IpSolicitud")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("ip_solicitud");
+
+                    b.Property<int>("MaxIntentos")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_intentos");
+
+                    b.Property<string>("Operacion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("operacion");
+
+                    b.Property<Guid?>("ReciboConsumoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recibo_consumo_id");
+
+                    b.Property<Guid>("RecursoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recurso_id");
+
+                    b.Property<string>("RecursoTipo")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("recurso_tipo");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClaveIdempotencia")
+                        .IsUnique()
+                        .HasDatabaseName("ux_autorizaciones_otp_clave_idempotencia")
+                        .HasFilter("clave_idempotencia IS NOT NULL");
+
+                    b.HasIndex("UsuarioId", "BloqueadoHasta")
+                        .HasDatabaseName("ix_autorizaciones_otp_usuario_bloqueo");
+
+                    b.ToTable("autorizaciones_otp", "plataforma", t =>
+                        {
+                            t.HasCheckConstraint("ck_autorizaciones_otp_bloqueo_fecha", "(estado <> 'BLOQUEADA') OR (bloqueado_hasta IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_autorizaciones_otp_canal", "canal IN ('CORREO_ELECTRONICO')");
+
+                            t.HasCheckConstraint("ck_autorizaciones_otp_consumo_completo", "(estado <> 'CONSUMIDA') OR (recibo_consumo_id IS NOT NULL AND clave_idempotencia IS NOT NULL AND fecha_consumo IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_autorizaciones_otp_estado", "estado IN ('PENDIENTE', 'CONSUMIDA', 'EXPIRADA', 'BLOQUEADA')");
+
+                            t.HasCheckConstraint("ck_autorizaciones_otp_intentos", "intentos_fallidos >= 0 AND max_intentos > 0");
+
+                            t.HasCheckConstraint("ck_autorizaciones_otp_operacion", "operacion IN ('CONFIRMAR_DESEMBOLSO', 'REVOCAR_BECA', 'MODIFICAR_DATOS_PAGO')");
+                        });
                 });
 
             modelBuilder.Entity("MassTransit.EntityFrameworkCoreIntegration.InboxState", b =>

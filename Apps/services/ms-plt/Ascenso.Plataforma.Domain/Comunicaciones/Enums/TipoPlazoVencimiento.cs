@@ -5,5 +5,6 @@ namespace Ascenso.Plataforma.Domain.Comunicaciones.Enums;
 /// </summary>
 public enum TipoPlazoVencimiento
 {
-    EvaluacionComite = 1
+    EvaluacionComite = 1,
+    EntregaReporteAcademico = 2
 }

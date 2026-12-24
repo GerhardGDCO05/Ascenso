@@ -9,6 +9,7 @@ using Ascenso.Plataforma.Domain.Mensajeria.Agregados;
 using Ascenso.Plataforma.Domain.Mensajeria.Entidades;
 using Ascenso.Plataforma.Domain.Rbac.Agregados;
 using Ascenso.Plataforma.Domain.Rbac.Entidades;
+using Ascenso.Plataforma.Domain.SeguridadOtp.Agregados;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 
@@ -46,11 +47,15 @@ public sealed class PlataformaDbContext : DbContext, IUnitOfWork
 
     public DbSet<RegistroRecordatorio> RegistrosRecordatorio => Set<RegistroRecordatorio>();
 
+    public DbSet<EventoIntegracionProcesado> EventosIntegracionProcesados => Set<EventoIntegracionProcesado>();
+
     public DbSet<Consulta> Consultas => Set<Consulta>();
 
     public DbSet<MensajeConsulta> MensajesConsulta => Set<MensajeConsulta>();
 
     public DbSet<PeriodoAcademico> PeriodosAcademicos => Set<PeriodoAcademico>();
+
+    public DbSet<AutorizacionOTP> AutorizacionesOtp => Set<AutorizacionOTP>();
 
     public async Task<int> GuardarCambiosAsync(CancellationToken cancellationToken = default)
     {

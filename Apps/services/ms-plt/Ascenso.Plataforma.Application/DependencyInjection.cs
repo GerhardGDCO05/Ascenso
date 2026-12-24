@@ -11,6 +11,10 @@ using Ascenso.Plataforma.Application.Comunicaciones.Comandos.EnviarRecordatorios
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.MarcarNotificacionLeida;
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.MarcarPlazoComiteCumplido;
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.NotificarAsignacionEvaluadores;
+using Ascenso.Plataforma.Application.Comunicaciones.Comandos.ProcesarAlertaReporteAcademicoTardio;
+using Ascenso.Plataforma.Application.Comunicaciones.Comandos.ProcesarConsecuenciaPermanenciaAplicada;
+using Ascenso.Plataforma.Application.Comunicaciones.Comandos.ProcesarEvaluacionPermanenciaRegistrada;
+using Ascenso.Plataforma.Application.Comunicaciones.Comandos.ProcesarReporteAcademicoEntregado;
 using Ascenso.Plataforma.Application.Comunicaciones.Consultas.ListarMisNotificaciones;
 using Ascenso.Plataforma.Application.Comunicaciones.Consultas.ObtenerConfiguracionRecordatoriosComite;
 using Ascenso.Plataforma.Application.Comunicaciones.Opciones;
@@ -37,6 +41,9 @@ using Ascenso.Plataforma.Application.Rbac.Comandos.EliminarRol;
 using Ascenso.Plataforma.Application.Rbac.Consultas.ListarPermisos;
 using Ascenso.Plataforma.Application.Rbac.Consultas.ListarRoles;
 using Ascenso.Plataforma.Application.Rbac.Consultas.ObtenerRol;
+using Ascenso.Plataforma.Application.SeguridadOtp.Comandos.ConsumirOtp;
+using Ascenso.Plataforma.Application.SeguridadOtp.Comandos.SolicitarOtp;
+using Ascenso.Plataforma.Application.SeguridadOtp.Consultas.ObtenerConsumoOtp;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -75,6 +82,10 @@ public static class DependencyInjection
         services.AddScoped<ObtenerConfiguracionRecordatoriosComiteQueryHandler>();
         services.AddScoped<ListarMisNotificacionesQueryHandler>();
         services.AddScoped<MarcarNotificacionLeidaCommandHandler>();
+        services.AddScoped<ProcesarReporteAcademicoEntregadoCommandHandler>();
+        services.AddScoped<ProcesarAlertaReporteAcademicoTardioCommandHandler>();
+        services.AddScoped<ProcesarEvaluacionPermanenciaRegistradaCommandHandler>();
+        services.AddScoped<ProcesarConsecuenciaPermanenciaAplicadaCommandHandler>();
 
         services.TryAddSingleton(new OpcionesMensajeriaConsultas());
         services.AddScoped<CrearConsultaCommandHandler>();
@@ -95,6 +106,10 @@ public static class DependencyInjection
         services.AddScoped<ObtenerEstadoActivacionCalendarioQueryHandler>();
         services.AddScoped<ObtenerPeriodoAcademicoPorIdQueryHandler>();
         services.AddScoped<ObtenerPeriodoAcademicoActualQueryHandler>();
+
+        services.AddScoped<SolicitarOtpCommandHandler>();
+        services.AddScoped<ConsumirOtpCommandHandler>();
+        services.AddScoped<ObtenerConsumoOtpQueryHandler>();
 
         return services;
     }

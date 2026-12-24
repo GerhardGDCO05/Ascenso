@@ -129,6 +129,10 @@ internal sealed class NotificacionConfiguracion : IEntityTypeConfiguration<Notif
     {
         TipoHitoNotificacion.AsignacionComite => "ASIGNACION_COMITE",
         TipoHitoNotificacion.RecordatorioEvaluacionComite => "RECORDATORIO_EVALUACION_COMITE",
+        TipoHitoNotificacion.ReporteAcademicoEntregado => "REPORTE_ACADEMICO_ENTREGADO",
+        TipoHitoNotificacion.AlertaReporteAcademicoTardio => "ALERTA_REPORTE_ACADEMICO_TARDIO",
+        TipoHitoNotificacion.EvaluacionPermanenciaIncumplimiento => "EVALUACION_PERMANENCIA_INCUMPLIMIENTO",
+        TipoHitoNotificacion.ConsecuenciaPermanenciaAplicada => "CONSECUENCIA_PERMANENCIA_APLICADA",
         _ => throw new InvalidOperationException($"Tipo de hito no soportado: {valor}.")
     };
 
@@ -136,6 +140,10 @@ internal sealed class NotificacionConfiguracion : IEntityTypeConfiguration<Notif
     {
         "ASIGNACION_COMITE" => TipoHitoNotificacion.AsignacionComite,
         "RECORDATORIO_EVALUACION_COMITE" => TipoHitoNotificacion.RecordatorioEvaluacionComite,
+        "REPORTE_ACADEMICO_ENTREGADO" => TipoHitoNotificacion.ReporteAcademicoEntregado,
+        "ALERTA_REPORTE_ACADEMICO_TARDIO" => TipoHitoNotificacion.AlertaReporteAcademicoTardio,
+        "EVALUACION_PERMANENCIA_INCUMPLIMIENTO" => TipoHitoNotificacion.EvaluacionPermanenciaIncumplimiento,
+        "CONSECUENCIA_PERMANENCIA_APLICADA" => TipoHitoNotificacion.ConsecuenciaPermanenciaAplicada,
         _ => throw new InvalidOperationException($"Valor tipo_hito inválido en BD: '{texto}'.")
     };
 

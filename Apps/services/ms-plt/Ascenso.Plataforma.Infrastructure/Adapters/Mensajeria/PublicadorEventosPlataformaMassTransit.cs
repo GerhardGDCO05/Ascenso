@@ -4,6 +4,8 @@ using Ascenso.Plataforma.Domain.Identidad.Eventos;
 using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Domain.Mensajeria.Eventos;
 using Ascenso.Plataforma.Domain.Rbac.Eventos;
+using Ascenso.Plataforma.Domain.SeguridadOtp.Eventos;
+using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Contratos;
 using MassTransit;
 using Microsoft.Extensions.Logging;
 
@@ -171,6 +173,32 @@ internal sealed partial class PublicadorEventosPlataformaMassTransit : IPublicad
             sobre.EventId,
             evento.PeriodoEntranteId);
     }
+
+    public async Task PublicarEventoSeguridadOtpAsync(
+        EventoSeguridadOtpRegistrado evento,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+
+        var mensaje = EventoSeguridadOtpMensaje.CrearDesdeDominio(evento);
+        await _publishEndpoint.Publish(mensaje, ct);
+
+        LogEventoSeguridadOtpPublicado(
+            _logger,
+            mensaje.EventId,
+            evento.AutorizacionOtpId,
+            evento.MotivoEvento);
+    }
+
+    [LoggerMessage(
+        EventId = 3921,
+        Level = LogLevel.Information,
+        Message = "Evento de seguridad EventoSeguridadOTP ({EventId}) publicado para autorización {AutorizacionOtpId} con motivo {MotivoEvento}.")]
+    private static partial void LogEventoSeguridadOtpPublicado(
+        ILogger logger,
+        Guid eventId,
+        Guid autorizacionOtpId,
+        string motivoEvento);
 
     [LoggerMessage(
         EventId = 3821,
