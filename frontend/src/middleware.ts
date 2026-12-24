@@ -22,7 +22,11 @@ const RUTAS_PORTAL_POSTULANTE = [
   "/mis-postulaciones",
 ];
 
-const RUTAS_PROTEGIDAS = [...RUTAS_SOLO_EQUIPO_INTERNO, ...RUTAS_PORTAL_POSTULANTE];
+const RUTAS_PROTEGIDAS = [
+  ...RUTAS_SOLO_EQUIPO_INTERNO,
+  ...RUTAS_PORTAL_POSTULANTE,
+  "/consultas",
+];
 
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
@@ -109,5 +113,6 @@ export const config = {
     "/mi-perfil/:path*",
     "/convocatorias-abiertas/:path*",
     "/mis-postulaciones/:path*",
+    "/consultas/:path*",
   ],
 };

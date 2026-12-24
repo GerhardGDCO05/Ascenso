@@ -20,6 +20,7 @@ import {
   LogOut,
   Megaphone,
   Menu,
+  MessageSquare,
   Scale,
   Settings2,
   ShieldCheck,
@@ -71,6 +72,11 @@ const PERMISOS_COMITES = [
 const PERMISOS_REVISION_POSTULACIONES = [
   "postulaciones:leer_todas",
   "postulaciones:revisar_documentos",
+] as const;
+
+const PERMISOS_MENSAJERIA = [
+  "mensajeria:atender_postulaciones",
+  "mensajeria:atender_becas",
 ] as const;
 
 const PERMISOS_ADMISION = [
@@ -158,6 +164,13 @@ const NAV_ITEMS: NavItem[] = [
     permisosVisibilidad: PERMISOS_EVALUACION_COMITE,
   },
   {
+    href: "/consultas",
+    label: "Consultas",
+    icon: MessageSquare,
+    matchPrefixes: ["/consultas"],
+    permisosVisibilidad: PERMISOS_MENSAJERIA,
+  },
+  {
     href: "/administracion/calendario",
     label: "Administración",
     icon: Settings2,
@@ -173,6 +186,12 @@ const NAV_ITEMS_POSTULANTE: NavItem[] = [
     label: "Mis Postulaciones",
     icon: FileText,
     matchPrefixes: ["/mis-postulaciones"],
+  },
+  {
+    href: "/consultas",
+    label: "Consultas",
+    icon: MessageSquare,
+    matchPrefixes: ["/consultas"],
   },
   { href: "/mi-perfil", label: "Mi Perfil", icon: UserRound },
 ];
@@ -309,6 +328,10 @@ export function Topbar() {
     () => esSesionSoloPostulante(rolesFuncionales, permissions),
     [rolesFuncionales, permissions],
   );
+  const esBecario = useMemo(
+    () => rolesFuncionales.some((rol) => rol.trim().toUpperCase() === "BECARIO"),
+    [rolesFuncionales],
+  );
   const enRutaPortalPostulante = RUTAS_PORTAL_POSTULANTE.some(
     (ruta) => pathname === ruta || pathname.startsWith(`${ruta}/`),
   );
@@ -326,6 +349,15 @@ export function Topbar() {
             }
             if (item.label === "Evaluación y Comité" && permissions.length > 0) {
               return tieneAlgunPermiso(permissions, PERMISOS_EVALUACION_COMITE);
+            }
+            if (item.label === "Consultas") {
+              if (esBecario) {
+                return true;
+              }
+              if (permissions.length > 0) {
+                return tieneAlgunPermiso(permissions, PERMISOS_MENSAJERIA);
+              }
+              return !soloExterno;
             }
             if (item.label === "Administración" && permissions.length > 0) {
               return tieneAlgunPermiso(permissions, PERMISOS_ADMINISTRACION);
@@ -349,6 +381,7 @@ export function Topbar() {
       mostrarPortalPostulante,
       permissions,
       soloExterno,
+      esBecario,
       hrefAdmision,
       hrefEvaluacionComite,
       hrefAdministracion,

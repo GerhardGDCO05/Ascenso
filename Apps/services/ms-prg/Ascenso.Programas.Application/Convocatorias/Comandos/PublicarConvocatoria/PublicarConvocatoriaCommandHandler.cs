@@ -13,6 +13,7 @@ namespace Ascenso.Programas.Application.Convocatorias.Comandos.PublicarConvocato
 public sealed class PublicarConvocatoriaCommandHandler
 {
     private readonly IConvocatoriaRepository _convocatoriaRepository;
+    private readonly IProgramaBecaRepository _programaBecaRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ValidadorDisponibilidadConvocatoria _validadorDisponibilidad;
     private readonly IConvocatoriaTransactionExecutor _transaccion;
@@ -21,6 +22,7 @@ public sealed class PublicarConvocatoriaCommandHandler
 
     public PublicarConvocatoriaCommandHandler(
         IConvocatoriaRepository convocatoriaRepository,
+        IProgramaBecaRepository programaBecaRepository,
         IUnitOfWork unitOfWork,
         ValidadorDisponibilidadConvocatoria validadorDisponibilidad,
         IConvocatoriaTransactionExecutor transaccion,
@@ -28,6 +30,7 @@ public sealed class PublicarConvocatoriaCommandHandler
         IIntegrationEventPublisher eventPublisher)
     {
         _convocatoriaRepository = convocatoriaRepository ?? throw new ArgumentNullException(nameof(convocatoriaRepository));
+        _programaBecaRepository = programaBecaRepository ?? throw new ArgumentNullException(nameof(programaBecaRepository));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _validadorDisponibilidad = validadorDisponibilidad ?? throw new ArgumentNullException(nameof(validadorDisponibilidad));
         _transaccion = transaccion ?? throw new ArgumentNullException(nameof(transaccion));
@@ -101,6 +104,12 @@ public sealed class PublicarConvocatoriaCommandHandler
 
             convocatoria.Publicar(_reloj.Ahora, command.UsuarioModificacionId);
             _convocatoriaRepository.Actualizar(convocatoria);
+
+            var programa = await _programaBecaRepository.ObtenerPorIdAsync(convocatoria.ProgramaBecaId, token);
+            if (programa is not null && programa.Estado == EstadoProgramaBeca.Configurado)
+            {
+                programa.Activar(command.UsuarioModificacionId, _reloj.Ahora);
+            }
 
             foreach (var eventoDominio in convocatoria.EventosDominio.OfType<ConvocatoriaPublicadaDominioEvent>())
             {

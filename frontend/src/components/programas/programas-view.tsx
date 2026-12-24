@@ -269,9 +269,9 @@ export function ProgramasView() {
               className="h-9 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs focus:border-[#F97316] focus:outline-none"
             >
               <option value="">Modalidad: Todas</option>
-              <option value="TOTAL">TOTAL</option>
-              <option value="PARCIAL">PARCIAL</option>
-              <option value="MONTO_FIJO">MONTO_FIJO</option>
+              <option value="TOTAL">Cobertura total</option>
+              <option value="PARCIAL">Cobertura parcial</option>
+              <option value="MONTO_FIJO">Monto fijo</option>
             </select>
 
             <input
@@ -340,7 +340,15 @@ export function ProgramasView() {
                         </td>
                         <td className="px-4 py-3 font-medium text-[#0F172A]">{p.nombre}</td>
                         <td className="px-4 py-3">
-                          <Badge variant="neutral">{p.modalidadCobertura}</Badge>
+                          <Badge variant="neutral">
+                            {p.modalidadCobertura === "TOTAL"
+                              ? "Cobertura total"
+                              : p.modalidadCobertura === "PARCIAL"
+                                ? "Cobertura parcial"
+                                : p.modalidadCobertura === "MONTO_FIJO"
+                                  ? "Monto fijo"
+                                  : p.modalidadCobertura}
+                          </Badge>
                         </td>
                         <td className="px-4 py-3 text-xs tabular-nums whitespace-nowrap">
                           {p.cuposOcupados} / {p.cupoTotal}
