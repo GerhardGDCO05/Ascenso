@@ -61,6 +61,16 @@ public interface IProgramaBecaRepository
         Guid becaId,
         CancellationToken cancellationToken = default);
 
+    Task<bool> BecaTieneCierreTerminalEnProgramaAsync(
+        Guid programaId,
+        Guid becaId,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> ReferenciaTieneCierreTerminalEnProgramaAsync(
+        Guid programaId,
+        Guid referenciaExternaId,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<(Guid ReservaId, Guid ProgramaBecaId)>> ObtenerReservasPendientesVencidasAsync(
         DateTimeOffset ahoraUtc,
         int limiteLote = 100,

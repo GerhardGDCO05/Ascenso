@@ -55,6 +55,7 @@ public sealed class ContratosInternosApiIntegrationTests
             (HttpMethod.Post, $"/internal/v1/programas/{programaId:D}/reservas/{reservaId:D}/activar", null, "programas:asignar_cupos"),
             (HttpMethod.Post, $"/internal/v1/programas/{programaId:D}/reservas/{reservaId:D}/liberar", null, "programas:asignar_cupos"),
             (HttpMethod.Post, $"/internal/v1/programas/{programaId:D}/movimientos-presupuesto", new RegistrarMovimientoPresupuestoInternoRequest(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "DESEMBOLSO_CONFIRMADO", 100.00m), "programas:asignar_cupos"),
+            (HttpMethod.Post, $"/internal/v1/programas/{programaId:D}/cupos/{Guid.NewGuid():D}/liberaciones", new LiberarCupoOcupadoInternoRequest(Guid.NewGuid(), "CONCLUSION_RENOVACION"), "programas:asignar_cupos"),
             (HttpMethod.Get, "/internal/v1/universidades/activas", null, "universidades:leer"),
             (HttpMethod.Get, $"/internal/v1/universidades/{universidadId:D}/validar", null, "universidades:leer")
         };
@@ -489,6 +490,218 @@ public sealed class ContratosInternosApiIntegrationTests
         respInsuf.StatusCode.Should().Be(HttpStatusCode.Conflict);
         using var jsonInsuf = await JsonDocument.ParseAsync(await respInsuf.Content.ReadAsStreamAsync());
         jsonInsuf.RootElement.GetProperty("codigo").GetString().Should().Be("SALDO_COMPROMETIDO_INSUFICIENTE");
+    }
+
+    [Fact]
+    public async Task Debe_LiberarReservaActivada_LiberarCupoOcupado_YPrevenirDobleContabilidadConIdempotencia()
+    {
+        var programaReader = Substitute.For<IProgramaInternoReader>();
+        var universidadReader = Substitute.For<IUniversidadInternaReader>();
+        var programaRepository = Substitute.For<IProgramaBecaRepository>();
+        var store = new IdempotenciaStoreEnMemoria();
+
+        var periodoId = Guid.Parse("01966000-0000-7000-8000-000000000951");
+        var programa = ProgramaBeca.Crear(
+            "BECA-ETAPA1",
+            "Beca Etapa 1",
+            "Pruebas HTTP de liberación desde activada y cupo ocupado",
+            new PoliticaCobertura(ModalidadCobertura.Total, 100.00m, 0.00m, "USD"),
+            5,
+            8,
+            periodoId.ToString("D"),
+            new DateOnly(2026, 1, 1),
+            new DateOnly(2026, 12, 31),
+            false,
+            true,
+            null,
+            _actorId,
+            _ahoraFijo);
+        programa.AsignarFondoDonante(Guid.NewGuid(), periodoId.ToString("D"), 10000.00m, _actorId, _ahoraFijo);
+        programa.ConfigurarElegibilidadYPermanencia(
+            new CriteriosElegibilidadPrograma(15.00m, 17, 25, 1200.00m, [Guid.NewGuid()], [Guid.NewGuid()]),
+            new CondicionesPermanencia(14.00m, 4, 1, 10, FrecuenciaReporteAcademico.Semestral, ConsecuenciaIncumplimiento.Suspension, 0.50m, 2, true),
+            todasLasUniversidadesTienenConvenioVigente: true,
+            todasLasCarrerasSonElegibles: true,
+            _actorId,
+            _ahoraFijo);
+        programa.Activar(_actorId, _ahoraFijo);
+
+        ReservaPresupuestaria? reservaActiva = null;
+        programaRepository.ReservarPresupuestoInternoAtomicoAsync(
+                programa.Id,
+                Arg.Any<TipoReservaPresupuestaria>(),
+                Arg.Any<Guid>(),
+                Arg.Any<string>(),
+                Arg.Any<decimal>(),
+                Arg.Any<int>(),
+                Arg.Any<string>(),
+                Arg.Any<Guid>(),
+                Arg.Any<DateTimeOffset>(),
+                Arg.Any<DateTimeOffset>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var (reserva, mov, _) = programa.ReservarPresupuesto(
+                    call.ArgAt<Guid>(2),
+                    call.ArgAt<string>(3),
+                    call.ArgAt<decimal>(4),
+                    call.ArgAt<string>(6),
+                    call.ArgAt<Guid>(7),
+                    call.ArgAt<DateTimeOffset>(8));
+                reservaActiva = reserva;
+                return (programa, reserva, mov);
+            });
+
+        programaRepository.ObtenerPorIdAsync(programa.Id, Arg.Any<CancellationToken>()).Returns(programa);
+        programaRepository.ReferenciaTieneCierreTerminalEnProgramaAsync(programa.Id, Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var refId = call.ArgAt<Guid>(1);
+                return programa.MovimientosPresupuestarios.Any(m =>
+                    (m.ReferenciaExternaId == refId || m.BecaId == refId)
+                    && m.TipoMovimiento is TipoMovimientoPresupuestario.RevocacionBeca or TipoMovimientoPresupuestario.ConclusionBeca);
+            });
+        programaRepository.BecaTieneCierreTerminalEnProgramaAsync(programa.Id, Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var bId = call.ArgAt<Guid>(1);
+                return programa.MovimientosPresupuestarios.Any(m =>
+                    m.BecaId == bId
+                    && m.TipoMovimiento is TipoMovimientoPresupuestario.RevocacionBeca or TipoMovimientoPresupuestario.ConclusionBeca);
+            });
+        programaRepository.BecaEstaSuspendidaEnProgramaAsync(programa.Id, Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        using var factory = CrearFactory(programaReader, universidadReader, programaRepository, store);
+        using var cliente = factory.CreateClient();
+
+        // A. Ciclo completo POST /reservas -> /confirmar -> /activar -> /liberar + reintento idempotente
+        var oferta1 = Guid.NewGuid();
+        using var reqRes = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/reservas",
+            "programas:asignar_cupos",
+            new ReservarPresupuestoInternoRequest("OFERTA_BECA", oferta1, periodoId, 2000.00m, 1),
+            idempotencyKey: $"oferta-{oferta1}");
+        (await cliente.SendAsync(reqRes)).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        using var reqConf = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/reservas/{reservaActiva!.Id:D}/confirmar",
+            "programas:asignar_cupos",
+            idempotencyKey: $"confirmar-{oferta1}");
+        (await cliente.SendAsync(reqConf)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var reqAct = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/reservas/{reservaActiva.Id:D}/activar",
+            "programas:asignar_cupos",
+            idempotencyKey: $"activar-{oferta1}");
+        (await cliente.SendAsync(reqAct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        programa.ComprometidoBecasActivas.Should().Be(2000.00m);
+        programa.CuposOcupados.Should().Be(1);
+
+        var claveLib1 = $"liberar-{oferta1}";
+        using var reqLib = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/reservas/{reservaActiva.Id:D}/liberar",
+            "programas:asignar_cupos",
+            new LiberarReservaInternaRequest("Revocación definitiva"),
+            idempotencyKey: claveLib1);
+        var respLib = await cliente.SendAsync(reqLib);
+        respLib.StatusCode.Should().Be(HttpStatusCode.OK);
+        using (var jsonLib = await JsonDocument.ParseAsync(await respLib.Content.ReadAsStreamAsync()))
+        {
+            jsonLib.RootElement.GetProperty("estado").GetString().Should().Be("LIBERADA");
+        }
+        programa.ComprometidoBecasActivas.Should().Be(0.00m);
+        programa.CuposOcupados.Should().Be(0);
+        programa.PresupuestoDisponible.Should().Be(10000.00m);
+        programa.CuposDisponibles.Should().Be(5);
+
+        // Reintento idempotente con misma clave -> 200 OK sin doble descuento
+        using var reqLibRetry = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/reservas/{reservaActiva.Id:D}/liberar",
+            "programas:asignar_cupos",
+            new LiberarReservaInternaRequest("Revocación definitiva"),
+            idempotencyKey: claveLib1);
+        (await cliente.SendAsync(reqLibRetry)).StatusCode.Should().Be(HttpStatusCode.OK);
+        programa.PresupuestoDisponible.Should().Be(10000.00m);
+        programa.CuposDisponibles.Should().Be(5);
+
+        // B. Liberación de cupo ocupado por conclusión 1:1 con LiberacionCupoProgramaClient.cs
+        var becaConcluida = Guid.NewGuid();
+        var (res2, _, _) = programa.ReservarPresupuesto(becaConcluida, periodoId.ToString("D"), 1500.00m, "Beca a concluir", _actorId, _ahoraFijo);
+        programa.ConfirmarReservaInterna(res2.Id, _actorId, _ahoraFijo);
+        programa.ActivarReservaInterna(res2.Id, _actorId, _ahoraFijo);
+        programa.RegistrarDesembolsoConfirmado(becaConcluida, Guid.NewGuid(), periodoId.ToString("D"), 1500.00m, _actorId, _ahoraFijo);
+
+        var claveConclusion = $"concluir-beca-{becaConcluida}-{periodoId}";
+        var bodyConclusion = new LiberarCupoOcupadoInternoRequest(periodoId, "CONCLUSION_RENOVACION");
+        using var reqCupo = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/cupos/{becaConcluida:D}/liberaciones",
+            "programas:asignar_cupos",
+            bodyConclusion,
+            idempotencyKey: claveConclusion);
+        var respCupo = await cliente.SendAsync(reqCupo);
+        respCupo.StatusCode.Should().Be(HttpStatusCode.OK);
+        Guid liberacionId;
+        using (var jsonCupo = await JsonDocument.ParseAsync(await respCupo.Content.ReadAsStreamAsync()))
+        {
+            liberacionId = jsonCupo.RootElement.GetProperty("liberacionId").GetGuid();
+            liberacionId.Should().NotBeEmpty();
+            jsonCupo.RootElement.GetProperty("programaBecaId").GetGuid().Should().Be(programa.Id);
+            jsonCupo.RootElement.GetProperty("becaId").GetGuid().Should().Be(becaConcluida);
+            jsonCupo.RootElement.GetProperty("periodoAcademicoId").GetGuid().Should().Be(periodoId);
+            jsonCupo.RootElement.GetProperty("claveIdempotencia").GetString().Should().Be(claveConclusion);
+            jsonCupo.RootElement.GetProperty("estado").GetString().Should().Be("LIBERADO");
+        }
+        programa.CuposOcupados.Should().Be(0);
+        programa.CuposDisponibles.Should().Be(5);
+        programa.PresupuestoEjecutado.Should().Be(1500.00m);
+
+        // Reintento idempotente de /cupos/{becaId}/liberaciones -> 200 OK con mismo liberacionId
+        using var reqCupoRetry = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/cupos/{becaConcluida:D}/liberaciones",
+            "programas:asignar_cupos",
+            bodyConclusion,
+            idempotencyKey: claveConclusion);
+        var respCupoRetry = await cliente.SendAsync(reqCupoRetry);
+        respCupoRetry.StatusCode.Should().Be(HttpStatusCode.OK);
+        using (var jsonCupoRetry = await JsonDocument.ParseAsync(await respCupoRetry.Content.ReadAsStreamAsync()))
+        {
+            jsonCupoRetry.RootElement.GetProperty("liberacionId").GetGuid().Should().Be(liberacionId);
+        }
+
+        // C. Prevención de doble contabilidad: revocar o liberar reserva activada ya liquidada -> 409 Conflict
+        using var reqRevDuplicada = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/movimientos-presupuesto",
+            "programas:asignar_cupos",
+            new RegistrarMovimientoPresupuestoInternoRequest(becaConcluida, periodoId, becaConcluida, "REVOCACION", 0.00m),
+            idempotencyKey: "revocacion-tras-conclusion");
+        var respRevDup = await cliente.SendAsync(reqRevDuplicada);
+        respRevDup.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        using (var jsonRevDup = await JsonDocument.ParseAsync(await respRevDup.Content.ReadAsStreamAsync()))
+        {
+            jsonRevDup.RootElement.GetProperty("codigo").GetString().Should().Be("BECA_YA_LIQUIDADA");
+        }
+
+        using var reqLibTrasConclusion = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/reservas/{res2.Id:D}/liberar",
+            "programas:asignar_cupos",
+            new LiberarReservaInternaRequest("Intento duplicado"),
+            idempotencyKey: "liberar-tras-conclusion");
+        var respLibDup = await cliente.SendAsync(reqLibTrasConclusion);
+        respLibDup.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        using (var jsonLibDup = await JsonDocument.ParseAsync(await respLibDup.Content.ReadAsStreamAsync()))
+        {
+            jsonLibDup.RootElement.GetProperty("codigo").GetString().Should().Be("RESERVA_YA_LIQUIDADA_POR_MOVIMIENTO");
+        }
     }
 
     private static WebApplicationFactory<global::Program> CrearFactory(

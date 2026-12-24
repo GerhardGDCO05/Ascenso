@@ -110,7 +110,11 @@ public sealed class RegistrarMovimientoPresupuestoInternoCommandHandler
                                 ct),
                             command.UsuarioAutorId,
                             ahora,
-                            command.CorrelacionId),
+                            command.CorrelacionId,
+                            await _programaRepository.BecaTieneCierreTerminalEnProgramaAsync(
+                                command.ProgramaBecaId,
+                                command.BecaId,
+                                ct)),
 
                     _ => throw new ArgumentOutOfRangeException(
                         nameof(command),

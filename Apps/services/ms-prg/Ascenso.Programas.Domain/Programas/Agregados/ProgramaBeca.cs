@@ -857,7 +857,8 @@ public sealed class ProgramaBeca : AggregateRoot
         string motivo,
         Guid usuarioModificacionId,
         DateTimeOffset? fechaLiberacion = null,
-        Guid? correlacionId = null)
+        Guid? correlacionId = null,
+        bool yaLiquidadaPorMovimientoTerminal = false)
     {
         if (reservaId == Guid.Empty)
         {
@@ -883,18 +884,38 @@ public sealed class ProgramaBeca : AggregateRoot
             ? correlacionId.Value
             : UuidV7.Nuevo(fechaEfectiva);
 
+        if (estadoPrevio == EstadoReservaPresupuestaria.Activada)
+        {
+            if (yaLiquidadaPorMovimientoTerminal)
+            {
+                throw new ReservaYaLiquidadaPorMovimientoException(Id, reserva.Id);
+            }
+
+            if (CuposOcupados < reserva.Cupos)
+            {
+                throw new CupoComprometidoInsuficienteException(Id, CuposOcupados);
+            }
+
+            if (ComprometidoBecasActivas < reserva.Monto)
+            {
+                throw new SaldoComprometidoInsuficienteException(Id, reserva.Monto, ComprometidoBecasActivas);
+            }
+        }
+        else if (estadoPrevio is EstadoReservaPresupuestaria.Reservada or EstadoReservaPresupuestaria.Confirmada)
+        {
+            if (PresupuestoReservado < reserva.Monto || CuposReservados < reserva.Cupos)
+            {
+                throw new InvalidOperationException(
+                    $"Los acumuladores reservados del programa '{Id}' son insuficientes para liberar la reserva '{reserva.Id}'.");
+            }
+        }
+
         reserva.LiberarInterna(motivo, usuarioModificacionId, fechaEfectiva);
 
         switch (estadoPrevio)
         {
             case EstadoReservaPresupuestaria.Reservada:
             case EstadoReservaPresupuestaria.Confirmada:
-                if (PresupuestoReservado < reserva.Monto || CuposReservados < reserva.Cupos)
-                {
-                    throw new InvalidOperationException(
-                        $"Los acumuladores reservados del programa '{Id}' son insuficientes para liberar la reserva '{reserva.Id}'.");
-                }
-
                 PresupuestoReservado = decimal.Round(
                     PresupuestoReservado - reserva.Monto,
                     2,
@@ -903,12 +924,6 @@ public sealed class ProgramaBeca : AggregateRoot
                 break;
 
             case EstadoReservaPresupuestaria.Activada:
-                if (ComprometidoBecasActivas < reserva.Monto || CuposOcupados < reserva.Cupos)
-                {
-                    throw new InvalidOperationException(
-                        $"Los acumuladores activos del programa '{Id}' son insuficientes para liberar la reserva '{reserva.Id}'.");
-                }
-
                 ComprometidoBecasActivas = decimal.Round(
                     ComprometidoBecasActivas - reserva.Monto,
                     2,
@@ -1125,9 +1140,15 @@ public sealed class ProgramaBeca : AggregateRoot
         bool desdeBolsaSuspendida,
         Guid usuarioAutorId,
         DateTimeOffset? fechaMovimiento = null,
-        Guid? correlacionId = null)
+        Guid? correlacionId = null,
+        bool yaLiquidada = false)
     {
         ValidarParametrosMovimientoExterno(becaId, referenciaId, periodoAcademicoId, usuarioAutorId);
+
+        if (yaLiquidada)
+        {
+            throw new BecaYaLiquidadaException(Id, becaId);
+        }
 
         var montoRedondeado = decimal.Round(monto, 2, MidpointRounding.AwayFromZero);
         if (montoRedondeado < 0.00m)
@@ -1184,6 +1205,55 @@ public sealed class ProgramaBeca : AggregateRoot
             $"Revocación definitiva de beca '{becaId}' desde bolsa {bolsaOrigen} (referencia '{referenciaId}').",
             usuarioAutorId,
             referenciaId,
+            fechaEfectiva,
+            correlacionEfectiva,
+            becaId);
+
+        _movimientosPresupuestarios.Add(movimiento);
+        ActualizarAuditoria(usuarioAutorId, fechaEfectiva);
+
+        return movimiento;
+    }
+
+    public MovimientoPresupuestario RegistrarConclusionBeca(
+        Guid becaId,
+        string periodoAcademicoId,
+        string motivo,
+        bool yaLiquidada,
+        Guid usuarioAutorId,
+        DateTimeOffset? fechaMovimiento = null,
+        Guid? correlacionId = null)
+    {
+        ValidarParametrosMovimientoExterno(becaId, becaId, periodoAcademicoId, usuarioAutorId);
+
+        if (string.IsNullOrWhiteSpace(motivo))
+        {
+            throw new ArgumentException("El motivo de liberación del cupo es obligatorio.", nameof(motivo));
+        }
+
+        if (yaLiquidada)
+        {
+            throw new BecaYaLiquidadaException(Id, becaId);
+        }
+
+        if (CuposOcupados < 1)
+        {
+            throw new CupoComprometidoInsuficienteException(Id, CuposOcupados);
+        }
+
+        CuposOcupados -= 1;
+
+        var fechaEfectiva = (fechaMovimiento ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        var correlacionEfectiva = ResolverCorrelacion(correlacionId, fechaEfectiva);
+
+        var movimiento = MovimientoPresupuestario.Crear(
+            Id,
+            TipoMovimientoPresupuestario.ConclusionBeca,
+            0.00m,
+            periodoAcademicoId.Trim(),
+            $"Conclusión de beca '{becaId}': {motivo.Trim()}",
+            usuarioAutorId,
+            becaId,
             fechaEfectiva,
             correlacionEfectiva,
             becaId);

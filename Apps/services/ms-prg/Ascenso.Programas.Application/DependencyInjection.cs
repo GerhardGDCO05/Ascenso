@@ -30,6 +30,7 @@ using Ascenso.Programas.Application.Programas.Comandos.ConfirmarReservaInterna;
 using Ascenso.Programas.Application.Programas.Comandos.ConfirmarReservaPresupuesto;
 using Ascenso.Programas.Application.Programas.Comandos.CrearProgramaBeca;
 using Ascenso.Programas.Application.Programas.Comandos.ExpirarReservasPendientes;
+using Ascenso.Programas.Application.Programas.Comandos.LiberarCupoOcupadoInterno;
 using Ascenso.Programas.Application.Programas.Comandos.LiberarReservaInterna;
 using Ascenso.Programas.Application.Programas.Comandos.LiberarReservaPresupuesto;
 using Ascenso.Programas.Application.Programas.Comandos.ReajustarPresupuestoDonante;
@@ -99,6 +100,7 @@ public static class DependencyInjection
         services.AddScoped<ConfirmarReservaInternaCommandHandler>();
         services.AddScoped<ActivarReservaInternaCommandHandler>();
         services.AddScoped<LiberarReservaInternaCommandHandler>();
+        services.AddScoped<LiberarCupoOcupadoInternoCommandHandler>();
         services.AddScoped<RegistrarMovimientoPresupuestoInternoCommandHandler>();
         services.AddScoped<ExpirarReservasPendientesCommandHandler>();
 

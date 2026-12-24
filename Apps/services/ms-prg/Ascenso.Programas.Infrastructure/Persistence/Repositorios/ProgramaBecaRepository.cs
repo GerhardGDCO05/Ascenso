@@ -475,6 +475,57 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
         return ultimoTipo == TipoMovimientoPresupuestario.SuspensionBeca;
     }
 
+    public Task<bool> BecaTieneCierreTerminalEnProgramaAsync(
+        Guid programaId,
+        Guid becaId,
+        CancellationToken cancellationToken = default)
+    {
+        if (programaId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del programa de becas es obligatorio.", nameof(programaId));
+        }
+
+        if (becaId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador de la beca es obligatorio.", nameof(becaId));
+        }
+
+        return _contexto.MovimientosPresupuestarios
+            .AsNoTracking()
+            .AnyAsync(
+                movimiento => movimiento.ProgramaBecaId == programaId
+                    && movimiento.BecaId == becaId
+                    && (movimiento.TipoMovimiento == TipoMovimientoPresupuestario.RevocacionBeca
+                        || movimiento.TipoMovimiento == TipoMovimientoPresupuestario.ConclusionBeca),
+                cancellationToken);
+    }
+
+    public Task<bool> ReferenciaTieneCierreTerminalEnProgramaAsync(
+        Guid programaId,
+        Guid referenciaExternaId,
+        CancellationToken cancellationToken = default)
+    {
+        if (programaId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del programa de becas es obligatorio.", nameof(programaId));
+        }
+
+        if (referenciaExternaId == Guid.Empty)
+        {
+            throw new ArgumentException("La referencia externa es obligatoria.", nameof(referenciaExternaId));
+        }
+
+        return _contexto.MovimientosPresupuestarios
+            .AsNoTracking()
+            .AnyAsync(
+                movimiento => movimiento.ProgramaBecaId == programaId
+                    && (movimiento.ReferenciaExternaId == referenciaExternaId
+                        || movimiento.BecaId == referenciaExternaId)
+                    && (movimiento.TipoMovimiento == TipoMovimientoPresupuestario.RevocacionBeca
+                        || movimiento.TipoMovimiento == TipoMovimientoPresupuestario.ConclusionBeca),
+                cancellationToken);
+    }
+
     public async Task<IReadOnlyList<(Guid ReservaId, Guid ProgramaBecaId)>> ObtenerReservasPendientesVencidasAsync(
         DateTimeOffset ahoraUtc,
         int limiteLote = 100,
