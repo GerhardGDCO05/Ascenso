@@ -23,6 +23,7 @@ public sealed class MovimientosYExpiracionDomainTests
         TipoMovimientoPresupuestario.ReanudacionBeca.ACodigo().Should().Be("REANUDACION_BECA");
         TipoMovimientoPresupuestario.RevocacionBeca.ACodigo().Should().Be("REVOCACION_BECA");
         TipoMovimientoPresupuestario.ExpiracionReserva.ACodigo().Should().Be("EXPIRACION_RESERVA");
+        TipoMovimientoPresupuestario.ConclusionBeca.ACodigo().Should().Be("CONCLUSION_BECA");
     }
 
     [Fact]
@@ -156,6 +157,52 @@ public sealed class MovimientosYExpiracionDomainTests
             _becaId, Guid.NewGuid(), _periodoId.ToString("D"), 600.00m, _actorId, _fechaBase.AddMinutes(20));
         sinSaldoSuspendido.Should().Throw<SaldoSuspendidoInsuficienteException>()
             .Which.Codigo.Should().Be("SALDO_SUSPENDIDO_INSUFICIENTE");
+    }
+
+    [Fact]
+    public void Debe_RegistrarConclusionBeca_LiberandoCupoOcupadoSinAlterarEjecutadoYRechazarDobleCierre()
+    {
+        var programa = CrearProgramaConBecaActiva(cupoTotal: 3, presupuestoTotal: 10000.00m, montoBeca: 2000.00m);
+        programa.RegistrarDesembolsoConfirmado(
+            _becaId, Guid.NewGuid(), _periodoId.ToString("D"), 2000.00m, _actorId, _fechaBase.AddHours(1));
+
+        var movConclusion = programa.RegistrarConclusionBeca(
+            _becaId,
+            _periodoId.ToString("D"),
+            "CONCLUSION_RENOVACION",
+            yaLiquidada: false,
+            _actorId,
+            _fechaBase.AddHours(2));
+
+        movConclusion.TipoMovimiento.Should().Be(TipoMovimientoPresupuestario.ConclusionBeca);
+        movConclusion.BecaId.Should().Be(_becaId);
+        movConclusion.Monto.Should().Be(0.00m);
+        programa.PresupuestoEjecutado.Should().Be(2000.00m);
+        programa.ComprometidoBecasActivas.Should().Be(0.00m);
+        programa.CuposOcupados.Should().Be(0);
+        programa.CuposDisponibles.Should().Be(3);
+
+        var dobleConclusion = () => programa.RegistrarConclusionBeca(
+            _becaId,
+            _periodoId.ToString("D"),
+            "CONCLUSION_RENOVACION",
+            yaLiquidada: true,
+            _actorId,
+            _fechaBase.AddHours(3));
+        dobleConclusion.Should().Throw<BecaYaLiquidadaException>()
+            .Which.Codigo.Should().Be("BECA_YA_LIQUIDADA");
+
+        var dobleRevocacion = () => programa.RegistrarRevocacionBeca(
+            _becaId,
+            Guid.NewGuid(),
+            _periodoId.ToString("D"),
+            0.00m,
+            desdeBolsaSuspendida: false,
+            _actorId,
+            _fechaBase.AddHours(4),
+            yaLiquidada: true);
+        dobleRevocacion.Should().Throw<BecaYaLiquidadaException>()
+            .Which.Codigo.Should().Be("BECA_YA_LIQUIDADA");
     }
 
     [Fact]

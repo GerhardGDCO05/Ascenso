@@ -210,16 +210,72 @@ public sealed class ReservasInternasDomainTests
         programa.ConfirmarReservaInterna(reserva.Id, _usuarioPruebaId, _fechaFija.AddMinutes(1));
         programa.ActivarReservaInterna(reserva.Id, _usuarioPruebaId, _fechaFija.AddMinutes(2));
 
-        // No puede confirmar ni liberar una reserva ya activada.
+        // No puede confirmar una reserva ya activada.
         var confirmarDesdeActivada = () => programa.ConfirmarReservaInterna(reserva.Id, _usuarioPruebaId, _fechaFija.AddMinutes(3));
         confirmarDesdeActivada.Should().Throw<TransicionEstadoReservaInvalidaException>()
             .Which.Codigo.Should().Be("TRANSICION_ESTADO_RESERVA_INVALIDA");
 
-        var liberarDesdeActivada = () => programa.LiberarReservaInterna(reserva.Id, "Intento inválido", _usuarioPruebaId, _fechaFija.AddMinutes(3));
-        liberarDesdeActivada.Should().Throw<TransicionEstadoReservaInvalidaException>()
-            .Which.Codigo.Should().Be("TRANSICION_ESTADO_RESERVA_INVALIDA");
+        // Puede liberar desde activada en cierre acordado, restituyendo comprometido activo y cupo ocupado.
+        var (reservaLiberada, movLiberacion) = programa.LiberarReservaInterna(
+            reserva.Id,
+            "Revocación definitiva acordada",
+            _usuarioPruebaId,
+            _fechaFija.AddMinutes(3));
+        reservaLiberada.Estado.Should().Be(EstadoReservaPresupuestaria.Liberada);
+        movLiberacion.TipoMovimiento.Should().Be(TipoMovimientoPresupuestario.LiberacionReserva);
+        programa.ComprometidoBecasActivas.Should().Be(0.00m);
+        programa.CuposOcupados.Should().Be(0);
+        programa.PresupuestoDisponible.Should().Be(10000.00m);
+        programa.CuposDisponibles.Should().Be(4);
 
-        programa.PresupuestoDisponible.Should().Be(8000.00m);
-        programa.CuposDisponibles.Should().Be(3);
+        // No puede volver a liberar una reserva ya liberada.
+        var liberarDesdeLiberada = () => programa.LiberarReservaInterna(reserva.Id, "Intento duplicado", _usuarioPruebaId, _fechaFija.AddMinutes(4));
+        liberarDesdeLiberada.Should().Throw<TransicionEstadoReservaInvalidaException>()
+            .Which.Codigo.Should().Be("TRANSICION_ESTADO_RESERVA_INVALIDA");
+    }
+
+    [Fact]
+    public void Debe_RechazarLiberacionDesdeActivada_CuandoYaFueLiquidadaOAcumuladoresInsuficientes()
+    {
+        var programa = CrearProgramaActivo(presupuesto: 10000.00m, cupoTotal: 4);
+        var (reserva, _, _) = programa.ReservarPresupuesto(
+            UuidV7.Nuevo(_fechaFija),
+            "2026-1",
+            2000.00m,
+            "Reserva oferta",
+            _usuarioPruebaId,
+            _fechaFija);
+
+        programa.ConfirmarReservaInterna(reserva.Id, _usuarioPruebaId, _fechaFija.AddMinutes(1));
+        programa.ActivarReservaInterna(reserva.Id, _usuarioPruebaId, _fechaFija.AddMinutes(2));
+
+        // Si ya fue liquidada por movimiento terminal, rechaza con 409 RESERVA_YA_LIQUIDADA_POR_MOVIMIENTO sin mutar estado.
+        var yaLiquidada = () => programa.LiberarReservaInterna(
+            reserva.Id,
+            "Intento doble cierre",
+            _usuarioPruebaId,
+            _fechaFija.AddMinutes(3),
+            yaLiquidadaPorMovimientoTerminal: true);
+        yaLiquidada.Should().Throw<ReservaYaLiquidadaPorMovimientoException>()
+            .Which.Codigo.Should().Be("RESERVA_YA_LIQUIDADA_POR_MOVIMIENTO");
+        reserva.Estado.Should().Be(EstadoReservaPresupuestaria.Activada);
+
+        // Si ya hubo un desembolso parcial, ComprometidoBecasActivas < reserva.Monto -> 409 SALDO_COMPROMETIDO_INSUFICIENTE.
+        programa.RegistrarDesembolsoConfirmado(
+            UuidV7.Nuevo(_fechaFija),
+            UuidV7.Nuevo(_fechaFija),
+            "2026-1",
+            500.00m,
+            _usuarioPruebaId,
+            _fechaFija.AddMinutes(4));
+
+        var saldoInsuficiente = () => programa.LiberarReservaInterna(
+            reserva.Id,
+            "Cierre con saldo parcial",
+            _usuarioPruebaId,
+            _fechaFija.AddMinutes(5));
+        saldoInsuficiente.Should().Throw<SaldoComprometidoInsuficienteException>()
+            .Which.Codigo.Should().Be("SALDO_COMPROMETIDO_INSUFICIENTE");
+        reserva.Estado.Should().Be(EstadoReservaPresupuestaria.Activada);
     }
 }

@@ -3,7 +3,9 @@ using Ascenso.Programas.Application.Donantes.Abstracciones;
 using Ascenso.Programas.Application.Programas.Abstracciones;
 using Ascenso.Programas.Application.Programas.Comandos.ActivarReservaInterna;
 using Ascenso.Programas.Application.Programas.Comandos.ConfirmarReservaInterna;
+using Ascenso.Programas.Application.Programas.Comandos.LiberarCupoOcupadoInterno;
 using Ascenso.Programas.Application.Programas.Comandos.LiberarReservaInterna;
+using Ascenso.Programas.Application.Programas.Comandos.RegistrarMovimientoPresupuestoInterno;
 using Ascenso.Programas.Application.Programas.Comandos.ReservarPresupuestoInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerCondicionesProgramaInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerDisponibilidadProgramaInterno;
@@ -381,6 +383,160 @@ public sealed class ContratosInternosApplicationTests
             new LiberarReservaInternaCommand(programa.Id, reserva.Id, $"liberar-{ofertaId}", null, _actorId));
         reintentoLiberar.EsReintento.Should().BeTrue();
         reintentoLiberar.Datos.Estado.Should().Be("LIBERADA");
+    }
+
+    [Fact]
+    public async Task Debe_CompletarCicloReservaActivadaALiberadaConIdempotenciaYRechazarSiYaLiquidada()
+    {
+        var (programa, _, _, periodoId) = CrearEscenarioCondiciones();
+        var presupuestoInicial = programa.PresupuestoDisponible;
+        var cuposIniciales = programa.CuposDisponibles;
+        var store = new IdempotenciaStoreEnMemoria();
+        var ofertaId = Guid.NewGuid();
+        var (reserva, _, _) = programa.ReservarPresupuesto(
+            ofertaId,
+            periodoId.ToString("D"),
+            2000.00m,
+            "Reserva oferta ciclo completo",
+            _actorId,
+            _ahoraFijo);
+        programa.ConfirmarReservaInterna(reserva.Id, _actorId, _ahoraFijo.AddMinutes(1));
+        programa.ActivarReservaInterna(reserva.Id, _actorId, _ahoraFijo.AddMinutes(2));
+
+        _programaRepository.ObtenerPorIdAsync(programa.Id, Arg.Any<CancellationToken>()).Returns(programa);
+        _programaRepository.ReferenciaTieneCierreTerminalEnProgramaAsync(programa.Id, ofertaId, Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        var liberarHandler = new LiberarReservaInternaCommandHandler(
+            _programaRepository,
+            store,
+            _unitOfWork,
+            _eventPublisher,
+            _reloj,
+            new LiberarReservaInternaCommandValidator());
+
+        var clave = $"liberar-activada-{ofertaId}";
+        var res1 = await liberarHandler.HandleAsync(
+            new LiberarReservaInternaCommand(programa.Id, reserva.Id, clave, "Revocación acordada", _actorId));
+        res1.EsReintento.Should().BeFalse();
+        res1.Datos.Estado.Should().Be("LIBERADA");
+        programa.ComprometidoBecasActivas.Should().Be(0.00m);
+        programa.CuposOcupados.Should().Be(0);
+        programa.PresupuestoDisponible.Should().Be(presupuestoInicial);
+        programa.CuposDisponibles.Should().Be(cuposIniciales);
+
+        // Reintento con la misma Idempotency-Key devuelve 200 OK cacheado sin doble descuento.
+        var res2 = await liberarHandler.HandleAsync(
+            new LiberarReservaInternaCommand(programa.Id, reserva.Id, clave, "Revocación acordada", _actorId));
+        res2.EsReintento.Should().BeTrue();
+        res2.Datos.Estado.Should().Be("LIBERADA");
+        programa.PresupuestoDisponible.Should().Be(presupuestoInicial);
+        programa.CuposDisponibles.Should().Be(cuposIniciales);
+
+        // Otra reserva activada cuya referencia ya tiene cierre terminal -> 409 RESERVA_YA_LIQUIDADA_POR_MOVIMIENTO.
+        var oferta2 = Guid.NewGuid();
+        var (reserva2, _, _) = programa.ReservarPresupuesto(
+            oferta2,
+            periodoId.ToString("D"),
+            1500.00m,
+            "Reserva oferta 2",
+            _actorId,
+            _ahoraFijo.AddMinutes(3));
+        programa.ConfirmarReservaInterna(reserva2.Id, _actorId, _ahoraFijo.AddMinutes(4));
+        programa.ActivarReservaInterna(reserva2.Id, _actorId, _ahoraFijo.AddMinutes(5));
+        _programaRepository.ReferenciaTieneCierreTerminalEnProgramaAsync(programa.Id, oferta2, Arg.Any<CancellationToken>())
+            .Returns(true);
+
+        var intentoDuplicado = async () => await liberarHandler.HandleAsync(
+            new LiberarReservaInternaCommand(programa.Id, reserva2.Id, $"liberar-activada-{oferta2}", "Cierre duplicado", _actorId));
+        (await intentoDuplicado.Should().ThrowAsync<ReservaYaLiquidadaPorMovimientoException>())
+            .Which.Codigo.Should().Be("RESERVA_YA_LIQUIDADA_POR_MOVIMIENTO");
+        reserva2.Estado.Should().Be(EstadoReservaPresupuestaria.Activada);
+    }
+
+    [Fact]
+    public async Task Debe_LiberarCupoOcupadoPorConclusionConIdempotenciaYEvitarDobleCierreConRevocacion()
+    {
+        var (programa, _, _, periodoId) = CrearEscenarioCondiciones();
+        var cuposIniciales = programa.CuposDisponibles;
+        var store = new IdempotenciaStoreEnMemoria();
+        var becaId = Guid.NewGuid();
+        var (reserva, _, _) = programa.ReservarPresupuesto(
+            Guid.NewGuid(),
+            periodoId.ToString("D"),
+            2000.00m,
+            "Reserva beca activa",
+            _actorId,
+            _ahoraFijo);
+        programa.ConfirmarReservaInterna(reserva.Id, _actorId, _ahoraFijo.AddMinutes(1));
+        programa.ActivarReservaInterna(reserva.Id, _actorId, _ahoraFijo.AddMinutes(2));
+
+        _programaRepository.ObtenerPorIdAsync(programa.Id, Arg.Any<CancellationToken>()).Returns(programa);
+        _programaRepository.BecaTieneCierreTerminalEnProgramaAsync(programa.Id, becaId, Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        var cupoHandler = new LiberarCupoOcupadoInternoCommandHandler(
+            _programaRepository,
+            store,
+            _unitOfWork,
+            _reloj,
+            new LiberarCupoOcupadoInternoCommandValidator());
+
+        var clave = $"concluir-beca-{becaId}-{periodoId}";
+        var cmd = new LiberarCupoOcupadoInternoCommand(
+            programa.Id,
+            becaId,
+            clave,
+            periodoId,
+            "CONCLUSION_RENOVACION",
+            _actorId);
+
+        var res1 = await cupoHandler.HandleAsync(cmd);
+        res1.EsReintento.Should().BeFalse();
+        res1.Datos.ProgramaBecaId.Should().Be(programa.Id);
+        res1.Datos.BecaId.Should().Be(becaId);
+        res1.Datos.PeriodoAcademicoId.Should().Be(periodoId);
+        res1.Datos.ClaveIdempotencia.Should().Be(clave);
+        res1.Datos.Estado.Should().Be("LIBERADO");
+        programa.CuposOcupados.Should().Be(0);
+        programa.CuposDisponibles.Should().Be(cuposIniciales);
+
+        // Reintento idempotente
+        var res2 = await cupoHandler.HandleAsync(cmd);
+        res2.EsReintento.Should().BeTrue();
+        res2.Datos.LiberacionId.Should().Be(res1.Datos.LiberacionId);
+        programa.CuposOcupados.Should().Be(0);
+
+        // Conflicto de payload con misma clave -> 409 IDEMPOTENCY_KEY_CONFLICTO
+        var conflicto = async () => await cupoHandler.HandleAsync(cmd with { Motivo = "OTRO_MOTIVO" });
+        (await conflicto.Should().ThrowAsync<IdempotencyKeyConflictoException>())
+            .Which.EstadoHttp.Should().Be(409);
+
+        // Si se intenta revocar la misma beca ya liquidada con otra clave -> 409 BECA_YA_LIQUIDADA
+        _programaRepository.BecaTieneCierreTerminalEnProgramaAsync(programa.Id, becaId, Arg.Any<CancellationToken>())
+            .Returns(true);
+        _programaRepository.BecaEstaSuspendidaEnProgramaAsync(programa.Id, becaId, Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        var movHandler = new RegistrarMovimientoPresupuestoInternoCommandHandler(
+            _programaRepository,
+            store,
+            _unitOfWork,
+            _reloj,
+            new RegistrarMovimientoPresupuestoInternoCommandValidator());
+
+        var revocacionDuplicada = async () => await movHandler.HandleAsync(
+            new RegistrarMovimientoPresupuestoInternoCommand(
+                programa.Id,
+                $"revocacion-{becaId:N}-2",
+                becaId,
+                periodoId,
+                becaId,
+                "REVOCACION",
+                0.00m,
+                _actorId));
+        (await revocacionDuplicada.Should().ThrowAsync<BecaYaLiquidadaException>())
+            .Which.Codigo.Should().Be("BECA_YA_LIQUIDADA");
     }
 
     private sealed class RelojFijo(DateTimeOffset ahora) : IRelojConvocatorias

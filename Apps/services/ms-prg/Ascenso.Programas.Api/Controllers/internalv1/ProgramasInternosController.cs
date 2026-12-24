@@ -3,6 +3,7 @@ using System.Text.Json;
 using Ascenso.Programas.Api.Seguridad;
 using Ascenso.Programas.Application.Programas.Comandos.ActivarReservaInterna;
 using Ascenso.Programas.Application.Programas.Comandos.ConfirmarReservaInterna;
+using Ascenso.Programas.Application.Programas.Comandos.LiberarCupoOcupadoInterno;
 using Ascenso.Programas.Application.Programas.Comandos.LiberarReservaInterna;
 using Ascenso.Programas.Application.Programas.Comandos.RegistrarMovimientoPresupuestoInterno;
 using Ascenso.Programas.Application.Programas.Comandos.ReservarPresupuestoInterno;
@@ -32,6 +33,7 @@ public sealed class ProgramasInternosController : ControllerBase
     private readonly ConfirmarReservaInternaCommandHandler _confirmarHandler;
     private readonly ActivarReservaInternaCommandHandler _activarHandler;
     private readonly LiberarReservaInternaCommandHandler _liberarHandler;
+    private readonly LiberarCupoOcupadoInternoCommandHandler _liberarCupoHandler;
     private readonly RegistrarMovimientoPresupuestoInternoCommandHandler _registrarMovimientoHandler;
 
     public ProgramasInternosController(
@@ -41,6 +43,7 @@ public sealed class ProgramasInternosController : ControllerBase
         ConfirmarReservaInternaCommandHandler confirmarHandler,
         ActivarReservaInternaCommandHandler activarHandler,
         LiberarReservaInternaCommandHandler liberarHandler,
+        LiberarCupoOcupadoInternoCommandHandler liberarCupoHandler,
         RegistrarMovimientoPresupuestoInternoCommandHandler registrarMovimientoHandler)
     {
         _obtenerCondicionesHandler = obtenerCondicionesHandler ?? throw new ArgumentNullException(nameof(obtenerCondicionesHandler));
@@ -49,6 +52,7 @@ public sealed class ProgramasInternosController : ControllerBase
         _confirmarHandler = confirmarHandler ?? throw new ArgumentNullException(nameof(confirmarHandler));
         _activarHandler = activarHandler ?? throw new ArgumentNullException(nameof(activarHandler));
         _liberarHandler = liberarHandler ?? throw new ArgumentNullException(nameof(liberarHandler));
+        _liberarCupoHandler = liberarCupoHandler ?? throw new ArgumentNullException(nameof(liberarCupoHandler));
         _registrarMovimientoHandler = registrarMovimientoHandler ?? throw new ArgumentNullException(nameof(registrarMovimientoHandler));
     }
 
@@ -236,6 +240,41 @@ public sealed class ProgramasInternosController : ControllerBase
         return Ok(resultado.Datos);
     }
 
+    [HttpPost("{programaBecaId:guid}/cupos/{becaId:guid}/liberaciones")]
+    [Authorize(Policy = PermisosPrograma.AsignarCupos)]
+    [ProducesResponseType(typeof(LiberacionCupoInternoAcuseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<LiberacionCupoInternoAcuseDto>> LiberarCupoOcupado(
+        Guid programaBecaId,
+        Guid becaId,
+        [FromHeader(Name = EncabezadoIdempotencia)] string? claveIdempotencia,
+        [FromHeader(Name = "X-Correlation-Id")] string? correlationId,
+        [FromBody] LiberarCupoOcupadoInternoRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        Guid? correlacionGuid = Guid.TryParse(correlationId, out var parsed) && parsed != Guid.Empty
+            ? parsed
+            : null;
+
+        var comando = new LiberarCupoOcupadoInternoCommand(
+            programaBecaId,
+            becaId,
+            claveIdempotencia ?? string.Empty,
+            request.PeriodoAcademicoId,
+            request.Motivo,
+            ResolverActorId(),
+            correlacionGuid);
+
+        var resultado = await _liberarCupoHandler.HandleAsync(comando, cancellationToken);
+        return Ok(resultado.Datos);
+    }
+
     private async Task<string?> LeerMotivoOpcionalAsync(CancellationToken cancellationToken)
     {
         if (Request.ContentLength is null or 0 || !Request.HasJsonContentType())
@@ -281,3 +320,7 @@ public sealed record RegistrarMovimientoPresupuestoInternoRequest(
     Guid ReferenciaId,
     string TipoMovimiento,
     decimal Monto);
+
+public sealed record LiberarCupoOcupadoInternoRequest(
+    Guid PeriodoAcademicoId,
+    string Motivo);

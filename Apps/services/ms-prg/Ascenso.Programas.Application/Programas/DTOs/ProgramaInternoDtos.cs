@@ -66,6 +66,14 @@ public sealed record MovimientoPresupuestoInternoAcuseDto(
     string ClaveIdempotencia,
     string Estado);
 
+public sealed record LiberacionCupoInternoAcuseDto(
+    Guid LiberacionId,
+    Guid ProgramaBecaId,
+    Guid BecaId,
+    Guid PeriodoAcademicoId,
+    string ClaveIdempotencia,
+    string Estado);
+
 public sealed record ResultadoOperacionInternaDto<T>(
     T Datos,
     bool EsReintento);

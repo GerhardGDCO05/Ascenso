@@ -432,6 +432,7 @@ public sealed class ModeloPersistenciaProgramasTests
         sqlTipoMovimiento.Should().Contain("REANUDACION_BECA");
         sqlTipoMovimiento.Should().Contain("REVOCACION_BECA");
         sqlTipoMovimiento.Should().Contain("EXPIRACION_RESERVA");
+        sqlTipoMovimiento.Should().Contain("CONCLUSION_BECA");
     }
 
     private static IProperty ObtenerPropiedad(
