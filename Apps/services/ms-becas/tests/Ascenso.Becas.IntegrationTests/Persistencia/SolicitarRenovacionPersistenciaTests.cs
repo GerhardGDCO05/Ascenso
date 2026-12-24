@@ -10,8 +10,8 @@ using Ascenso.Becas.Domain.Ports;
 using Ascenso.Becas.Domain.Renovacion.Eventos;
 using Ascenso.Becas.Domain.SeguimientoAcademico.Agregados;
 using Ascenso.Becas.Domain.SeguimientoAcademico.Datos;
-using Ascenso.Becas.Infrastructure.Persistence.Repositorios;
-using Ascenso.Becas.Infrastructure.Persistence.UnidadDeTrabajo;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.UnidadDeTrabajo;
 using Microsoft.EntityFrameworkCore;
 using NSubstitute;
 

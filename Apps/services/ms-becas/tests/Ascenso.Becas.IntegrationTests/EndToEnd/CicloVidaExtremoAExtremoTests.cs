@@ -8,7 +8,7 @@ using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.Eventos;
 using Ascenso.Becas.Domain.Otorgamiento.ValueObjects;
 using Ascenso.Becas.Domain.Ports;
-using Ascenso.Becas.Infrastructure.Seguridad;
+using Ascenso.Becas.Infrastructure.Adapters.Seguridad;
 using Ascenso.Becas.IntegrationTests.Persistencia;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;

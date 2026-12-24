@@ -1,7 +1,7 @@
 using Ascenso.Becas.Application.Despacho;
 using Ascenso.Becas.Application.Renovacion.Comandos.ExpirarSolicitudRenovacion;
 using Ascenso.Becas.Domain.Ports;
-using Ascenso.Becas.Infrastructure.Trabajos;
+using Ascenso.Becas.Infrastructure.Adapters.Trabajos;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;

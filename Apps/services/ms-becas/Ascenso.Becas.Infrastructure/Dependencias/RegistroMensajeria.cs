@@ -1,8 +1,8 @@
 using System.Globalization;
 using Ascenso.Becas.Application.IntegracionEventos;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
-using Ascenso.Becas.Infrastructure.Mensajeria;
-using Ascenso.Becas.Infrastructure.Persistence;
+using Ascenso.Becas.Infrastructure.Adapters.Mensajeria;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

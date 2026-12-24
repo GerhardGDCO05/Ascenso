@@ -11,10 +11,10 @@ using Ascenso.Becas.Api.Trabajos;
 using Ascenso.Becas.Application;
 using Ascenso.Becas.Application.Comun;
 using Ascenso.Becas.Application.Correlacion;
-using Ascenso.Becas.Infrastructure.Archivos;
-using Ascenso.Becas.Infrastructure.Clientes;
+using Ascenso.Becas.Infrastructure.Adapters.Archivos;
+using Ascenso.Becas.Infrastructure.Adapters.Clientes;
 using Ascenso.Becas.Infrastructure.Dependencias;
-using Ascenso.Becas.Infrastructure.Trabajos;
+using Ascenso.Becas.Infrastructure.Adapters.Trabajos;
 using Hangfire;
 using Serilog;
 

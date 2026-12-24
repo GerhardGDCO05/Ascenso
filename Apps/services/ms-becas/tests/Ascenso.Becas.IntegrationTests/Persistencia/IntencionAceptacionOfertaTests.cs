@@ -4,8 +4,8 @@ using Ascenso.Becas.Domain.Desembolsos.Datos;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.Agregados;
 using Ascenso.Becas.Domain.Ports;
-using Ascenso.Becas.Infrastructure.Persistence.Repositorios;
-using Ascenso.Becas.Infrastructure.Persistence.UnidadDeTrabajo;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.UnidadDeTrabajo;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
@@ -79,7 +79,7 @@ public sealed class IntencionAceptacionOfertaTests
     }
 
     private static FinalizadorAceptacionOferta CrearFinalizador(
-        Ascenso.Becas.Infrastructure.Persistence.BecasDbContext db,
+        Ascenso.Becas.Infrastructure.Adapters.Persistence.BecasDbContext db,
         IIntencionAceptacionOfertaStore intenciones,
         IProgramasClient programas, IOutboxBeca outbox,
         IProgramadorExpiracionOfertas programador,

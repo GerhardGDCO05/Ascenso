@@ -3,7 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using Ascenso.Becas.Api.Salud;
-using Ascenso.Becas.Infrastructure.Persistence;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence;
 using Ascenso.Becas.IntegrationTests.Controllers;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;

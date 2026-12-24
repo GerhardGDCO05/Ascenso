@@ -1,5 +1,5 @@
 using System.Data.Common;
-using Ascenso.Becas.Infrastructure.Persistence;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 

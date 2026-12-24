@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using Ascenso.Becas.Infrastructure.Seguridad;
+using Ascenso.Becas.Infrastructure.Adapters.Seguridad;
 
 namespace Ascenso.Becas.IntegrationTests.Seguridad;
 

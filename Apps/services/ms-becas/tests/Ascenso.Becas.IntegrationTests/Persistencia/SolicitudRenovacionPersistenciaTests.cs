@@ -3,8 +3,8 @@ using Ascenso.Becas.Domain.Otorgamiento.Datos;
 using Ascenso.Becas.Domain.Renovacion.Agregados;
 using Ascenso.Becas.Domain.Renovacion.Datos;
 using Ascenso.Becas.Domain.ValueObjects;
-using Ascenso.Becas.Infrastructure.Persistence.Consultas;
-using Ascenso.Becas.Infrastructure.Persistence.Repositorios;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.Consultas;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 

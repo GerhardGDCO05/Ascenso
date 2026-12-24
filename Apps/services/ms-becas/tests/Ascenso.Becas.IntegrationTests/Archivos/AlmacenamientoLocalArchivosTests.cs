@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using Ascenso.Becas.Infrastructure.Archivos;
+using Ascenso.Becas.Infrastructure.Adapters.Archivos;
 using FluentAssertions;
 
 namespace Ascenso.Becas.IntegrationTests.Archivos;

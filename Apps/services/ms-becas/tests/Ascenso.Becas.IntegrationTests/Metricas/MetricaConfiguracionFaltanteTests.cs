@@ -1,5 +1,5 @@
 using System.Diagnostics.Metrics;
-using Ascenso.Becas.Infrastructure.Metricas;
+using Ascenso.Becas.Infrastructure.Adapters.Metricas;
 using FluentAssertions;
 
 namespace Ascenso.Becas.IntegrationTests.Metricas;

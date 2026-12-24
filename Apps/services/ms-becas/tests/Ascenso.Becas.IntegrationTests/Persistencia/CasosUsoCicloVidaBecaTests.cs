@@ -9,9 +9,9 @@ using Ascenso.Becas.Domain.Desembolsos.Eventos;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.Eventos;
 using Ascenso.Becas.Domain.Ports;
-using Ascenso.Becas.Infrastructure.Persistence.Repositorios;
-using Ascenso.Becas.Infrastructure.Persistence.UnidadDeTrabajo;
-using Ascenso.Becas.Infrastructure.Trabajos;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.UnidadDeTrabajo;
+using Ascenso.Becas.Infrastructure.Adapters.Trabajos;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -380,7 +380,7 @@ public sealed class CasosUsoCicloVidaBecaTests
     }
 
     private static async Task<(Guid BecaId, Guid CalendarioId)> CrearBecaYCalendarioAsync(
-        Infrastructure.Persistence.BecasDbContext db)
+        Infrastructure.Adapters.Persistence.BecasDbContext db)
     {
         var beca = DatosPrueba.CrearBecaActiva(DatosPrueba.CrearDatosBeca(),
             DatosPrueba.CrearContextoOperacion());
@@ -399,7 +399,7 @@ public sealed class CasosUsoCicloVidaBecaTests
     }
 
     private static CasosUsoCicloVidaBeca CrearCasos(
-        Infrastructure.Persistence.BecasDbContext db,
+        Infrastructure.Adapters.Persistence.BecasDbContext db,
         OtpPrueba? otp = null,
         OutboxPrueba? outbox = null,
         ProgramadorPrueba? programador = null,

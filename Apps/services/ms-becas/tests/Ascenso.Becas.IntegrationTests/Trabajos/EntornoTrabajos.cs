@@ -5,7 +5,7 @@ using Ascenso.Becas.Domain.Comun;
 using Ascenso.Becas.Domain.Otorgamiento.Agregados;
 using Ascenso.Becas.Domain.Ports;
 using Ascenso.Becas.Infrastructure.Dependencias;
-using Ascenso.Becas.Infrastructure.Trabajos;
+using Ascenso.Becas.Infrastructure.Adapters.Trabajos;
 using Ascenso.Becas.IntegrationTests.Persistencia;
 using Hangfire;
 using Microsoft.Extensions.DependencyInjection;

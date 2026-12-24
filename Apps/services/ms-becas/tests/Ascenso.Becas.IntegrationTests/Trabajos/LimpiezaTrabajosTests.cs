@@ -1,7 +1,7 @@
-using Ascenso.Becas.Infrastructure.Persistence.Modelos;
-using Ascenso.Becas.Infrastructure.Persistence.Repositorios;
-using Ascenso.Becas.Infrastructure.Tiempo;
-using Ascenso.Becas.Infrastructure.Trabajos;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.Modelos;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios;
+using Ascenso.Becas.Infrastructure.Adapters.Tiempo;
+using Ascenso.Becas.Infrastructure.Adapters.Trabajos;
 using Ascenso.Becas.IntegrationTests.Persistencia;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;

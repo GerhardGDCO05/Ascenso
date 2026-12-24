@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using Ascenso.Becas.Infrastructure.Clientes;
+using Ascenso.Becas.Infrastructure.Adapters.Clientes;
 using FluentAssertions;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;

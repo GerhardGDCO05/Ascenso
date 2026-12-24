@@ -1,7 +1,7 @@
 using Ascenso.Becas.Domain.Desembolsos.Agregados;
 using Ascenso.Becas.Domain.Desembolsos.Entidades;
 using Ascenso.Becas.Domain.Enums;
-using Ascenso.Becas.Infrastructure.Persistence;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ascenso.Becas.IntegrationTests.Persistencia;

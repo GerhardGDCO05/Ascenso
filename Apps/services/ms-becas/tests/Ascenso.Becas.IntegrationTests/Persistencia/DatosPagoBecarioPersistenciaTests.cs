@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using Ascenso.Becas.Domain.Desembolsos.Agregados;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.ValueObjects;
-using Ascenso.Becas.Infrastructure.Seguridad;
+using Ascenso.Becas.Infrastructure.Adapters.Seguridad;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ascenso.Becas.IntegrationTests.Persistencia;
