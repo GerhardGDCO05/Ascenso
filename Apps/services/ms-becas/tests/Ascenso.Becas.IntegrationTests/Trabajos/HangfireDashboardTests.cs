@@ -2,7 +2,7 @@ using System.Net;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Ascenso.Becas.Domain.Ports;
-using Ascenso.Becas.Infrastructure.Persistence;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence;
 using Ascenso.Becas.IntegrationTests.Persistencia;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication;

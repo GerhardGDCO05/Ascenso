@@ -18,10 +18,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Archivos\Recursos\LiberationSans-Regular.ttf">
-      <LogicalName>Ascenso.Becas.Infrastructure.Archivos.Recursos.LiberationSans-Regular.ttf</LogicalName>
+    <EmbeddedResource Include="Adapters\Archivos\Recursos\LiberationSans-Regular.ttf">
+      <LogicalName>Ascenso.Becas.Infrastructure.Adapters.Archivos.Recursos.LiberationSans-Regular.ttf</LogicalName>
     </EmbeddedResource>
-    <None Include="Archivos\Recursos\LiberationSans-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Adapters\Archivos\Recursos\LiberationSans-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

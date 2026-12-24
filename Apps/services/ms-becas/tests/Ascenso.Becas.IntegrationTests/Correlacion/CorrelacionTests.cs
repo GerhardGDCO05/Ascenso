@@ -1,6 +1,6 @@
 using Ascenso.Becas.Api.Correlacion;
 using Ascenso.Becas.Application.Correlacion;
-using Ascenso.Becas.Infrastructure.Clientes;
+using Ascenso.Becas.Infrastructure.Adapters.Clientes;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;

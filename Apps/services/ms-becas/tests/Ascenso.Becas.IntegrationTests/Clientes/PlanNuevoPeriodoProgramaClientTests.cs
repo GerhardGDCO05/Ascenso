@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using Ascenso.Becas.Application.Correlacion;
 using Ascenso.Becas.Application.Excepciones;
 using Ascenso.Becas.Domain.Enums;
-using Ascenso.Becas.Infrastructure.Clientes;
+using Ascenso.Becas.Infrastructure.Adapters.Clientes;
 using FluentAssertions;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;

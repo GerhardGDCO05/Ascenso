@@ -12,10 +12,10 @@ using Ascenso.Becas.Domain.Otorgamiento.Datos;
 using Ascenso.Becas.Domain.Otorgamiento.ValueObjects;
 using Ascenso.Becas.Domain.Ports;
 using Ascenso.Becas.Domain.ValueObjects;
-using Ascenso.Becas.Infrastructure.Persistence.Repositorios;
-using Ascenso.Becas.Infrastructure.Persistence.UnidadDeTrabajo;
-using Ascenso.Becas.Infrastructure.Seguridad;
-using Ascenso.Becas.Infrastructure.Trabajos;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.UnidadDeTrabajo;
+using Ascenso.Becas.Infrastructure.Adapters.Seguridad;
+using Ascenso.Becas.Infrastructure.Adapters.Trabajos;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -472,7 +472,7 @@ public sealed class CasosUsoDesembolsoTests
                 item.CalendarioDesembolsoId == calendarioId)).Estado);
     }
 
-    private static CasosUsoDesembolso CrearCasos(Infrastructure.Persistence.BecasDbContext db,
+    private static CasosUsoDesembolso CrearCasos(Infrastructure.Adapters.Persistence.BecasDbContext db,
         IOtpClient? otp = null, IMovimientoPresupuestoPrograma? movimientos = null,
         ICuentaInstitucionalPrograma? cuentaInstitucional = null,
         IOutboxBeca? outbox = null)

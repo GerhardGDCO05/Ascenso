@@ -190,6 +190,7 @@ public sealed class AceptarOfertaBecaCommandHandler : ICommandHandler<AceptarOfe
 
 ### 5.1 Adaptadores y Implementaciones de Repositorio
 
+- **Ubicación:** Las implementaciones de puertos y las integraciones técnicas se agrupan bajo `Infrastructure/Adapters/`, organizadas por responsabilidad (`Persistence/`, `Clientes/`, `Archivos/`, `Mensajeria/`, etc.). El registro de dependencias permanece en `Infrastructure/Dependencias/`.
 - **Sufijo de Repositorio:** `<Entidad>Repository`; por ejemplo, `BecaRepository` y `OfertaBecaRepository` en `ms-becas`.
 - **DbContext:** `<Contexto>DbContext`; por ejemplo, `BecasDbContext` en `ms-becas` y `PostulacionesDbContext` en `ms-postulaciones`.
 - **Clientes HTTP Internos:** sufijo `Client` (`<ServicioExterno>Client`); por ejemplo, `PostulacionesClient` y `ProgramasClient`.

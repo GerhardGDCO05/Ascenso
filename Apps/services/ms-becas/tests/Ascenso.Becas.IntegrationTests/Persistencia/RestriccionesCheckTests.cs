@@ -1,6 +1,6 @@
 using Ascenso.Becas.Domain.Otorgamiento.Agregados;
-using Ascenso.Becas.Infrastructure.Persistence;
-using Ascenso.Becas.Infrastructure.Persistence.Modelos;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.Modelos;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 

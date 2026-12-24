@@ -1,8 +1,8 @@
 using Ascenso.Auditoria.Application.Auditoria.Comandos.RegistrarDecisionAuditada;
 using Ascenso.Auditoria.Domain.Auditoria.Enums;
 using Ascenso.Auditoria.Domain.Auditoria.Servicios;
-using Ascenso.Auditoria.Infrastructure.Persistence;
-using Ascenso.Auditoria.Infrastructure.Persistence.Repositorios;
+using Ascenso.Auditoria.Infrastructure.Adapters.Persistence;
+using Ascenso.Auditoria.Infrastructure.Adapters.Persistence.Repositorios;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 

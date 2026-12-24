@@ -1,5 +1,5 @@
 using Ascenso.Becas.Application.Idempotencia;
-using Ascenso.Becas.Infrastructure.Persistence.Repositorios;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;

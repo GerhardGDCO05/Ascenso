@@ -2,7 +2,7 @@ using Ascenso.Becas.Application.Correlacion;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Application.Renovacion.Puertos;
 using Ascenso.Becas.Application.SeguimientoAcademico.Puertos;
-using Ascenso.Becas.Infrastructure.Clientes;
+using Ascenso.Becas.Infrastructure.Adapters.Clientes;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

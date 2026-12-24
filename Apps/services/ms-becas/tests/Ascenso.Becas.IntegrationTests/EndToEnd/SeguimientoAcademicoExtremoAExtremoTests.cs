@@ -15,7 +15,7 @@ using Ascenso.Becas.Domain.Otorgamiento.Eventos;
 using Ascenso.Becas.Domain.Ports;
 using Ascenso.Becas.Domain.SeguimientoAcademico.Eventos;
 using Ascenso.Becas.Domain.ValueObjects;
-using Ascenso.Becas.Infrastructure.Persistence.Repositorios;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios;
 using Ascenso.Becas.IntegrationTests.Persistencia;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;

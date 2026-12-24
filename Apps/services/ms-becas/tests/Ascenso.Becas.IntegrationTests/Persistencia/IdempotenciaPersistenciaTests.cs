@@ -1,4 +1,4 @@
-using Ascenso.Becas.Infrastructure.Persistence.Modelos;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.Modelos;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 

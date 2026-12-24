@@ -1,5 +1,5 @@
-using Ascenso.Becas.Infrastructure.Metricas;
-using Ascenso.Becas.Infrastructure.Observabilidad;
+using Ascenso.Becas.Infrastructure.Adapters.Metricas;
+using Ascenso.Becas.Infrastructure.Adapters.Observabilidad;
 using OpenTelemetry.Exporter;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;

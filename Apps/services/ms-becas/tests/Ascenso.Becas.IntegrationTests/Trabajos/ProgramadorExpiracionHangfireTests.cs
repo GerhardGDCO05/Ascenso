@@ -1,6 +1,6 @@
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
+using Ascenso.Becas.Infrastructure.Adapters.Trabajos;
 using Ascenso.Becas.Infrastructure.Dependencias;
-using Ascenso.Becas.Infrastructure.Trabajos;
 using Ascenso.Becas.IntegrationTests.Persistencia;
 using FluentAssertions;
 using Hangfire;

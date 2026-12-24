@@ -2,11 +2,11 @@ using System.Data;
 using Ascenso.Becas.Application.Idempotencia;
 using Ascenso.Becas.Domain.Otorgamiento.Agregados;
 using Ascenso.Becas.Domain.Ports;
-using Ascenso.Becas.Infrastructure.Persistence.Repositorios;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
-using UnidadDeTrabajoEf = Ascenso.Becas.Infrastructure.Persistence.UnidadDeTrabajo.UnidadDeTrabajo;
+using UnidadDeTrabajoEf = Ascenso.Becas.Infrastructure.Adapters.Persistence.UnidadDeTrabajo.UnidadDeTrabajo;
 
 namespace Ascenso.Becas.IntegrationTests.Persistencia;
 

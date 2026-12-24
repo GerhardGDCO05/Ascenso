@@ -4,7 +4,7 @@ using System.Text.Json;
 using Ascenso.Becas.Application.Otorgamiento.Dtos;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.Eventos;
-using Ascenso.Becas.Infrastructure.Trabajos;
+using Ascenso.Becas.Infrastructure.Adapters.Trabajos;
 using FluentAssertions;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;

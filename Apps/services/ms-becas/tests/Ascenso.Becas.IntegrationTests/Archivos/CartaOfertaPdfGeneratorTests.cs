@@ -3,7 +3,7 @@ using System.Text;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Ports;
 using Ascenso.Becas.Domain.ValueObjects;
-using Ascenso.Becas.Infrastructure.Archivos;
+using Ascenso.Becas.Infrastructure.Adapters.Archivos;
 using FluentAssertions;
 
 namespace Ascenso.Becas.IntegrationTests.Archivos;

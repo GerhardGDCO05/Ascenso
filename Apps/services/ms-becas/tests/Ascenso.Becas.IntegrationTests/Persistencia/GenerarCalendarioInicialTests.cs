@@ -6,8 +6,8 @@ using Ascenso.Becas.Domain.Desembolsos.Datos;
 using Ascenso.Becas.Domain.Desembolsos.Eventos;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Ports;
-using Ascenso.Becas.Infrastructure.Persistence.Repositorios;
-using Ascenso.Becas.Infrastructure.Persistence.UnidadDeTrabajo;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.UnidadDeTrabajo;
 using Microsoft.EntityFrameworkCore;
 using NSubstitute;
 
@@ -82,7 +82,7 @@ public sealed class GenerarCalendarioInicialTests
     }
 
     private static GenerarCalendarioInicialHandler CrearHandler(
-        Infrastructure.Persistence.BecasDbContext db,
+        Infrastructure.Adapters.Persistence.BecasDbContext db,
         IPlanDesembolsoPrograma planes, IOutboxBeca outbox)
     {
         var contexto = Substitute.For<IContextoOperacionActual>();

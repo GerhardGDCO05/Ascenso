@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Ascenso.Programas.Domain.Excepciones;
-using Ascenso.Programas.Infrastructure.Integraciones;
+using Ascenso.Programas.Infrastructure.Adapters.Integraciones;
 using FluentAssertions;
 using Microsoft.Extensions.Options;
 using WireMock.RequestBuilders;

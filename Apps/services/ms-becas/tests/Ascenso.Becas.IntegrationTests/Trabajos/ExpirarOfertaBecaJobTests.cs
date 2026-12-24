@@ -1,6 +1,6 @@
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.Eventos;
-using Ascenso.Becas.Infrastructure.Trabajos;
+using Ascenso.Becas.Infrastructure.Adapters.Trabajos;
 using Ascenso.Becas.IntegrationTests.Persistencia;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;

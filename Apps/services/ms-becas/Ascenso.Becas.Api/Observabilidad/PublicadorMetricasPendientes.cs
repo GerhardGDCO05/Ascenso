@@ -1,4 +1,4 @@
-using Ascenso.Becas.Infrastructure.Metricas;
+using Ascenso.Becas.Infrastructure.Adapters.Metricas;
 
 namespace Ascenso.Becas.Api.Observabilidad;
 

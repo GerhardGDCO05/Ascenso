@@ -1,5 +1,5 @@
 using Ascenso.Becas.Domain.Ports;
-using Ascenso.Becas.Infrastructure.Archivos;
+using Ascenso.Becas.Infrastructure.Adapters.Archivos;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

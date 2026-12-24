@@ -10,7 +10,7 @@ using Ascenso.Becas.Domain.Renovacion.Eventos;
 using Ascenso.Becas.Domain.SeguimientoAcademico.Agregados;
 using Ascenso.Becas.Domain.SeguimientoAcademico.Datos;
 using Ascenso.Becas.Domain.ValueObjects;
-using Ascenso.Becas.Infrastructure.Trabajos;
+using Ascenso.Becas.Infrastructure.Adapters.Trabajos;
 using Ascenso.Becas.IntegrationTests.Persistencia;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -138,7 +138,7 @@ public sealed class RenovacionExtremoAExtremoTests
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         await using var lectura = _fixture.CrearContexto();
-        Assert.Null(await new Ascenso.Becas.Infrastructure.Persistence.Repositorios
+        Assert.Null(await new Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios
             .IntencionAprobacionRenovacionStore(lectura).ObtenerAsync(solicitudId));
         var anterior = await lectura.Becas.SingleAsync(valor => valor.Id == beca.Id);
         var sucesora = await lectura.Becas.SingleAsync(valor =>
@@ -217,7 +217,7 @@ public sealed class RenovacionExtremoAExtremoTests
                     item.Id == solicitudId)).Estado);
             Assert.False(await lectura.Becas.AnyAsync(item =>
                 item.BecaAnteriorId == beca.Id));
-            var store = new Ascenso.Becas.Infrastructure.Persistence.Repositorios
+            var store = new Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios
                 .IntencionAprobacionRenovacionStore(lectura);
             Assert.NotNull(await store.ObtenerAsync(solicitudId));
         }
@@ -239,7 +239,7 @@ public sealed class RenovacionExtremoAExtremoTests
                 item.Id == solicitudId)).Estado);
         Assert.Single(await verificacion.Becas.Where(item =>
             item.BecaAnteriorId == beca.Id).ToListAsync());
-        var intenciones = new Ascenso.Becas.Infrastructure.Persistence.Repositorios
+        var intenciones = new Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios
             .IntencionAprobacionRenovacionStore(verificacion);
         Assert.Null(await intenciones.ObtenerAsync(solicitudId));
         await programas.Received(1).ReservarAsync(beca.ProgramaBecaId,
@@ -287,10 +287,10 @@ public sealed class RenovacionExtremoAExtremoTests
                 servicios.RemoveAll<IIntencionAprobacionRenovacionStore>();
                 servicios.AddScoped<IIntencionAprobacionRenovacionStore>(proveedor =>
                     new IntencionesConFalloReserva(
-                        new Ascenso.Becas.Infrastructure.Persistence.Repositorios
+                        new Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios
                             .IntencionAprobacionRenovacionStore(
                                 proveedor.GetRequiredService<
-                                    Ascenso.Becas.Infrastructure.Persistence.BecasDbContext>()),
+                                    Ascenso.Becas.Infrastructure.Adapters.Persistence.BecasDbContext>()),
                         fallo));
             });
         using var becario = CrearCliente(fabrica, "BECARIO",

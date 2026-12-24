@@ -1,9 +1,9 @@
 using Ascenso.Becas.Application.IntegracionEventos;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Domain.Otorgamiento.Eventos;
+using Ascenso.Becas.Infrastructure.Adapters.Mensajeria;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence;
 using Ascenso.Becas.Infrastructure.Dependencias;
-using Ascenso.Becas.Infrastructure.Mensajeria;
-using Ascenso.Becas.Infrastructure.Persistence;
 using FluentAssertions;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;

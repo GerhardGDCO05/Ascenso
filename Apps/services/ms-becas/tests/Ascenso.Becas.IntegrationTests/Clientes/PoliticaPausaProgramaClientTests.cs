@@ -2,7 +2,7 @@ using System.Net;
 using System.Text;
 using Ascenso.Becas.Application.Correlacion;
 using Ascenso.Becas.Application.Excepciones;
-using Ascenso.Becas.Infrastructure.Clientes;
+using Ascenso.Becas.Infrastructure.Adapters.Clientes;
 using NSubstitute;
 
 namespace Ascenso.Becas.IntegrationTests.Clientes;

@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Ascenso.Becas.Api.Observabilidad;
-using Ascenso.Becas.Infrastructure.Metricas;
-using Ascenso.Becas.Infrastructure.Observabilidad;
+using Ascenso.Becas.Infrastructure.Adapters.Metricas;
+using Ascenso.Becas.Infrastructure.Adapters.Observabilidad;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

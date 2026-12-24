@@ -1,7 +1,7 @@
 using Ascenso.Becas.Application.Otorgamiento.Comandos.CicloVidaBeca;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Domain.Enums;
-using Ascenso.Becas.Infrastructure.Persistence.Repositorios;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios;
 
 namespace Ascenso.Becas.IntegrationTests.Persistencia;
 

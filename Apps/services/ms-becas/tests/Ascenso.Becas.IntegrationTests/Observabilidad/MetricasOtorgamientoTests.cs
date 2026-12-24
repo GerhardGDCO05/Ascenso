@@ -1,6 +1,6 @@
 using System.Diagnostics.Metrics;
 using Ascenso.Becas.Api.Observabilidad;
-using Ascenso.Becas.Infrastructure.Metricas;
+using Ascenso.Becas.Infrastructure.Adapters.Metricas;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 
