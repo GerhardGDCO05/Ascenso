@@ -18,6 +18,15 @@ Al emitir una oferta, el sistema SHALL verificar que la postulación sea adjudic
 - **AND** `fechaVencimientoAceptacion = ahora + 15 días` y se registra la referencia al job de expiración en Hangfire
 - **AND** se publica `OfertaBecaEmitida` y se programa la expiración a los 15 días
 
+#### Scenario: Código del periodo obtenido de MS-PLT
+
+- **GIVEN** `MS-POS` confirma que la postulación es adjudicable y devuelve su `periodoAcademicoId` sin `periodoCodigo`
+- **AND** `MS-PLT` devuelve el periodo actual con el mismo identificador y un código válido
+- **WHEN** se emite la oferta
+- **THEN** MS-BEC usa el código devuelto por MS-PLT en la carta y en la plantilla de compromiso
+- **AND** la emisión no depende de que MS-POS envíe `periodoCodigo`
+- **AND** si los identificadores de periodo no coinciden, la operación falla con `503 DEPENDENCIA_NO_DISPONIBLE` antes de reservar presupuesto
+
 #### Scenario: Postulación no adjudicable
 
 - **WHEN** `MS-POS` indica que la postulación no está dentro de cupo ni fue promovida desde lista de espera

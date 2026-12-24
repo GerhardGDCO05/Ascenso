@@ -128,6 +128,38 @@ public sealed class AlmacenamientoArchivosBorradorTests : IDisposable
     }
 
     [Fact]
+    public async Task AlmacenamientoFirebaseConEmulador_UsaUrlLocalSinFirmar()
+    {
+        var objetos = Substitute.For<IAlmacenObjetosFirebaseBorrador>();
+        var adaptador = new AlmacenamientoFirebaseArchivosBorrador(
+            objetos,
+            new OpcionesAlmacenamientoBorrador
+            {
+                Proveedor = OpcionesAlmacenamientoBorrador.ProveedorFirebase,
+                Firebase = new OpcionesAlmacenamientoFirebaseBorrador
+                {
+                    Bucket = "ascenso-dev.firebasestorage.app",
+                    EmulatorHost = "127.0.0.1:9199",
+                    EmulatorPublicHost = "localhost:9199"
+                }
+            },
+            new FakeTimeProvider(new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero)));
+
+        var url = await adaptador.GenerarUrlFirmadaLecturaAsync(
+            "gs://ascenso-dev.firebasestorage.app/borradores/1/notas.pdf",
+            TimeSpan.FromMinutes(15));
+
+        url.Url.Should().Be(
+            "http://localhost:9199/v0/b/ascenso-dev.firebasestorage.app/o/borradores%2F1%2Fnotas.pdf?alt=media");
+        url.ExpiraEn.Should().Be(new DateTimeOffset(2026, 12, 5, 12, 15, 0, TimeSpan.Zero));
+        await objetos.DidNotReceive().CrearUrlFirmadaLecturaAsync(
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<TimeSpan>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public void InfraestructuraDI_ConProveedorLocal_ResuelveAlmacenamientoLocal()
     {
         var config = new ConfigurationBuilder()
@@ -147,5 +179,28 @@ public sealed class AlmacenamientoArchivosBorradorTests : IDisposable
         using var provider = servicios.BuildServiceProvider();
         provider.GetRequiredService<IAlmacenamientoArchivosBorrador>()
             .Should().BeOfType<AlmacenamientoLocalArchivosBorrador>();
+    }
+
+    [Fact]
+    public void InfraestructuraDI_ConHostPublicoSinEmulador_FallaExplicitamente()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Almacenamiento:Proveedor"] = "Firebase",
+                ["Almacenamiento:Firebase:Bucket"] = "bucket-pruebas",
+                ["Almacenamiento:Firebase:EmulatorPublicHost"] = "127.0.0.1:9199"
+            })
+            .Build();
+
+        var servicios = new ServiceCollection();
+
+        var accion = () => servicios.AgregarInfraestructuraPostulaciones(
+            "Host=localhost;Database=ascenso_postulaciones;Username=postgres;Password=postgres",
+            config);
+
+        accion.Should()
+            .Throw<InvalidOperationException>()
+            .WithMessage("*requiere configurar también el host del emulador*");
     }
 }

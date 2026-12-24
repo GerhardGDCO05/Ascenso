@@ -34,7 +34,9 @@ public sealed class OpcionesAlmacenamientoBorrador
             Firebase = new OpcionesAlmacenamientoFirebaseBorrador
             {
                 Bucket = seccion["Firebase:Bucket"] ?? string.Empty,
-                RutaCredenciales = VacioComoNulo(seccion["Firebase:RutaCredenciales"])
+                RutaCredenciales = VacioComoNulo(seccion["Firebase:RutaCredenciales"]),
+                EmulatorHost = VacioComoNulo(seccion["Firebase:EmulatorHost"]),
+                EmulatorPublicHost = VacioComoNulo(seccion["Firebase:EmulatorPublicHost"])
             }
         };
     }
@@ -55,4 +57,8 @@ public sealed class OpcionesAlmacenamientoFirebaseBorrador
     public string Bucket { get; init; } = string.Empty;
 
     public string? RutaCredenciales { get; init; }
+
+    public string? EmulatorHost { get; init; }
+
+    public string? EmulatorPublicHost { get; init; }
 }
