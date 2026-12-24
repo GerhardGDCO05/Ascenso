@@ -1,8 +1,8 @@
 using Ascenso.Becas.Application.Excepciones;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Application.Otorgamiento.Servicios;
-using Ascenso.Becas.Infrastructure.Dependencias;
 using Ascenso.Becas.Infrastructure.Adapters.Observabilidad;
+using Ascenso.Becas.Infrastructure.Dependencias;
 using Hangfire;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
