@@ -22,11 +22,11 @@ using Ascenso.Auditoria.Application.Reportes.Consultas.ObtenerReporteImpactoDona
 using Ascenso.Auditoria.Application.Reportes.Puertos;
 using Ascenso.Auditoria.Domain.Excepciones;
 using Ascenso.Auditoria.Domain.Interfaces;
-using Ascenso.Auditoria.Infrastructure.Mensajeria;
-using Ascenso.Auditoria.Infrastructure.Persistence;
-using Ascenso.Auditoria.Infrastructure.Persistence.Lecturas;
-using Ascenso.Auditoria.Infrastructure.Persistence.Repositorios;
-using Ascenso.Auditoria.Infrastructure.Reporteria;
+using Ascenso.Auditoria.Infrastructure.Adapters.Mensajeria;
+using Ascenso.Auditoria.Infrastructure.Adapters.Persistence;
+using Ascenso.Auditoria.Infrastructure.Adapters.Persistence.Lecturas;
+using Ascenso.Auditoria.Infrastructure.Adapters.Persistence.Repositorios;
+using Ascenso.Auditoria.Infrastructure.Adapters.Reporteria;
 using Ascenso.Contratos.Auditoria;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;

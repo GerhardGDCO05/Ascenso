@@ -7,7 +7,7 @@ using Ascenso.Auditoria.Domain.AuditoriaExterna.Agregados;
 using Ascenso.Auditoria.Domain.AuditoriaExterna.ObjetosValor;
 using Ascenso.Auditoria.Domain.AuditoriaExterna.Servicios;
 using Ascenso.Auditoria.Domain.Reportes.Enums;
-using Ascenso.Auditoria.Infrastructure.Reporteria;
+using Ascenso.Auditoria.Infrastructure.Adapters.Reporteria;
 using ClosedXML.Excel;
 using PdfSharp.Pdf.IO;
 

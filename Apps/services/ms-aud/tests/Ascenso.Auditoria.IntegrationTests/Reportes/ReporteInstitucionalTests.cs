@@ -1,9 +1,9 @@
 using Ascenso.Auditoria.Application.Reportes.Comandos.RegistrarHechoReporte;
 using Ascenso.Auditoria.Application.Reportes.Consultas.ObtenerPanelInstitucional;
 using Ascenso.Auditoria.Domain.Reportes.Enums;
-using Ascenso.Auditoria.Infrastructure.Persistence;
-using Ascenso.Auditoria.Infrastructure.Persistence.Lecturas;
-using Ascenso.Auditoria.Infrastructure.Persistence.Repositorios;
+using Ascenso.Auditoria.Infrastructure.Adapters.Persistence;
+using Ascenso.Auditoria.Infrastructure.Adapters.Persistence.Lecturas;
+using Ascenso.Auditoria.Infrastructure.Adapters.Persistence.Repositorios;
 using Ascenso.Auditoria.IntegrationTests.Persistencia;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;

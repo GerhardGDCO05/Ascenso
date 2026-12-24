@@ -8,7 +8,7 @@ using Ascenso.Auditoria.Domain.Consentimientos.Agregados;
 using Ascenso.Auditoria.Domain.Interfaces;
 using Ascenso.Auditoria.Domain.Reportes.Agregados;
 using Ascenso.Auditoria.Domain.Reportes.ObjetosValor;
-using Ascenso.Auditoria.Infrastructure.Mensajeria;
+using Ascenso.Auditoria.Infrastructure.Adapters.Mensajeria;
 using Ascenso.Auditoria.IntegrationTests.Api;
 using Ascenso.Contratos.Auditoria;
 using MassTransit;

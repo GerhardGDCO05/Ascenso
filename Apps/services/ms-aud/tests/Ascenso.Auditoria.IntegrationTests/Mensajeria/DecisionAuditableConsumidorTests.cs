@@ -3,7 +3,7 @@ using Ascenso.Auditoria.Domain.Auditoria.Agregados;
 using Ascenso.Auditoria.Domain.Auditoria.Enums;
 using Ascenso.Auditoria.Domain.Excepciones;
 using Ascenso.Auditoria.Domain.Interfaces;
-using Ascenso.Auditoria.Infrastructure.Mensajeria;
+using Ascenso.Auditoria.Infrastructure.Adapters.Mensajeria;
 using Ascenso.Contratos.Auditoria;
 using MassTransit;
 using MassTransit.Testing;
