@@ -82,4 +82,53 @@ public sealed class ProgramaInternoReader : IProgramaInternoReader
 
         return new DatosDisponibilidadProgramaInterna(programa, comprometidoRenovaciones);
     }
+
+    public async Task<DatosCalendarioAcademicoInterno?> ObtenerDatosCalendarioAcademicoAsync(
+        Guid programaBecaId,
+        Guid periodoAcademicoId,
+        CancellationToken cancellationToken = default)
+    {
+        var programa = await _contexto.ProgramasBeca
+            .AsNoTracking()
+            .SingleOrDefaultAsync(item => item.Id == programaBecaId, cancellationToken);
+
+        if (programa is null)
+        {
+            return null;
+        }
+
+        var calendario = await _contexto.CalendariosAcademicosPrograma
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                item => item.ProgramaBecaId == programaBecaId
+                    && item.PeriodoAcademicoId == periodoAcademicoId,
+                cancellationToken);
+
+        return new DatosCalendarioAcademicoInterno(programa, calendario);
+    }
+
+    public async Task<DatosPlanDesembolsosInterno?> ObtenerDatosPlanDesembolsosAsync(
+        Guid programaBecaId,
+        Guid periodoAcademicoId,
+        CancellationToken cancellationToken = default)
+    {
+        var programa = await _contexto.ProgramasBeca
+            .AsNoTracking()
+            .SingleOrDefaultAsync(item => item.Id == programaBecaId, cancellationToken);
+
+        if (programa is null)
+        {
+            return null;
+        }
+
+        var plan = await _contexto.PlanesDesembolsoPrograma
+            .AsNoTracking()
+            .Include(item => item.Cuotas)
+            .SingleOrDefaultAsync(
+                item => item.ProgramaBecaId == programaBecaId
+                    && item.PeriodoAcademicoId == periodoAcademicoId,
+                cancellationToken);
+
+        return new DatosPlanDesembolsosInterno(programa, plan);
+    }
 }

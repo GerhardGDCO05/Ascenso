@@ -28,9 +28,13 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
         }
 
         return _contexto.ProgramasBeca
+            .AsSplitQuery()
             .Include(programa => programa.AsignacionesFondo)
             .Include(programa => programa.ReservasPresupuestarias)
             .Include(programa => programa.MovimientosPresupuestarios)
+            .Include(programa => programa.CalendariosAcademicos)
+            .Include(programa => programa.PlanesDesembolso)
+                .ThenInclude(plan => plan.Cuotas)
             .SingleOrDefaultAsync(programa => programa.Id == programaId, cancellationToken);
     }
 

@@ -1,4 +1,5 @@
 using Ascenso.Programas.Domain.Programas.Agregados;
+using Ascenso.Programas.Domain.Programas.Entidades;
 using Ascenso.Programas.Domain.Universidades.Agregados;
 using Ascenso.Programas.Domain.Universidades.Entidades;
 
@@ -14,8 +15,16 @@ public sealed record DatosDisponibilidadProgramaInterna(
     ProgramaBeca Programa,
     decimal ComprometidoRenovacionesPendientes);
 
+public sealed record DatosCalendarioAcademicoInterno(
+    ProgramaBeca Programa,
+    CalendarioAcademicoPrograma? Calendario);
+
+public sealed record DatosPlanDesembolsosInterno(
+    ProgramaBeca Programa,
+    PlanDesembolsoPrograma? Plan);
+
 /// <summary>
-/// Puerto de lectura optimizada para los contratos internos de condiciones y disponibilidad de programas.
+/// Puerto de lectura optimizada para los contratos internos de programas.
 /// </summary>
 public interface IProgramaInternoReader
 {
@@ -27,5 +36,15 @@ public interface IProgramaInternoReader
 
     Task<DatosDisponibilidadProgramaInterna?> ObtenerDatosDisponibilidadAsync(
         Guid programaBecaId,
+        CancellationToken cancellationToken = default);
+
+    Task<DatosCalendarioAcademicoInterno?> ObtenerDatosCalendarioAcademicoAsync(
+        Guid programaBecaId,
+        Guid periodoAcademicoId,
+        CancellationToken cancellationToken = default);
+
+    Task<DatosPlanDesembolsosInterno?> ObtenerDatosPlanDesembolsosAsync(
+        Guid programaBecaId,
+        Guid periodoAcademicoId,
         CancellationToken cancellationToken = default);
 }

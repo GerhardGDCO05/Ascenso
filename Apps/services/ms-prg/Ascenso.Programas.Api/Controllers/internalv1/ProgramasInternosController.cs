@@ -7,8 +7,10 @@ using Ascenso.Programas.Application.Programas.Comandos.LiberarCupoOcupadoInterno
 using Ascenso.Programas.Application.Programas.Comandos.LiberarReservaInterna;
 using Ascenso.Programas.Application.Programas.Comandos.RegistrarMovimientoPresupuestoInterno;
 using Ascenso.Programas.Application.Programas.Comandos.ReservarPresupuestoInterno;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerCalendarioAcademicoInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerCondicionesProgramaInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerDisponibilidadProgramaInterno;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerPlanDesembolsosInterno;
 using Ascenso.Programas.Application.Programas.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -29,6 +31,8 @@ public sealed class ProgramasInternosController : ControllerBase
 
     private readonly ObtenerCondicionesProgramaInternoQueryHandler _obtenerCondicionesHandler;
     private readonly ObtenerDisponibilidadProgramaInternoQueryHandler _obtenerDisponibilidadHandler;
+    private readonly ObtenerCalendarioAcademicoInternoQueryHandler _obtenerCalendarioHandler;
+    private readonly ObtenerPlanDesembolsosInternoQueryHandler _obtenerPlanDesembolsosHandler;
     private readonly ReservarPresupuestoInternoCommandHandler _reservarHandler;
     private readonly ConfirmarReservaInternaCommandHandler _confirmarHandler;
     private readonly ActivarReservaInternaCommandHandler _activarHandler;
@@ -39,6 +43,8 @@ public sealed class ProgramasInternosController : ControllerBase
     public ProgramasInternosController(
         ObtenerCondicionesProgramaInternoQueryHandler obtenerCondicionesHandler,
         ObtenerDisponibilidadProgramaInternoQueryHandler obtenerDisponibilidadHandler,
+        ObtenerCalendarioAcademicoInternoQueryHandler obtenerCalendarioHandler,
+        ObtenerPlanDesembolsosInternoQueryHandler obtenerPlanDesembolsosHandler,
         ReservarPresupuestoInternoCommandHandler reservarHandler,
         ConfirmarReservaInternaCommandHandler confirmarHandler,
         ActivarReservaInternaCommandHandler activarHandler,
@@ -48,6 +54,8 @@ public sealed class ProgramasInternosController : ControllerBase
     {
         _obtenerCondicionesHandler = obtenerCondicionesHandler ?? throw new ArgumentNullException(nameof(obtenerCondicionesHandler));
         _obtenerDisponibilidadHandler = obtenerDisponibilidadHandler ?? throw new ArgumentNullException(nameof(obtenerDisponibilidadHandler));
+        _obtenerCalendarioHandler = obtenerCalendarioHandler ?? throw new ArgumentNullException(nameof(obtenerCalendarioHandler));
+        _obtenerPlanDesembolsosHandler = obtenerPlanDesembolsosHandler ?? throw new ArgumentNullException(nameof(obtenerPlanDesembolsosHandler));
         _reservarHandler = reservarHandler ?? throw new ArgumentNullException(nameof(reservarHandler));
         _confirmarHandler = confirmarHandler ?? throw new ArgumentNullException(nameof(confirmarHandler));
         _activarHandler = activarHandler ?? throw new ArgumentNullException(nameof(activarHandler));
@@ -90,6 +98,44 @@ public sealed class ProgramasInternosController : ControllerBase
     {
         var resultado = await _obtenerDisponibilidadHandler.HandleAsync(
             new ObtenerDisponibilidadProgramaInternoQuery(programaBecaId),
+            cancellationToken);
+
+        return Ok(resultado);
+    }
+
+    [HttpGet("{programaBecaId:guid}/periodos/{periodoAcademicoId:guid}/calendario-academico")]
+    [Authorize(Policy = PermisosPrograma.Leer)]
+    [ProducesResponseType(typeof(CalendarioAcademicoInternoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CalendarioAcademicoInternoDto>> ObtenerCalendarioAcademico(
+        Guid programaBecaId,
+        Guid periodoAcademicoId,
+        CancellationToken cancellationToken = default)
+    {
+        var resultado = await _obtenerCalendarioHandler.HandleAsync(
+            new ObtenerCalendarioAcademicoInternoQuery(programaBecaId, periodoAcademicoId),
+            cancellationToken);
+
+        return Ok(resultado);
+    }
+
+    [HttpGet("{programaBecaId:guid}/periodos/{periodoAcademicoId:guid}/plan-desembolsos")]
+    [Authorize(Policy = PermisosPrograma.Leer)]
+    [ProducesResponseType(typeof(PlanDesembolsoInternoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PlanDesembolsoInternoDto>> ObtenerPlanDesembolsos(
+        Guid programaBecaId,
+        Guid periodoAcademicoId,
+        CancellationToken cancellationToken = default)
+    {
+        var resultado = await _obtenerPlanDesembolsosHandler.HandleAsync(
+            new ObtenerPlanDesembolsosInternoQuery(programaBecaId, periodoAcademicoId),
             cancellationToken);
 
         return Ok(resultado);

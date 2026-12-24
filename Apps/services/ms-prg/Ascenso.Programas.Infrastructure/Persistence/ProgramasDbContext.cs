@@ -47,6 +47,12 @@ public sealed class ProgramasDbContext : DbContext, IUnitOfWork
 
     public DbSet<MovimientoPresupuestario> MovimientosPresupuestarios => Set<MovimientoPresupuestario>();
 
+    public DbSet<CalendarioAcademicoPrograma> CalendariosAcademicosPrograma => Set<CalendarioAcademicoPrograma>();
+
+    public DbSet<PlanDesembolsoPrograma> PlanesDesembolsoPrograma => Set<PlanDesembolsoPrograma>();
+
+    public DbSet<CuotaPlanDesembolso> CuotasPlanDesembolso => Set<CuotaPlanDesembolso>();
+
     public DbSet<Convocatoria> Convocatorias => Set<Convocatoria>();
 
     public DbSet<DocumentoRequerido> DocumentosRequeridos => Set<DocumentoRequerido>();

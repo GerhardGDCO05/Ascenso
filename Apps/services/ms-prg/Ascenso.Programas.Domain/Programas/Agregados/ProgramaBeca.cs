@@ -16,6 +16,8 @@ public sealed class ProgramaBeca : AggregateRoot
     private readonly List<AsignacionFondoPrograma> _asignacionesFondo = [];
     private readonly List<ReservaPresupuestaria> _reservasPresupuestarias = [];
     private readonly List<MovimientoPresupuestario> _movimientosPresupuestarios = [];
+    private readonly List<CalendarioAcademicoPrograma> _calendariosAcademicos = [];
+    private readonly List<PlanDesembolsoPrograma> _planesDesembolso = [];
 
     private ProgramaBeca()
     {
@@ -127,6 +129,10 @@ public sealed class ProgramaBeca : AggregateRoot
     public IReadOnlyCollection<ReservaPresupuestaria> ReservasPresupuestarias => _reservasPresupuestarias.AsReadOnly();
 
     public IReadOnlyCollection<MovimientoPresupuestario> MovimientosPresupuestarios => _movimientosPresupuestarios.AsReadOnly();
+
+    public IReadOnlyCollection<CalendarioAcademicoPrograma> CalendariosAcademicos => _calendariosAcademicos.AsReadOnly();
+
+    public IReadOnlyCollection<PlanDesembolsoPrograma> PlanesDesembolso => _planesDesembolso.AsReadOnly();
 
     public static ProgramaBeca Crear(
         string codigo,
@@ -1334,6 +1340,126 @@ public sealed class ProgramaBeca : AggregateRoot
             fechaEfectiva));
 
         return (reserva, movimiento);
+    }
+
+    public CalendarioAcademicoPrograma ConfigurarCalendarioAcademico(
+        Guid periodoAcademicoId,
+        DateOnly fechaLimiteReporteAcademico,
+        DateOnly? ventanaRenovacionInicio,
+        DateOnly? ventanaRenovacionFin,
+        bool activo,
+        Guid usuarioModificacionId,
+        DateTimeOffset? fechaConfiguracion = null)
+    {
+        if (periodoAcademicoId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del período académico es obligatorio.", nameof(periodoAcademicoId));
+        }
+
+        if (usuarioModificacionId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del usuario modificador es obligatorio.", nameof(usuarioModificacionId));
+        }
+
+        if (Estado is EstadoProgramaBeca.Cerrado or EstadoProgramaBeca.Archivado)
+        {
+            throw new EstadoProgramaInvalidoParaOperacionException(Id, Estado, nameof(ConfigurarCalendarioAcademico));
+        }
+
+        var fechaEfectiva = (fechaConfiguracion ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        var existente = _calendariosAcademicos.SingleOrDefault(item => item.PeriodoAcademicoId == periodoAcademicoId);
+
+        if (existente is not null)
+        {
+            existente.Actualizar(
+                fechaLimiteReporteAcademico,
+                ventanaRenovacionInicio,
+                ventanaRenovacionFin,
+                activo,
+                usuarioModificacionId,
+                fechaEfectiva);
+
+            ActualizarAuditoria(usuarioModificacionId, fechaEfectiva);
+            return existente;
+        }
+
+        var nuevo = CalendarioAcademicoPrograma.Crear(
+            Id,
+            periodoAcademicoId,
+            fechaLimiteReporteAcademico,
+            ventanaRenovacionInicio,
+            ventanaRenovacionFin,
+            activo,
+            usuarioModificacionId,
+            fechaEfectiva);
+
+        _calendariosAcademicos.Add(nuevo);
+        ActualizarAuditoria(usuarioModificacionId, fechaEfectiva);
+
+        return nuevo;
+    }
+
+    public PlanDesembolsoPrograma ConfigurarPlanDesembolsos(
+        Guid periodoAcademicoId,
+        FrecuenciaDesembolso frecuencia,
+        DestinatarioPago destinatario,
+        DateOnly fechaInicio,
+        DateOnly fechaFin,
+        IReadOnlyList<DefinicionCuotaPlanDesembolso> cuotas,
+        bool activo,
+        Guid usuarioModificacionId,
+        DateTimeOffset? fechaConfiguracion = null)
+    {
+        if (periodoAcademicoId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del período académico es obligatorio.", nameof(periodoAcademicoId));
+        }
+
+        if (usuarioModificacionId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del usuario modificador es obligatorio.", nameof(usuarioModificacionId));
+        }
+
+        if (Estado is EstadoProgramaBeca.Cerrado or EstadoProgramaBeca.Archivado)
+        {
+            throw new EstadoProgramaInvalidoParaOperacionException(Id, Estado, nameof(ConfigurarPlanDesembolsos));
+        }
+
+        var fechaEfectiva = (fechaConfiguracion ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        var existente = _planesDesembolso.SingleOrDefault(item => item.PeriodoAcademicoId == periodoAcademicoId);
+
+        if (existente is not null)
+        {
+            existente.Actualizar(
+                frecuencia,
+                destinatario,
+                fechaInicio,
+                fechaFin,
+                cuotas,
+                activo,
+                usuarioModificacionId,
+                fechaEfectiva);
+
+            ActualizarAuditoria(usuarioModificacionId, fechaEfectiva);
+            return existente;
+        }
+
+        var nuevo = PlanDesembolsoPrograma.Crear(
+            Id,
+            periodoAcademicoId,
+            frecuencia,
+            destinatario,
+            fechaInicio,
+            fechaFin,
+            cuotas,
+            activo,
+            usuarioModificacionId,
+            fechaEfectiva);
+
+        _planesDesembolso.Add(nuevo);
+        ActualizarAuditoria(usuarioModificacionId, fechaEfectiva);
+
+        return nuevo;
     }
 
     private static void ValidarParametrosMovimientoExterno(

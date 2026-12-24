@@ -263,6 +263,26 @@ internal sealed class ProgramaBecaConfiguracion : IEntityTypeConfiguration<Progr
             .HasField("_movimientosPresupuestarios")
             .UsePropertyAccessMode(PropertyAccessMode.Field);
 
+        builder.HasMany(programa => programa.CalendariosAcademicos)
+            .WithOne()
+            .HasForeignKey(calendario => calendario.ProgramaBecaId)
+            .HasConstraintName("fk_calendarios_academicos_programa_programa")
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.Navigation(programa => programa.CalendariosAcademicos)
+            .HasField("_calendariosAcademicos")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        builder.HasMany(programa => programa.PlanesDesembolso)
+            .WithOne()
+            .HasForeignKey(plan => plan.ProgramaBecaId)
+            .HasConstraintName("fk_planes_desembolso_programa_programa")
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.Navigation(programa => programa.PlanesDesembolso)
+            .HasField("_planesDesembolso")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
         builder.HasIndex(programa => programa.Codigo)
             .IsUnique()
             .HasDatabaseName("ux_programa_beca_codigo");

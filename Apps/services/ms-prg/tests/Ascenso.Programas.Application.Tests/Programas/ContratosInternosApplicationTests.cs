@@ -2,13 +2,18 @@ using Ascenso.Programas.Application.Convocatorias.Abstracciones;
 using Ascenso.Programas.Application.Donantes.Abstracciones;
 using Ascenso.Programas.Application.Programas.Abstracciones;
 using Ascenso.Programas.Application.Programas.Comandos.ActivarReservaInterna;
+using Ascenso.Programas.Application.Programas.Comandos.ConfigurarCalendarioAcademico;
+using Ascenso.Programas.Application.Programas.Comandos.ConfigurarPlanDesembolsos;
 using Ascenso.Programas.Application.Programas.Comandos.ConfirmarReservaInterna;
 using Ascenso.Programas.Application.Programas.Comandos.LiberarCupoOcupadoInterno;
 using Ascenso.Programas.Application.Programas.Comandos.LiberarReservaInterna;
 using Ascenso.Programas.Application.Programas.Comandos.RegistrarMovimientoPresupuestoInterno;
 using Ascenso.Programas.Application.Programas.Comandos.ReservarPresupuestoInterno;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerCalendarioAcademicoInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerCondicionesProgramaInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerDisponibilidadProgramaInterno;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerPlanDesembolsosInterno;
+using Ascenso.Programas.Application.Programas.DTOs;
 using Ascenso.Programas.Application.Universidades.Abstracciones;
 using Ascenso.Programas.Application.Universidades.Consultas.ConsultarUniversidadesActivasInterno;
 using Ascenso.Programas.Application.Universidades.Consultas.ValidarUniversidadInterno;
@@ -21,6 +26,7 @@ using Ascenso.Programas.Domain.Programas.ObjetosValor;
 using Ascenso.Programas.Domain.Universidades.Agregados;
 using Ascenso.Programas.Domain.Universidades.ObjetosValor;
 using FluentAssertions;
+using FluentValidation;
 using NSubstitute;
 
 namespace Ascenso.Programas.Application.Tests.Programas;
@@ -537,6 +543,168 @@ public sealed class ContratosInternosApplicationTests
                 _actorId));
         (await revocacionDuplicada.Should().ThrowAsync<BecaYaLiquidadaException>())
             .Which.Codigo.Should().Be("BECA_YA_LIQUIDADA");
+    }
+
+    [Fact]
+    public async Task Debe_ConsultarCalendarioAcademicoInterno_YValidarAusenciaOInactividad()
+    {
+        var (programa, _, _, periodoId) = CrearEscenarioCondiciones();
+        var calendario = programa.ConfigurarCalendarioAcademico(
+            periodoId,
+            new DateOnly(2027, 6, 15),
+            new DateOnly(2027, 6, 20),
+            new DateOnly(2027, 6, 30),
+            true,
+            _actorId,
+            _ahoraFijo);
+
+        _programaReader.ObtenerDatosCalendarioAcademicoAsync(programa.Id, periodoId, Arg.Any<CancellationToken>())
+            .Returns(new DatosCalendarioAcademicoInterno(programa, calendario));
+
+        var handler = new ObtenerCalendarioAcademicoInternoQueryHandler(_programaReader);
+
+        var dto = await handler.HandleAsync(new ObtenerCalendarioAcademicoInternoQuery(programa.Id, periodoId));
+        dto.ProgramaBecaId.Should().Be(programa.Id);
+        dto.PeriodoAcademicoId.Should().Be(periodoId);
+        dto.FechaLimiteReporteAcademico.Should().Be(new DateOnly(2027, 6, 15));
+        dto.Activo.Should().BeTrue();
+
+        // Parámetros vacíos -> ArgumentException (400)
+        var vacio = async () => await handler.HandleAsync(new ObtenerCalendarioAcademicoInternoQuery(Guid.Empty, periodoId));
+        await vacio.Should().ThrowAsync<ArgumentException>();
+
+        // Programa inexistente -> 404 PROGRAMA_BECA_NO_ENCONTRADO
+        var inexistenteId = Guid.NewGuid();
+        _programaReader.ObtenerDatosCalendarioAcademicoAsync(inexistenteId, periodoId, Arg.Any<CancellationToken>())
+            .Returns((DatosCalendarioAcademicoInterno?)null);
+        var noEncontrado = async () => await handler.HandleAsync(new ObtenerCalendarioAcademicoInternoQuery(inexistenteId, periodoId));
+        (await noEncontrado.Should().ThrowAsync<ProgramaBecaNoEncontradoException>())
+            .Which.EstadoHttp.Should().Be(404);
+
+        // Calendario inactivo -> 404 CALENDARIO_ACADEMICO_NO_ENCONTRADO
+        programa.ConfigurarCalendarioAcademico(periodoId, new DateOnly(2027, 6, 15), null, null, false, _actorId, _ahoraFijo);
+        var inactivo = async () => await handler.HandleAsync(new ObtenerCalendarioAcademicoInternoQuery(programa.Id, periodoId));
+        (await inactivo.Should().ThrowAsync<CalendarioAcademicoNoEncontradoException>())
+            .Which.EstadoHttp.Should().Be(404);
+
+        // Programa cerrado -> 404 PROGRAMA_BECA_INACTIVO
+        programa.CerrarPeriodo(periodoId.ToString("D"), "Cierre", true, _actorId, _ahoraFijo);
+        var programaCerrado = async () => await handler.HandleAsync(new ObtenerCalendarioAcademicoInternoQuery(programa.Id, periodoId));
+        (await programaCerrado.Should().ThrowAsync<ProgramaBecaInactivoException>())
+            .Which.EstadoHttp.Should().Be(404);
+    }
+
+    [Fact]
+    public async Task Debe_ConsultarPlanDesembolsosInterno_YValidarAusenciaOInactividad()
+    {
+        var (programa, _, _, periodoId) = CrearEscenarioCondiciones();
+        var plan = programa.ConfigurarPlanDesembolsos(
+            periodoId,
+            FrecuenciaDesembolso.Mensual,
+            DestinatarioPago.Becario,
+            new DateOnly(2027, 1, 1),
+            new DateOnly(2027, 6, 30),
+            [
+                new DefinicionCuotaPlanDesembolso(1, new DateOnly(2027, 2, 1), 40.00m),
+                new DefinicionCuotaPlanDesembolso(2, new DateOnly(2027, 3, 1), 40.00m)
+            ],
+            true,
+            _actorId,
+            _ahoraFijo);
+
+        _programaReader.ObtenerDatosPlanDesembolsosAsync(programa.Id, periodoId, Arg.Any<CancellationToken>())
+            .Returns(new DatosPlanDesembolsosInterno(programa, plan));
+
+        var handler = new ObtenerPlanDesembolsosInternoQueryHandler(_programaReader);
+
+        var dto = await handler.HandleAsync(new ObtenerPlanDesembolsosInternoQuery(programa.Id, periodoId));
+        dto.ProgramaBecaId.Should().Be(programa.Id);
+        dto.PeriodoAcademicoId.Should().Be(periodoId);
+        dto.Frecuencia.Should().Be("MENSUAL");
+        dto.Destinatario.Should().Be("BECARIO");
+        dto.FechaInicio.Should().Be(new DateOnly(2027, 1, 1));
+        dto.FechaFin.Should().Be(new DateOnly(2027, 6, 30));
+        dto.Cuotas.Should().HaveCount(2);
+        dto.Cuotas[0].NumeroCuota.Should().Be(1);
+        dto.Cuotas[0].Monto.Should().Be(40.00m);
+
+        // Plan inactivo -> 404 PLAN_DESEMBOLSOS_NO_ENCONTRADO
+        programa.ConfigurarPlanDesembolsos(
+            periodoId,
+            FrecuenciaDesembolso.Mensual,
+            DestinatarioPago.Becario,
+            new DateOnly(2027, 1, 1),
+            new DateOnly(2027, 6, 30),
+            [new DefinicionCuotaPlanDesembolso(1, new DateOnly(2027, 2, 1), 40.00m)],
+            false,
+            _actorId,
+            _ahoraFijo);
+
+        var planInactivo = async () => await handler.HandleAsync(new ObtenerPlanDesembolsosInternoQuery(programa.Id, periodoId));
+        (await planInactivo.Should().ThrowAsync<PlanDesembolsosNoEncontradoException>())
+            .Which.EstadoHttp.Should().Be(404);
+    }
+
+    [Fact]
+    public async Task Debe_EjecutarComandosAdministrativosDeCalendarioYPlanDesembolsos()
+    {
+        var (programa, _, _, periodoId) = CrearEscenarioCondiciones();
+        _programaRepository.ObtenerPorIdAsync(programa.Id, Arg.Any<CancellationToken>())
+            .Returns(programa);
+
+        var calHandler = new ConfigurarCalendarioAcademicoCommandHandler(
+            _programaRepository,
+            _unitOfWork,
+            new ConfigurarCalendarioAcademicoCommandValidator(),
+            _reloj);
+
+        var calDto = await calHandler.HandleAsync(new ConfigurarCalendarioAcademicoCommand(
+            programa.Id,
+            periodoId,
+            new DateOnly(2027, 6, 15),
+            new DateOnly(2027, 6, 20),
+            new DateOnly(2027, 6, 30),
+            true,
+            _actorId));
+
+        calDto.FechaLimiteReporteAcademico.Should().Be(new DateOnly(2027, 6, 15));
+        calDto.Activo.Should().BeTrue();
+
+        var planHandler = new ConfigurarPlanDesembolsosCommandHandler(
+            _programaRepository,
+            _unitOfWork,
+            new ConfigurarPlanDesembolsosCommandValidator(),
+            _reloj);
+
+        var planDto = await planHandler.HandleAsync(new ConfigurarPlanDesembolsosCommand(
+            programa.Id,
+            periodoId,
+            "SEMESTRAL",
+            "INSTITUCION",
+            new DateOnly(2027, 1, 1),
+            new DateOnly(2027, 6, 30),
+            true,
+            [new CuotaPlanDesembolsoInternoDto(1, new DateOnly(2027, 2, 1), 1200.00m)],
+            _actorId));
+
+        planDto.Frecuencia.Should().Be("SEMESTRAL");
+        planDto.Destinatario.Should().Be("INSTITUCION");
+        planDto.Cuotas.Should().ContainSingle();
+
+        // Frecuencia inválida -> ValidationException
+        var invalido = async () => await planHandler.HandleAsync(new ConfigurarPlanDesembolsosCommand(
+            programa.Id,
+            periodoId,
+            "ANUAL",
+            "BECARIO",
+            new DateOnly(2027, 1, 1),
+            new DateOnly(2027, 6, 30),
+            true,
+            [new CuotaPlanDesembolsoInternoDto(1, new DateOnly(2027, 2, 1), 100.00m)],
+            _actorId));
+        await invalido.Should().ThrowAsync<ValidationException>();
+
+        await _unitOfWork.Received(2).GuardarCambiosAsync(Arg.Any<CancellationToken>());
     }
 
     private sealed class RelojFijo(DateTimeOffset ahora) : IRelojConvocatorias
