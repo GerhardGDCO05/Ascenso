@@ -429,7 +429,7 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
         if (!string.IsNullOrWhiteSpace(periodoAcademicoId))
         {
             var periodo = periodoAcademicoId.Trim();
-            consulta = consulta.Where(movimiento => movimiento.PeriodoAcademicoId == periodo);
+            consulta = consulta.Where(movimiento => EF.Functions.ILike(movimiento.PeriodoAcademicoId, $"%{periodo}%"));
         }
 
         if (referenciaExternaId.HasValue && referenciaExternaId.Value != Guid.Empty)

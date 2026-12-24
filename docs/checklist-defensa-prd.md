@@ -223,13 +223,13 @@
 
 ### RF-12: Gestión de presupuesto y disponibilidad de cupos · **Responsable:** Integrante 3 · **Microservicio(s):** `MS-PRG` · **Estado en roadmap:** `Implementado`
 
-- [ ] **HU 12.1: Consulta de balance presupuestario en tiempo real y bitácora inmutable de movimientos**
+- [x] **HU 12.1: Consulta de balance presupuestario en tiempo real y bitácora inmutable de movimientos**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/presupuesto` · API `GET /api/v1/programas/{programaId}/balance`, `GET /api/v1/programas/{programaId}/movimientos` (`MS-PRG`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA`, `ADMIN_FINANCIERO` o `DIRECCION` (2FA).
   - **Qué verificar (criterio de paso):** Muestra en `/presupuesto` el desglose exacto (`presupuestoTotalAsignado`, ejecutado, comprometido en ofertas/activas/suspendidas/renovaciones, disponible y cupos) y la bitácora paginada/exportable a CSV de movimientos inmutables.
 
-- [ ] **HU 12.2: Reservas atómicas (`C2`), confirmación/liberación y cierre contable de período**
+- [x] **HU 12.2: Reservas atómicas (`C2`), confirmación/liberación y cierre contable de período**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/presupuesto` (modal *Cierre de período*) · API `POST /api/v1/programas/{programaId}/reservas`, `.../confirmar`, `.../liberar`, `POST /api/v1/programas/{programaId}/cerrar-periodo` (y `/internal/v1/programas/{id}/reservas/...`) (`MS-PRG`)
   - **Rol / Precondición:** `ADMIN_FINANCIERO` o `DIRECCION` (2FA) / Service Account interno con `Idempotency-Key`.

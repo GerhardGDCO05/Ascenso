@@ -108,8 +108,8 @@ export function CierrePeriodoModal({
             <p className="leading-relaxed">
               <strong>Pre-validación:</strong> Se detectan{" "}
               <strong>{balance.cuposReservados} cupos reservados</strong> (
-              {formatearMonedaUsd(balance.presupuestoReservado)}). Es posible que el sistema rechace el
-              cierre con <code>409 Conflict</code> si existen reservas activas pendientes.
+              {formatearMonedaUsd(balance.presupuestoReservado)}). El cierre contable no podrá
+              completarse mientras existan reservas activas pendientes en el período.
             </p>
           </div>
         ) : (
