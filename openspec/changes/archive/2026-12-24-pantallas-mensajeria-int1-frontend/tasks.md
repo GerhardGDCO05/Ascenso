@@ -28,4 +28,4 @@
 - [x] 5.1 Ejecutar auditoría de lenguaje ubicuo, auditoría funcional UI ↔ Backend y búsqueda de llamadas directas prohibidas (`http://localhost:` en `frontend/src/`).
 - [x] 5.2 Detener daemons locales (`next dev` y backends temporales) y ejecutar `npm run typecheck`, `npm run lint`, `npm run build` limpio y `openspec validate pantallas-mensajeria-int1-frontend --strict` (y build/tests de `MS-PLT` si aplica).
 - [x] 5.3 Proponer título y descripción detallada del commit (excluyendo `.gitignore` raíz local), esperar confirmación del usuario, commitear, hacer push de `feature/frontend-mensajeria-int1` y entregar el enlace del PR hacia `develop`.
-- [ ] 5.4 Tras merge a `develop`, marcar Fase 5 `[x]` en `openspec/roadmaps/frontend_integrante_1.md` y archivar el cambio OpenSpec.
+- [x] 5.4 Tras merge a `develop`, marcar Fase 5 `[x]` en `openspec/roadmaps/frontend_integrante_1.md` y archivar el cambio OpenSpec.
