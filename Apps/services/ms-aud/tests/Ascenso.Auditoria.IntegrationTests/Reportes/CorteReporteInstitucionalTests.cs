@@ -1,5 +1,5 @@
 using Ascenso.Auditoria.Application.Reportes.Consultas.ObtenerPanelInstitucional;
-using Ascenso.Auditoria.Infrastructure.Reporteria;
+using Ascenso.Auditoria.Infrastructure.Adapters.Reporteria;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Ascenso.Auditoria.IntegrationTests.Reportes;

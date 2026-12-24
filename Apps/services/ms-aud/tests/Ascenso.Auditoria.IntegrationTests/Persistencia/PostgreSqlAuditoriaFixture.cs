@@ -1,4 +1,4 @@
-using Ascenso.Auditoria.Infrastructure.Persistence;
+using Ascenso.Auditoria.Infrastructure.Adapters.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Testcontainers.PostgreSql;
 

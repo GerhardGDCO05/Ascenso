@@ -3,9 +3,9 @@ using Ascenso.Auditoria.Application.Reportes.Consultas.ObtenerPanelInstitucional
 using Ascenso.Auditoria.Application.Reportes.Puertos;
 using Ascenso.Auditoria.Domain.Reportes.Enums;
 using Ascenso.Auditoria.Infrastructure;
-using Ascenso.Auditoria.Infrastructure.Persistence;
-using Ascenso.Auditoria.Infrastructure.Persistence.Repositorios;
-using Ascenso.Auditoria.Infrastructure.Reporteria;
+using Ascenso.Auditoria.Infrastructure.Adapters.Persistence;
+using Ascenso.Auditoria.Infrastructure.Adapters.Persistence.Repositorios;
+using Ascenso.Auditoria.Infrastructure.Adapters.Reporteria;
 using Ascenso.Auditoria.IntegrationTests.Persistencia;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;

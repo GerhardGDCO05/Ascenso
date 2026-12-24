@@ -3,7 +3,7 @@ using Ascenso.Auditoria.Application.Reportes.Puertos;
 using Ascenso.Auditoria.Domain.Reportes.Enums;
 using Ascenso.Auditoria.Domain.Reportes.ObjetosValor;
 using Ascenso.Auditoria.Domain.Reportes.Servicios;
-using Ascenso.Auditoria.Infrastructure.Reporteria;
+using Ascenso.Auditoria.Infrastructure.Adapters.Reporteria;
 using ClosedXML.Excel;
 using PdfSharp.Pdf.IO;
 

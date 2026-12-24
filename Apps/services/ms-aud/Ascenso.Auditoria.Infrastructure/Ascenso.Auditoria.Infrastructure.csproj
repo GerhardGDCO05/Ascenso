@@ -15,8 +15,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Reporteria\Recursos\LiberationSans-Regular.ttf">
-      <LogicalName>Ascenso.Auditoria.Infrastructure.Reporteria.Recursos.LiberationSans-Regular.ttf</LogicalName>
+    <EmbeddedResource Include="Adapters\Reporteria\Recursos\LiberationSans-Regular.ttf">
+      <LogicalName>Ascenso.Auditoria.Infrastructure.Adapters.Reporteria.Recursos.LiberationSans-Regular.ttf</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
 

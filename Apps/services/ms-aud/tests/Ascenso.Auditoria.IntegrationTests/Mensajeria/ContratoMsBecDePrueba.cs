@@ -37,3 +37,15 @@ public sealed record PausaBecaAprobada(Guid PausaId, Guid BecaId,
 public sealed record BecaReactivadaTrasPausa(Guid PausaId, Guid BecaId,
     Guid SuspensionId, Guid ReporteAcademicoId,
     Guid EvaluacionPermanenciaId);
+
+public sealed record ReporteAcademicoEntregado(
+    Guid ReporteAcademicoId, Guid BecaId, Guid PeriodoAcademicoId,
+    DateOnly FechaLimitePeriodo, bool EntregaTardia);
+
+public sealed record EvaluacionPermanenciaRegistrada(
+    Guid EvaluacionPermanenciaId, Guid ReporteAcademicoId, Guid BecaId,
+    bool CumpleCondiciones, string? ConsecuenciaRecomendada);
+
+public sealed record ConsecuenciaPermanenciaAplicada(
+    Guid EvaluacionPermanenciaId, Guid ReporteAcademicoId, Guid BecaId,
+    string ConsecuenciaAplicada);
