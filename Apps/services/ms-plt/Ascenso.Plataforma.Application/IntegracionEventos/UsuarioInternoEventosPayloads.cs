@@ -200,3 +200,55 @@ public sealed record class UsuarioInternoDesactivadoPayload
         };
     }
 }
+
+/// <summary>
+/// Carga útil del evento <c>UsuarioInternoActivado</c> publicado hacia MS-AUD (RF-35).
+/// </summary>
+public sealed record class UsuarioInternoActivadoPayload
+{
+    public const string AccionEsperadaAuditoria = "REGISTRAR_AUDITORIA_ACTIVACION_USUARIO";
+
+    [JsonPropertyName("usuarioId")]
+    public Guid UsuarioId { get; init; }
+
+    [JsonPropertyName("keycloakSubjectId")]
+    public string? KeycloakSubjectId { get; init; }
+
+    [JsonPropertyName("emailLogin")]
+    public string EmailLogin { get; init; } = string.Empty;
+
+    [JsonPropertyName("estadoAnterior")]
+    public string EstadoAnterior { get; init; } = string.Empty;
+
+    [JsonPropertyName("actorId")]
+    public Guid ActorId { get; init; }
+
+    [JsonPropertyName("fechaActivacionUtc")]
+    public DateTimeOffset FechaActivacionUtc { get; init; }
+
+    public static EventoIntegracion<UsuarioInternoActivadoPayload> CrearSobreIntegracion(
+        UsuarioInternoActivadoEvento evento)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+
+        return new EventoIntegracion<UsuarioInternoActivadoPayload>
+        {
+            EventId = evento.EventId,
+            OccurredAt = evento.FechaActivacionUtc,
+            CorrelationId = evento.CorrelationId,
+            Producer = UsuarioInternoCreadoPayload.ProductorOficial,
+            AggregateId = evento.UsuarioId,
+            AggregateVersion = evento.VersionAgregado,
+            AccionEsperada = AccionEsperadaAuditoria,
+            Payload = new UsuarioInternoActivadoPayload
+            {
+                UsuarioId = evento.UsuarioId,
+                KeycloakSubjectId = evento.KeycloakSubjectId,
+                EmailLogin = evento.EmailLogin,
+                EstadoAnterior = UsuarioInternoMapeador.FormatearEstadoUsuario(evento.EstadoAnterior),
+                ActorId = evento.ActorId,
+                FechaActivacionUtc = evento.FechaActivacionUtc
+            }
+        };
+    }
+}

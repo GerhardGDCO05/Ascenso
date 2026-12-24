@@ -321,6 +321,52 @@ public sealed class IniciarORetomarBorradorCommandHandlerTests
     }
 
     [Fact]
+    public async Task Debe_ReactivarBorradorDescartado_Cuando_OcurreCarreraConcurrente()
+    {
+        var postulante = CrearPostulanteCompleto();
+        ConfigurarFlujoExitoso(postulante);
+
+        var borradorDescartado = BorradorPostulacion.Crear(
+            postulante.Id,
+            _convocatoriaId,
+            _programaId,
+            _periodoId,
+            _usuarioId,
+            _ahora.AddDays(-2));
+        borradorDescartado.Descartar(_usuarioId, _ahora.AddDays(-1));
+
+        _borradorRepository
+            .ObtenerPorPostulanteYConvocatoriaAsync(postulante.Id, _convocatoriaId, Arg.Any<CancellationToken>())
+            .Returns((BorradorPostulacion?)null, borradorDescartado);
+        _borradorRepository
+            .ObtenerParaActualizarPorIdAsync(borradorDescartado.Id, Arg.Any<CancellationToken>())
+            .Returns(borradorDescartado);
+
+        var llamadasGuardar = 0;
+        _unitOfWork
+            .GuardarCambiosAsync(Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                llamadasGuardar++;
+                if (llamadasGuardar == 1)
+                {
+                    throw new ExcepcionConflictoConcurrencia(
+                        "Duplicado.",
+                        ExcepcionConflictoConcurrencia.CodigoRestriccionUnicidad);
+                }
+
+                return Task.FromResult(1);
+            });
+
+        var resultado = await _handler.HandleAsync(new IniciarORetomarBorradorCommand(_convocatoriaId));
+
+        resultado.EsNuevo.Should().BeTrue();
+        resultado.Borrador.Id.Should().Be(borradorDescartado.Id);
+        resultado.Borrador.Estado.Should().Be("EN_PROGRESO");
+        await _unitOfWork.Received(2).GuardarCambiosAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task Debe_RechazarValidacion_Cuando_ConvocatoriaIdEsVacio()
     {
         var accion = () => _handler.HandleAsync(new IniciarORetomarBorradorCommand(Guid.Empty));

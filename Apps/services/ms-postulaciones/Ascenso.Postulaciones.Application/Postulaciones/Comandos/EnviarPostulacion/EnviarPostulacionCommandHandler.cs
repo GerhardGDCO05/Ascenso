@@ -123,7 +123,7 @@ public sealed class EnviarPostulacionCommandHandler
             postulante.UniversidadAliadaId,
             cancellationToken)
             ?? throw new DependenciaNoDisponibleException(
-                "No se encontró la configuración de la universidad aliada en MS-PRG.");
+                "No se encontró la configuración de la universidad aliada.");
 
         var existente = await _postulacionRepository.ObtenerPorPostulanteYConvocatoriaAsync(
             postulante.Id,
@@ -178,7 +178,7 @@ public sealed class EnviarPostulacionCommandHandler
             programaBecaId,
             cancellationToken)
             ?? throw new DependenciaNoDisponibleException(
-                "No se encontró la configuración del programa de becas en MS-PRG.");
+                "No se encontró la configuración del programa de becas.");
 
         var becasActivas = await _becasActivasClient.ConsultarActivasAsync(
             postulanteId,

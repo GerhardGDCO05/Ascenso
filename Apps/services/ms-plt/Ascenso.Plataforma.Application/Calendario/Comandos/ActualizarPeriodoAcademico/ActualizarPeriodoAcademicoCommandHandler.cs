@@ -62,8 +62,7 @@ public sealed class ActualizarPeriodoAcademicoCommandHandler
         await _validator.ValidateAndThrowAsync(command, ct);
 
         var periodo = await _periodoRepository.ObtenerPorIdAsync(command.PeriodoAcademicoId, ct)
-            ?? throw new PeriodoAcademicoNoEncontradoException(
-                $"El periodo académico '{command.PeriodoAcademicoId}' no existe.");
+            ?? throw new PeriodoAcademicoNoEncontradoException();
 
         // Prioridad de negocio: un periodo FINALIZADO es siempre inmutable (409 PERIODO_INMUTABLE).
         if (periodo.Estado == EstadoPeriodo.Finalizado)

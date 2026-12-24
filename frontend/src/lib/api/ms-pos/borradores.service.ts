@@ -53,10 +53,17 @@ export function eliminarDocumentoBorrador(
   );
 }
 
-export function descartarBorrador(borradorId: string): Promise<void> {
+export function descartarBorrador(
+  borradorId: string,
+  versionEsperada?: number,
+): Promise<void> {
+  const query =
+    typeof versionEsperada === "number"
+      ? `?versionEsperada=${encodeURIComponent(String(versionEsperada))}`
+      : "";
   return apiDelete<void>(
     "postulaciones",
-    `${BASE}/${encodeURIComponent(borradorId)}`,
+    `${BASE}/${encodeURIComponent(borradorId)}${query}`,
   );
 }
 

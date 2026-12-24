@@ -20,7 +20,8 @@ public static class BorradorPostulacionMapeador
             borrador.PeriodoAcademicoId,
             borrador.Estado.ACodigo(),
             borrador.FechaCreacion,
-            borrador.FechaUltimaModificacion);
+            borrador.FechaUltimaModificacion,
+            borrador.Version);
     }
 
     public static DocumentoSoporteBorradorDto ADto(this DocumentoSoporteBorrador documento)
@@ -78,6 +79,7 @@ public static class BorradorPostulacionMapeador
             docs,
             cargados,
             obligatoriosCargados,
-            idsObligatorios.Count);
+            idsObligatorios.Count,
+            borrador.Version);
     }
 }

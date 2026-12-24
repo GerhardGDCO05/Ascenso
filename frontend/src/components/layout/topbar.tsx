@@ -22,6 +22,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
+import { limpiarBorradoresConvocatoriaLocal } from "@/components/convocatorias/convocatoria-modal";
 import { tieneAlgunPermiso, tienePermiso } from "@/lib/auth/permissions";
 import {
   formatearNombreRol,
@@ -67,6 +68,28 @@ const PERMISOS_ADMISION = [
   "convocatorias:leer",
   ...PERMISOS_REVISION_POSTULACIONES,
 ] as const;
+
+const PERMISOS_ADMINISTRACION = [
+  "calendario:gestionar",
+  "calendario:activar_periodo",
+  "roles:gestionar",
+  "usuarios:asignar_roles",
+] as const;
+
+function resolverHrefAdministracion(permissions: readonly string[]): string {
+  if (
+    tieneAlgunPermiso(permissions, ["calendario:gestionar", "calendario:activar_periodo"])
+  ) {
+    return "/administracion/calendario";
+  }
+  if (tienePermiso(permissions, "roles:gestionar")) {
+    return "/administracion/roles";
+  }
+  if (tienePermiso(permissions, "usuarios:asignar_roles")) {
+    return "/administracion/usuarios";
+  }
+  return "/administracion/calendario";
+}
 
 function resolverHrefAdmision(permissions: readonly string[]): string {
   if (tienePermiso(permissions, "convocatorias:leer")) {
@@ -228,11 +251,15 @@ export function Topbar() {
   const mostrarPortalPostulante = soloPostulante;
   const hrefAdmision = resolverHrefAdmision(permissions);
   const hrefEvaluacionComite = resolverHrefEvaluacionComite(permissions);
+  const hrefAdministracion = resolverHrefAdministracion(permissions);
   const navItemsVisibles = mostrarPortalPostulante
     ? NAV_ITEMS_POSTULANTE
     : NAV_ITEMS.filter((item) => {
         if (item.label === "Admisión" && permissions.length > 0) {
           return tieneAlgunPermiso(permissions, PERMISOS_ADMISION);
+        }
+        if (item.label === "Administración" && permissions.length > 0) {
+          return tieneAlgunPermiso(permissions, PERMISOS_ADMINISTRACION);
         }
         return (
           !soloExterno ||
@@ -244,6 +271,7 @@ export function Topbar() {
       }).map((item) => {
         if (item.label === "Admisión") return { ...item, href: hrefAdmision };
         if (item.label === "Evaluación y Comité") return { ...item, href: hrefEvaluacionComite };
+        if (item.label === "Administración") return { ...item, href: hrefAdministracion };
         return item;
       });
   const rolPrincipal = obtenerRolFuncionalPrincipal(roles);
@@ -263,6 +291,7 @@ export function Topbar() {
 
   async function manejarCerrarSesion() {
     setCerrandoSesion(true);
+    limpiarBorradoresConvocatoriaLocal();
     try {
       const response = await fetch("/api/auth/federated-logout", { cache: "no-store" });
       const data = (await response.json()) as { url?: string };

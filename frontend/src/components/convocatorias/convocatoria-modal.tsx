@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Lock, RefreshCw, RotateCcw, SlidersHorizontal, X } from "lucide-react";
+import { aSoloFechaCaracas } from "@/components/convocatorias/fechas-caracas";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
@@ -12,9 +13,11 @@ import {
   editarConvocatoria,
   obtenerConvocatoriaPorId,
 } from "@/lib/api/ms-prg/convocatorias.service";
+import { obtenerProgramaPorId } from "@/lib/api/ms-prg/programas.service";
 import type {
   CarreraElegibleDto,
   ConvocatoriaDetalleDto,
+  ProgramaBecaDetalleDto,
   ProgramaBecaResumenDto,
   UniversidadResumenDto,
 } from "@/lib/api/ms-prg/types";
@@ -25,6 +28,7 @@ export interface ConvocatoriaModalProps {
   open: boolean;
   convocatoriaId: string | null;
   soloLectura?: boolean;
+  usuarioId?: string;
   codigosExistentes: readonly string[];
   programasDisponibles: readonly ProgramaBecaResumenDto[];
   periodosDisponibles: readonly PeriodoAcademicoDto[];
@@ -41,11 +45,34 @@ interface CarreraConUniversidad {
   codigoCarrera: string;
   universidadId: string;
   universidadNombre: string;
+  activa: boolean;
 }
 
-const STORAGE_KEY_BORRADOR_CONVOCATORIA = "ascenso:borrador:nueva-convocatoria:v1";
+const STORAGE_KEY_BORRADOR_PREFIJO = "ascenso:borrador:nueva-convocatoria:";
+
+function claveBorradorUsuario(usuarioId?: string): string {
+  const sufijo = (usuarioId?.trim() || "anonimo").toLowerCase();
+  return `${STORAGE_KEY_BORRADOR_PREFIJO}v1:${sufijo}`;
+}
+
+export function limpiarBorradoresConvocatoriaLocal(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const aEliminar: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const clave = window.localStorage.key(i);
+      if (clave && clave.startsWith(STORAGE_KEY_BORRADOR_PREFIJO)) {
+        aEliminar.push(clave);
+      }
+    }
+    aEliminar.forEach((clave) => window.localStorage.removeItem(clave));
+  } catch {
+    // Ignorar errores de almacenamiento restringido
+  }
+}
 
 interface BorradorConvocatoriaLocal {
+  codigo: string;
   programaBecaId: string;
   periodoAcademicoId: string;
   nombre: string;
@@ -64,15 +91,16 @@ interface BorradorConvocatoriaLocal {
   carrerasIds: string[];
 }
 
-function leerBorradorLocal(): BorradorConvocatoriaLocal | null {
+function leerBorradorLocal(usuarioId?: string): BorradorConvocatoriaLocal | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY_BORRADOR_CONVOCATORIA);
+    const raw = window.localStorage.getItem(claveBorradorUsuario(usuarioId));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
     const data = parsed as Record<string, unknown>;
     return {
+      codigo: typeof data.codigo === "string" ? data.codigo : "",
       programaBecaId: typeof data.programaBecaId === "string" ? data.programaBecaId : "",
       periodoAcademicoId:
         typeof data.periodoAcademicoId === "string" ? data.periodoAcademicoId : "",
@@ -107,10 +135,10 @@ function leerBorradorLocal(): BorradorConvocatoriaLocal | null {
   }
 }
 
-function limpiarBorradorLocal(): void {
+function limpiarBorradorLocal(usuarioId?: string): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.removeItem(STORAGE_KEY_BORRADOR_CONVOCATORIA);
+    window.localStorage.removeItem(claveBorradorUsuario(usuarioId));
   } catch {
     // Ignorar errores de almacenamiento restringido
   }
@@ -133,10 +161,6 @@ function tieneContenidoBorrador(b: BorradorConvocatoriaLocal): boolean {
       b.topeIngresoFamiliar !== "1500" ||
       !b.requiereRevisionDocumentalPrevia,
   );
-}
-
-function aSoloFechaIso(valor: string): string {
-  return valor.slice(0, 10);
 }
 
 function generarCodigoAutomatico(
@@ -165,6 +189,7 @@ export function ConvocatoriaModal({
   open,
   convocatoriaId,
   soloLectura = false,
+  usuarioId,
   codigosExistentes,
   programasDisponibles,
   periodosDisponibles,
@@ -179,6 +204,9 @@ export function ConvocatoriaModal({
   const [cargandoDetalle, setCargandoDetalle] = useState(false);
   const [errorCarga, setErrorCarga] = useState<unknown>(null);
   const [estadoConvocatoria, setEstadoConvocatoria] = useState<string>("BORRADOR");
+  const [versionConvocatoria, setVersionConvocatoria] = useState<number | null>(null);
+  const [programaDetalle, setProgramaDetalle] = useState<ProgramaBecaDetalleDto | null>(null);
+  const [codigoEditadoManualmente, setCodigoEditadoManualmente] = useState(false);
 
   const [programaBecaId, setProgramaBecaId] = useState("");
   const [periodoAcademicoId, setPeriodoAcademicoId] = useState("");
@@ -216,17 +244,33 @@ export function ConvocatoriaModal({
 
   const bloqueado = soloLectura || (esEdicion && estadoConvocatoria !== "BORRADOR");
 
-  const periodosSeleccionables = useMemo(() => {
-    const habilitados = periodosDisponibles.filter((p) => p.estado !== "FINALIZADO");
+  const programasSeleccionables = useMemo(() => {
+    const habilitados = programasDisponibles.filter(
+      (p) => p.estado === "CONFIGURADO" || p.estado === "ACTIVO",
+    );
     if (
-      periodoAcademicoId &&
-      !habilitados.some((p) => p.id === periodoAcademicoId)
+      esEdicion &&
+      programaBecaId &&
+      !habilitados.some((p) => p.id === programaBecaId)
     ) {
-      const actual = periodosDisponibles.find((p) => p.id === periodoAcademicoId);
+      const actual = programasDisponibles.find((p) => p.id === programaBecaId);
       if (actual) return [actual, ...habilitados];
     }
     return habilitados;
-  }, [periodosDisponibles, periodoAcademicoId]);
+  }, [programasDisponibles, programaBecaId, esEdicion]);
+
+  const periodosSeleccionables = useMemo(() => {
+    const vigentes = periodosDisponibles.filter((p) => p.estado === "VIGENTE");
+    if (
+      esEdicion &&
+      periodoAcademicoId &&
+      !vigentes.some((p) => p.id === periodoAcademicoId)
+    ) {
+      const actual = periodosDisponibles.find((p) => p.id === periodoAcademicoId);
+      if (actual) return [actual, ...vigentes];
+    }
+    return vigentes;
+  }, [periodosDisponibles, periodoAcademicoId, esEdicion]);
 
   const mapaUniversidades = useMemo(() => {
     const mapa = new Map<string, UniversidadResumenDto>();
@@ -277,9 +321,11 @@ export function ConvocatoriaModal({
 
     if (!convocatoriaId) {
       setEstadoConvocatoria("BORRADOR");
-      setCodigo("");
-      const borrador = leerBorradorLocal();
+      setVersionConvocatoria(null);
+      const borrador = leerBorradorLocal(usuarioId);
       if (borrador && tieneContenidoBorrador(borrador)) {
+        setCodigo(borrador.codigo);
+        setCodigoEditadoManualmente(Boolean(borrador.codigo.trim()));
         setProgramaBecaId(borrador.programaBecaId);
         setPeriodoAcademicoId(borrador.periodoAcademicoId);
         setNombre(borrador.nombre);
@@ -298,6 +344,8 @@ export function ConvocatoriaModal({
         setCarrerasIds(borrador.carrerasIds);
         setBorradorRestaurado(true);
       } else {
+        setCodigo("");
+        setCodigoEditadoManualmente(false);
         setProgramaBecaId("");
         setPeriodoAcademicoId("");
         setNombre("");
@@ -322,6 +370,7 @@ export function ConvocatoriaModal({
 
     habilitarPersistenciaBorradorRef.current = false;
     setBorradorRestaurado(false);
+    setCodigoEditadoManualmente(false);
     let activo = true;
     setCargandoDetalle(true);
 
@@ -330,17 +379,18 @@ export function ConvocatoriaModal({
         const dto = await obtenerConvocatoriaPorId(convocatoriaId);
         if (!activo) return;
         setEstadoConvocatoria(dto.estado);
+        setVersionConvocatoria(dto.version ?? null);
         setProgramaBecaId(dto.programaBecaId);
         setPeriodoAcademicoId(dto.periodoAcademicoId);
         setCodigo(dto.codigo);
         setNombre(dto.nombre);
         setCuposAsignados(String(dto.cuposAsignados));
         setRequiereRevisionDocumentalPrevia(dto.requiereRevisionDocumentalPrevia);
-        setFechaApertura(aSoloFechaIso(dto.fechaApertura));
-        setFechaCierre(aSoloFechaIso(dto.fechaCierre));
-        setFechaLimiteSubsanacion(aSoloFechaIso(dto.fechaLimiteSubsanacionDocumentos));
-        setFechaInicioEvaluacion(aSoloFechaIso(dto.fechaInicioEvaluacion));
-        setFechaCierreEvaluacion(aSoloFechaIso(dto.fechaCierreEvaluacion));
+        setFechaApertura(aSoloFechaCaracas(dto.fechaApertura));
+        setFechaCierre(aSoloFechaCaracas(dto.fechaCierre));
+        setFechaLimiteSubsanacion(aSoloFechaCaracas(dto.fechaLimiteSubsanacionDocumentos));
+        setFechaInicioEvaluacion(aSoloFechaCaracas(dto.fechaInicioEvaluacion));
+        setFechaCierreEvaluacion(aSoloFechaCaracas(dto.fechaCierreEvaluacion));
         setPromedioMinimo(String(dto.criteriosElegibilidad.promedioMinimo));
         setEdadMinima(String(dto.criteriosElegibilidad.edadMinima));
         setEdadMaxima(String(dto.criteriosElegibilidad.edadMaxima));
@@ -357,26 +407,55 @@ export function ConvocatoriaModal({
     return () => {
       activo = false;
     };
-  }, [open, convocatoriaId]);
+  }, [open, convocatoriaId, usuarioId]);
+
+  useEffect(() => {
+    if (!open || !programaBecaId) {
+      setProgramaDetalle(null);
+      return;
+    }
+    let activo = true;
+    void (async () => {
+      try {
+        const det = await obtenerProgramaPorId(programaBecaId);
+        if (activo) setProgramaDetalle(det);
+      } catch {
+        if (activo) setProgramaDetalle(null);
+      }
+    })();
+    return () => {
+      activo = false;
+    };
+  }, [open, programaBecaId]);
 
   useEffect(() => {
     if (!open || esEdicion) return;
-    if (!programaBecaId && programasDisponibles.length > 0) {
-      setProgramaBecaId(programasDisponibles[0]?.id ?? "");
+    if (!programaBecaId && programasSeleccionables.length > 0) {
+      setProgramaBecaId(programasSeleccionables[0]?.id ?? "");
     }
-    if (!periodoAcademicoId && periodosDisponibles.length > 0) {
-      const periodoInicial =
-        periodosDisponibles.find((p) => p.estado === "VIGENTE" || p.estado === "PROGRAMADO")?.id ??
-        "";
-      if (periodoInicial) {
-        setPeriodoAcademicoId(periodoInicial);
-      }
+    if (!periodoAcademicoId && periodosSeleccionables.length > 0) {
+      setPeriodoAcademicoId(periodosSeleccionables[0]?.id ?? "");
     }
-  }, [open, esEdicion, programaBecaId, periodoAcademicoId, programasDisponibles, periodosDisponibles]);
+    if (!codigoEditadoManualmente && periodoAcademicoId) {
+      const p = periodosDisponibles.find((item) => item.id === periodoAcademicoId);
+      setCodigo(generarCodigoAutomatico(p?.codigo, codigosExistentes));
+    }
+  }, [
+    open,
+    esEdicion,
+    programaBecaId,
+    periodoAcademicoId,
+    programasSeleccionables,
+    periodosSeleccionables,
+    periodosDisponibles,
+    codigosExistentes,
+    codigoEditadoManualmente,
+  ]);
 
   useEffect(() => {
     if (!open || esEdicion || !habilitarPersistenciaBorradorRef.current) return;
     const actual: BorradorConvocatoriaLocal = {
+      codigo,
       programaBecaId,
       periodoAcademicoId,
       nombre,
@@ -396,18 +475,20 @@ export function ConvocatoriaModal({
     };
 
     if (!tieneContenidoBorrador(actual)) {
-      limpiarBorradorLocal();
+      limpiarBorradorLocal(usuarioId);
       return;
     }
 
     try {
-      window.localStorage.setItem(STORAGE_KEY_BORRADOR_CONVOCATORIA, JSON.stringify(actual));
+      window.localStorage.setItem(claveBorradorUsuario(usuarioId), JSON.stringify(actual));
     } catch {
       // Ignorar errores de cuota o almacenamiento restringido
     }
   }, [
     open,
     esEdicion,
+    usuarioId,
+    codigo,
     programaBecaId,
     periodoAcademicoId,
     nombre,
@@ -427,12 +508,12 @@ export function ConvocatoriaModal({
   ]);
 
   function descartarBorrador() {
-    limpiarBorradorLocal();
-    setProgramaBecaId(programasDisponibles[0]?.id ?? "");
-    const periodoInicial =
-      periodosDisponibles.find((p) => p.estado === "VIGENTE" || p.estado === "PROGRAMADO")?.id ??
-      "";
-    setPeriodoAcademicoId(periodoInicial);
+    limpiarBorradorLocal(usuarioId);
+    setProgramaBecaId(programasSeleccionables[0]?.id ?? "");
+    const pInicial = periodosSeleccionables[0];
+    setPeriodoAcademicoId(pInicial?.id ?? "");
+    setCodigoEditadoManualmente(false);
+    setCodigo(pInicial ? generarCodigoAutomatico(pInicial.codigo, codigosExistentes) : "");
     setNombre("");
     setCuposAsignados("");
     setRequiereRevisionDocumentalPrevia(true);
@@ -460,22 +541,28 @@ export function ConvocatoriaModal({
   }, [open, universidadesIds, cargarCarrerasDeUniversidades]);
 
   const carrerasDisponibles = useMemo<CarreraConUniversidad[]>(() => {
+    const filtroElegibles = programaDetalle?.criteriosElegibilidad?.carrerasElegiblesIds;
+    const setElegibles =
+      filtroElegibles && filtroElegibles.length > 0 ? new Set(filtroElegibles) : null;
     const lista: CarreraConUniversidad[] = [];
     for (const uId of universidadesIds) {
       const uniNombre = mapaUniversidades.get(uId)?.nombre ?? "Universidad aliada";
       const carreras = carrerasPorUniversidad[uId] ?? [];
       for (const c of carreras) {
+        if (!c.activa) continue;
+        if (setElegibles && !setElegibles.has(c.id)) continue;
         lista.push({
           id: c.id,
           nombre: c.nombre,
           codigoCarrera: c.codigoCarrera,
           universidadId: uId,
           universidadNombre: uniNombre,
+          activa: c.activa,
         });
       }
     }
     return lista;
-  }, [universidadesIds, carrerasPorUniversidad, mapaUniversidades]);
+  }, [universidadesIds, carrerasPorUniversidad, mapaUniversidades, programaDetalle]);
 
   const mapaCarreras = useMemo(() => {
     const mapa = new Map<string, CarreraConUniversidad>();
@@ -515,10 +602,18 @@ export function ConvocatoriaModal({
     return mapa;
   }, [programasDisponibles, periodosDisponibles, universidadesDisponibles, carrerasDisponibles]);
 
-  const universidadesNoAgregadas = useMemo(
-    () => universidadesDisponibles.filter((u) => !universidadesIds.includes(u.id)),
-    [universidadesDisponibles, universidadesIds],
-  );
+  const universidadesNoAgregadas = useMemo(() => {
+    const filtroElegibles = programaDetalle?.criteriosElegibilidad?.universidadesElegiblesIds;
+    const setElegibles =
+      filtroElegibles && filtroElegibles.length > 0 ? new Set(filtroElegibles) : null;
+    return universidadesDisponibles.filter(
+      (u) =>
+        !universidadesIds.includes(u.id) &&
+        u.estado === "ACTIVA" &&
+        u.tieneConvenioVigente &&
+        (!setElegibles || setElegibles.has(u.id)),
+    );
+  }, [universidadesDisponibles, universidadesIds, programaDetalle]);
 
   const carrerasNoAgregadas = useMemo(
     () => carrerasDisponibles.filter((c) => !carrerasIds.includes(c.id)),
@@ -595,13 +690,48 @@ export function ConvocatoriaModal({
       return;
     }
     if (
-      !esEdicion &&
       programaSeleccionado &&
       cuposDisponiblesPrograma !== null &&
       cuposNum > cuposDisponiblesPrograma
     ) {
       setErrorValidacion(
         `El programa "${programaSeleccionado.nombre}" solo tiene ${cuposDisponiblesPrograma} cupos disponibles y estás solicitando ${cuposNum}.`,
+      );
+      return;
+    }
+    if (fechaCierre <= fechaApertura) {
+      setErrorValidacion(
+        "La fecha de cierre de postulación debe ser posterior a la fecha de apertura.",
+      );
+      return;
+    }
+    if (fechaLimiteSubsanacion < fechaCierre) {
+      setErrorValidacion(
+        "La fecha límite de subsanación no puede ser anterior al cierre de postulación.",
+      );
+      return;
+    }
+    if (requiereRevisionDocumentalPrevia && fechaInicioEvaluacion < fechaCierre) {
+      setErrorValidacion(
+        "Con revisión documental previa, el inicio de evaluación no puede ser anterior al cierre de postulación.",
+      );
+      return;
+    }
+    if (!requiereRevisionDocumentalPrevia && fechaInicioEvaluacion < fechaApertura) {
+      setErrorValidacion(
+        "Sin revisión documental previa, el inicio de evaluación no puede ser anterior a la apertura.",
+      );
+      return;
+    }
+    if (fechaCierreEvaluacion <= fechaInicioEvaluacion) {
+      setErrorValidacion(
+        "El cierre de evaluación debe ser posterior al inicio de evaluación.",
+      );
+      return;
+    }
+    if (fechaCierreEvaluacion <= fechaLimiteSubsanacion) {
+      setErrorValidacion(
+        "El cierre de evaluación debe ser posterior al límite de subsanación documental.",
       );
       return;
     }
@@ -655,18 +785,22 @@ export function ConvocatoriaModal({
           requiereRevisionDocumentalPrevia,
           cuposAsignados: cuposNum,
           criteriosElegibilidad,
+          versionEsperada: versionConvocatoria,
         });
         onGuardada(actualizada, false);
       } else {
         const periodoElegido = periodosDisponibles.find((p) => p.id === periodoAcademicoId);
-        const codigoGenerado = generarCodigoAutomatico(
-          periodoElegido?.codigo,
-          codigosExistentes,
-        );
+        const codigoFinal =
+          codigo.trim().toUpperCase() ||
+          generarCodigoAutomatico(periodoElegido?.codigo, codigosExistentes);
+        if (!codigoFinal) {
+          setErrorValidacion("El código de la convocatoria es obligatorio.");
+          return;
+        }
         const creada = await crearConvocatoria({
           programaBecaId,
           periodoAcademicoId,
-          codigo: codigoGenerado,
+          codigo: codigoFinal,
           nombre: nombre.trim(),
           fechaApertura,
           fechaCierre,
@@ -677,7 +811,7 @@ export function ConvocatoriaModal({
           cuposAsignados: cuposNum,
           criteriosElegibilidad,
         });
-        limpiarBorradorLocal();
+        limpiarBorradorLocal(usuarioId);
         setBorradorRestaurado(false);
         onGuardada(creada, true);
       }
@@ -807,23 +941,52 @@ export function ConvocatoriaModal({
           />
 
           {/* Datos generales */}
-          <div>
-            <label
-              htmlFor="conv-nombre"
-              className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#475569]"
-            >
-              Nombre de la convocatoria *
-            </label>
-            <input
-              id="conv-nombre"
-              type="text"
-              value={nombre}
-              onChange={(e) => setNombre(e.target.value)}
-              disabled={bloqueado || guardando}
-              maxLength={200}
-              placeholder="Ej. Beca Excelencia STEM — Cohorte 2027-I"
-              className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#F97316] focus:bg-white focus:outline-none disabled:opacity-65"
-            />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className={esEdicion ? "sm:col-span-3" : "sm:col-span-2"}>
+              <label
+                htmlFor="conv-nombre"
+                className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#475569]"
+              >
+                Nombre de la convocatoria *
+              </label>
+              <input
+                id="conv-nombre"
+                type="text"
+                value={nombre}
+                onChange={(e) => setNombre(e.target.value)}
+                disabled={bloqueado || guardando}
+                maxLength={200}
+                placeholder="Ej. Beca Excelencia STEM — Cohorte 2027-I"
+                className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#F97316] focus:bg-white focus:outline-none disabled:opacity-65"
+              />
+            </div>
+
+            {!esEdicion && (
+              <div>
+                <label
+                  htmlFor="conv-codigo"
+                  className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#475569]"
+                >
+                  Código *
+                </label>
+                <input
+                  id="conv-codigo"
+                  type="text"
+                  value={codigo}
+                  onChange={(e) => {
+                    setCodigoEditadoManualmente(true);
+                    setCodigo(e.target.value.toUpperCase());
+                  }}
+                  disabled={bloqueado || guardando}
+                  maxLength={40}
+                  placeholder="Ej. CONV-2026-I-01"
+                  className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#94A3B8] tabular-nums focus:border-[#F97316] focus:bg-white focus:outline-none disabled:opacity-65"
+                />
+                <p className="mt-1 text-[11px] text-[#64748B]">
+                  Sugerido automáticamente; editable si ya existe.
+                </p>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -842,7 +1005,7 @@ export function ConvocatoriaModal({
                 className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none disabled:opacity-65"
               >
                 <option value="">Seleccionar programa...</option>
-                {programasDisponibles.map((p) => (
+                {programasSeleccionables.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.nombre}
                   </option>
@@ -963,6 +1126,7 @@ export function ConvocatoriaModal({
                 <input
                   id="conv-cierre"
                   type="date"
+                  min={fechaApertura || undefined}
                   value={fechaCierre}
                   onChange={(e) => setFechaCierre(e.target.value)}
                   disabled={bloqueado || guardando}
@@ -980,6 +1144,7 @@ export function ConvocatoriaModal({
                 <input
                   id="conv-subsanacion"
                   type="date"
+                  min={fechaCierre || fechaApertura || undefined}
                   value={fechaLimiteSubsanacion}
                   onChange={(e) => setFechaLimiteSubsanacion(e.target.value)}
                   disabled={bloqueado || guardando}
@@ -997,6 +1162,10 @@ export function ConvocatoriaModal({
                 <input
                   id="conv-inicio-eval"
                   type="date"
+                  min={
+                    (requiereRevisionDocumentalPrevia ? fechaCierre : fechaApertura) ||
+                    undefined
+                  }
                   value={fechaInicioEvaluacion}
                   onChange={(e) => setFechaInicioEvaluacion(e.target.value)}
                   disabled={bloqueado || guardando}
@@ -1014,6 +1183,14 @@ export function ConvocatoriaModal({
                 <input
                   id="conv-cierre-eval"
                   type="date"
+                  min={
+                    (fechaInicioEvaluacion && fechaLimiteSubsanacion
+                      ? fechaInicioEvaluacion > fechaLimiteSubsanacion
+                        ? fechaInicioEvaluacion
+                        : fechaLimiteSubsanacion
+                      : fechaInicioEvaluacion || fechaLimiteSubsanacion || fechaCierre) ||
+                    undefined
+                  }
                   value={fechaCierreEvaluacion}
                   onChange={(e) => setFechaCierreEvaluacion(e.target.value)}
                   disabled={bloqueado || guardando}

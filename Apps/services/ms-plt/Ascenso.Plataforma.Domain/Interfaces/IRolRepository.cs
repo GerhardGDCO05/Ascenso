@@ -20,6 +20,8 @@ public interface IRolRepository
         Guid? excluirRolId = null,
         CancellationToken ct = default);
 
+    Task<bool> TieneUsuariosAsignadosAsync(Guid rolId, CancellationToken ct = default);
+
     Task AgregarAsync(Rol rol, CancellationToken ct = default);
 
     void Eliminar(Rol rol);

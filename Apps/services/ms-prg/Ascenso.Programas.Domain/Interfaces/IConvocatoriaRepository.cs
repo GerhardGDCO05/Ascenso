@@ -26,6 +26,7 @@ public interface IConvocatoriaRepository
         EstadoConvocatoria? estado,
         Guid? programaBecaId,
         string? busqueda,
+        IReadOnlyCollection<Guid>? programasAutorizados = null,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<Convocatoria>> ConsultarAbiertasAsync(

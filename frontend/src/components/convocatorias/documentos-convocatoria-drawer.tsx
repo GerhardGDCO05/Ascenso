@@ -5,6 +5,7 @@ import { FileText, Lock, Pencil, Plus, PlusCircle, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Drawer } from "@/components/ui/drawer";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -12,6 +13,7 @@ import {
   editarDocumentoRequerido,
   eliminarDocumentoRequerido,
   listarDocumentosRequeridos,
+  obtenerConvocatoriaPorId,
 } from "@/lib/api/ms-prg/convocatorias.service";
 import type {
   ConvocatoriaResumenDto,
@@ -248,6 +250,7 @@ function CamposDocumentoFields({
             <option value={1}>Máx. 1 MB</option>
             <option value={2}>Máx. 2 MB</option>
             <option value={3}>Máx. 3 MB</option>
+            <option value={4}>Máx. 4 MB</option>
             <option value={5}>Máx. 5 MB</option>
           </select>
         </div>
@@ -305,8 +308,11 @@ export function DocumentosConvocatoriaDrawer({
   const [guardandoNuevo, setGuardandoNuevo] = useState(false);
 
   const [eliminandoId, setEliminandoId] = useState<string | null>(null);
+  const [docAEliminar, setDocAEliminar] = useState<DocumentoRequeridoDto | null>(null);
+  const [estadoVivo, setEstadoVivo] = useState<string | null>(null);
 
-  const esBorrador = convocatoria?.estado === "BORRADOR";
+  const estadoActual = estadoVivo ?? convocatoria?.estado ?? null;
+  const esBorrador = estadoActual === "BORRADOR";
   const modoEdicionHabilitado = esBorrador && puedeEditar;
   const ocupado = guardandoNuevo || guardandoEdicion;
 
@@ -334,10 +340,18 @@ export function DocumentosConvocatoriaDrawer({
     setCargando(true);
     setErrorCarga(null);
     try {
-      const lista = await listarDocumentosRequeridos(convocatoriaId);
-      setDocumentos(lista);
-    } catch (error) {
-      setErrorCarga(error);
+      const [docsRes, convRes] = await Promise.allSettled([
+        listarDocumentosRequeridos(convocatoriaId),
+        obtenerConvocatoriaPorId(convocatoriaId),
+      ]);
+      if (docsRes.status === "fulfilled") {
+        setDocumentos(docsRes.value);
+      } else {
+        setErrorCarga(docsRes.reason);
+      }
+      if (convRes.status === "fulfilled") {
+        setEstadoVivo(convRes.value.estado);
+      }
     } finally {
       setCargando(false);
     }
@@ -346,9 +360,13 @@ export function DocumentosConvocatoriaDrawer({
   useEffect(() => {
     if (!convocatoria) {
       setDocumentos([]);
+      setEstadoVivo(null);
+      setDocAEliminar(null);
       reiniciarEstadosFormulario();
       return;
     }
+    setEstadoVivo(convocatoria.estado);
+    setDocAEliminar(null);
     reiniciarEstadosFormulario();
     void cargarDocumentos(convocatoria.id);
   }, [convocatoria, cargarDocumentos, reiniciarEstadosFormulario]);
@@ -431,18 +449,22 @@ export function DocumentosConvocatoriaDrawer({
     }
   }
 
-  async function manejarEliminar(doc: DocumentoRequeridoDto) {
-    if (!convocatoria || !modoEdicionHabilitado) return;
+  async function confirmarEliminacion() {
+    if (!convocatoria || !modoEdicionHabilitado || !docAEliminar) return;
+    const doc = docAEliminar;
     setEliminandoId(doc.id);
     setErrorAccion(null);
     try {
       const detalleActualizado = await eliminarDocumentoRequerido(convocatoria.id, doc.id);
       setDocumentos(detalleActualizado.documentosRequeridos);
+      setEstadoVivo(detalleActualizado.estado);
+      setDocAEliminar(null);
       if (editandoId === doc.id) {
         cancelarEdicion();
       }
       onCambioDocumentos?.();
     } catch (error) {
+      setDocAEliminar(null);
       setErrorAccion(error);
     } finally {
       setEliminandoId(null);
@@ -605,7 +627,7 @@ export function DocumentosConvocatoriaDrawer({
                           </button>
                           <button
                             type="button"
-                            onClick={() => void manejarEliminar(doc)}
+                            onClick={() => setDocAEliminar(doc)}
                             disabled={ocupado || eliminandoId === doc.id}
                             title="Eliminar documento"
                             aria-label={`Eliminar ${doc.nombre}`}
@@ -681,6 +703,39 @@ export function DocumentosConvocatoriaDrawer({
           </form>
         )}
       </div>
+
+      <Modal
+        open={docAEliminar !== null}
+        onClose={() => !eliminandoId && setDocAEliminar(null)}
+        eyebrow="Eliminar documento requerido"
+        title="¿Quitar este documento de la convocatoria?"
+        subtitle={docAEliminar?.nombre}
+        maxWidthClass="max-w-md"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={eliminandoId !== null}
+              onClick={() => setDocAEliminar(null)}
+              className="rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] disabled:opacity-60"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={eliminandoId !== null}
+              onClick={() => void confirmarEliminacion()}
+              className="rounded-lg bg-[#DC2626] px-4 py-2 text-xs font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-60"
+            >
+              {eliminandoId ? "Eliminando..." : "Sí, eliminar"}
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm text-[#475569]">
+          El requisito documental dejará de solicitarse a los postulantes de esta convocatoria.
+        </p>
+      </Modal>
     </Drawer>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { RefreshCw, School, ShieldCheck, X } from "lucide-react";
+import { Lock, RefreshCw, School, ShieldCheck, X } from "lucide-react";
 import {
   construirAsignacionesSolicitud,
   obtenerIniciales,
@@ -18,6 +18,7 @@ import {
   actualizarAsignacionesUsuario,
   obtenerUsuarioInternoPorId,
 } from "@/lib/api/ms-plt/usuarios-internos.service";
+import { humanizarErrorServidor } from "@/lib/api/problem-details";
 
 export interface AsignacionesUsuarioModalProps {
   usuarioId: string | null;
@@ -79,6 +80,8 @@ export function AsignacionesUsuarioModal({
     void cargarUsuario(usuarioId);
   }, [usuarioId, cargarUsuario]);
 
+  const esInactivo = detalle?.estado === "INACTIVO";
+
   const requiereAlcancePrograma = useMemo(
     () => rolesSeleccionados.some((codigo) => rolRequiereAlcancePrograma(codigo)),
     [rolesSeleccionados],
@@ -124,7 +127,7 @@ export function AsignacionesUsuarioModal({
 
   async function manejarEnvio(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!detalle) return;
+    if (!detalle || esInactivo) return;
 
     setErrorValidacion(null);
     setErrorGuardar(null);
@@ -172,16 +175,18 @@ export function AsignacionesUsuarioModal({
             disabled={guardando}
             className="rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-medium text-[#0F172A] transition-colors hover:bg-[#F8FAFC] disabled:opacity-60"
           >
-            Cancelar
+            {esInactivo ? "Cerrar" : "Cancelar"}
           </button>
-          <button
-            type="submit"
-            form="form-asignaciones-usuario"
-            disabled={guardando || cargando || !detalle}
-            className="rounded-lg bg-[#F97316] px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C] disabled:opacity-60"
-          >
-            {guardando ? "Guardando..." : "Guardar cambios"}
-          </button>
+          {!esInactivo && (
+            <button
+              type="submit"
+              form="form-asignaciones-usuario"
+              disabled={guardando || cargando || !detalle}
+              className="rounded-lg bg-[#F97316] px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C] disabled:opacity-60"
+            >
+              {guardando ? "Guardando..." : "Guardar cambios"}
+            </button>
+          )}
         </>
       }
     >
@@ -193,7 +198,10 @@ export function AsignacionesUsuarioModal({
         </div>
       ) : errorCarga !== null ? (
         <div className="space-y-3">
-          <ProblemAlert error={errorCarga} />
+          <ProblemAlert
+            error={humanizarErrorServidor(errorCarga, mapaProgramas)}
+            ocultarMetadatosTecnicos
+          />
           {usuarioId && (
             <button
               type="button"
@@ -205,7 +213,20 @@ export function AsignacionesUsuarioModal({
           )}
         </div>
       ) : detalle ? (
-        <form id="form-asignaciones-usuario" onSubmit={manejarEnvio} className="space-y-4">
+        <form id="form-asignaciones-usuario" noValidate onSubmit={manejarEnvio} className="space-y-4">
+          {esInactivo && (
+            <div
+              role="status"
+              className="flex items-start gap-2.5 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 py-2.5 text-xs text-[#1E40AF]"
+            >
+              <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#2563EB]" />
+              <p>
+                Esta cuenta está inactiva. Sus roles y alcances se muestran en modo solo lectura;
+                reactiva la cuenta para editarlos.
+              </p>
+            </div>
+          )}
+
           {errorValidacion && (
             <div
               role="alert"
@@ -217,7 +238,11 @@ export function AsignacionesUsuarioModal({
 
           {errorGuardar !== null && (
             <div className="space-y-2">
-              <ProblemAlert error={errorGuardar} onDismiss={() => setErrorGuardar(null)} />
+              <ProblemAlert
+                error={humanizarErrorServidor(errorGuardar, mapaProgramas)}
+                ocultarMetadatosTecnicos
+                onDismiss={() => setErrorGuardar(null)}
+              />
               <button
                 type="button"
                 onClick={() => void cargarUsuario(detalle.id)}
@@ -276,7 +301,9 @@ export function AsignacionesUsuarioModal({
                 return (
                   <label
                     key={rol.codigo}
-                    className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-sm transition-colors ${
+                    className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-sm transition-colors ${
+                      esInactivo ? "cursor-not-allowed opacity-75" : "cursor-pointer"
+                    } ${
                       marcado
                         ? "border-[#FED7AA] bg-[#FFF7ED] text-[#0F172A]"
                         : "border-[#F1F5F9] bg-[#F8FAFC] text-[#334155] hover:border-[#E2E8F0]"
@@ -286,7 +313,7 @@ export function AsignacionesUsuarioModal({
                       type="checkbox"
                       checked={marcado}
                       onChange={() => alternarRol(rol.codigo)}
-                      disabled={guardando}
+                      disabled={guardando || esInactivo}
                       className="h-4 w-4 shrink-0 rounded border-[#CBD5E1] accent-[#F97316]"
                     />
                     <span className="font-medium">{rol.nombre}</span>
@@ -321,7 +348,7 @@ export function AsignacionesUsuarioModal({
                 type="checkbox"
                 checked={solicitar2FA}
                 onChange={(e) => setSolicitar2FA(e.target.checked)}
-                disabled={guardando}
+                disabled={guardando || esInactivo}
                 className="h-4 w-4 shrink-0 rounded border-[#CBD5E1] accent-[#F97316]"
               />
             </label>
@@ -354,22 +381,24 @@ export function AsignacionesUsuarioModal({
                     <span
                       key={id}
                       className="inline-flex items-center gap-1.5 rounded-full border border-[#FED7AA] bg-white px-2.5 py-1 text-xs font-medium text-[#0F172A]"
-                      title={nombrePrograma ? id : "Catálogo de programas no disponible"}
+                      title={etiqueta}
                     >
                       <span>{etiqueta}</span>
-                      <button
-                        type="button"
-                        onClick={() => quitarPrograma(id)}
-                        aria-label={`Quitar ${etiqueta}`}
-                        className="rounded-full text-[#64748B] hover:text-[#0F172A]"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
+                      {!esInactivo && (
+                        <button
+                          type="button"
+                          onClick={() => quitarPrograma(id)}
+                          aria-label={`Quitar ${etiqueta}`}
+                          className="rounded-full text-[#64748B] hover:text-[#0F172A]"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
                     </span>
                   );
                 })}
 
-                {programasNoAgregados.length > 0 && (
+                {!esInactivo && programasNoAgregados.length > 0 && (
                   <select
                     value={programaSelector}
                     onChange={(e) => agregarProgramaPorSelector(e.target.value)}

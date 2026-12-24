@@ -22,7 +22,10 @@ import {
   listarMisBorradores,
   obtenerMiBorrador,
 } from "@/lib/api/ms-pos/borradores.service";
-import { consultarConvocatoriasAbiertas } from "@/lib/api/ms-pos/convocatorias-publicas.service";
+import {
+  consultarConvocatoriasAbiertas,
+  obtenerConvocatoriaPublica,
+} from "@/lib/api/ms-pos/convocatorias-publicas.service";
 import {
   listarMisPostulaciones,
   obtenerMiPostulacion,
@@ -39,6 +42,7 @@ import type { ProgramaBecaResumenDto } from "@/lib/api/ms-prg/types";
 import { humanizarErrorServidor } from "@/lib/api/problem-details";
 import {
   formatearFechaCorta,
+  formatearFechaHoraCorta,
   formatearTiempoRelativo,
   obtenerEstadoPostulacionMeta,
 } from "@/components/postulante/postulante-formatters";
@@ -54,12 +58,16 @@ export function MisPostulacionesView() {
     {},
   );
   const [convocatorias, setConvocatorias] = useState<ConvocatoriaAbiertaDto[]>([]);
+  const [nombresConvocatoriasExtra, setNombresConvocatoriasExtra] = useState<Record<string, string>>(
+    {},
+  );
   const [programas, setProgramas] = useState<ProgramaBecaResumenDto[]>([]);
   const [errorVista, setErrorVista] = useState<unknown>(null);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
   const [borradorADescartar, setBorradorADescartar] = useState<{
     id: string;
     nombre: string;
+    version?: number;
   } | null>(null);
   const [descartando, setDescartando] = useState(false);
 
@@ -117,8 +125,43 @@ export function MisPostulacionesView() {
       setErrorVista(postulacionesRes.reason);
     }
 
+    const idsConvocatoriasAbiertas = new Set<string>();
     if (convRes.status === "fulfilled") {
-      setConvocatorias(convRes.value ?? []);
+      const listaAbiertas = convRes.value ?? [];
+      setConvocatorias(listaAbiertas);
+      listaAbiertas.forEach((c) => idsConvocatoriasAbiertas.add(c.id));
+    }
+
+    const idsFaltantes = new Set<string>();
+    if (borradoresRes.status === "fulfilled") {
+      (borradoresRes.value ?? [])
+        .filter((b) => b.estado === "EN_PROGRESO")
+        .forEach((b) => {
+          if (!idsConvocatoriasAbiertas.has(b.convocatoriaId)) {
+            idsFaltantes.add(b.convocatoriaId);
+          }
+        });
+    }
+    if (postulacionesRes.status === "fulfilled") {
+      (postulacionesRes.value ?? []).forEach((p) => {
+        if (!idsConvocatoriasAbiertas.has(p.convocatoriaId)) {
+          idsFaltantes.add(p.convocatoriaId);
+        }
+      });
+    }
+    if (idsFaltantes.size > 0) {
+      const resueltas = await Promise.allSettled(
+        Array.from(idsFaltantes).map((id) => obtenerConvocatoriaPublica(id)),
+      );
+      const extras: Record<string, string> = {};
+      resueltas.forEach((res) => {
+        if (res.status === "fulfilled") {
+          extras[res.value.id] = res.value.nombre;
+        }
+      });
+      setNombresConvocatoriasExtra(extras);
+    } else {
+      setNombresConvocatoriasExtra({});
     }
 
     if (programasRes.status === "fulfilled") {
@@ -133,10 +176,11 @@ export function MisPostulacionesView() {
   }, [cargarTodo]);
 
   const mapaConvocatorias = useMemo(() => {
-    const mapa = new Map<string, ConvocatoriaAbiertaDto>();
-    convocatorias.forEach((c) => mapa.set(c.id, c));
+    const mapa = new Map<string, string>();
+    Object.entries(nombresConvocatoriasExtra).forEach(([id, nombre]) => mapa.set(id, nombre));
+    convocatorias.forEach((c) => mapa.set(c.id, c.nombre));
     return mapa;
-  }, [convocatorias]);
+  }, [convocatorias, nombresConvocatoriasExtra]);
 
   const mapaProgramas = useMemo(() => {
     const mapa = new Map<string, string>();
@@ -146,10 +190,10 @@ export function MisPostulacionesView() {
 
   const mapaNombresErrores = useMemo(() => {
     const mapa = new Map<string, string>();
-    convocatorias.forEach((c) => mapa.set(c.id, c.nombre));
+    mapaConvocatorias.forEach((nombre, id) => mapa.set(id, nombre));
     mapaProgramas.forEach((nombre, id) => mapa.set(id, nombre));
     return mapa;
-  }, [convocatorias, mapaProgramas]);
+  }, [mapaConvocatorias, mapaProgramas]);
 
   async function confirmarDescarte() {
     if (!borradorADescartar) return;
@@ -157,7 +201,7 @@ export function MisPostulacionesView() {
     setMensajeExito(null);
     setDescartando(true);
     try {
-      await descartarBorrador(borradorADescartar.id);
+      await descartarBorrador(borradorADescartar.id, borradorADescartar.version);
       const nombre = borradorADescartar.nombre;
       setBorradorADescartar(null);
       await cargarTodo();
@@ -245,10 +289,10 @@ export function MisPostulacionesView() {
               <div className="space-y-3">
                 {borradores.map((borrador) => {
                   const detalle = detallesBorrador[borrador.id];
-                  const convocatoria = mapaConvocatorias.get(borrador.convocatoriaId);
                   const nombrePrograma =
                     mapaProgramas.get(borrador.programaBecaId) ?? "Programa de beca";
-                  const nombreConvocatoria = convocatoria?.nombre ?? nombrePrograma;
+                  const nombreConvocatoria =
+                    mapaConvocatorias.get(borrador.convocatoriaId) ?? nombrePrograma;
                   const obligatoriosCargados = detalle?.obligatoriosCargados ?? 0;
                   const totalObligatorios = detalle?.totalObligatorios ?? 0;
                   const porcentaje =
@@ -304,6 +348,7 @@ export function MisPostulacionesView() {
                             setBorradorADescartar({
                               id: borrador.id,
                               nombre: nombreConvocatoria,
+                              version: borrador.version,
                             })
                           }
                           className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#FECACA] bg-white px-3.5 text-xs font-semibold text-[#B91C1C] transition-colors hover:bg-[#FEF2F2]"
@@ -339,16 +384,19 @@ export function MisPostulacionesView() {
               <div className="space-y-3">
                 {postulaciones.map((postulacion) => {
                   const meta = obtenerEstadoPostulacionMeta(postulacion.estado);
-                  const convocatoria = mapaConvocatorias.get(postulacion.convocatoriaId);
                   const nombrePrograma =
                     mapaProgramas.get(postulacion.programaBecaId) ?? "Programa de beca";
-                  const nombreConvocatoria = convocatoria?.nombre ?? nombrePrograma;
+                  const nombreConvocatoria =
+                    mapaConvocatorias.get(postulacion.convocatoriaId) ?? nombrePrograma;
                   const detalle = detallesPostulacion[postulacion.id];
-                  const docsRechazados = (detalle?.documentos ?? []).filter(
-                    (d) => d.estado === "RECHAZADO",
+                  const docsSubsanables = (detalle?.documentos ?? []).filter(
+                    (d) => d.puedeSubsanar,
                   );
-                  const requiereSubsanacion = docsRechazados.length > 0;
-                  const fechaLimiteProxima = docsRechazados
+                  const tieneProrrogaActiva = docsSubsanables.some(
+                    (d) => d.estado === "NO_SUBSANADO",
+                  );
+                  const requiereSubsanacion = docsSubsanables.length > 0;
+                  const fechaLimiteProxima = docsSubsanables
                     .map((d) => d.fechaLimiteCorreccion)
                     .filter((f): f is string => Boolean(f))
                     .sort((a, b) => new Date(a).getTime() - new Date(b).getTime())[0];
@@ -357,7 +405,11 @@ export function MisPostulacionesView() {
                     <article
                       key={postulacion.id}
                       className={`flex flex-col gap-4 rounded-xl border bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] transition-shadow hover:shadow-[0_4px_10px_rgba(15,23,42,0.05)] sm:flex-row sm:items-center sm:justify-between ${
-                        requiereSubsanacion ? "border-[#FECACA]" : "border-[#E2E8F0]"
+                        tieneProrrogaActiva
+                          ? "border-[#FDE68A]"
+                          : requiereSubsanacion
+                            ? "border-[#FECACA]"
+                            : "border-[#E2E8F0]"
                       }`}
                     >
                       <div className="min-w-0 space-y-1.5">
@@ -367,7 +419,9 @@ export function MisPostulacionesView() {
                           </span>
                           <Badge variant={meta.variant}>{meta.label}</Badge>
                           {requiereSubsanacion && (
-                            <Badge variant="danger">Requiere subsanación</Badge>
+                            <Badge variant={tieneProrrogaActiva ? "warning" : "danger"}>
+                              {tieneProrrogaActiva ? "Prórroga activa" : "Requiere subsanación"}
+                            </Badge>
                           )}
                         </div>
 
@@ -388,15 +442,19 @@ export function MisPostulacionesView() {
                         </p>
 
                         {requiereSubsanacion && (
-                          <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#B91C1C]">
+                          <p
+                            className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+                              tieneProrrogaActiva ? "text-[#B45309]" : "text-[#B91C1C]"
+                            }`}
+                          >
                             <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                             <span>
-                              {docsRechazados.length}{" "}
-                              {docsRechazados.length === 1
-                                ? "documento rechazado"
-                                : "documentos rechazados"}
+                              {docsSubsanables.length}{" "}
+                              {docsSubsanables.length === 1
+                                ? "documento por subsanar"
+                                : "documentos por subsanar"}
                               {fechaLimiteProxima
-                                ? ` · subsanar antes del ${formatearFechaCorta(fechaLimiteProxima)}`
+                                ? ` · antes del ${formatearFechaHoraCorta(fechaLimiteProxima)}`
                                 : ""}
                             </span>
                           </p>

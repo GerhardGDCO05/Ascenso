@@ -41,15 +41,19 @@ import {
   desactivarUsuarioInterno,
   listarUsuariosInternos,
 } from "@/lib/api/ms-plt/usuarios-internos.service";
-import { tienePermiso } from "@/lib/auth/permissions";
+import { humanizarErrorServidor } from "@/lib/api/problem-details";
+import { tieneAlgunPermiso } from "@/lib/auth/permissions";
 import { formatearNombreRol } from "@/lib/auth/token";
 
 const TAMANO_PAGINA = 20;
+const MAPA_NOMBRES_VACIO = new Map<string, string>();
 
 function UsuariosInternosContenido() {
   const { data: session } = useSession();
   const permisos = session?.user?.permissions ?? [];
-  const puedeLeerRoles = tienePermiso(permisos, "roles:gestionar");
+  const puedeLeerRoles = tieneAlgunPermiso(permisos, ["roles:gestionar", "usuarios:asignar_roles"]);
+  const sessionUserId = session?.user?.id?.trim().toLowerCase() ?? "";
+  const sessionUserEmail = session?.user?.email?.trim().toLowerCase() ?? "";
 
   const [paginaData, setPaginaData] = useState<ListaPaginadaPltDto<UsuarioInternoResumenDto>>({
     elementos: [],
@@ -89,8 +93,10 @@ function UsuariosInternosContenido() {
 
   const [usuarioDesactivar, setUsuarioDesactivar] = useState<UsuarioInternoResumenDto | null>(null);
   const [motivoDesactivacion, setMotivoDesactivacion] = useState("");
+  const [usuarioReactivar, setUsuarioReactivar] = useState<UsuarioInternoResumenDto | null>(null);
   const [procesandoEstado, setProcesandoEstado] = useState(false);
   const [errorEstado, setErrorEstado] = useState<unknown>(null);
+  const [errorReactivar, setErrorReactivar] = useState<unknown>(null);
 
   useEffect(() => {
     let activo = true;
@@ -212,17 +218,23 @@ function UsuariosInternosContenido() {
     }
   }
 
-  async function reactivarUsuario(usuario: UsuarioInternoResumenDto) {
-    setErrorCarga(null);
+  async function confirmarReactivacion() {
+    if (!usuarioReactivar) return;
+
+    setProcesandoEstado(true);
+    setErrorReactivar(null);
     setMensajeExito(null);
     try {
-      const dto = await activarUsuarioInterno(usuario.id, {
-        versionEsperada: usuario.version,
+      const dto = await activarUsuarioInterno(usuarioReactivar.id, {
+        versionEsperada: usuarioReactivar.version,
       });
+      setUsuarioReactivar(null);
       setMensajeExito(`La cuenta de ${dto.nombres} ${dto.apellidos} fue reactivada.`);
       void cargarUsuarios();
     } catch (error) {
-      setErrorCarga(error);
+      setErrorReactivar(error);
+    } finally {
+      setProcesandoEstado(false);
     }
   }
 
@@ -284,7 +296,11 @@ function UsuariosInternosContenido() {
         </div>
       )}
 
-      <ProblemAlert error={errorCarga} onDismiss={() => setErrorCarga(null)} />
+      <ProblemAlert
+        error={humanizarErrorServidor(errorCarga, MAPA_NOMBRES_VACIO)}
+        ocultarMetadatosTecnicos
+        onDismiss={() => setErrorCarga(null)}
+      />
 
       {/* Barra de filtros */}
       <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
@@ -464,7 +480,13 @@ function UsuariosInternosContenido() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F1F5F9]">
-                  {usuariosVisibles.map((usuario) => (
+                  {usuariosVisibles.map((usuario) => {
+                    const esCuentaPropia =
+                      (sessionUserId !== "" && usuario.id.trim().toLowerCase() === sessionUserId) ||
+                      (sessionUserEmail !== "" &&
+                        usuario.emailLogin.trim().toLowerCase() === sessionUserEmail);
+
+                    return (
                     <tr
                       key={usuario.id}
                       className="bg-white transition-colors hover:bg-[#F8FAFC]"
@@ -511,7 +533,6 @@ function UsuariosInternosContenido() {
                           {usuario.rolesCodigos.map((codigo) => (
                             <span
                               key={codigo}
-                              title={codigo}
                               className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium ${
                                 codigo === "DIRECCION"
                                   ? "border-[#FED7AA] bg-[#FFF7ED] text-[#EA580C]"
@@ -543,10 +564,22 @@ function UsuariosInternosContenido() {
                           {usuario.estado === "INACTIVO" ? (
                             <button
                               type="button"
-                              onClick={() => void reactivarUsuario(usuario)}
+                              onClick={() => {
+                                setErrorReactivar(null);
+                                setUsuarioReactivar(usuario);
+                              }}
                               className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#166534] transition-colors hover:border-[#BBF7D0] hover:bg-[#DCFCE7]"
                             >
                               Reactivar
+                            </button>
+                          ) : esCuentaPropia ? (
+                            <button
+                              type="button"
+                              disabled
+                              title="No puedes desactivar tu propia cuenta"
+                              className="cursor-not-allowed rounded-lg border border-[#E2E8F0] bg-[#F1F5F9] px-2.5 py-1.5 text-xs font-medium text-[#94A3B8]"
+                            >
+                              Tu cuenta
                             </button>
                           ) : (
                             <button
@@ -564,7 +597,8 @@ function UsuariosInternosContenido() {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -632,7 +666,11 @@ function UsuariosInternosContenido() {
         }
       >
         <div className="space-y-3">
-          <ProblemAlert error={errorEstado} onDismiss={() => setErrorEstado(null)} />
+          <ProblemAlert
+            error={humanizarErrorServidor(errorEstado, MAPA_NOMBRES_VACIO)}
+            ocultarMetadatosTecnicos
+            onDismiss={() => setErrorEstado(null)}
+          />
           <div>
             <label
               htmlFor="motivo-desactivacion"
@@ -651,6 +689,51 @@ function UsuariosInternosContenido() {
               className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#F97316] focus:outline-none disabled:opacity-60"
             />
           </div>
+        </div>
+      </Modal>
+
+      {/* Modal confirmar reactivación */}
+      <Modal
+        open={usuarioReactivar !== null}
+        onClose={procesandoEstado ? () => undefined : () => setUsuarioReactivar(null)}
+        title={`Reactivar cuenta de ${usuarioReactivar?.nombres ?? ""} ${usuarioReactivar?.apellidos ?? ""}`}
+        subtitle="La cuenta volverá a estado Activo y recuperará acceso según sus roles asignados."
+        eyebrow="Confirmar reactivación"
+        maxWidthClass="max-w-md"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setUsuarioReactivar(null)}
+              disabled={procesandoEstado}
+              className="rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-60"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => void confirmarReactivacion()}
+              disabled={procesandoEstado}
+              className="rounded-lg bg-[#16A34A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#15803D] disabled:opacity-60"
+            >
+              {procesandoEstado ? "Reactivando..." : "Reactivar cuenta"}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <ProblemAlert
+            error={humanizarErrorServidor(errorReactivar, MAPA_NOMBRES_VACIO)}
+            ocultarMetadatosTecnicos
+            onDismiss={() => setErrorReactivar(null)}
+          />
+          <p className="text-sm text-[#475569]">
+            ¿Confirmas que deseas reactivar la cuenta de{" "}
+            <strong className="text-[#0F172A]">
+              {usuarioReactivar?.nombres} {usuarioReactivar?.apellidos}
+            </strong>{" "}
+            ({usuarioReactivar?.emailLogin})?
+          </p>
         </div>
       </Modal>
     </div>

@@ -52,7 +52,9 @@ public sealed class ValidadorDisponibilidadConvocatoria
 
         if (!string.Equals(periodo.Estado, EstadoPeriodoVigente, StringComparison.OrdinalIgnoreCase))
         {
-            throw new PeriodoAcademicoNoVigenteException(periodoAcademicoId, $"su estado es {periodo.Estado}.");
+            throw new PeriodoAcademicoNoVigenteException(
+                periodoAcademicoId,
+                "el periodo seleccionado no se encuentra vigente actualmente.");
         }
     }
 
@@ -79,14 +81,22 @@ public sealed class ValidadorDisponibilidadConvocatoria
         {
             throw new ProgramaNoHabilitadoException(
                 programaBecaId,
-                $"el estado actual es {programa.Estado} y se requiere CONFIGURADO o ACTIVO.");
+                "el programa debe estar configurado o activo para abrir una convocatoria.");
         }
 
-        if (programa.PresupuestoTotalAsignado <= 0.00m)
+        if (programa.VigenciaHasta.HasValue && programa.VigenciaHasta.Value < fechaReferencia)
         {
             throw new ProgramaNoHabilitadoException(
                 programaBecaId,
-                "el programa no tiene presupuesto asignado.");
+                "la vigencia del programa de becas ya expiró.");
+        }
+
+        var presupuestoEfectivo = programa.PresupuestoDisponible ?? programa.PresupuestoTotalAsignado;
+        if (presupuestoEfectivo <= 0.00m)
+        {
+            throw new ProgramaNoHabilitadoException(
+                programaBecaId,
+                "el programa no tiene presupuesto disponible.");
         }
 
         if (programa.UniversidadesConConvenioVigente.Count == 0)
@@ -96,9 +106,10 @@ public sealed class ValidadorDisponibilidadConvocatoria
                 "el programa no tiene convenios vigentes con universidades aliadas.");
         }
 
-        if (cuposAsignados > programa.CuposDisponibles)
+        var cuposRestantes = Math.Max(0, programa.CuposDisponibles - programa.CuposComprometidosEnConvocatorias);
+        if (cuposAsignados > cuposRestantes)
         {
-            throw new CuposInsuficientesException(programaBecaId, cuposAsignados, programa.CuposDisponibles);
+            throw new CuposInsuficientesException(programaBecaId, cuposAsignados, cuposRestantes);
         }
 
         var universidadesValidas = programa.UniversidadesConConvenioVigente.ToHashSet();

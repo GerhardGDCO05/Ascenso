@@ -5,4 +5,6 @@ public sealed record ConsultarConvocatoriasQuery(
     int TamanoPagina,
     string? Estado,
     Guid? ProgramaBecaId,
-    string? Busqueda);
+    string? Busqueda,
+    bool EsAccesoGlobal = true,
+    IReadOnlyCollection<Guid>? ProgramasAutorizados = null);

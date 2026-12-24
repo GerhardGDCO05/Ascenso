@@ -66,13 +66,13 @@ internal sealed partial class SincronizadorRolesKeycloakHttp : ISincronizadorRol
         {
             LogTimeoutSincronizar(_logger, solicitud.CodigoRol, ex);
             throw new DependenciaNoDisponibleException(
-                "Keycloak Admin no respondió dentro del tiempo límite al sincronizar roles.");
+                "El servicio de identidad no respondió dentro del tiempo límite al sincronizar roles.");
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException)
         {
             LogErrorSincronizar(_logger, solicitud.CodigoRol, ex);
             throw new DependenciaNoDisponibleException(
-                "No fue posible sincronizar el rol con Keycloak Admin.");
+                "No fue posible sincronizar el rol con el servicio de identidad.");
         }
     }
 
@@ -110,13 +110,13 @@ internal sealed partial class SincronizadorRolesKeycloakHttp : ISincronizadorRol
         {
             LogTimeoutEliminar(_logger, codigoRol, ex);
             throw new DependenciaNoDisponibleException(
-                "Keycloak Admin no respondió dentro del tiempo límite al eliminar el rol.");
+                "El servicio de identidad no respondió dentro del tiempo límite al eliminar el rol.");
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException)
         {
             LogErrorEliminar(_logger, codigoRol, ex);
             throw new DependenciaNoDisponibleException(
-                "No fue posible eliminar el rol en Keycloak Admin.");
+                "No fue posible eliminar el rol en el servicio de identidad.");
         }
     }
 

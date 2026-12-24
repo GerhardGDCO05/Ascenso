@@ -15,6 +15,7 @@ public sealed class EditarConvocatoriaBorradorCommandHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly ValidadorDisponibilidadConvocatoria _validadorDisponibilidad;
     private readonly IConvocatoriaTransactionExecutor _transaccion;
+    private readonly IRelojConvocatorias _reloj;
     private readonly IValidator<EditarConvocatoriaBorradorCommand> _validator;
 
     public EditarConvocatoriaBorradorCommandHandler(
@@ -22,12 +23,14 @@ public sealed class EditarConvocatoriaBorradorCommandHandler
         IUnitOfWork unitOfWork,
         ValidadorDisponibilidadConvocatoria validadorDisponibilidad,
         IConvocatoriaTransactionExecutor transaccion,
+        IRelojConvocatorias reloj,
         IValidator<EditarConvocatoriaBorradorCommand> validator)
     {
         _convocatoriaRepository = convocatoriaRepository ?? throw new ArgumentNullException(nameof(convocatoriaRepository));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _validadorDisponibilidad = validadorDisponibilidad ?? throw new ArgumentNullException(nameof(validadorDisponibilidad));
         _transaccion = transaccion ?? throw new ArgumentNullException(nameof(transaccion));
+        _reloj = reloj ?? throw new ArgumentNullException(nameof(reloj));
         _validator = validator ?? throw new ArgumentNullException(nameof(validator));
     }
 
@@ -38,14 +41,6 @@ public sealed class EditarConvocatoriaBorradorCommandHandler
         ArgumentNullException.ThrowIfNull(command);
 
         await _validator.ValidateAndThrowAsync(command, cancellationToken);
-
-        var convocatoria = await _convocatoriaRepository.ObtenerPorIdAsync(command.ConvocatoriaId, cancellationToken)
-            ?? throw new ConvocatoriaNoEncontradaException(command.ConvocatoriaId);
-
-        if (convocatoria.Estado != EstadoConvocatoria.Borrador)
-        {
-            throw new ConvocatoriaNoEditableException(convocatoria.Id, convocatoria.Estado);
-        }
 
         var criterios = new CriteriosElegibilidadCiclo(
             command.CriteriosElegibilidad.PromedioMinimo,
@@ -59,6 +54,24 @@ public sealed class EditarConvocatoriaBorradorCommandHandler
 
         return await _transaccion.ExecuteAsync(async token =>
         {
+            var convocatoria = await _convocatoriaRepository.ObtenerPorIdAsync(command.ConvocatoriaId, token)
+                ?? throw new ConvocatoriaNoEncontradaException(command.ConvocatoriaId);
+
+            VerificadorAlcancePrograma.AsegurarAcceso(
+                convocatoria.ProgramaBecaId,
+                command.EsAccesoGlobal,
+                command.ProgramasAutorizados);
+
+            if (command.VersionEsperada.HasValue && convocatoria.Version != command.VersionEsperada.Value)
+            {
+                throw new ExcepcionConflictoConcurrencia();
+            }
+
+            if (convocatoria.Estado != EstadoConvocatoria.Borrador)
+            {
+                throw new ConvocatoriaNoEditableException(convocatoria.Id, convocatoria.Estado);
+            }
+
             await _validadorDisponibilidad.ValidarProgramaAsync(
                 convocatoria.ProgramaBecaId,
                 command.CuposAsignados,
@@ -76,7 +89,8 @@ public sealed class EditarConvocatoriaBorradorCommandHandler
                 command.RequiereRevisionDocumentalPrevia,
                 command.CuposAsignados,
                 criterios,
-                command.UsuarioModificacionId);
+                command.UsuarioModificacionId,
+                _reloj.Ahora);
 
             _convocatoriaRepository.Actualizar(convocatoria);
             await _unitOfWork.GuardarCambiosAsync(token);

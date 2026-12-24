@@ -69,12 +69,24 @@ public sealed class ConvocatoriaRepository : IConvocatoriaRepository
         EstadoConvocatoria? estado,
         Guid? programaBecaId,
         string? busqueda,
+        IReadOnlyCollection<Guid>? programasAutorizados = null,
         CancellationToken cancellationToken = default)
     {
         var consulta = _contexto.Convocatorias
             .AsNoTracking()
             .Include(convocatoria => convocatoria.DocumentosRequeridos)
             .AsQueryable();
+
+        if (programasAutorizados is not null)
+        {
+            var idsPermitidos = programasAutorizados.Where(id => id != Guid.Empty).Distinct().ToArray();
+            if (idsPermitidos.Length == 0)
+            {
+                return ([], 0);
+            }
+
+            consulta = consulta.Where(convocatoria => idsPermitidos.Contains(convocatoria.ProgramaBecaId));
+        }
 
         if (estado.HasValue)
         {

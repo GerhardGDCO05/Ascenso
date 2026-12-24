@@ -27,7 +27,8 @@ public sealed record ConvocatoriaResumenDto(
     DateTimeOffset FechaApertura,
     DateTimeOffset FechaCierre,
     int CuposAsignados,
-    DateTimeOffset? FechaPublicacion);
+    DateTimeOffset? FechaPublicacion,
+    int Version = 1);
 
 public sealed record ConvocatoriaDetalleDto(
     Guid Id,
@@ -47,7 +48,8 @@ public sealed record ConvocatoriaDetalleDto(
     IReadOnlyList<DocumentoRequeridoDto> DocumentosRequeridos,
     DateTimeOffset? FechaPublicacion,
     DateTimeOffset FechaCreacion,
-    DateTimeOffset FechaUltimaModificacion);
+    DateTimeOffset FechaUltimaModificacion,
+    int Version = 1);
 
 public sealed record ConvocatoriaAbiertaDto(
     Guid Id,

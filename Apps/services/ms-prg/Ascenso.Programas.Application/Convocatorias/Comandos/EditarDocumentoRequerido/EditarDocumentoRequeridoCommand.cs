@@ -9,4 +9,7 @@ public sealed record EditarDocumentoRequeridoCommand(
     bool Obligatorio,
     IReadOnlyList<string> TiposMimePermitidos,
     int TamanioMaximoMb,
-    Guid UsuarioModificacionId);
+    Guid UsuarioModificacionId,
+    int? VersionEsperada = null,
+    bool EsAccesoGlobal = true,
+    IReadOnlyCollection<Guid>? ProgramasAutorizados = null);

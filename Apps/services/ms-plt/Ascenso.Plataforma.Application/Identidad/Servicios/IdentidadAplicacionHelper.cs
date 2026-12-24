@@ -44,7 +44,7 @@ internal static class IdentidadAplicacionHelper
                 rol = await rolRepository.ObtenerPorCodigoAsync(codigoNormalizado, ct)
                     ?? throw new ExcepcionReglaNegocio(
                         "ROL_NO_EXISTENTE",
-                        $"El rol '{codigoNormalizado}' no existe en el catálogo oficial de MS-PLT.",
+                        $"El rol '{codigoNormalizado}' no existe en el catálogo oficial.",
                         400);
 
                 rolesPorCodigo[codigoNormalizado] = rol;

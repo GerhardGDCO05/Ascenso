@@ -151,7 +151,7 @@ public sealed class PeriodosAcademicosControllerTests
 
         using var fabrica = CrearFabrica();
         using var clienteAdmin = CrearClienteGestionCon2Fa(fabrica);
-        using var clienteInterno = fabrica.CreateClient();
+        using var clienteInterno = CrearClienteServicioInterno(fabrica);
 
         // Extensión sin motivo -> 400 MOTIVO_EXTENSION_REQUERIDO
         var respSinMotivo = await clienteAdmin.PutAsJsonAsync(
@@ -378,7 +378,7 @@ public sealed class PeriodosAcademicosControllerTests
             fabrica,
             _actorLecturaId,
             roles: [CatalogoRbacSistema.RolAuditorInterno]);
-        using var clienteInterno = fabrica.CreateClient();
+        using var clienteInterno = CrearClienteServicioInterno(fabrica);
 
         var respEstadoInvalido = await clienteLectura.GetAsync("/api/v1/periodos-academicos?estado=NO_EXISTE");
         respEstadoInvalido.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -389,6 +389,18 @@ public sealed class PeriodosAcademicosControllerTests
         var respInternoInexistente = await clienteInterno.GetAsync(
             $"/internal/v1/periodos-academicos/{Guid.Parse("01950000-0000-7000-8000-000000009999")}");
         respInternoInexistente.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task ContratoInterno_ConAutenticacionPorDefecto_RechazaPeticionAnonima401()
+    {
+        await LimpiarPeriodosAsync();
+        using var fabrica = CrearFabrica();
+        using var clienteAnonimo = fabrica.CreateClient();
+
+        var resp = await clienteAnonimo.GetAsync("/internal/v1/periodos-academicos/actual");
+
+        resp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -538,7 +550,7 @@ public sealed class PeriodosAcademicosControllerTests
 
         using var fabrica = CrearFabrica(publicadorAuditoria, publicadorEventos);
         using var clienteDireccion = CrearClienteActivacionCon2Fa(fabrica);
-        using var clienteInterno = fabrica.CreateClient();
+        using var clienteInterno = CrearClienteServicioInterno(fabrica);
 
         // Confirmación explícita requerida -> 400
         var respSinConfirmar = await clienteDireccion.PostAsJsonAsync(
@@ -733,6 +745,12 @@ public sealed class PeriodosAcademicosControllerTests
                         });
                 }
             });
+
+    private static HttpClient CrearClienteServicioInterno(PlataformaWebApplicationFactory fabrica)
+        => PlataformaWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            Guid.Parse("01950000-0000-7000-8000-000000009901"),
+            roles: ["SERVICE_INTERNAL"]);
 
     private static HttpClient CrearClienteGestionCon2Fa(PlataformaWebApplicationFactory fabrica)
         => PlataformaWebApplicationFactory.CrearClienteConClaims(

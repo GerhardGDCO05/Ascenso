@@ -27,6 +27,8 @@ export function actualizarRol(rolId: string, request: ActualizarRolRequest): Pro
   return apiPut<RolDto>("plt", `api/v1/roles/${encodeURIComponent(rolId)}`, request);
 }
 
-export function eliminarRol(rolId: string): Promise<void> {
-  return apiDelete<void>("plt", `api/v1/roles/${encodeURIComponent(rolId)}`);
+export function eliminarRol(rolId: string, versionEsperada?: number): Promise<void> {
+  return apiDelete<void>("plt", `api/v1/roles/${encodeURIComponent(rolId)}`, {
+    query: versionEsperada !== undefined ? { versionEsperada } : undefined,
+  });
 }

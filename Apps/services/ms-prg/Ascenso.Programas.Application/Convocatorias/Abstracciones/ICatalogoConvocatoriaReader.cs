@@ -13,7 +13,11 @@ public sealed record ProgramaParaConvocatoria(
     int CuposDisponibles,
     decimal PresupuestoTotalAsignado,
     IReadOnlyCollection<Guid> UniversidadesConConvenioVigente,
-    IReadOnlyCollection<Guid> CarrerasElegiblesConConvenioVigente);
+    IReadOnlyCollection<Guid> CarrerasElegiblesConConvenioVigente,
+    decimal? PresupuestoDisponible = null,
+    int CuposComprometidosEnConvocatorias = 0,
+    DateOnly? VigenciaDesde = null,
+    DateOnly? VigenciaHasta = null);
 
 /// <summary>
 /// Puerto de lectura del programa, sus cupos y sus convenios vigentes, sin acoplarse

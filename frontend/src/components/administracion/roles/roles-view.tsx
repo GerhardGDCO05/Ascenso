@@ -28,6 +28,17 @@ import {
   obtenerRolPorId,
 } from "@/lib/api/ms-plt/roles.service";
 import type { PermisoDto, RolDto, RolResumenDto } from "@/lib/api/ms-plt/types";
+import { humanizarErrorServidor } from "@/lib/api/problem-details";
+
+const MAPA_NOMBRES_VACIO = new Map<string, string>();
+const ROLES_SISTEMA_2FA_OBLIGATORIO = new Set([
+  "DIRECCION",
+  "COORDINADOR_PROGRAMA",
+  "MIEMBRO_COMITE",
+  "ADMIN_FINANCIERO",
+  "AUDITOR_INTERNO",
+  "AUDITOR_EXTERNO",
+]);
 
 function conjuntosIguales(a: readonly string[], b: readonly string[]): boolean {
   if (a.length !== b.length) return false;
@@ -61,6 +72,9 @@ function RolesContenido() {
   const [rolEliminar, setRolEliminar] = useState<RolResumenDto | null>(null);
   const [eliminando, setEliminando] = useState(false);
   const [errorEliminar, setErrorEliminar] = useState<unknown>(null);
+
+  // Confirmación al revocar permisos o desactivar 2FA
+  const [confirmacionGuardadoAbierta, setConfirmacionGuardadoAbierta] = useState(false);
 
   const cargarDetalleRol = useCallback(async (rolId: string) => {
     setCargandoDetalle(true);
@@ -166,22 +180,30 @@ function RolesContenido() {
     setErrorGuardar(null);
   }
 
-  async function guardarCambiosRol() {
-    if (!rolDetalle || !tieneCambiosSinGuardar) return;
+  const es2FAProtegido = Boolean(
+    rolDetalle?.esSistema && ROLES_SISTEMA_2FA_OBLIGATORIO.has(rolDetalle.codigo.toUpperCase()),
+  );
 
+  const permisosRevocados = useMemo(() => {
+    if (!rolDetalle) return [];
+    const actual = new Set(permisosEdit);
+    return rolDetalle.permisosCodigos.filter((codigo) => !actual.has(codigo));
+  }, [rolDetalle, permisosEdit]);
+
+  const desactiva2FA = Boolean(rolDetalle?.exige2FA && !exige2FAEdit);
+
+  async function ejecutarGuardadoRol() {
+    if (!rolDetalle) return;
     const nombreLimpio = nombreEdit.trim();
-    if (nombreLimpio.length < 3) {
-      setErrorGuardar(new Error("El nombre del rol debe tener al menos 3 caracteres."));
-      return;
-    }
 
     setGuardandoEdicion(true);
     setErrorGuardar(null);
+    setConfirmacionGuardadoAbierta(false);
     try {
       const actualizado = await actualizarRol(rolDetalle.id, {
         nombre: nombreLimpio,
         descripcion: descripcionEdit.trim() || null,
-        exige2FA: exige2FAEdit,
+        exige2FA: es2FAProtegido ? true : exige2FAEdit,
         permisosCodigos: permisosEdit,
         versionEsperada: rolDetalle.version,
       });
@@ -191,26 +213,36 @@ function RolesContenido() {
       setDescripcionEdit(actualizado.descripcion);
       setExige2FAEdit(actualizado.exige2FA);
       setPermisosEdit([...actualizado.permisosCodigos]);
-      setRoles((prev) =>
-        prev.map((item) =>
-          item.id === actualizado.id
-            ? {
-                ...item,
-                nombre: actualizado.nombre,
-                descripcion: actualizado.descripcion,
-                exige2FA: actualizado.exige2FA,
-                version: actualizado.version,
-                cantidadPermisos: actualizado.permisosCodigos.length,
-              }
-            : item,
-        ),
-      );
+
+      const listaActualizada = await listarRoles();
+      setRoles(listaActualizada);
       setMensajeExito(`Los cambios del rol "${actualizado.nombre}" se guardaron correctamente.`);
     } catch (error) {
       setErrorGuardar(error);
     } finally {
       setGuardandoEdicion(false);
     }
+  }
+
+  function guardarCambiosRol() {
+    if (!rolDetalle || !tieneCambiosSinGuardar) return;
+
+    const nombreLimpio = nombreEdit.trim();
+    if (nombreLimpio.length < 3) {
+      setErrorGuardar(new Error("El nombre del rol debe tener al menos 3 caracteres."));
+      return;
+    }
+    if (permisosEdit.length === 0) {
+      setErrorGuardar(new Error("Un rol debe conservar al menos un permiso del catálogo."));
+      return;
+    }
+
+    if (permisosRevocados.length > 0 || desactiva2FA) {
+      setConfirmacionGuardadoAbierta(true);
+      return;
+    }
+
+    void ejecutarGuardadoRol();
   }
 
   function manejarRolCreado(creado: RolDto) {
@@ -224,7 +256,7 @@ function RolesContenido() {
     setEliminando(true);
     setErrorEliminar(null);
     try {
-      await eliminarRol(rolEliminar.id);
+      await eliminarRol(rolEliminar.id, rolEliminar.version);
       const nombreEliminado = rolEliminar.nombre;
       const fueSeleccionado = rolDetalle?.id === rolEliminar.id;
       setRolEliminar(null);
@@ -292,7 +324,11 @@ function RolesContenido() {
         </div>
       )}
 
-      <ProblemAlert error={errorCarga} onDismiss={() => setErrorCarga(null)} />
+      <ProblemAlert
+        error={humanizarErrorServidor(errorCarga, MAPA_NOMBRES_VACIO)}
+        ocultarMetadatosTecnicos
+        onDismiss={() => setErrorCarga(null)}
+      />
 
       {/* Espacio de trabajo en 2 columnas: Catálogo de Roles + Matriz lateral */}
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
@@ -390,7 +426,7 @@ function RolesContenido() {
                             : "bg-white hover:bg-[#F8FAFC]"
                         }`}
                       >
-                        <td className="max-w-xs px-4 py-3.5" title={rol.codigo}>
+                        <td className="max-w-xs px-4 py-3.5">
                           <div className="flex flex-col gap-0.5">
                             <span
                               className={`text-sm ${
@@ -510,7 +546,7 @@ function RolesContenido() {
                       </Badge>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-medium text-[#475569]" title={rolDetalle.codigo}>
+                      <span className="text-xs font-medium text-[#475569]">
                         {rolDetalle.nombre}
                       </span>
                       {rolDetalle.esSistema ? (
@@ -532,7 +568,14 @@ function RolesContenido() {
                 </div>
 
                 {/* Editor compacto de metadatos del rol */}
-                <div className="space-y-3 border-b border-[#E2E8F0] bg-[#F8FAFC] px-5 py-4">
+                <form
+                  noValidate
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    guardarCambiosRol();
+                  }}
+                  className="space-y-3 border-b border-[#E2E8F0] bg-[#F8FAFC] px-5 py-4"
+                >
                   <div>
                     <label
                       htmlFor="rol-edit-nombre"
@@ -573,27 +616,41 @@ function RolesContenido() {
                     <div>
                       <p className="text-xs font-semibold text-[#0F172A]">Exige 2FA obligatorio</p>
                       <p className="text-[11px] text-[#64748B]">
-                        Verificación en dos pasos al iniciar sesión
+                        {es2FAProtegido
+                          ? "Obligatorio por política de seguridad para este rol de sistema."
+                          : "Verificación en dos pasos al iniciar sesión"}
                       </p>
                     </div>
-                    <label className="relative inline-flex shrink-0 cursor-pointer items-center">
+                    <label
+                      className={`relative inline-flex shrink-0 items-center ${
+                        es2FAProtegido ? "cursor-not-allowed opacity-70" : "cursor-pointer"
+                      }`}
+                    >
                       <input
                         type="checkbox"
-                        checked={exige2FAEdit}
+                        checked={es2FAProtegido ? true : exige2FAEdit}
                         onChange={(e) => setExige2FAEdit(e.target.checked)}
-                        disabled={guardandoEdicion}
+                        disabled={guardandoEdicion || es2FAProtegido}
                         className="peer sr-only"
                       />
                       <span className="h-6 w-10 rounded-full bg-[#CBD5E1] transition-colors peer-checked:bg-[#10B981] after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4" />
                     </label>
                   </div>
-                </div>
+                </form>
 
                 {/* Alertas de error en detalle o guardado (incluye 409) */}
                 {(errorDetalle !== null || errorGuardar !== null) && (
                   <div className="space-y-2 px-5 pt-4">
-                    <ProblemAlert error={errorDetalle} onDismiss={() => setErrorDetalle(null)} />
-                    <ProblemAlert error={errorGuardar} onDismiss={() => setErrorGuardar(null)} />
+                    <ProblemAlert
+                      error={humanizarErrorServidor(errorDetalle, MAPA_NOMBRES_VACIO)}
+                      ocultarMetadatosTecnicos
+                      onDismiss={() => setErrorDetalle(null)}
+                    />
+                    <ProblemAlert
+                      error={humanizarErrorServidor(errorGuardar, MAPA_NOMBRES_VACIO)}
+                      ocultarMetadatosTecnicos
+                      onDismiss={() => setErrorGuardar(null)}
+                    />
                     {errorGuardar !== null && (
                       <button
                         type="button"
@@ -645,7 +702,6 @@ function RolesContenido() {
                             return (
                               <label
                                 key={permiso.id}
-                                title={permiso.codigo}
                                 className="flex cursor-pointer items-center justify-between gap-2 rounded-md border border-[#F1F5F9] bg-white px-3 py-2 transition-colors hover:border-[#E2E8F0]"
                               >
                                 <span className="flex min-w-0 flex-1 items-start gap-2.5">
@@ -691,7 +747,7 @@ function RolesContenido() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => void guardarCambiosRol()}
+                      onClick={guardarCambiosRol}
                       disabled={!tieneCambiosSinGuardar || guardandoEdicion}
                       className="rounded-lg bg-[#F97316] px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C] disabled:cursor-not-allowed disabled:opacity-50"
                     >
@@ -743,11 +799,68 @@ function RolesContenido() {
         }
       >
         <div className="space-y-3">
-          <ProblemAlert error={errorEliminar} onDismiss={() => setErrorEliminar(null)} />
+          <ProblemAlert
+            error={humanizarErrorServidor(errorEliminar, MAPA_NOMBRES_VACIO)}
+            ocultarMetadatosTecnicos
+            onDismiss={() => setErrorEliminar(null)}
+          />
           <p className="text-sm text-[#475569]">
             ¿Confirmas la eliminación del rol personalizado{" "}
             <strong className="text-[#0F172A]">{rolEliminar?.nombre}</strong>? Esta acción revocará
             el rol en el directorio institucional.
+          </p>
+        </div>
+      </Modal>
+
+      {/* Modal confirmar revocación de permisos o 2FA */}
+      <Modal
+        open={confirmacionGuardadoAbierta}
+        onClose={guardandoEdicion ? () => undefined : () => setConfirmacionGuardadoAbierta(false)}
+        title={`Confirmar cambios en "${rolDetalle?.nombre ?? ""}"`}
+        subtitle="Los cambios sensibles pueden revocar sesiones activas de los usuarios con este rol."
+        eyebrow="Confirmación de seguridad"
+        maxWidthClass="max-w-md"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setConfirmacionGuardadoAbierta(false)}
+              disabled={guardandoEdicion}
+              className="rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-60"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => void ejecutarGuardadoRol()}
+              disabled={guardandoEdicion}
+              className="rounded-lg bg-[#F97316] px-4 py-2 text-sm font-semibold text-white hover:bg-[#EA580C] disabled:opacity-60"
+            >
+              {guardandoEdicion ? "Guardando..." : "Confirmar y guardar"}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-2.5 text-sm text-[#475569]">
+          {permisosRevocados.length > 0 && (
+            <p>
+              Vas a revocar{" "}
+              <strong className="text-[#0F172A] tabular-nums">
+                {permisosRevocados.length}{" "}
+                {permisosRevocados.length === 1 ? "permiso" : "permisos"}
+              </strong>{" "}
+              de este rol.
+            </p>
+          )}
+          {desactiva2FA && (
+            <p>
+              Vas a desactivar la{" "}
+              <strong className="text-[#0F172A]">verificación en dos pasos obligatoria</strong>{" "}
+              para este rol.
+            </p>
+          )}
+          <p className="text-xs text-[#64748B]">
+            ¿Deseas aplicar estos cambios ahora?
           </p>
         </div>
       </Modal>

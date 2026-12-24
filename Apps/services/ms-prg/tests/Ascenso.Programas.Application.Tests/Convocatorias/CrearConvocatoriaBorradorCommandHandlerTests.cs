@@ -137,6 +137,7 @@ public sealed class CrearConvocatoriaBorradorCommandHandlerTests
             _unitOfWork,
             new ValidadorDisponibilidadConvocatoria(_catalogoReader, _periodoClient, _reloj),
             new ConvocatoriaTransactionExecutorFalso(),
+            _reloj,
             new CrearConvocatoriaBorradorCommandValidator());
 
     private static CrearConvocatoriaBorradorCommand ComandoValido(

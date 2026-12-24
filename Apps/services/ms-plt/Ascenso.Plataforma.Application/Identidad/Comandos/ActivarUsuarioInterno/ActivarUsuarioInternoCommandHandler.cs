@@ -3,8 +3,8 @@ using Ascenso.Plataforma.Application.Common;
 using Ascenso.Plataforma.Application.Identidad.DTOs;
 using Ascenso.Plataforma.Application.Identidad.Servicios;
 using Ascenso.Plataforma.Application.Interfaces;
-using Ascenso.Plataforma.Domain.Comun;
 using Ascenso.Plataforma.Domain.Excepciones;
+using Ascenso.Plataforma.Domain.Identidad.Eventos;
 using Ascenso.Plataforma.Domain.Interfaces;
 using FluentValidation;
 
@@ -17,6 +17,7 @@ public sealed class ActivarUsuarioInternoCommandHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly IUsuarioActual _usuarioActual;
     private readonly IPublicadorAuditoria _publicadorAuditoria;
+    private readonly IPublicadorEventosPlataforma _publicadorEventos;
     private readonly IRegistradorFalloAuditoria _registradorFalloAuditoria;
     private readonly IValidator<ActivarUsuarioInternoCommand> _validator;
     private readonly TimeProvider _timeProvider;
@@ -27,6 +28,7 @@ public sealed class ActivarUsuarioInternoCommandHandler
         IUnitOfWork unitOfWork,
         IUsuarioActual usuarioActual,
         IPublicadorAuditoria publicadorAuditoria,
+        IPublicadorEventosPlataforma publicadorEventos,
         IRegistradorFalloAuditoria registradorFalloAuditoria,
         IValidator<ActivarUsuarioInternoCommand> validator,
         TimeProvider timeProvider)
@@ -36,6 +38,7 @@ public sealed class ActivarUsuarioInternoCommandHandler
         ArgumentNullException.ThrowIfNull(unitOfWork);
         ArgumentNullException.ThrowIfNull(usuarioActual);
         ArgumentNullException.ThrowIfNull(publicadorAuditoria);
+        ArgumentNullException.ThrowIfNull(publicadorEventos);
         ArgumentNullException.ThrowIfNull(registradorFalloAuditoria);
         ArgumentNullException.ThrowIfNull(validator);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -45,6 +48,7 @@ public sealed class ActivarUsuarioInternoCommandHandler
         _unitOfWork = unitOfWork;
         _usuarioActual = usuarioActual;
         _publicadorAuditoria = publicadorAuditoria;
+        _publicadorEventos = publicadorEventos;
         _registradorFalloAuditoria = registradorFalloAuditoria;
         _validator = validator;
         _timeProvider = timeProvider;
@@ -69,27 +73,56 @@ public sealed class ActivarUsuarioInternoCommandHandler
         }
 
         var ahoraUtc = _timeProvider.GetUtcNow();
-        usuario.Activar(actorId, ahoraUtc);
+        var eventoActivado = usuario.Activar(actorId, ahoraUtc);
 
-        await _unitOfWork.EjecutarEnTransaccionAsync(async token =>
+        await _sincronizadorKeycloak.ActivarUsuarioAsync(
+            usuario.KeycloakSubjectId,
+            usuario.EmailLogin,
+            ct);
+
+        try
         {
-            await _unitOfWork.GuardarCambiosAsync(token);
+            await _unitOfWork.EjecutarEnTransaccionAsync(async token =>
+            {
+                await _unitOfWork.GuardarCambiosAsync(token);
+            }, ct);
+        }
+        catch
+        {
+            try
+            {
+                await _sincronizadorKeycloak.DesactivarUsuarioAsync(
+                    usuario.KeycloakSubjectId,
+                    usuario.EmailLogin,
+                    CancellationToken.None);
+            }
+            catch (Exception compensacionEx)
+            {
+                _registradorFalloAuditoria.RegistrarErrorPublicacion(
+                    "COMPENSACION_ACTIVACION_USUARIO",
+                    usuario.Id,
+                    compensacionEx);
+            }
 
-            await _sincronizadorKeycloak.ActivarUsuarioAsync(
-                usuario.KeycloakSubjectId,
-                usuario.EmailLogin,
-                token);
-        }, ct);
+            throw;
+        }
 
         await IdentidadAplicacionHelper.PublicarAuditoriaBestEffortAsync(
             _publicadorAuditoria,
             _registradorFalloAuditoria,
-            UuidV7.Nuevo(ahoraUtc),
+            eventoActivado.EventId,
             IdentidadAplicacionHelper.AccionAuditoriaActivado,
             usuario.Id,
             actorId,
             new { email = usuario.EmailLogin, estado = "ACTIVO" },
             ahoraUtc,
+            ct);
+
+        await IdentidadAplicacionHelper.PublicarIntegracionBestEffortAsync(
+            token => _publicadorEventos.PublicarUsuarioInternoActivadoAsync(eventoActivado, token),
+            _registradorFalloAuditoria,
+            nameof(UsuarioInternoActivadoEvento),
+            usuario.Id,
             ct);
 
         return UsuarioInternoMapeador.MapearDetalle(usuario);

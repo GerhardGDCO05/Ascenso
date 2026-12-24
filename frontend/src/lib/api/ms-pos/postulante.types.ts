@@ -78,6 +78,7 @@ export interface PostulanteDto {
   aceptaTratamientoDatos: boolean;
   fechaRegistro: string;
   fechaNacimiento?: string | null;
+  version?: number;
 }
 
 export interface RegistrarPostulanteRequest {
@@ -107,6 +108,7 @@ export interface ActualizarPerfilSocioeconomicoRequest {
   ocupacion: string;
   ingresoMensualPostulante: number | null;
   miembrosFamiliares: DatosMiembroFamiliarRequest[] | null;
+  versionEsperada?: number | null;
 }
 
 export interface CriteriosElegibilidadConvocatoriaDto {
@@ -174,6 +176,7 @@ export interface BorradorPostulacionResumenDto {
   estado: EstadoBorradorCodigo;
   fechaCreacion: string;
   fechaUltimaModificacion: string;
+  version?: number;
 }
 
 export interface DocumentoSoporteBorradorDto {
@@ -204,6 +207,7 @@ export interface BorradorPostulacionDto {
   documentosCargados: DocumentoSoporteBorradorDto[];
   obligatoriosCargados: number;
   totalObligatorios: number;
+  version?: number;
 }
 
 export interface HistorialDocumentoPostulacionDto {

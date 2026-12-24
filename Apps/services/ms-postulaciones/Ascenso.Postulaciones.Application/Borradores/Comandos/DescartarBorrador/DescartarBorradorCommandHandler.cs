@@ -60,6 +60,12 @@ public sealed class DescartarBorradorCommandHandler
             throw new BorradorNoEncontradoException();
         }
 
+        if (command.VersionEsperada.HasValue && borrador.Version != command.VersionEsperada.Value)
+        {
+            throw new ExcepcionConflictoConcurrencia(
+                "El borrador fue modificado en otra sesión. Recarga la página e intenta nuevamente.");
+        }
+
         var rutasEliminadas = borrador.Descartar(usuarioId, _timeProvider.GetUtcNow());
 
         await _unitOfWork.GuardarCambiosAsync(cancellationToken);

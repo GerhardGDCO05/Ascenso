@@ -1,5 +1,6 @@
 using Ascenso.Programas.Application.Convocatorias.Abstracciones;
 using Ascenso.Programas.Application.Convocatorias.DTOs;
+using Ascenso.Programas.Application.Convocatorias.Servicios;
 using Ascenso.Programas.Domain.Enums;
 using Ascenso.Programas.Domain.Excepciones;
 using Ascenso.Programas.Domain.Interfaces;
@@ -36,6 +37,16 @@ public sealed class EditarDocumentoRequeridoCommandHandler
 
         var convocatoria = await _convocatoriaRepository.ObtenerPorIdAsync(command.ConvocatoriaId, cancellationToken)
             ?? throw new ConvocatoriaNoEncontradaException(command.ConvocatoriaId);
+
+        VerificadorAlcancePrograma.AsegurarAcceso(
+            convocatoria.ProgramaBecaId,
+            command.EsAccesoGlobal,
+            command.ProgramasAutorizados);
+
+        if (command.VersionEsperada.HasValue && convocatoria.Version != command.VersionEsperada.Value)
+        {
+            throw new ExcepcionConflictoConcurrencia();
+        }
 
         if (convocatoria.Estado != EstadoConvocatoria.Borrador)
         {

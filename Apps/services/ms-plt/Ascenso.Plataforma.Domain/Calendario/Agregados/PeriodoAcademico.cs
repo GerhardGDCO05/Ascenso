@@ -1,5 +1,6 @@
 using Ascenso.Plataforma.Domain.Calendario.Enums;
 using Ascenso.Plataforma.Domain.Calendario.Eventos;
+using Ascenso.Plataforma.Domain.Calendario.Servicios;
 using Ascenso.Plataforma.Domain.Comun;
 using Ascenso.Plataforma.Domain.Excepciones;
 
@@ -210,14 +211,6 @@ public sealed class PeriodoAcademico : AggregateRoot
         Guid? periodoSalienteId = null,
         string? codigoSaliente = null)
     {
-        if (Estado != EstadoPeriodo.Programado)
-        {
-            throw new TransicionPeriodoInvalidaException(
-                $"Solo un periodo en estado PROGRAMADO puede pasar a VIGENTE (estado actual: {Estado.ACodigo()}).");
-        }
-
-        ValidarAuditoriaTransicion(fechaUtc, usuarioActorId);
-
         if (periodoSalienteId.HasValue && periodoSalienteId.Value == Guid.Empty)
         {
             throw new ArgumentException("El identificador del periodo saliente no puede ser vacío.", nameof(periodoSalienteId));
@@ -233,9 +226,7 @@ public sealed class PeriodoAcademico : AggregateRoot
             throw new ArgumentException("No debe indicarse código saliente cuando no existe periodo saliente.", nameof(codigoSaliente));
         }
 
-        Estado = EstadoPeriodo.Vigente;
-        EsActual = true;
-        ActualizarAuditoria(usuarioActorId, fechaUtc);
+        TransicionarEstado(EstadoPeriodo.Vigente, fechaUtc, usuarioActorId);
 
         RegistrarEventoDominio(new PeriodoAcademicoActivadoEvento(
             Id,
@@ -254,16 +245,19 @@ public sealed class PeriodoAcademico : AggregateRoot
     /// </summary>
     public void MarcarComoFinalizado(DateTimeOffset fechaUtc, Guid usuarioActorId)
     {
-        if (Estado != EstadoPeriodo.Vigente)
-        {
-            throw new TransicionPeriodoInvalidaException(
-                $"Solo un periodo en estado VIGENTE puede pasar a FINALIZADO (estado actual: {Estado.ACodigo()}).");
-        }
+        TransicionarEstado(EstadoPeriodo.Finalizado, fechaUtc, usuarioActorId);
+    }
 
+    private void TransicionarEstado(
+        EstadoPeriodo destino,
+        DateTimeOffset fechaUtc,
+        Guid usuarioActorId)
+    {
+        MaquinaEstadosPeriodoAcademico.ValidarTransicion(Estado, destino, Codigo);
         ValidarAuditoriaTransicion(fechaUtc, usuarioActorId);
 
-        Estado = EstadoPeriodo.Finalizado;
-        EsActual = false;
+        Estado = destino;
+        EsActual = destino == EstadoPeriodo.Vigente;
         ActualizarAuditoria(usuarioActorId, fechaUtc);
     }
 

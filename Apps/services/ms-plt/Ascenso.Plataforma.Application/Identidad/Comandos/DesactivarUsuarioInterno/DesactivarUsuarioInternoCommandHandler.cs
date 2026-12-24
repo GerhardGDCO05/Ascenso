@@ -74,7 +74,7 @@ public sealed class DesactivarUsuarioInternoCommandHandler
                 $"El usuario '{usuario.EmailLogin}' fue modificado por otro administrador (versión actual: {usuario.Version}, esperada: {command.VersionEsperada.Value}).");
         }
 
-        if (usuario.Id == actorId)
+        if (usuario.EsMismoActor(actorId, _usuarioActual.SujetoIdentidad))
         {
             throw new AutoDesactivacionNoPermitidaException();
         }
@@ -87,17 +87,43 @@ public sealed class DesactivarUsuarioInternoCommandHandler
         }
 
         var ahoraUtc = _timeProvider.GetUtcNow();
-        var eventoDesactivado = usuario.Desactivar(actorId, command.Motivo, ahoraUtc);
+        var eventoDesactivado = usuario.Desactivar(
+            actorId,
+            command.Motivo,
+            ahoraUtc,
+            _usuarioActual.SujetoIdentidad);
 
-        await _unitOfWork.EjecutarEnTransaccionAsync(async token =>
+        await _sincronizadorKeycloak.DesactivarUsuarioAsync(
+            usuario.KeycloakSubjectId,
+            usuario.EmailLogin,
+            ct);
+
+        try
         {
-            await _unitOfWork.GuardarCambiosAsync(token);
+            await _unitOfWork.EjecutarEnTransaccionAsync(async token =>
+            {
+                await _unitOfWork.GuardarCambiosAsync(token);
+            }, ct);
+        }
+        catch
+        {
+            try
+            {
+                await _sincronizadorKeycloak.ActivarUsuarioAsync(
+                    usuario.KeycloakSubjectId,
+                    usuario.EmailLogin,
+                    CancellationToken.None);
+            }
+            catch (Exception compensacionEx)
+            {
+                _registradorFalloAuditoria.RegistrarErrorPublicacion(
+                    "COMPENSACION_DESACTIVACION_USUARIO",
+                    usuario.Id,
+                    compensacionEx);
+            }
 
-            await _sincronizadorKeycloak.DesactivarUsuarioAsync(
-                usuario.KeycloakSubjectId,
-                usuario.EmailLogin,
-                token);
-        }, ct);
+            throw;
+        }
 
         await IdentidadAplicacionHelper.PublicarAuditoriaBestEffortAsync(
             _publicadorAuditoria,

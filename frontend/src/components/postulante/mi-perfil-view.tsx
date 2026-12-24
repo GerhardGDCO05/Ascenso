@@ -432,14 +432,20 @@ export function MiPerfilView() {
     if (datosForm.numeroDocumentoIdentidad.trim().length < 5) {
       errores.numeroDocumentoIdentidad = "Ingresa tu documento de identidad (mínimo 5 caracteres).";
     }
+    const ahoraLocal = new Date();
+    const hoyIsoLocal = `${ahoraLocal.getFullYear()}-${String(ahoraLocal.getMonth() + 1).padStart(2, "0")}-${String(ahoraLocal.getDate()).padStart(2, "0")}`;
     if (!datosForm.fechaNacimiento) {
       errores.fechaNacimiento = "Selecciona tu fecha de nacimiento para verificar el rango de edad.";
+    } else if (datosForm.fechaNacimiento < "1900-01-01" || datosForm.fechaNacimiento > hoyIsoLocal) {
+      errores.fechaNacimiento =
+        "Ingresa una fecha de nacimiento válida entre el año 1900 y la fecha actual.";
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(datosForm.correoElectronico.trim())) {
       errores.correoElectronico = "Ingresa un correo electrónico válido.";
     }
-    if (datosForm.telefono.trim().length < 6) {
-      errores.telefono = "Ingresa un teléfono de contacto válido.";
+    const digitosTelefono = datosForm.telefono.replace(/\D/g, "");
+    if (digitosTelefono.length < 7 || digitosTelefono.length > 15) {
+      errores.telefono = "Ingresa un teléfono de contacto válido (entre 7 y 15 dígitos).";
     }
     if (!datosForm.universidadAliadaId) {
       errores.universidadAliadaId = "Selecciona tu universidad aliada.";
@@ -602,6 +608,7 @@ export function MiPerfilView() {
         ocupacion: socioForm.ocupacion,
         ingresoMensualPostulante: Number(ingresoPropio.toFixed(2)),
         miembrosFamiliares: miembrosPayload,
+        versionEsperada: perfil.version ?? null,
       });
 
       limpiarBorradorLocal(DRAFT_SOCIO_KEY);
@@ -849,6 +856,8 @@ export function MiPerfilView() {
                 <input
                   id="perfil-fecha-nacimiento"
                   type="date"
+                  min="1900-01-01"
+                  max={new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10)}
                   disabled={perfil !== null}
                   value={perfil ? perfil.fechaNacimiento ?? "" : datosForm.fechaNacimiento}
                   onChange={(e) =>

@@ -8,7 +8,7 @@ public sealed class RolNoEncontradoException : DomainException
     public const string CodigoError = "ROL_NO_ENCONTRADO";
 
     public RolNoEncontradoException(Guid rolId)
-        : base(CodigoError, 404, $"No se encontró el rol con identificador '{rolId}'.")
+        : base(CodigoError, 404, "No se encontró el rol solicitado.")
     {
         RolId = rolId;
     }

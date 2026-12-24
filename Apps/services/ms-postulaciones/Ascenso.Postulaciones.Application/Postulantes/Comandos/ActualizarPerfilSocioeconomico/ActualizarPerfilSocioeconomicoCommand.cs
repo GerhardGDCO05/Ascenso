@@ -6,4 +6,5 @@ public sealed record class ActualizarPerfilSocioeconomicoCommand(
     bool? Trabaja,
     string Ocupacion,
     decimal? IngresoMensualPostulante,
-    IReadOnlyList<DatosMiembroFamiliarCommand> MiembrosFamiliares);
+    IReadOnlyList<DatosMiembroFamiliarCommand> MiembrosFamiliares,
+    int? VersionEsperada = null);

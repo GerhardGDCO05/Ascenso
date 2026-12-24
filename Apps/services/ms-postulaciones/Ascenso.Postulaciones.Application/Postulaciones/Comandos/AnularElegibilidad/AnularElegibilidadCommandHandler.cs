@@ -67,8 +67,8 @@ public sealed class AnularElegibilidadCommandHandler
             ?? throw new PostulacionNoEncontradaException();
 
         if (!command.EsDireccion
-            && command.ProgramasAutorizados is { Count: > 0 }
-            && !command.ProgramasAutorizados.Contains(postulacion.ProgramaBecaId))
+            && (command.ProgramasAutorizados is not { Count: > 0 }
+                || !command.ProgramasAutorizados.Contains(postulacion.ProgramaBecaId)))
         {
             throw new ProgramaNoAutorizadoAnulacionException();
         }
@@ -102,7 +102,7 @@ public sealed class AnularElegibilidadCommandHandler
             postulacion.ConvocatoriaId,
             cancellationToken)
             ?? throw new DependenciaNoDisponibleException(
-                "No se encontró la configuración de la convocatoria en MS-PRG.");
+                "No se encontró la configuración de la convocatoria.");
 
         var ahora = _timeProvider.GetUtcNow();
 

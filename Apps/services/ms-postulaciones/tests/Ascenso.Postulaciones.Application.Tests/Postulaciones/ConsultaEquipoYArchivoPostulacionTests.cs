@@ -168,6 +168,75 @@ public sealed class ConsultaEquipoYArchivoPostulacionTests
                 ProgramasAutorizados: [Guid.NewGuid()]));
 
         await accionFuera.Should().ThrowAsync<PostulacionNoEncontradaException>();
+
+        var accionSinProgramas = () => handler.HandleAsync(
+            new ObtenerMiPostulacionQuery(
+                postulacion.Id,
+                PermitirAccesoAdministrativo: true,
+                EsAccesoGlobal: false,
+                ProgramasAutorizados: null));
+
+        await accionSinProgramas.Should().ThrowAsync<PostulacionNoEncontradaException>();
+    }
+
+    [Fact]
+    public async Task ListarEquipo_NoGlobalSinProgramasAutorizados_RetornaVacioSinConsultarRepositorio()
+    {
+        var actorId = Guid.NewGuid();
+        _usuarioActual.EstaAutenticado.Returns(true);
+        _usuarioActual.UsuarioId.Returns(actorId);
+
+        var handler = new ListarPostulacionesEquipoQueryHandler(
+            _usuarioActual,
+            _postulacionRepository,
+            _reloj,
+            new ListarPostulacionesEquipoQueryValidator());
+
+        var respuesta = await handler.HandleAsync(
+            new ListarPostulacionesEquipoQuery(
+                EsAccesoGlobal: false,
+                ProgramasAutorizados: null));
+
+        respuesta.Elementos.Should().BeEmpty();
+        respuesta.TotalElementos.Should().Be(0);
+        await _postulacionRepository.DidNotReceiveWithAnyArgs()
+            .ListarPaginadoEquipoAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task ObtenerDetalleAdmin_CoordinadorDualQueEsTitularEnOtroPrograma_PermiteAccederASuPostulacion()
+    {
+        var usuarioDualId = Guid.NewGuid();
+        var postulantePropio = CrearPostulante(usuarioDualId);
+        var postulacion = CrearPostulacionConTresDocumentos(
+            postulantePropio.Id,
+            programaId: Guid.NewGuid(),
+            usuarioDualId,
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid());
+
+        _usuarioActual.EstaAutenticado.Returns(true);
+        _usuarioActual.UsuarioId.Returns(usuarioDualId);
+        _postulacionRepository.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        _postulanteRepository.ObtenerPorUsuarioIdAsync(usuarioDualId, Arg.Any<CancellationToken>()).Returns(postulantePropio);
+
+        var handler = new ObtenerMiPostulacionQueryHandler(
+            _usuarioActual,
+            _postulanteRepository,
+            _postulacionRepository,
+            _reloj,
+            new ObtenerMiPostulacionQueryValidator());
+
+        var dto = await handler.HandleAsync(
+            new ObtenerMiPostulacionQuery(
+                postulacion.Id,
+                PermitirAccesoAdministrativo: true,
+                EsAccesoGlobal: false,
+                ProgramasAutorizados: [Guid.NewGuid()]));
+
+        dto.Id.Should().Be(postulacion.Id);
+        dto.Postulante.Should().NotBeNull();
     }
 
     [Fact]

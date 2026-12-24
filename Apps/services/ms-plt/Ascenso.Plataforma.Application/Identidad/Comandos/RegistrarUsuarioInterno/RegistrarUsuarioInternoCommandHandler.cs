@@ -115,28 +115,49 @@ public sealed class RegistrarUsuarioInternoCommandHandler
             actorId,
             ahoraUtc);
 
-        await _unitOfWork.EjecutarEnTransaccionAsync(async token =>
+        var resultadoKeycloak = await _sincronizadorKeycloak.CrearUsuarioAsync(
+            new SolicitudCreacionUsuarioKeycloak(
+                usuario.Id,
+                usuario.EmailLogin,
+                persona.Nombres,
+                persona.Apellidos,
+                usuario.Requiere2FA,
+                usuario.ObtenerRolesCodigos(),
+                usuario.ObtenerProgramasAsignados()),
+            ct);
+
+        if (resultadoKeycloak is not null && !string.IsNullOrWhiteSpace(resultadoKeycloak.KeycloakSubjectId))
         {
-            await _usuarioRepository.AgregarAsync(usuario, token);
-            await _unitOfWork.GuardarCambiosAsync(token);
+            usuario.VincularKeycloakSubject(resultadoKeycloak.KeycloakSubjectId);
+        }
 
-            var resultadoKeycloak = await _sincronizadorKeycloak.CrearUsuarioAsync(
-                new SolicitudCreacionUsuarioKeycloak(
-                    usuario.Id,
-                    usuario.EmailLogin,
-                    persona.Nombres,
-                    persona.Apellidos,
-                    usuario.Requiere2FA,
-                    usuario.ObtenerRolesCodigos(),
-                    usuario.ObtenerProgramasAsignados()),
-                token);
-
-            if (resultadoKeycloak is not null && !string.IsNullOrWhiteSpace(resultadoKeycloak.KeycloakSubjectId))
+        try
+        {
+            await _unitOfWork.EjecutarEnTransaccionAsync(async token =>
             {
-                usuario.VincularKeycloakSubject(resultadoKeycloak.KeycloakSubjectId);
+                await _usuarioRepository.AgregarAsync(usuario, token);
                 await _unitOfWork.GuardarCambiosAsync(token);
+            }, ct);
+        }
+        catch
+        {
+            try
+            {
+                await _sincronizadorKeycloak.DesactivarUsuarioAsync(
+                    resultadoKeycloak?.KeycloakSubjectId,
+                    usuario.EmailLogin,
+                    CancellationToken.None);
             }
-        }, ct);
+            catch (Exception compensacionEx)
+            {
+                _registradorFalloAuditoria.RegistrarErrorPublicacion(
+                    "COMPENSACION_CREACION_USUARIO",
+                    usuario.Id,
+                    compensacionEx);
+            }
+
+            throw;
+        }
 
         var eventoCreado = usuario.EventosDominio
             .OfType<UsuarioInternoCreadoEvento>()

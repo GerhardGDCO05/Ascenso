@@ -21,8 +21,7 @@ public sealed class ObtenerPeriodoAcademicoPorIdQueryHandler
         ArgumentNullException.ThrowIfNull(query);
 
         var periodo = await _periodoRepository.ObtenerPorIdAsync(query.PeriodoAcademicoId, ct)
-            ?? throw new PeriodoAcademicoNoEncontradoException(
-                $"El periodo académico '{query.PeriodoAcademicoId}' no existe.");
+            ?? throw new PeriodoAcademicoNoEncontradoException();
 
         return PeriodoAcademicoMapeador.ADto(periodo);
     }
@@ -34,8 +33,7 @@ public sealed class ObtenerPeriodoAcademicoPorIdQueryHandler
         ArgumentNullException.ThrowIfNull(query);
 
         var periodo = await _periodoRepository.ObtenerPorIdAsync(query.PeriodoAcademicoId, ct)
-            ?? throw new PeriodoAcademicoNoEncontradoException(
-                $"El periodo académico '{query.PeriodoAcademicoId}' no existe.");
+            ?? throw new PeriodoAcademicoNoEncontradoException();
 
         return PeriodoAcademicoMapeador.AInternoDto(periodo);
     }

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, FileCheck2 } from "lucide-react";
+import { formatearFechaCortaCaracas } from "@/components/convocatorias/fechas-caracas";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
@@ -22,22 +23,19 @@ export interface PublicarConvocatoriaModalProps {
   onPublicada: (convocatoria: ConvocatoriaDetalleDto) => void;
 }
 
-function formatearFechaCorta(iso: string): string {
-  const soloFecha = iso.slice(0, 10);
-  const [anioStr = "", mesStr = "", diaStr = ""] = soloFecha.split("-");
-  const anio = Number.parseInt(anioStr, 10);
-  const mes = Number.parseInt(mesStr, 10);
-  const dia = Number.parseInt(diaStr, 10);
-  if (!Number.isFinite(anio) || !Number.isFinite(mes) || !Number.isFinite(dia)) {
-    return soloFecha;
+function renderBadgeEstadoVivo(estado: string) {
+  switch (estado.toUpperCase()) {
+    case "BORRADOR":
+      return <Badge variant="warning">Borrador</Badge>;
+    case "PUBLICADA":
+      return <Badge variant="success">Publicada</Badge>;
+    case "CERRADA":
+      return <Badge variant="neutral">Cerrada</Badge>;
+    case "CANCELADA":
+      return <Badge variant="danger">Cancelada</Badge>;
+    default:
+      return <Badge variant="neutral">{estado}</Badge>;
   }
-  const fecha = new Date(Date.UTC(anio, mes - 1, dia));
-  return new Intl.DateTimeFormat("es-ES", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(fecha);
 }
 
 export function PublicarConvocatoriaModal({
@@ -88,6 +86,10 @@ export function PublicarConvocatoriaModal({
 
   const totalDocumentos = detalle?.documentosRequeridos.length ?? 0;
   const sinDocumentos = detalle !== null && totalDocumentos === 0;
+  const noEsBorrador = detalle !== null && detalle.estado !== "BORRADOR";
+  const fechaCierreVencida =
+    detalle !== null && new Date(detalle.fechaCierre).getTime() <= Date.now();
+  const bloqueadaParaPublicar = sinDocumentos || noEsBorrador || fechaCierreVencida;
 
   const mapaNombresErrores = useMemo(() => {
     const mapa = new Map<string, string>();
@@ -104,11 +106,13 @@ export function PublicarConvocatoriaModal({
   }, [convocatoriaId, detalle, nombrePrograma, nombrePeriodo]);
 
   async function manejarPublicar() {
-    if (!detalle || sinDocumentos || !confirmado) return;
+    if (!detalle || bloqueadaParaPublicar || !confirmado) return;
     setPublicando(true);
     setErrorPublicar(null);
     try {
-      const resultado = await publicarConvocatoria(detalle.id, {});
+      const resultado = await publicarConvocatoria(detalle.id, {
+        versionEsperada: detalle.version ?? null,
+      });
       onPublicada(resultado);
     } catch (error) {
       setErrorPublicar(error);
@@ -138,7 +142,7 @@ export function PublicarConvocatoriaModal({
           <button
             type="button"
             onClick={() => void manejarPublicar()}
-            disabled={publicando || cargando || !detalle || sinDocumentos || !confirmado}
+            disabled={publicando || cargando || !detalle || bloqueadaParaPublicar || !confirmado}
             className="rounded-lg bg-[#F97316] px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {publicando ? "Publicando..." : "Confirmar publicación"}
@@ -171,7 +175,7 @@ export function PublicarConvocatoriaModal({
                 <p className="text-xs font-medium text-[#64748B]">{detalle.codigo}</p>
                 <p className="font-semibold text-[#0F172A]">{detalle.nombre}</p>
               </div>
-              <Badge variant="warning">Borrador</Badge>
+              {renderBadgeEstadoVivo(detalle.estado)}
             </div>
 
             <div className="grid grid-cols-2 gap-3 border-t border-[#E2E8F0] pt-3 text-xs">
@@ -186,8 +190,8 @@ export function PublicarConvocatoriaModal({
               <div>
                 <p className="text-[#64748B]">Ventana de postulación</p>
                 <p className="font-medium text-[#0F172A] tabular-nums">
-                  {formatearFechaCorta(detalle.fechaApertura)} —{" "}
-                  {formatearFechaCorta(detalle.fechaCierre)}
+                  {formatearFechaCortaCaracas(detalle.fechaApertura)} —{" "}
+                  {formatearFechaCortaCaracas(detalle.fechaCierre)}
                 </p>
               </div>
               <div>
@@ -199,7 +203,23 @@ export function PublicarConvocatoriaModal({
             </div>
           </div>
 
-          {sinDocumentos ? (
+          {noEsBorrador ? (
+            <div className="flex items-start gap-2.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-4 text-xs text-[#334155]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#64748B]" />
+              <p>
+                Esta convocatoria ya no está en estado <strong>Borrador</strong>. No puede volver a
+                publicarse.
+              </p>
+            </div>
+          ) : fechaCierreVencida ? (
+            <div className="flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-xs text-[#991B1B]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
+              <p>
+                La fecha de cierre de postulación ya venció. Edita el cronograma de la convocatoria
+                antes de publicarla.
+              </p>
+            </div>
+          ) : sinDocumentos ? (
             <div className="flex items-start gap-2.5 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] p-4 text-xs text-[#92400E]">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
               <div className="space-y-2">

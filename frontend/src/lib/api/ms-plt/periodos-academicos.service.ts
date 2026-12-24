@@ -65,9 +65,15 @@ export function activarPeriodoAcademico(
   );
 }
 
-export function eliminarPeriodoAcademico(periodoAcademicoId: string): Promise<void> {
+export function eliminarPeriodoAcademico(
+  periodoAcademicoId: string,
+  versionEsperada?: number,
+): Promise<void> {
   return apiDelete<void>(
     "plt",
     `api/v1/periodos-academicos/${encodeURIComponent(periodoAcademicoId)}`,
+    {
+      query: versionEsperada !== undefined ? { versionEsperada } : undefined,
+    },
   );
 }

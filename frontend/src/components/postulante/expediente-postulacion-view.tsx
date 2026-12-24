@@ -264,6 +264,69 @@ export function ExpedientePostulacionView({ postulacionId }: ExpedientePostulaci
         </div>
       </div>
 
+      {(() => {
+        if (postulacion.estado === "RETIRADA") {
+          return (
+            <div className="flex items-start gap-2.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-4 py-3 text-xs text-[#334155]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#64748B]" />
+              <p>
+                <strong className="font-semibold">Expediente retirado (solo lectura):</strong>{" "}
+                Esta postulación fue retirada voluntariamente y no admite modificaciones ni nueva evaluación.
+              </p>
+            </div>
+          );
+        }
+        if (postulacion.estado === "OTORGADA") {
+          return (
+            <div className="flex items-start gap-2.5 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-4 py-3 text-xs text-[#166534]">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#16A34A]" />
+              <p>
+                <strong className="font-semibold">¡Beca otorgada!</strong>{" "}
+                Este expediente completó satisfactoriamente el proceso de selección y se muestra en modo solo lectura.
+              </p>
+            </div>
+          );
+        }
+        if (postulacion.estado === "RECHAZADA") {
+          return (
+            <div className="flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-xs text-[#991B1B]">
+              <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
+              <p>
+                <strong className="font-semibold">Postulación no seleccionada:</strong>{" "}
+                El proceso de selección finalizó para este expediente y se conserva en modo solo lectura.
+              </p>
+            </div>
+          );
+        }
+        if (postulacion.estado === "EN_EVALUACION") {
+          return (
+            <div className="flex items-start gap-2.5 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] px-4 py-3 text-xs text-[#9A3412]">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#EA580C]" />
+              <p>
+                <strong className="font-semibold">En evaluación académica:</strong>{" "}
+                Tu documentación fue aprobada y el expediente está siendo valorado por el comité (solo lectura).
+              </p>
+            </div>
+          );
+        }
+        if (postulacion.estado === "NO_ELEGIBLE") {
+          const esCausaDocumental =
+            postulacion.causaNoElegibilidad === "DOCUMENTACION_NO_SUBSANADA";
+          return (
+            <div className="flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-xs text-[#991B1B]">
+              <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
+              <p>
+                <strong className="font-semibold">Expediente no elegible (solo lectura):</strong>{" "}
+                {esCausaDocumental
+                  ? "El plazo de subsanación documental venció sin que se cargara la corrección solicitada."
+                  : "Tu postulación no cumplió alguno de los requisitos básicos de elegibilidad automática."}
+              </p>
+            </div>
+          );
+        }
+        return null;
+      })()}
+
       {mensajeExito && (
         <div className="flex items-center gap-2 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-4 py-3 text-sm text-[#166534]">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -380,6 +443,13 @@ export function ExpedientePostulacionView({ postulacionId }: ExpedientePostulaci
             const nombreDocumento = requisito?.nombre ?? "Documento requerido";
             const metaDoc = obtenerEstadoDocumentoMeta(doc.estado);
             const esRechazado = doc.estado === "RECHAZADO";
+            const esProrrogaActiva = doc.estado === "NO_SUBSANADO" && doc.puedeSubsanar;
+            const plazoVencido =
+              (doc.estado === "RECHAZADO" || doc.estado === "NO_SUBSANADO") &&
+              !doc.puedeSubsanar;
+            const requiereAccion = esRechazado || esProrrogaActiva;
+            const mostrarDetalleObservacion =
+              (doc.estado === "RECHAZADO" || doc.estado === "NO_SUBSANADO");
             const subsanando = subsanandoDocId === doc.documentoRequeridoId;
             const errorDoc = erroresPorDocumento[doc.documentoRequeridoId];
             const acceptAttr = obtenerAcceptFormatos(
@@ -390,9 +460,11 @@ export function ExpedientePostulacionView({ postulacionId }: ExpedientePostulaci
               <div
                 key={doc.id}
                 className={`rounded-xl border p-4 ${
-                  esRechazado
-                    ? "border-[#FECACA] bg-[#FEF2F2]"
-                    : "border-[#E2E8F0] bg-[#F8FAFC]"
+                  esProrrogaActiva
+                    ? "border-[#FDE68A] bg-[#FFFBEB]"
+                    : esRechazado || plazoVencido
+                      ? "border-[#FECACA] bg-[#FEF2F2]"
+                      : "border-[#E2E8F0] bg-[#F8FAFC]"
                 }`}
               >
                 <input
@@ -418,39 +490,72 @@ export function ExpedientePostulacionView({ postulacionId }: ExpedientePostulaci
                         className={`h-4 w-4 shrink-0 ${
                           doc.estado === "APROBADO"
                             ? "text-[#16A34A]"
-                            : doc.estado === "RECHAZADO" || doc.estado === "NO_SUBSANADO"
-                              ? "text-[#DC2626]"
-                              : doc.estado === "EN_REVISION"
-                                ? "text-[#2563EB]"
-                                : doc.estado === "CORREGIDO"
-                                  ? "text-[#EA580C]"
-                                  : "text-[#64748B]"
+                            : esProrrogaActiva
+                              ? "text-[#D97706]"
+                              : doc.estado === "RECHAZADO" || doc.estado === "NO_SUBSANADO"
+                                ? "text-[#DC2626]"
+                                : doc.estado === "EN_REVISION"
+                                  ? "text-[#2563EB]"
+                                  : doc.estado === "CORREGIDO"
+                                    ? "text-[#EA580C]"
+                                    : "text-[#64748B]"
                         }`}
                       />
                       <span className="text-sm font-bold text-[#0F172A]">{nombreDocumento}</span>
-                      {esRechazado && <Badge variant={metaDoc.variant}>{metaDoc.label}</Badge>}
+                      {esProrrogaActiva && (
+                        <Badge variant="warning">Prórroga activa · Requiere subsanación</Badge>
+                      )}
+                      {!esProrrogaActiva && plazoVencido && (
+                        <Badge variant="danger">Plazo vencido</Badge>
+                      )}
+                      {!esProrrogaActiva && !plazoVencido && esRechazado && (
+                        <Badge variant={metaDoc.variant}>{metaDoc.label}</Badge>
+                      )}
                     </div>
 
                     <p className="pl-6 text-xs text-[#64748B]">
                       {doc.nombreArchivoOriginal} · {formatearTamanoArchivo(doc.tamanioBytes)}
                     </p>
 
-                    {esRechazado && doc.motivoRechazo && (
-                      <p className="pl-6 text-xs font-medium text-[#991B1B]">
+                    {mostrarDetalleObservacion && doc.motivoRechazo && (
+                      <p
+                        className={`pl-6 text-xs font-medium ${
+                          esProrrogaActiva ? "text-[#92400E]" : "text-[#991B1B]"
+                        }`}
+                      >
                         Motivo del revisor: &ldquo;{doc.motivoRechazo}&rdquo;
                       </p>
                     )}
 
-                    {esRechazado && doc.fechaLimiteCorreccion && (
-                      <p className="flex items-center gap-1.5 pl-6 text-xs font-semibold text-[#B91C1C]">
+                    {esProrrogaActiva && postulacion.justificacionUltimaReapertura && (
+                      <p className="pl-6 text-xs text-[#92400E]">
+                        <strong>Prórroga excepcional:</strong>{" "}
+                        {postulacion.justificacionUltimaReapertura}
+                        {postulacion.fechaUltimaReapertura
+                          ? ` (${formatearFechaHoraCorta(postulacion.fechaUltimaReapertura)})`
+                          : ""}
+                      </p>
+                    )}
+
+                    {mostrarDetalleObservacion && doc.fechaLimiteCorreccion && (
+                      <p
+                        className={`flex items-center gap-1.5 pl-6 text-xs font-semibold ${
+                          esProrrogaActiva ? "text-[#B45309]" : "text-[#B91C1C]"
+                        }`}
+                      >
                         <Calendar className="h-3.5 w-3.5" />
-                        <span>Subsanar antes del {formatearFechaCorta(doc.fechaLimiteCorreccion)}</span>
+                        <span>
+                          {plazoVencido ? "Plazo vencido el " : "Subsanar antes del "}
+                          {formatearFechaHoraCorta(doc.fechaLimiteCorreccion)}
+                        </span>
                       </p>
                     )}
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2 pl-6 sm:pl-0">
-                    {!esRechazado && <Badge variant={metaDoc.variant}>{metaDoc.label}</Badge>}
+                    {!requiereAccion && !plazoVencido && (
+                      <Badge variant={metaDoc.variant}>{metaDoc.label}</Badge>
+                    )}
                     {doc.puedeSubsanar && (
                       <button
                         type="button"
@@ -574,11 +679,15 @@ export function ExpedientePostulacionView({ postulacionId }: ExpedientePostulaci
             <textarea
               id="motivo-retiro"
               rows={3}
+              maxLength={500}
               value={motivoRetiro}
               onChange={(e) => setMotivoRetiro(e.target.value)}
               placeholder="Cuéntanos brevemente por qué deseas retirarte..."
               className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] outline-none placeholder:text-[#94A3B8] focus:border-[#F97316]"
             />
+            <p className="mt-1 text-right text-[11px] text-[#94A3B8]">
+              {motivoRetiro.length} / 500
+            </p>
           </div>
         </div>
       </Modal>

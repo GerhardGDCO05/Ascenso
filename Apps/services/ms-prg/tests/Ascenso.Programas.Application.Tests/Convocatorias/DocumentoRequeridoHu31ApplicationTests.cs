@@ -289,6 +289,7 @@ public sealed class DocumentoRequeridoHu31ApplicationTests
             EstadoConvocatoria? estado,
             Guid? programaBecaId,
             string? busqueda,
+            IReadOnlyCollection<Guid>? programasAutorizados = null,
             CancellationToken cancellationToken = default)
             => Task.FromResult<(IReadOnlyList<Convocatoria>, int)>((Array.Empty<Convocatoria>(), 0));
 

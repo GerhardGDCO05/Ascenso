@@ -20,6 +20,8 @@ public interface IPublicadorEventosPlataforma
 
     Task PublicarUsuarioInternoDesactivadoAsync(UsuarioInternoDesactivadoEvento evento, CancellationToken ct = default);
 
+    Task PublicarUsuarioInternoActivadoAsync(UsuarioInternoActivadoEvento evento, CancellationToken ct = default);
+
     Task PublicarConsultaCreadaAsync(ConsultaCreadaEvento evento, CancellationToken ct = default);
 
     Task PublicarMensajeConsultaEnviadoAsync(MensajeConsultaEnviadoEvento evento, CancellationToken ct = default);

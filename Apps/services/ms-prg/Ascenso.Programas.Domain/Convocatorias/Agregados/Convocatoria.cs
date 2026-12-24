@@ -2,6 +2,7 @@ using Ascenso.Programas.Domain.Comun;
 using Ascenso.Programas.Domain.Convocatorias.Entidades;
 using Ascenso.Programas.Domain.Convocatorias.Eventos;
 using Ascenso.Programas.Domain.Convocatorias.ObjetosValor;
+using Ascenso.Programas.Domain.Convocatorias.Politicas;
 using Ascenso.Programas.Domain.Enums;
 using Ascenso.Programas.Domain.Excepciones;
 
@@ -342,9 +343,8 @@ public sealed class Convocatoria : AggregateRoot
         }
 
         ValidarUsuario(usuarioModificacionId, nameof(usuarioModificacionId));
-        Estado = EstadoConvocatoria.Publicada;
+        TransicionarEstado(EstadoConvocatoria.Publicada, usuarioModificacionId, ahoraUtc);
         FechaPublicacion = ahoraUtc;
-        ActualizarAuditoria(usuarioModificacionId, ahoraUtc);
 
         var correlacion = correlacionId.HasValue && correlacionId.Value != Guid.Empty
             ? correlacionId.Value
@@ -362,8 +362,7 @@ public sealed class Convocatoria : AggregateRoot
     }
 
     /// <summary>
-    /// Cierra la convocatoria si está publicada. Es idempotente: una convocatoria
-    /// cerrada o cancelada no se modifica.
+    /// Cierra la convocatoria si está publicada y ya alcanzó su fecha de cierre. Es idempotente.
     /// </summary>
     public bool Cerrar(
         DateTimeOffset instanteCierre,
@@ -382,8 +381,7 @@ public sealed class Convocatoria : AggregateRoot
         }
 
         ValidarUsuario(usuarioModificacionId, nameof(usuarioModificacionId));
-        Estado = EstadoConvocatoria.Cerrada;
-        ActualizarAuditoria(usuarioModificacionId, fechaUtc);
+        TransicionarEstado(EstadoConvocatoria.Cerrada, usuarioModificacionId, fechaUtc);
 
         var correlacion = correlacionId.HasValue && correlacionId.Value != Guid.Empty
             ? correlacionId.Value
@@ -398,6 +396,68 @@ public sealed class Convocatoria : AggregateRoot
             fechaUtc));
 
         return true;
+    }
+
+    /// <summary>
+    /// Cierra manualmente una convocatoria publicada antes o después de su fecha de cierre.
+    /// </summary>
+    public void CerrarManual(
+        DateTimeOffset instanteCierre,
+        Guid usuarioModificacionId,
+        Guid? correlacionId = null)
+    {
+        var fechaUtc = NormalizarInstante(instanteCierre, nameof(instanteCierre));
+        ValidarUsuario(usuarioModificacionId, nameof(usuarioModificacionId));
+        TransicionarEstado(EstadoConvocatoria.Cerrada, usuarioModificacionId, fechaUtc);
+
+        var correlacion = correlacionId.HasValue && correlacionId.Value != Guid.Empty
+            ? correlacionId.Value
+            : UuidV7.Nuevo(fechaUtc);
+
+        RegistrarEventoDominio(new ConvocatoriaCerradaDominioEvent(
+            Id,
+            ProgramaBecaId,
+            Codigo,
+            FechaCierre,
+            correlacion,
+            fechaUtc));
+    }
+
+    /// <summary>
+    /// Cancela una convocatoria en estado Borrador o Publicada.
+    /// </summary>
+    public void Cancelar(
+        DateTimeOffset instanteCancelacion,
+        Guid usuarioModificacionId,
+        string? motivo = null,
+        Guid? correlacionId = null)
+    {
+        var fechaUtc = NormalizarInstante(instanteCancelacion, nameof(instanteCancelacion));
+        ValidarUsuario(usuarioModificacionId, nameof(usuarioModificacionId));
+        TransicionarEstado(EstadoConvocatoria.Cancelada, usuarioModificacionId, fechaUtc);
+
+        var motivoLimpio = string.IsNullOrWhiteSpace(motivo) ? null : motivo.Trim();
+        var correlacion = correlacionId.HasValue && correlacionId.Value != Guid.Empty
+            ? correlacionId.Value
+            : UuidV7.Nuevo(fechaUtc);
+
+        RegistrarEventoDominio(new ConvocatoriaCanceladaDominioEvent(
+            Id,
+            ProgramaBecaId,
+            Codigo,
+            motivoLimpio,
+            correlacion,
+            fechaUtc));
+    }
+
+    private void TransicionarEstado(
+        EstadoConvocatoria estadoDestino,
+        Guid usuarioModificacionId,
+        DateTimeOffset fechaUtc)
+    {
+        MaquinaEstadosConvocatoria.AsegurarTransicionValida(Id, Estado, estadoDestino);
+        Estado = estadoDestino;
+        ActualizarAuditoria(usuarioModificacionId, fechaUtc);
     }
 
     private void AsegurarBorrador()
@@ -425,6 +485,11 @@ public sealed class Convocatoria : AggregateRoot
 
         return instante.ToUniversalTime();
     }
+
+    private static readonly TimeSpan _desfaseCaracas = TimeSpan.FromHours(-4);
+
+    private static DateOnly FechaCalendarioCaracas(DateTimeOffset instante)
+        => DateOnly.FromDateTime(instante.ToOffset(_desfaseCaracas).DateTime);
 
     private static void ValidarCronologia(
         DateTimeOffset fechaApertura,
@@ -454,13 +519,17 @@ public sealed class Convocatoria : AggregateRoot
             throw new FechasConvocatoriaInvalidasException("el cierre de evaluación debe ser posterior al límite de subsanación.");
         }
 
-        if (requiereRevisionDocumentalPrevia && fechaInicioEvaluacion < fechaCierre)
+        var diaApertura = FechaCalendarioCaracas(fechaApertura);
+        var diaCierre = FechaCalendarioCaracas(fechaCierre);
+        var diaInicioEvaluacion = FechaCalendarioCaracas(fechaInicioEvaluacion);
+
+        if (requiereRevisionDocumentalPrevia && diaInicioEvaluacion < diaCierre)
         {
             throw new FechasConvocatoriaInvalidasException(
                 "con revisión documental previa, la evaluación no puede iniciar antes del cierre de la convocatoria.");
         }
 
-        if (!requiereRevisionDocumentalPrevia && fechaInicioEvaluacion < fechaApertura)
+        if (!requiereRevisionDocumentalPrevia && diaInicioEvaluacion < diaApertura)
         {
             throw new FechasConvocatoriaInvalidasException(
                 "sin revisión documental previa, la evaluación no puede iniciar antes de la apertura.");
