@@ -13,8 +13,8 @@ using Ascenso.Becas.Application.Comun;
 using Ascenso.Becas.Application.Correlacion;
 using Ascenso.Becas.Infrastructure.Adapters.Archivos;
 using Ascenso.Becas.Infrastructure.Adapters.Clientes;
-using Ascenso.Becas.Infrastructure.Dependencias;
 using Ascenso.Becas.Infrastructure.Adapters.Trabajos;
+using Ascenso.Becas.Infrastructure.Dependencias;
 using Hangfire;
 using Serilog;
 

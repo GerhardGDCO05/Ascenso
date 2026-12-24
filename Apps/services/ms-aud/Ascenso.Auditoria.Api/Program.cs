@@ -1,9 +1,9 @@
 using Ascenso.Auditoria.Api.Errores;
 using Ascenso.Auditoria.Api.Seguridad;
 using Ascenso.Auditoria.Infrastructure;
-using Ascenso.Auditoria.Infrastructure.Mensajeria;
-using Ascenso.Auditoria.Infrastructure.Persistence;
-using Ascenso.Auditoria.Infrastructure.Reporteria;
+using Ascenso.Auditoria.Infrastructure.Adapters.Mensajeria;
+using Ascenso.Auditoria.Infrastructure.Adapters.Persistence;
+using Ascenso.Auditoria.Infrastructure.Adapters.Reporteria;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);

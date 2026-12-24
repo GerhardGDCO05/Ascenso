@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { UserCheck, UserPlus } from "lucide-react";
+import { UserPlus } from "lucide-react";
+import { EYEBROW_EVALUACION_COMITE } from "@/components/evaluacion/etiquetas-dominio";
+import { SelectorUsuarioInterno } from "@/components/evaluacion/selector-usuario-interno";
 import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import { agregarMiembroComite } from "@/lib/api/ms-pos/comites.service";
@@ -14,6 +16,7 @@ export interface AgregarMiembroModalProps {
   comiteId: string;
   nombreComite: string;
   usuarioActualId?: string;
+  usuarioActualNombre?: string | null;
   onAdded: (comiteActualizado: ComiteEvaluadorDto) => void;
 }
 
@@ -23,6 +26,7 @@ export function AgregarMiembroModal({
   comiteId,
   nombreComite,
   usuarioActualId,
+  usuarioActualNombre,
   onAdded,
 }: AgregarMiembroModalProps) {
   const [usuarioEvaluadorId, setUsuarioEvaluadorId] = useState("");
@@ -30,8 +34,6 @@ export function AgregarMiembroModal({
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
   const [errorApi, setErrorApi] = useState<unknown>(null);
   const [guardando, setGuardando] = useState(false);
-
-  const usuarioActualValido = Boolean(usuarioActualId && esGuidValido(usuarioActualId));
 
   useEffect(() => {
     if (!open) return;
@@ -48,7 +50,11 @@ export function AgregarMiembroModal({
 
     const evaluadorTrim = usuarioEvaluadorId.trim();
     if (!esGuidValido(evaluadorTrim)) {
-      setErrorValidacion("Ingresa un UUID válido para el Miembro del Comité.");
+      setErrorValidacion(
+        tipo === "INTERNO"
+          ? "Elige a la persona evaluadora de la lista o ingresa un identificador válido."
+          : "Ingresa un identificador válido para el Evaluador Externo.",
+      );
       return;
     }
 
@@ -71,9 +77,9 @@ export function AgregarMiembroModal({
     <Modal
       open={open}
       onClose={onClose}
-      eyebrow="RF-06 · HU 6.1"
+      eyebrow={EYEBROW_EVALUACION_COMITE}
       title="Agregar Miembro del Comité"
-      subtitle={`Incorpora un Evaluador Interno o Externo a "${nombreComite}".`}
+      subtitle={`Incorpora un Evaluador Interno o Evaluador Externo a "${nombreComite}".`}
       maxWidthClass="max-w-lg"
       footer={
         <>
@@ -108,35 +114,6 @@ export function AgregarMiembroModal({
         )}
 
         <ProblemAlert error={errorApi} onDismiss={() => setErrorApi(null)} />
-
-        <div>
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <label
-              htmlFor="miembro-usuario-id"
-              className="text-xs font-semibold text-[#0F172A]"
-            >
-              Identificador del Evaluador (UUID) <span className="text-[#EF4444]">*</span>
-            </label>
-            {usuarioActualValido && usuarioActualId && (
-              <button
-                type="button"
-                onClick={() => setUsuarioEvaluadorId(usuarioActualId)}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#EA580C] hover:underline"
-              >
-                <UserCheck className="h-3 w-3" />
-                Usar mi usuario actual
-              </button>
-            )}
-          </div>
-          <input
-            id="miembro-usuario-id"
-            type="text"
-            value={usuarioEvaluadorId}
-            onChange={(e) => setUsuarioEvaluadorId(e.target.value)}
-            placeholder="Identificador del usuario (UUID) del evaluador"
-            className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 font-mono text-xs text-[#0F172A] focus:border-[#F97316] focus:outline-none"
-          />
-        </div>
 
         <fieldset>
           <legend className="mb-2 text-xs font-semibold text-[#0F172A]">
@@ -173,7 +150,12 @@ export function AgregarMiembroModal({
                       name="tipo-evaluador"
                       value={opcion.valor}
                       checked={seleccionado}
-                      onChange={() => setTipo(opcion.valor)}
+                      disabled={guardando}
+                      onChange={() => {
+                        setTipo(opcion.valor);
+                        setUsuarioEvaluadorId("");
+                        setErrorValidacion(null);
+                      }}
                       className="accent-[#F97316]"
                     />
                     <span className="text-xs font-semibold text-[#0F172A]">{opcion.titulo}</span>
@@ -184,6 +166,52 @@ export function AgregarMiembroModal({
             })}
           </div>
         </fieldset>
+
+        {tipo === "INTERNO" ? (
+          <SelectorUsuarioInterno
+            id="miembro-usuario-interno"
+            habilitado={open && tipo === "INTERNO"}
+            valorSubjectId={usuarioEvaluadorId}
+            onCambiar={(subjectId) => {
+              setUsuarioEvaluadorId(subjectId);
+              setErrorValidacion(null);
+            }}
+            etiqueta="Persona evaluadora interna"
+            etiquetaManual="Identificador de la persona"
+            obligatorio
+            deshabilitado={guardando}
+            mostrarAccionUsuarioActual
+            usuarioActual={{
+              subjectId: usuarioActualId,
+              nombre: usuarioActualNombre,
+            }}
+          />
+        ) : (
+          <div>
+            <label
+              htmlFor="miembro-usuario-externo"
+              className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
+            >
+              Identificador de la persona evaluadora externa{" "}
+              <span className="text-[#EF4444]">*</span>
+            </label>
+            <input
+              id="miembro-usuario-externo"
+              type="text"
+              disabled={guardando}
+              value={usuarioEvaluadorId}
+              onChange={(e) => {
+                setUsuarioEvaluadorId(e.target.value);
+                setErrorValidacion(null);
+              }}
+              placeholder="Ingresa el identificador asignado al Evaluador Externo"
+              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 font-mono text-xs text-[#0F172A] placeholder:font-sans placeholder:text-[#94A3B8] focus:border-[#F97316] focus:outline-none disabled:opacity-60"
+            />
+            <p className="mt-1 text-[11px] text-[#64748B]">
+              Los evaluadores externos se vinculan mediante su identificador de cuenta asignada.
+            </p>
+          </div>
+        )}
       </form>
     </Modal>
   );

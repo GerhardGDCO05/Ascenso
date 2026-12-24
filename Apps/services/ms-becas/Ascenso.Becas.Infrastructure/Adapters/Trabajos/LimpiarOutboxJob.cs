@@ -1,7 +1,7 @@
 using Ascenso.Becas.Domain.Ports;
-using Ascenso.Becas.Infrastructure.Dependencias;
 using Ascenso.Becas.Infrastructure.Adapters.Observabilidad;
 using Ascenso.Becas.Infrastructure.Adapters.Persistence;
+using Ascenso.Becas.Infrastructure.Dependencias;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;

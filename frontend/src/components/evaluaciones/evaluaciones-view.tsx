@@ -17,6 +17,11 @@ import { PermissionGate } from "@/components/auth/permission-gate";
 import { esAsignacionHabilitadaParaDeclararConflicto } from "@/components/conflictos-interes/conflictos-utils";
 import { DeclararConflictoModal } from "@/components/conflictos-interes/declarar-conflicto-modal";
 import { DetalleConflictoDrawer } from "@/components/conflictos-interes/detalle-conflicto-drawer";
+import {
+  etiquetaEstadoAsignacion,
+  etiquetaEstadoEvaluacion,
+  EYEBROW_EVALUACION_COMITE,
+} from "@/components/evaluacion/etiquetas-dominio";
 import { EvaluacionSubnav } from "@/components/evaluacion/evaluacion-subnav";
 import { CalificacionDrawer } from "@/components/evaluaciones/calificacion-drawer";
 import { CoevaluadoresPanel } from "@/components/evaluaciones/coevaluadores-panel";
@@ -53,6 +58,17 @@ const PERMISO_CONFLICTOS = "conflictos_interes:gestionar";
 const PERMISOS_ACCESO_RUBRICAS = ["rubricas:gestionar", "evaluaciones:calificar"] as const;
 const PERMISOS_ACCESO_COMITES = ["comites:gestionar", "asignaciones:autorizar_excepcion"] as const;
 const TAMANO_PAGINA = 10;
+const ESTADOS_ASIGNACION_FILTRO = [
+  "PENDIENTE",
+  "EN_PROGRESO",
+  "COMPLETADA",
+  "REASIGNADA_POR_CONFLICTO",
+] as const;
+const ESTADOS_EVALUACION_FILTRO = [
+  "BORRADOR",
+  "ENVIADA_DEFINITIVA",
+  "INVALIDADA_POR_CONFLICTO",
+] as const;
 
 export interface EvaluacionesViewProps {
   initialAsignacionId?: string;
@@ -120,7 +136,7 @@ export function EvaluacionesView({
     (convocatoriaId?: string): string => {
       if (!convocatoriaId) return "—";
       const conv = convocatoriasPorId.get(convocatoriaId);
-      return conv ? `${conv.codigo} — ${conv.nombre}` : truncarGuid(convocatoriaId);
+      return conv ? `${conv.codigo} — ${conv.nombre}` : `Referencia ${truncarGuid(convocatoriaId)}`;
     },
     [convocatoriasPorId],
   );
@@ -241,7 +257,7 @@ export function EvaluacionesView({
     (registrado: ConflictoInteresDto) => {
       if (registrado.rolDeclarante === "EVALUADOR") {
         setAvisoGlobal(
-          `Conflicto de Interés registrado de manera irreversible para la postulación ${truncarGuid(registrado.postulacionId)}. Tu asignación pasó a reasignada por conflicto y las bandejas fueron actualizadas.`,
+          `Conflicto de Interés registrado de manera irreversible para la postulación (Referencia ${truncarGuid(registrado.postulacionId)}). Tu asignación pasó a ${etiquetaEstadoAsignacion("REASIGNADA_POR_CONFLICTO").toLowerCase()} y las bandejas fueron actualizadas.`,
         );
         setObjetivoDrawer((prev) =>
           prev && prev.postulacionId.toLowerCase() === registrado.postulacionId.toLowerCase()
@@ -253,7 +269,7 @@ export function EvaluacionesView({
       }
 
       setAvisoGlobal(
-        `Conflicto de Interés registrado de manera irreversible para la postulación ${truncarGuid(registrado.postulacionId)}. Quedó pendiente de asignación de Autoridad Delegada.`,
+        `Conflicto de Interés registrado de manera irreversible para la postulación (Referencia ${truncarGuid(registrado.postulacionId)}). Quedó pendiente de asignación de Autoridad Delegada.`,
       );
     },
     [refrescarBandejas],
@@ -279,7 +295,7 @@ export function EvaluacionesView({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <span className="text-[11px] font-bold uppercase tracking-wider text-[#EA580C]">
-            Evaluación y Comité
+            {EYEBROW_EVALUACION_COMITE}
           </span>
           <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
             Evaluaciones de Postulaciones
@@ -372,7 +388,7 @@ export function EvaluacionesView({
       {/* Bloque Evaluador (PBAC: evaluaciones:calificar) */}
       <PermissionGate permission={PERMISO_CALIFICAR}>
         <div className="space-y-6">
-          {/* Banner Evaluación Ciega (RN-PLT-02) */}
+          {/* Banner Evaluación Ciega */}
           <div
             role="status"
             className="flex items-start gap-3 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] p-4 text-xs text-[#9A3412]"
@@ -482,10 +498,11 @@ export function EvaluacionesView({
                     className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none"
                   >
                     <option value="">Todos los estados</option>
-                    <option value="PENDIENTE">Pendiente</option>
-                    <option value="EN_PROGRESO">En progreso</option>
-                    <option value="COMPLETADA">Completada</option>
-                    <option value="REASIGNADA_POR_CONFLICTO">Reasignada por conflicto</option>
+                    {ESTADOS_ASIGNACION_FILTRO.map((estado) => (
+                      <option key={estado} value={estado}>
+                        {etiquetaEstadoAsignacion(estado)}
+                      </option>
+                    ))}
                   </select>
                 ) : (
                   <select
@@ -498,9 +515,11 @@ export function EvaluacionesView({
                     className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none"
                   >
                     <option value="">Todos los estados</option>
-                    <option value="BORRADOR">Borrador</option>
-                    <option value="ENVIADA_DEFINITIVA">Enviada definitiva</option>
-                    <option value="INVALIDADA_POR_CONFLICTO">Invalidada por conflicto</option>
+                    {ESTADOS_EVALUACION_FILTRO.map((estado) => (
+                      <option key={estado} value={estado}>
+                        {etiquetaEstadoEvaluacion(estado)}
+                      </option>
+                    ))}
                   </select>
                 )}
               </div>
@@ -542,7 +561,7 @@ export function EvaluacionesView({
                       <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-xs">
                         <thead className="bg-[#F8FAFC] text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
                           <tr>
-                            <th className="px-5 py-3">Identificador de postulación</th>
+                            <th className="px-5 py-3">Referencia de la postulación</th>
                             <th className="px-5 py-3">Convocatoria</th>
                             <th className="px-5 py-3">Estado</th>
                             <th className="px-5 py-3">Rúbrica</th>
@@ -708,7 +727,7 @@ export function EvaluacionesView({
                       <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-xs">
                         <thead className="bg-[#F8FAFC] text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
                           <tr>
-                            <th className="px-5 py-3">Identificador de postulación</th>
+                            <th className="px-5 py-3">Referencia de la postulación</th>
                             <th className="px-5 py-3">Convocatoria</th>
                             <th className="px-5 py-3">Estado</th>
                             <th className="px-5 py-3 text-right">Criterios</th>

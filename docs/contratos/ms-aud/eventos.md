@@ -25,11 +25,12 @@ Para que MassTransit reconozca el tipo de mensaje, el productor declara
 
 ## Consumidos por MS-AUD
 
-| Payload                                                               | Intercambio                           | Cola                        | Historia                   |
-| :-------------------------------------------------------------------- | :------------------------------------ | :-------------------------- | :------------------------- |
-| `DecisionAuditable`                                                   | `Ascenso.Auditoria:DecisionAuditable` | `ms-aud.registro-auditoria` | `HU-35A` (`RF-35`)         |
-| `HechoHistorialBecario`                                               | `Ascenso.Becas:HechoHistorialBecario` | `ms-aud.historial-becario`  | `HU-28A` (`RF-28`)         |
-| `PausaBecaSolicitada`, `PausaBecaAprobada`, `BecaReactivadaTrasPausa` | `Ascenso.Becas:<payload>`             | `ms-aud.pausas-beca`        | `RF-27` (aporte a `RF-28`) |
+| Payload                                                                                           | Intercambio                           | Cola                           | Historia                                 |
+| :------------------------------------------------------------------------------------------------ | :------------------------------------ | :----------------------------- | :--------------------------------------- |
+| `DecisionAuditable`                                                                               | `Ascenso.Auditoria:DecisionAuditable` | `ms-aud.registro-auditoria`    | `HU-35A` (`RF-35`)                       |
+| `HechoHistorialBecario`                                                                           | `Ascenso.Becas:HechoHistorialBecario` | `ms-aud.historial-becario`     | `HU-28A` (`RF-28`)                       |
+| `PausaBecaSolicitada`, `PausaBecaAprobada`, `BecaReactivadaTrasPausa`                             | `Ascenso.Becas:<payload>`             | `ms-aud.pausas-beca`           | `RF-27` (aporte a `RF-28`)               |
+| `ReporteAcademicoEntregado`, `EvaluacionPermanenciaRegistrada`, `ConsecuenciaPermanenciaAplicada` | `Ascenso.Becas:<payload>`             | `ms-aud.seguimiento-academico` | Seguimiento académico (aporte a `RF-28`) |
 
 ### `DecisionAuditable`
 
@@ -140,3 +141,25 @@ Los contratos no informan el autor; se registra el autor del sistema
 `01950000-0000-7000-8000-00000000b3c0`. El coordinador que decide queda en el
 hecho de la beca (`ACTIVA → SUSPENDIDA`) que `MS-BEC` publica con la misma
 correlación.
+
+### Hitos de seguimiento académico de `MS-BEC`
+
+`MS-AUD` consume los tres hitos de seguimiento académico (`BC-07`) que publica
+`MS-BEC` y los agrega a la línea de tiempo del becario. Igual que las pausas,
+el becario, la cadena y el programa se toman del último hecho de la beca; el
+periodo se toma del reporte cuando el evento lo informa. Si la beca todavía no
+tiene hechos, la entrega se reintenta. No se guardan calificaciones ni texto
+libre.
+
+| Hito                              | Tipo de entidad (referencia)                         | Estado anterior         | Estado nuevo                                   | Motivo registrado                                                              |
+| :-------------------------------- | :--------------------------------------------------- | :---------------------- | :--------------------------------------------- | :----------------------------------------------------------------------------- |
+| `ReporteAcademicoEntregado`       | `REPORTE_ACADEMICO` (`reporteAcademicoId`)           | —                       | `ENTREGADO`                                    | `ENTREGA_EN_PLAZO` o `ENTREGA_TARDIA`                                          |
+| `EvaluacionPermanenciaRegistrada` | `EVALUACION_PERMANENCIA` (`evaluacionPermanenciaId`) | —                       | `CUMPLE_CONDICIONES` o `NO_CUMPLE_CONDICIONES` | `SIN_CONSECUENCIA` o `CONSECUENCIA_RECOMENDADA_<CONSECUENCIA>`                 |
+| `ConsecuenciaPermanenciaAplicada` | `EVALUACION_PERMANENCIA` (`evaluacionPermanenciaId`) | `NO_CUMPLE_CONDICIONES` | `CONSECUENCIA_APLICADA`                        | `CONSECUENCIA_<CONSECUENCIA>` (`LLAMADO_ATENCION`, `SUSPENSION`, `REVOCACION`) |
+
+Son hitos informativos: el estado vigente de la beca solo cambia con los hechos
+`tipoEntidad = BECA` de `HechoHistorialBecario`. Un llamado de atención, por
+ejemplo, aparece en la línea de tiempo pero la beca sigue `ACTIVA`; una
+suspensión o revocación llega además como hecho `BECA` desde `MS-BEC`. La
+alerta de entrega tardía (`AlertaReporteAcademicoTardio`) es para `MS-PLT` y
+`MS-AUD` no la consume.

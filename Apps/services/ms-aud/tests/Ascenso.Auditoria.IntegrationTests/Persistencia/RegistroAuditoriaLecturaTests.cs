@@ -2,9 +2,9 @@ using Ascenso.Auditoria.Application.Auditoria.Comandos.RegistrarDecisionAuditada
 using Ascenso.Auditoria.Application.Auditoria.Consultas.ObtenerRegistrosAuditoria;
 using Ascenso.Auditoria.Application.Auditoria.Consultas.VerificarIntegridadCadena;
 using Ascenso.Auditoria.Domain.Auditoria.Enums;
-using Ascenso.Auditoria.Infrastructure.Persistence;
-using Ascenso.Auditoria.Infrastructure.Persistence.Lecturas;
-using Ascenso.Auditoria.Infrastructure.Persistence.Repositorios;
+using Ascenso.Auditoria.Infrastructure.Adapters.Persistence;
+using Ascenso.Auditoria.Infrastructure.Adapters.Persistence.Lecturas;
+using Ascenso.Auditoria.Infrastructure.Adapters.Persistence.Repositorios;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ascenso.Auditoria.IntegrationTests.Persistencia;

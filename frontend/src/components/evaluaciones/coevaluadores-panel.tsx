@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Clock, EyeOff, RefreshCw, ShieldCheck, Users } from "lucide-react";
 import {
+  etiquetaEstadoEvaluacion,
+  EYEBROW_EVALUACION_COMITE,
+} from "@/components/evaluacion/etiquetas-dominio";
+import {
   clasificarErrorCoevaluadores,
   formatearPuntaje,
 } from "@/components/evaluaciones/evaluaciones-utils";
@@ -106,11 +110,11 @@ export function CoevaluadoresPanel({
     <Modal
       open={open}
       onClose={onClose}
-      eyebrow="Evaluación Ciega · Visibilidad Post-Cierre"
+      eyebrow={EYEBROW_EVALUACION_COMITE}
       title="Evaluaciones de Coevaluadores"
       subtitle={
         postulacionId
-          ? `Identificador de postulación: ${truncarGuid(postulacionId)}${
+          ? `Referencia de la postulación: ${truncarGuid(postulacionId)}${
               etiquetaConvocatoria ? ` · ${etiquetaConvocatoria}` : ""
             }`
           : undefined
@@ -238,7 +242,7 @@ export function CoevaluadoresPanel({
                           Coevaluador {indice + 1}
                         </span>
                         <Badge variant="success" dot>
-                          Enviada definitiva
+                          {etiquetaEstadoEvaluacion("ENVIADA_DEFINITIVA")}
                         </Badge>
                       </div>
                       <div className="flex items-center gap-3 text-xs">
@@ -287,7 +291,7 @@ export function CoevaluadoresPanel({
                                       </p>
                                     ) : (
                                       <p className="font-mono text-[10px] text-[#94A3B8]">
-                                        Ref. {truncarGuid(cal.criterioEvaluacionId)}
+                                        Criterio · {truncarGuid(cal.criterioEvaluacionId)}
                                       </p>
                                     )}
                                   </td>

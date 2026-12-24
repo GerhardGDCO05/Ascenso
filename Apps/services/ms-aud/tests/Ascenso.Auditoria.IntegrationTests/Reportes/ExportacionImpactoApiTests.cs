@@ -6,7 +6,7 @@ using Ascenso.Auditoria.Application.Reportes.Puertos;
 using Ascenso.Auditoria.Domain.Reportes.Agregados;
 using Ascenso.Auditoria.Domain.Reportes.Enums;
 using Ascenso.Auditoria.Domain.Reportes.ObjetosValor;
-using Ascenso.Auditoria.Infrastructure.Persistence.Repositorios;
+using Ascenso.Auditoria.Infrastructure.Adapters.Persistence.Repositorios;
 using Ascenso.Auditoria.IntegrationTests.Api;
 using Ascenso.Auditoria.IntegrationTests.Persistencia;
 using Microsoft.EntityFrameworkCore;

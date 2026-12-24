@@ -36,28 +36,30 @@ El sistema SHALL proteger `/conflictos-interes` por sesión autenticada, mostrar
 - **WHEN** solicita `/conflictos-interes`
 - **THEN** el middleware redirige a `/login` preservando `/conflictos-interes` (y sus parámetros de consulta si existen) como destino de retorno.
 
-### Requirement: Declaración Irreversible de Conflicto de Interés de Coordinador en Conflictos de Interés (HU 39.2)
+### Requirement: Declaración Irreversible de Conflicto de Interés de Coordinador por Código de Postulación
 
-El sistema SHALL habilitar en `/conflictos-interes`, con permiso `comites:gestionar`, el bloque **Declaración de Coordinador** con modal reutilizable de declaración irreversible, sugerencias *best-effort* desde historial local, validación de identificador y motivo (`10..1000` caracteres tras `trim`), y envío a `POST /api/v1/postulaciones/{postulacionId}/conflictos-interes` con `rolDeclarante: "COORDINADOR"`.
+El sistema SHALL habilitar en `/conflictos-interes`, con permiso `comites:gestionar`, el bloque **Declaración de Coordinador** con modal de declaración irreversible, selección de la postulación por código en un buscador desplegable *best-effort* y envío a `POST /api/v1/postulaciones/{postulacionId}/conflictos-interes` con `rolDeclarante: "COORDINADOR"` y un motivo de `10..1000` caracteres tras `trim`.
 
-#### Scenario: Declaración exitosa de conflicto de interés de coordinador seleccionando una postulación reciente
-
-- **GIVEN** un usuario autenticado con permiso `comites:gestionar` en `/conflictos-interes` con postulaciones consultadas previamente en el historial local (`ascenso.evaluaciones.supervision.historial.v1`)
-- **WHEN** pulsa **Declarar conflicto de interés**, selecciona un chip del historial reciente (o ingresa un identificador válido en el campo **Identificador de postulación**), redacta un motivo justificado de entre `10` y `1000` caracteres tras recortar espacios y confirma la advertencia de irreversibilidad
-- **THEN** el sistema envía `POST /api/proxy/postulaciones/api/v1/postulaciones/{postulacionId}/conflictos-interes` con `{ motivoJustificado, rolDeclarante: "COORDINADOR" }` sin enviar dirección IP ni PII del postulante
+#### Scenario: Declaración exitosa de conflicto de interés de coordinador eligiendo una postulación por código
+- **GIVEN** un usuario autenticado con permiso `comites:gestionar` en `/conflictos-interes`
+- **WHEN** pulsa **Declarar conflicto de interés**, elige una postulación escribiendo parte de su código (o selecciona una del historial reciente `ascenso.evaluaciones.supervision.historial.v1`), redacta un motivo justificado de entre `10` y `1000` caracteres tras recortar espacios y confirma la advertencia de irreversibilidad
+- **THEN** el sistema envía `POST /api/proxy/postulaciones/api/v1/postulaciones/{postulacionId}/conflictos-interes` con `{ motivoJustificado, rolDeclarante: "COORDINADOR" }` sin enviar dirección IP ni datos personales del postulante
 - **AND** al recibir `201 Created`, cierra el modal, informa el registro irreversible del conflicto en estado pendiente de delegación y actualiza la bandeja de alertas e indicadores si el usuario también posee `conflictos_interes:gestionar`.
 
-#### Scenario: Validación cliente de identificador y motivo sin jerga técnica
+#### Scenario: Sugerencias sin datos personales del postulante
+- **GIVEN** el buscador de postulaciones del modal abierto por un usuario cuyo token permite listar las postulaciones del equipo
+- **WHEN** enfoca el campo o escribe parte del código
+- **THEN** la lista muestra únicamente código de postulación, estado legible y fecha de envío, sin nombre, documento ni correo del postulante.
 
+#### Scenario: Validación cliente de la postulación y del motivo sin jerga técnica
 - **GIVEN** el modal de declaración de conflicto de interés abierto desde el bloque de Coordinador
-- **WHEN** el usuario intenta enviar un identificador con formato inválido o un motivo justificado con menos de `10` o más de `1000` caracteres tras recortar espacios
-- **THEN** el sistema impide el envío y muestra mensajes de validación claros en español natural sin utilizar los términos `UUID` ni `GUID` ni códigos internos.
+- **WHEN** el usuario intenta enviar sin elegir una postulación o con una referencia de formato inválido, o con un motivo de menos de `10` o más de `1000` caracteres tras recortar espacios
+- **THEN** el sistema impide el envío y muestra mensajes en español natural (por ejemplo "Elige la postulación sobre la que declaras el conflicto") sin utilizar los términos `UUID` ni `GUID` ni códigos internos.
 
-#### Scenario: Degradación segura si el historial local no existe o no está disponible
-
-- **GIVEN** un usuario con `comites:gestionar` cuyo navegador no tiene historial previo o bloquea el acceso a `localStorage`
+#### Scenario: Degradación segura si el listado o el historial local no están disponibles
+- **GIVEN** un usuario con `comites:gestionar` cuyo listado de postulaciones responde `403` o falla, o cuyo navegador no tiene historial previo o bloquea `localStorage`
 - **WHEN** abre el modal **Declarar conflicto de interés**
-- **THEN** el modal opera normalmente sin errores mostrando el campo manual **Identificador de postulación**.
+- **THEN** el modal opera normalmente mostrando un aviso breve no bloqueante y el campo manual **Referencia de la postulación**.
 
 ### Requirement: Bandeja Global de Alertas, Indicadores Resilientes, Filtros y Detalle Sin PII (HU 39.1 y HU 39.2)
 
@@ -83,34 +85,57 @@ El sistema SHALL mostrar a usuarios con permiso `conflictos_interes:gestionar` c
 - **THEN** al cambiar cualquier filtro el sistema reinicia la consulta a la página `1` invocando `GET /api/v1/conflictos-interes` con los filtros activos y muestra estado de carga o estado vacío cuando no haya resultados
 - **AND** al seleccionar ver detalle de una fila, abre el panel de detalle con el motivo justificado completo, fechas, marca de irreversibilidad, referencias de reemplazo o Autoridad Delegada y cero PII del postulante ni `ipOrigen`.
 
-### Requirement: Asignación de Autoridad Delegada con Catálogo Auxiliar y Respaldo Manual (HU 39.2)
+### Requirement: Asignación de Autoridad Delegada Buscando por Nombre o Correo
 
-El sistema SHALL habilitar **Asignar delegación** solo en conflictos `DELEGACION_PENDIENTE` con permiso `conflictos_interes:gestionar`, mediante un modal con selector de `tipoDelegado`, carga *best-effort* desde `ms-plt` excluyendo al declarante, respaldo manual validado en cliente, advertencia de autodelegación (`CONFLICTO_INTERES_DECISOR`) y envío a `POST /api/v1/postulaciones/{postulacionId}/conflictos-interes/{conflictoId}/delegacion`.
+El sistema SHALL habilitar **Asignar delegación** solo en conflictos con seguimiento **Delegación pendiente** y permiso `conflictos_interes:gestionar`, con tipo de delegado, buscador desplegable por nombre, apellido o correo alimentado *best-effort* por `ms-plt` (excluyendo al declarante), respaldo manual y envío a `POST .../conflictos-interes/{conflictoId}/delegacion`.
 
 #### Scenario: Visibilidad exclusiva de la acción Asignar delegación según estado de seguimiento
-
-- **GIVEN** la bandeja de alertas mostrando conflictos en estados `REEMPLAZO_PENDIENTE`, `DELEGACION_PENDIENTE`, `REEMPLAZADO` y `DELEGADO`
+- **GIVEN** la bandeja de alertas mostrando conflictos con seguimiento **Reemplazo pendiente**, **Delegación pendiente**, **Reemplazado** y **Delegado**
 - **WHEN** se renderizan las acciones de cada fila y del panel de detalle
-- **THEN** el botón **Asignar delegación** aparece exclusivamente en conflictos cuyo estado de seguimiento es `DELEGACION_PENDIENTE` y permanece oculto en todos los demás estados.
+- **THEN** el botón **Asignar delegación** aparece exclusivamente en conflictos con seguimiento **Delegación pendiente** y permanece oculto en todos los demás estados.
 
-#### Scenario: Asignación exitosa de Autoridad Delegada usando el catálogo de usuarios internos
-
-- **GIVEN** un conflicto en estado `DELEGACION_PENDIENTE` y un usuario autenticado con `conflictos_interes:gestionar` distinto de `usuarioDeclaranteId`
-- **WHEN** abre **Asignar delegación**, selecciona el tipo de delegado (`COORDINADOR` o `DIRECCION`), elige un candidato activo cargado desde `ms-plt` (lista que excluye a `usuarioDeclaranteId`) y confirma la delegación
-- **THEN** el sistema envía `POST /api/proxy/postulaciones/api/v1/postulaciones/{postulacionId}/conflictos-interes/{conflictoId}/delegacion` con `{ usuarioDelegadoId, tipoDelegado }`
-- **AND** al recibir `200 OK`, cierra el modal, informa que la Autoridad Delegada fue asignada y refresca la bandeja y los indicadores globales reflejando el estado `DELEGADO`.
+#### Scenario: Asignación exitosa de Autoridad Delegada buscando por nombre o correo
+- **GIVEN** un conflicto con seguimiento **Delegación pendiente** y un usuario autenticado con `conflictos_interes:gestionar` distinto del declarante
+- **WHEN** abre **Asignar delegación**, selecciona el tipo de delegado (**Coordinador** o **Dirección**), escribe parte del nombre, apellido o correo de una persona activa del catálogo de `ms-plt` (que excluye al declarante), elige una opción y confirma la delegación
+- **THEN** el sistema envía `POST /api/proxy/postulaciones/api/v1/postulaciones/{postulacionId}/conflictos-interes/{conflictoId}/delegacion` con `{ usuarioDelegadoId, tipoDelegado }`, resolviendo el identificador de sesión de la persona elegida sin que el usuario lo escriba
+- **AND** al recibir `200 OK`, cierra el modal, informa que la Autoridad Delegada fue asignada y refresca la bandeja y los indicadores globales reflejando el seguimiento **Delegado**.
 
 #### Scenario: Degradación limpia a ingreso manual cuando ms-plt falla o el usuario carece de permiso
-
-- **GIVEN** el modal **Asignar delegación** abierto para un conflicto en `DELEGACION_PENDIENTE`
+- **GIVEN** el modal **Asignar delegación** abierto para un conflicto con seguimiento **Delegación pendiente**
 - **WHEN** la consulta auxiliar a `ms-plt` falla (`403`, `503` o error de red) o no devuelve candidatos elegibles
-- **THEN** el modal muestra un aviso breve informativo no bloqueante y habilita automáticamente el campo manual **Identificador del usuario delegado** con validación de formato en cliente (sin usar los términos `UUID` ni `GUID`) permitiendo completar la delegación sin bloqueos.
+- **THEN** el modal muestra un aviso breve informativo no bloqueante y habilita automáticamente el campo manual **Identificador de la persona delegada** con validación de formato en cliente (sin usar los términos `UUID` ni `GUID`) permitiendo completar la delegación sin bloqueos.
 
 #### Scenario: Advertencia explícita cuando el usuario autenticado es el declarante del conflicto
-
 - **GIVEN** un usuario autenticado con permiso `conflictos_interes:gestionar` cuyo identificador de sesión coincide con `conflicto.usuarioDeclaranteId`
 - **WHEN** abre el modal **Asignar delegación** sobre dicho conflicto
 - **THEN** el sistema muestra una advertencia clara en español indicando que no puede autodelegar ni designar reemplazo sobre una postulación en la que declaró conflicto de interés, evitando o informando el rechazo de negocio correspondiente (`CONFLICTO_INTERES_DECISOR`).
+
+### Requirement: Filtro de Convocatoria con Autocompletado en la Bandeja de Conflictos
+El sistema SHALL reemplazar el filtro de convocatoria de la bandeja de alertas por un buscador desplegable por nombre o código, alimentado *best-effort* por el catálogo auxiliar de Convocatorias, que reinicia la paginación al cambiar.
+
+#### Scenario: Filtrado por convocatoria escribiendo nombre o código
+- **GIVEN** la bandeja de alertas con catálogo de Convocatorias cargado
+- **WHEN** el usuario escribe parte del nombre o del código y elige una Convocatoria, o pulsa el botón de limpiar
+- **THEN** el sistema reinicia la consulta a la página `1` con el filtro activo o sin él y muestra estado de carga o vacío según corresponda.
+
+#### Scenario: Catálogo no disponible
+- **GIVEN** un catálogo de Convocatorias que responde `403`, falla o viene vacío
+- **WHEN** el usuario visualiza los filtros
+- **THEN** el buscador de Convocatoria se oculta o se deshabilita con un aviso breve no bloqueante, mientras el filtro por estado de seguimiento permanece operativo.
+
+### Requirement: Lenguaje Ubicuo Estricto y Estados Legibles en Conflictos de Interés
+El sistema SHALL presentar en `/conflictos-interes`, su bandeja, drawer de detalle y modales únicamente términos oficiales del dominio, con el eyebrow uniforme **"Evaluación y Comité"** y los estados de seguimiento en español natural.
+
+#### Scenario: Pantalla sin códigos internos ni estados crudos
+- **GIVEN** cualquier estado de `/conflictos-interes`, incluidos indicadores, filtros `<option>`, tabla, drawer de detalle, modal de declaración y modal de delegación
+- **WHEN** se renderiza la interfaz
+- **THEN** ningún texto visible contiene `RF-`, `HU `, `RN-`, `DEC-`, `UUID`, `GUID`, `DTO` ni estados `UPPER_SNAKE`
+- **AND** los seguimientos se muestran como **Reemplazo pendiente**, **Delegación pendiente**, **Reemplazado** y **Delegado**.
+
+#### Scenario: Confidencialidad preservada en la bandeja y el detalle
+- **GIVEN** conflictos de interés listados o abiertos en el detalle
+- **WHEN** se muestran postulación, declarante y delegado
+- **THEN** la interfaz presenta nombres de personas internas solo cuando fueron resueltos en memoria desde `ms-plt` y nunca muestra nombre, documento ni correo del postulante ni dirección IP de origen.
 
 ### Requirement: Manejo Explícito de Errores RFC 7807, Preservación de Formularios y Lenguaje Ubicuo Estricto
 

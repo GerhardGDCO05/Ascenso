@@ -1,7 +1,7 @@
 using Ascenso.Auditoria.Application.Historial.Comandos.RegistrarHechoHistorial;
-using Ascenso.Auditoria.Infrastructure.Persistence;
-using Ascenso.Auditoria.Infrastructure.Persistence.Lecturas;
-using Ascenso.Auditoria.Infrastructure.Persistence.Repositorios;
+using Ascenso.Auditoria.Infrastructure.Adapters.Persistence;
+using Ascenso.Auditoria.Infrastructure.Adapters.Persistence.Lecturas;
+using Ascenso.Auditoria.Infrastructure.Adapters.Persistence.Repositorios;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 

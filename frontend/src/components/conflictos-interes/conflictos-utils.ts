@@ -1,3 +1,4 @@
+import { etiquetaEstadoSeguimientoConflicto } from "@/components/evaluacion/etiquetas-dominio";
 import type { BadgeVariant } from "@/components/ui/badge";
 import type {
   ConflictoInteresDto,
@@ -23,17 +24,18 @@ export interface BadgeConflictoInfo {
 }
 
 export function badgeEstadoSeguimientoConflicto(estado: string): BadgeConflictoInfo {
+  const label = etiquetaEstadoSeguimientoConflicto(estado);
   switch (estado) {
     case "REEMPLAZO_PENDIENTE":
-      return { variant: "warning", label: "Reemplazo pendiente" };
+      return { variant: "warning", label };
     case "DELEGACION_PENDIENTE":
-      return { variant: "warning", label: "Delegación pendiente" };
+      return { variant: "warning", label };
     case "REEMPLAZADO":
-      return { variant: "success", label: "Reemplazado" };
+      return { variant: "success", label };
     case "DELEGADO":
-      return { variant: "success", label: "Delegado" };
+      return { variant: "success", label };
     default:
-      return { variant: "neutral", label: "En seguimiento" };
+      return { variant: "neutral", label };
   }
 }
 

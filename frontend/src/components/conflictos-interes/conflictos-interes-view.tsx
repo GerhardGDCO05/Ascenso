@@ -22,12 +22,22 @@ import {
 } from "@/components/conflictos-interes/conflictos-utils";
 import { DeclararConflictoModal } from "@/components/conflictos-interes/declarar-conflicto-modal";
 import { DetalleConflictoDrawer } from "@/components/conflictos-interes/detalle-conflicto-drawer";
+import {
+  etiquetaEstadoCatalogo,
+  etiquetaEstadoSeguimientoConflicto,
+  EYEBROW_EVALUACION_COMITE,
+} from "@/components/evaluacion/etiquetas-dominio";
 import { EvaluacionSubnav } from "@/components/evaluacion/evaluacion-subnav";
+import {
+  registrarNombreEnDirectorioMemoria,
+  useDirectorioUsuarios,
+} from "@/components/evaluacion/use-directorio-usuarios";
 import {
   leerHistorialSupervision,
   type HistorialSupervisionItem,
 } from "@/components/evaluaciones/evaluaciones-utils";
 import { Badge } from "@/components/ui/badge";
+import { ComboboxBuscable, type OpcionCombobox } from "@/components/ui/combobox-buscable";
 import { EmptyState } from "@/components/ui/empty-state";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { Pagination } from "@/components/ui/pagination";
@@ -77,6 +87,9 @@ export function ConflictosInteresView({
   const { data: session, status } = useSession();
   const permissions = session?.user?.permissions ?? [];
   const usuarioActualId = session?.user?.id ?? null;
+  const usuarioActualNombre = session?.user?.name ?? null;
+
+  const { obtenerNombrePorSubjectId } = useDirectorioUsuarios({ habilitado: false });
 
   const puedeGestionarConflictos = tienePermiso(permissions, PERMISO_GESTIONAR_CONFLICTOS);
   const puedeDeclararCoordinador = tienePermiso(permissions, PERMISO_GESTIONAR_COMITES);
@@ -85,6 +98,7 @@ export function ConflictosInteresView({
   const puedeAccederEvaluaciones = tieneAlgunPermiso(permissions, PERMISOS_ACCESO_EVALUACIONES);
 
   const [convocatorias, setConvocatorias] = useState<ConvocatoriaAuxiliarOption[]>([]);
+  const [catalogoConvocatoriasCargado, setCatalogoConvocatoriasCargado] = useState(false);
   const [sugerenciasHistorial, setSugerenciasHistorial] = useState<HistorialSupervisionItem[]>([]);
 
   const [filtroConvocatoriaId, setFiltroConvocatoriaId] = useState(() =>
@@ -112,8 +126,24 @@ export function ConflictosInteresView({
 
   const solicitudBandejaRef = useRef(0);
 
+  useEffect(() => {
+    registrarNombreEnDirectorioMemoria(usuarioActualId, usuarioActualNombre);
+  }, [usuarioActualId, usuarioActualNombre]);
+
   const convocatoriasPorId = useMemo(
     () => new Map(convocatorias.map((item) => [item.id, item])),
+    [convocatorias],
+  );
+
+  const opcionesConvocatoriasFiltro = useMemo<OpcionCombobox<ConvocatoriaAuxiliarOption>[]>(
+    () =>
+      convocatorias.map((conv) => ({
+        valor: conv.id,
+        etiqueta: `${conv.codigo} — ${conv.nombre}`,
+        detalle: etiquetaEstadoCatalogo(conv.estado),
+        textoBusqueda: `${conv.codigo} ${conv.nombre}`,
+        meta: conv,
+      })),
     [convocatorias],
   );
 
@@ -121,7 +151,7 @@ export function ConflictosInteresView({
     (convocatoriaId?: string): string => {
       if (!convocatoriaId) return "—";
       const conv = convocatoriasPorId.get(convocatoriaId);
-      return conv ? `${conv.codigo} — ${conv.nombre}` : truncarGuid(convocatoriaId);
+      return conv ? `${conv.codigo} — ${conv.nombre}` : `Referencia ${truncarGuid(convocatoriaId)}`;
     },
     [convocatoriasPorId],
   );
@@ -133,10 +163,13 @@ export function ConflictosInteresView({
       .then((lista) => {
         if (!cancelado) {
           setConvocatorias(lista);
+          setCatalogoConvocatoriasCargado(true);
         }
       })
       .catch(() => {
-        // Degradación limpia cuando no hay acceso al catálogo auxiliar de convocatorias
+        if (!cancelado) {
+          setCatalogoConvocatoriasCargado(true);
+        }
       });
     return () => {
       cancelado = true;
@@ -229,14 +262,14 @@ export function ConflictosInteresView({
 
   function manejarConflictoCoordinadorDeclarado(registrado: ConflictoInteresDto) {
     setAvisoGlobal(
-      `Conflicto de Interés registrado de manera irreversible para la postulación ${truncarGuid(registrado.postulacionId)}. Quedó pendiente de asignación de Autoridad Delegada.`,
+      `Conflicto de Interés registrado de manera irreversible para la postulación (Referencia ${truncarGuid(registrado.postulacionId)}). Quedó pendiente de asignación de Autoridad Delegada.`,
     );
     refrescarTodo();
   }
 
   function manejarDelegadoAsignado(actualizado: ConflictoInteresDto) {
     setAvisoGlobal(
-      `Autoridad Delegada asignada correctamente para la postulación ${truncarGuid(actualizado.postulacionId)}.`,
+      `Autoridad Delegada asignada correctamente para la postulación (Referencia ${truncarGuid(actualizado.postulacionId)}).`,
     );
     setConflictoDetalle((prev) => (prev && prev.id === actualizado.id ? actualizado : prev));
     refrescarTodo();
@@ -254,7 +287,7 @@ export function ConflictosInteresView({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <span className="text-[11px] font-bold uppercase tracking-wider text-[#EA580C]">
-            Evaluación y Comité
+            {EYEBROW_EVALUACION_COMITE}
           </span>
           <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
             Conflictos de Interés
@@ -347,7 +380,7 @@ export function ConflictosInteresView({
           <div className="space-y-1">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#EA580C]">
               <ShieldAlert className="h-3.5 w-3.5" />
-              Declaración de Coordinación
+              {EYEBROW_EVALUACION_COMITE}
             </span>
             <h2 className="font-display text-lg font-bold text-[#0F172A]">
               ¿Presentas un Conflicto de Interés sobre una postulación?
@@ -416,24 +449,25 @@ export function ConflictosInteresView({
 
               <div className="flex flex-wrap items-center gap-2">
                 <Filter className="h-3.5 w-3.5 text-[#64748B]" />
-                {convocatorias.length > 0 && (
-                  <select
-                    aria-label="Filtrar conflictos por convocatoria"
-                    value={filtroConvocatoriaId}
-                    onChange={(e) => {
-                      setFiltroConvocatoriaId(e.target.value);
+                {convocatorias.length > 0 ? (
+                  <ComboboxBuscable
+                    opciones={opcionesConvocatoriasFiltro}
+                    valor={filtroConvocatoriaId}
+                    onSeleccionar={(nuevoId) => {
+                      setFiltroConvocatoriaId(nuevoId);
                       setPagina(1);
                     }}
-                    className="max-w-[260px] rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none"
-                  >
-                    <option value="">Todas las convocatorias</option>
-                    {convocatorias.map((conv) => (
-                      <option key={conv.id} value={conv.id}>
-                        {conv.codigo} — {conv.nombre}
-                      </option>
-                    ))}
-                  </select>
-                )}
+                    placeholder="Filtrar por Convocatoria..."
+                    ariaLabel="Filtrar conflictos por Convocatoria"
+                    textoSinResultados="Sin convocatorias coincidentes"
+                    tamano="sm"
+                    className="w-64"
+                  />
+                ) : catalogoConvocatoriasCargado ? (
+                  <span className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] text-[#64748B]">
+                    Catálogo de convocatorias no disponible
+                  </span>
+                ) : null}
 
                 <select
                   aria-label="Filtrar conflictos por estado de seguimiento"
@@ -445,10 +479,11 @@ export function ConflictosInteresView({
                   className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none"
                 >
                   <option value="">Todos los estados</option>
-                  <option value="REEMPLAZO_PENDIENTE">Reemplazo pendiente</option>
-                  <option value="DELEGACION_PENDIENTE">Delegación pendiente</option>
-                  <option value="REEMPLAZADO">Reemplazado</option>
-                  <option value="DELEGADO">Delegado</option>
+                  {ESTADOS_SEGUIMIENTO_CONFLICTO.map((estado) => (
+                    <option key={estado} value={estado}>
+                      {etiquetaEstadoSeguimientoConflicto(estado)}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -500,6 +535,12 @@ export function ConflictosInteresView({
                         const badge = badgeEstadoSeguimientoConflicto(item.estadoSeguimiento);
                         const requiereDelegacion =
                           item.estadoSeguimiento === "DELEGACION_PENDIENTE";
+                        const nombreDeclarante = obtenerNombrePorSubjectId(
+                          item.usuarioDeclaranteId,
+                        );
+                        const nombreDelegado = item.usuarioReemplazoDelegadoId
+                          ? obtenerNombrePorSubjectId(item.usuarioReemplazoDelegadoId)
+                          : null;
 
                         return (
                           <tr key={item.id} className="hover:bg-[#F8FAFC]/80">
@@ -518,9 +559,15 @@ export function ConflictosInteresView({
                               <p className="font-semibold text-[#0F172A]">
                                 {etiquetaRolConflicto(item.rolDeclarante)}
                               </p>
-                              <code className="font-mono text-[11px] text-[#64748B]">
-                                {truncarGuid(item.usuarioDeclaranteId)}
-                              </code>
+                              {nombreDeclarante ? (
+                                <p className="text-[11px] font-medium text-[#334155]">
+                                  {nombreDeclarante}
+                                </p>
+                              ) : (
+                                <code className="font-mono text-[11px] text-[#64748B]">
+                                  Referencia {truncarGuid(item.usuarioDeclaranteId)}
+                                </code>
+                              )}
                             </td>
                             <td className="px-5 py-3.5">
                               <Badge variant={badge.variant} dot>
@@ -533,11 +580,14 @@ export function ConflictosInteresView({
                                   <p className="font-medium text-[#0F172A]">
                                     {etiquetaTipoDelegado(item.tipoDelegado)}
                                   </p>
-                                  {item.usuarioReemplazoDelegadoId && (
-                                    <p className="font-mono text-[11px] text-[#64748B]">
-                                      {truncarGuid(item.usuarioReemplazoDelegadoId)}
-                                    </p>
-                                  )}
+                                  {item.usuarioReemplazoDelegadoId &&
+                                    (nombreDelegado ? (
+                                      <p className="text-[11px] text-[#334155]">{nombreDelegado}</p>
+                                    ) : (
+                                      <p className="font-mono text-[11px] text-[#64748B]">
+                                        Referencia {truncarGuid(item.usuarioReemplazoDelegadoId)}
+                                      </p>
+                                    ))}
                                 </div>
                               ) : item.estadoSeguimiento === "REEMPLAZADO" ? (
                                 <span className="text-[#0F172A]">Evaluador de reemplazo activo</span>
