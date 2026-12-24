@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CheckCircle2, AlertTriangle } from "lucide-react";
+import { EYEBROW_EVALUACION_COMITE } from "@/components/evaluacion/etiquetas-dominio";
 import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import { publicarRubrica } from "@/lib/api/ms-pos/rubricas.service";
@@ -47,7 +48,7 @@ export function PublicarRubricaModal({
     <Modal
       open={open}
       onClose={onClose}
-      eyebrow="Confirmación de publicación · RF-07"
+      eyebrow={EYEBROW_EVALUACION_COMITE}
       title="Publicar Rúbrica de Evaluación"
       subtitle="Una vez publicada quedará lista para la etapa de evaluación y se bloqueará automáticamente al iniciar las calificaciones."
       maxWidthClass="max-w-lg"

@@ -22,8 +22,25 @@ import { AgregarMiembroModal } from "@/components/comites/agregar-miembro-modal"
 import { AsignarEvaluadoresPanel } from "@/components/comites/asignar-evaluadores-panel";
 import { CrearComiteModal } from "@/components/comites/crear-comite-modal";
 import { ExcepcionEvaluadorUnicoPanel } from "@/components/comites/excepcion-evaluador-unico-panel";
+import {
+  etiquetaTipoMiembro,
+  EYEBROW_EVALUACION_COMITE,
+} from "@/components/evaluacion/etiquetas-dominio";
 import { EvaluacionSubnav } from "@/components/evaluacion/evaluacion-subnav";
+import {
+  eliminarComiteDeHistorial,
+  guardarComiteEnHistorial,
+  leerHistorialComites,
+  type EntradaHistorialLocal,
+} from "@/components/evaluacion/historial-local";
+import { SelectorConvocatoria } from "@/components/evaluacion/selector-convocatoria";
+import { SelectorPrograma } from "@/components/evaluacion/selector-programa";
+import {
+  registrarNombreEnDirectorioMemoria,
+  useDirectorioUsuarios,
+} from "@/components/evaluacion/use-directorio-usuarios";
 import { Badge } from "@/components/ui/badge";
+import { ComboboxBuscable, type OpcionCombobox } from "@/components/ui/combobox-buscable";
 import { EmptyState } from "@/components/ui/empty-state";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { Modal } from "@/components/ui/modal";
@@ -67,30 +84,32 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
   const { data: session } = useSession();
   const permissions = session?.user?.permissions ?? [];
   const usuarioActualId = session?.user?.id;
+  const usuarioActualNombre = session?.user?.name;
   const puedeGestionarComites = tienePermiso(permissions, PERMISO_GESTIONAR_COMITES);
   const puedeAutorizarExcepcion = tienePermiso(permissions, PERMISO_AUTORIZAR_EXCEPCION);
   const puedeConsultarExcepcion = tieneAlgunPermiso(permissions, PERMISOS_CONSULTA_EXCEPCION);
   const puedeAccederRubricas = tieneAlgunPermiso(permissions, PERMISOS_ACCESO_RUBRICAS);
 
+  const { obtenerNombrePorSubjectId } = useDirectorioUsuarios({ habilitado: false });
+
   const [programas, setProgramas] = useState<ProgramaAuxiliarOption[]>([]);
   const [convocatorias, setConvocatorias] = useState<ConvocatoriaAuxiliarOption[]>([]);
 
-  const [modoConsulta, setModoConsulta] = useState<"programaConvocatoria" | "id">(
-    initialComiteId ? "id" : "programaConvocatoria",
+  const [modoConsulta, setModoConsulta] = useState<"programaConvocatoria" | "referencia">(
+    initialComiteId ? "referencia" : "programaConvocatoria",
   );
   const [programaConsultaId, setProgramaConsultaId] = useState("");
   const [convocatoriaConsultaId, setConvocatoriaConsultaId] = useState("");
-  const [modoManualPrograma, setModoManualPrograma] = useState(false);
-  const [modoManualConvocatoria, setModoManualConvocatoria] = useState(false);
   const [comiteIdInput, setComiteIdInput] = useState(initialComiteId ?? "");
 
   const [comite, setComite] = useState<ComiteEvaluadorDto | null>(null);
   const [carga, setCarga] = useState<CargaEvaluadorDto[]>([]);
-  const [historialComites, setHistorialComites] = useState<ComiteEvaluadorDto[]>([]);
+  const [historialLocal, setHistorialLocal] = useState<EntradaHistorialLocal[]>([]);
   const [cargandoComite, setCargandoComite] = useState(false);
   const [cargandoCarga, setCargandoCarga] = useState(false);
   const [errorCarga, setErrorCarga] = useState<unknown>(null);
   const [errorBusqueda, setErrorBusqueda] = useState<string | null>(null);
+  const [avisoHistorial, setAvisoHistorial] = useState<string | null>(null);
   const [errorApi, setErrorApi] = useState<unknown>(null);
   const [comiteNoEncontradoEnContexto, setComiteNoEncontradoEnContexto] = useState(false);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
@@ -102,11 +121,20 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
   const [desvinculando, setDesvinculando] = useState(false);
   const [errorDesvincular, setErrorDesvincular] = useState<unknown>(null);
 
-  const [postulacionCompartidaId, setPostulacionCompartidaId] = useState<string | undefined>(
-    undefined,
-  );
+  const [postulacionCompartida, setPostulacionCompartida] = useState<{
+    id: string;
+    codigo?: string;
+  } | null>(null);
   const [excepcionRecienAutorizada, setExcepcionRecienAutorizada] =
     useState<ExcepcionEvaluadorUnicoDto | null>(null);
+
+  useEffect(() => {
+    registrarNombreEnDirectorioMemoria(usuarioActualId, usuarioActualNombre);
+  }, [usuarioActualId, usuarioActualNombre]);
+
+  useEffect(() => {
+    setHistorialLocal(leerHistorialComites());
+  }, []);
 
   const programasPorId = useMemo(
     () => new Map(programas.map((p) => [p.id, p])),
@@ -116,17 +144,51 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
     () => new Map(convocatorias.map((c) => [c.id, c])),
     [convocatorias],
   );
-  const convocatoriasFiltradasConsulta = useMemo(() => {
-    if (!programaConsultaId.trim()) return convocatorias;
-    return convocatorias.filter((c) => c.programaBecaId === programaConsultaId.trim());
-  }, [convocatorias, programaConsultaId]);
+  const historialPorId = useMemo(
+    () => new Map(historialLocal.map((item) => [item.id.toLowerCase(), item])),
+    [historialLocal],
+  );
 
-  const registrarComiteEnHistorial = useCallback((item: ComiteEvaluadorDto) => {
-    setHistorialComites((prev) => {
-      const restantes = prev.filter((c) => c.id !== item.id);
-      return [item, ...restantes].slice(0, 10);
+  const resolverEtiquetaPersona = useCallback(
+    (subjectId: string): { texto: string; esNombre: boolean } => {
+      const nombre = obtenerNombrePorSubjectId(subjectId);
+      if (nombre) {
+        return { texto: nombre, esNombre: true };
+      }
+      return { texto: `Referencia ${truncarGuid(subjectId)}`, esNombre: false };
+    },
+    [obtenerNombrePorSubjectId],
+  );
+
+  const registrarComiteEnHistorial = useCallback(
+    (item: ComiteEvaluadorDto) => {
+      const prog = programasPorId.get(item.programaBecaId);
+      const conv = convocatoriasPorId.get(item.convocatoriaId);
+      const actualizado = guardarComiteEnHistorial({
+        id: item.id,
+        nombre: item.nombre,
+        programaNombre: prog ? `${prog.codigo} — ${prog.nombre}` : "",
+        convocatoriaNombre: conv ? `${conv.codigo} — ${conv.nombre}` : "",
+      });
+      setHistorialLocal(actualizado);
+    },
+    [programasPorId, convocatoriasPorId],
+  );
+
+  useEffect(() => {
+    if (!comite) return;
+    const prog = programasPorId.get(comite.programaBecaId);
+    const conv = convocatoriasPorId.get(comite.convocatoriaId);
+    if (!prog && !conv) return;
+
+    const actualizado = guardarComiteEnHistorial({
+      id: comite.id,
+      nombre: comite.nombre,
+      programaNombre: prog ? `${prog.codigo} — ${prog.nombre}` : "",
+      convocatoriaNombre: conv ? `${conv.codigo} — ${conv.nombre}` : "",
     });
-  }, []);
+    setHistorialLocal(actualizado);
+  }, [comite, programasPorId, convocatoriasPorId]);
 
   const cargarCargaComite = useCallback(async (comiteId: string) => {
     setCargandoCarga(true);
@@ -149,6 +211,7 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
       setProgramaConsultaId(data.programaBecaId);
       setConvocatoriaConsultaId(data.convocatoriaId);
       setComiteNoEncontradoEnContexto(false);
+      setAvisoHistorial(null);
       registrarComiteEnHistorial(data);
       await cargarCargaComite(data.id);
     },
@@ -156,15 +219,16 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
   );
 
   const buscarComitePorId = useCallback(
-    async (id: string) => {
+    async (id: string, desdeHistorial = false) => {
       const limpio = id.trim();
       if (!esGuidValido(limpio)) {
-        setErrorBusqueda("Ingresa un UUID válido de Comité Evaluador.");
+        setErrorBusqueda("Ingresa una referencia válida de Comité Evaluador.");
         return;
       }
 
       setCargandoComite(true);
       setErrorBusqueda(null);
+      setAvisoHistorial(null);
       setErrorApi(null);
       setComiteNoEncontradoEnContexto(false);
       setMensajeExito(null);
@@ -173,12 +237,22 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
         const data = await obtenerComiteEvaluadorPorId(limpio);
         await aplicarComiteCargado(data);
       } catch (err) {
+        if (err instanceof ApiProblemError && err.status === 404) {
+          const estabaEnHistorial =
+            desdeHistorial || historialPorId.has(limpio.toLowerCase());
+          if (estabaEnHistorial) {
+            setHistorialLocal(eliminarComiteDeHistorial(limpio));
+            setAvisoHistorial(
+              "El comité seleccionado ya no está disponible y fue retirado de tu historial local.",
+            );
+          }
+        }
         setErrorApi(err);
       } finally {
         setCargandoComite(false);
       }
     },
-    [aplicarComiteCargado],
+    [aplicarComiteCargado, historialPorId],
   );
 
   const buscarComitePorProgramaYConvocatoria = useCallback(
@@ -187,16 +261,25 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
       const convTrim = convId.trim();
 
       if (!esGuidValido(progTrim)) {
-        setErrorBusqueda("Selecciona o ingresa un UUID válido para el Programa de Beca.");
+        setErrorBusqueda(
+          programas.length > 0
+            ? "Selecciona un Programa de Beca de la lista."
+            : "Ingresa una referencia válida para el Programa de Beca.",
+        );
         return;
       }
       if (!esGuidValido(convTrim)) {
-        setErrorBusqueda("Selecciona o ingresa un UUID válido para la Convocatoria.");
+        setErrorBusqueda(
+          convocatorias.length > 0
+            ? "Selecciona una Convocatoria de la lista."
+            : "Ingresa una referencia válida para la Convocatoria.",
+        );
         return;
       }
 
       setCargandoComite(true);
       setErrorBusqueda(null);
+      setAvisoHistorial(null);
       setErrorApi(null);
       setComiteNoEncontradoEnContexto(false);
       setMensajeExito(null);
@@ -217,7 +300,7 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
         setCargandoComite(false);
       }
     },
-    [aplicarComiteCargado],
+    [aplicarComiteCargado, programas.length, convocatorias.length],
   );
 
   useEffect(() => {
@@ -228,8 +311,6 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
         if (cancelado) return;
         setProgramas(progs);
         setConvocatorias(convs);
-        if (progs.length === 0) setModoManualPrograma(true);
-        if (convs.length === 0) setModoManualConvocatoria(true);
       },
     );
     return () => {
@@ -245,7 +326,7 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
 
   function manejarSubmitConsulta(event: FormEvent) {
     event.preventDefault();
-    if (modoConsulta === "id") {
+    if (modoConsulta === "referencia") {
       void buscarComitePorId(comiteIdInput);
     } else {
       void buscarComitePorProgramaYConvocatoria(programaConsultaId, convocatoriaConsultaId);
@@ -258,10 +339,9 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
     setErrorDesvincular(null);
     try {
       const actualizado = await desvincularMiembroComite(comite.id, miembroDesvincular.id);
+      const etiquetaPersona = resolverEtiquetaPersona(miembroDesvincular.usuarioEvaluadorId).texto;
       await aplicarComiteCargado(actualizado);
-      setMensajeExito(
-        `Miembro ${truncarGuid(miembroDesvincular.usuarioEvaluadorId)} desvinculado del comité.`,
-      );
+      setMensajeExito(`Miembro ${etiquetaPersona} desvinculado del comité.`);
       setMiembroDesvincular(null);
     } catch (err) {
       setErrorDesvincular(err);
@@ -277,6 +357,21 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
       setTimeout(() => setCopiadoKey((actual) => (actual === clave ? null : actual)), 1600);
     }
   }
+
+  const opcionesHistorialComites = useMemo<OpcionCombobox<EntradaHistorialLocal>[]>(
+    () =>
+      historialLocal.map((item) => {
+        const contexto = [item.programaNombre, item.convocatoriaNombre].filter(Boolean).join(" · ");
+        return {
+          valor: item.id,
+          etiqueta: item.nombre,
+          detalle: contexto || `Referencia ${truncarGuid(item.id)}`,
+          textoBusqueda: `${item.nombre} ${item.programaNombre} ${item.convocatoriaNombre} ${item.id}`,
+          meta: item,
+        };
+      }),
+    [historialLocal],
+  );
 
   const miembrosActivos = useMemo(
     () => (comite ? comite.miembros.filter((m) => m.activo) : []),
@@ -305,19 +400,21 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
 
   const programaActual = comite ? programasPorId.get(comite.programaBecaId) : undefined;
   const convocatoriaActual = comite ? convocatoriasPorId.get(comite.convocatoriaId) : undefined;
+  const historialActual = comite ? historialPorId.get(comite.id.toLowerCase()) : undefined;
+  const jefaturaResuelta = comite ? resolverEtiquetaPersona(comite.jefaturaUsuarioId) : null;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <span className="text-[11px] font-bold uppercase tracking-wider text-[#EA580C]">
-            Evaluación y Comité · RF-06
+            {EYEBROW_EVALUACION_COMITE}
           </span>
           <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
             Comités Evaluadores y Asignaciones
           </h1>
           <p className="mt-1 text-sm text-[#475569]">
-            Conforma comités evaluadores con su Jefatura, gestiona miembros internos/externos,
+            Conforma comités evaluadores con su Jefatura, gestiona miembros internos y externos,
             supervisa la carga abierta y asigna postulaciones en evaluación.
           </p>
         </div>
@@ -366,9 +463,8 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
         <div className="flex items-center gap-2.5 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] px-4 py-3 text-xs text-[#9A3412]">
           <ShieldAlert className="h-4 w-4 shrink-0 text-[#EA580C]" />
           <span>
-            El panel de <strong>Excepción de Evaluador Único (HU 6.3)</strong> está habilitado de
-            forma independiente para consultar y autorizar excepciones por identificador de
-            postulación.
+            El panel de <strong>Excepción de Evaluador Único</strong> está habilitado de forma
+            independiente para consultar y autorizar excepciones por código de postulación.
           </span>
         </div>
       )}
@@ -389,7 +485,7 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
         </div>
       )}
 
-      {/* Bloque de gestión de comités y asignaciones (HU 6.1 y HU 6.2) */}
+      {/* Bloque de gestión de comités y asignaciones */}
       <PermissionGate permission={PERMISO_GESTIONAR_COMITES}>
         <div className="space-y-6">
           {/* Consulta de Comité Evaluador */}
@@ -401,7 +497,10 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
               <div className="inline-flex rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5 text-xs">
                 <button
                   type="button"
-                  onClick={() => setModoConsulta("programaConvocatoria")}
+                  onClick={() => {
+                    setModoConsulta("programaConvocatoria");
+                    setErrorBusqueda(null);
+                  }}
                   className={`rounded-md px-3 py-1 font-semibold transition-colors ${
                     modoConsulta === "programaConvocatoria"
                       ? "bg-white text-[#EA580C] shadow-2xs"
@@ -412,136 +511,72 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setModoConsulta("id")}
+                  onClick={() => {
+                    setModoConsulta("referencia");
+                    setErrorBusqueda(null);
+                  }}
                   className={`rounded-md px-3 py-1 font-semibold transition-colors ${
-                    modoConsulta === "id"
+                    modoConsulta === "referencia"
                       ? "bg-white text-[#EA580C] shadow-2xs"
                       : "text-[#475569] hover:text-[#0F172A]"
                   }`}
                 >
-                  Por ID de Comité
+                  Por referencia de comité
                 </button>
               </div>
             </div>
 
             <form onSubmit={manejarSubmitConsulta} className="mt-4 space-y-3">
               {modoConsulta === "programaConvocatoria" ? (
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                  <div>
-                    <div className="mb-1 flex items-center justify-between">
-                      <label
-                        htmlFor="comite-consulta-programa"
-                        className="text-xs font-semibold text-[#0F172A]"
-                      >
-                        Programa de Beca
-                      </label>
-                      {programas.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setModoManualPrograma((prev) => !prev)}
-                          className="text-[11px] font-medium text-[#EA580C] hover:underline"
-                        >
-                          {modoManualPrograma ? "Usar selector" : "UUID manual"}
-                        </button>
-                      )}
-                    </div>
-                    {!modoManualPrograma && programas.length > 0 ? (
-                      <select
-                        id="comite-consulta-programa"
-                        value={programaConsultaId}
-                        onChange={(e) => {
-                          setProgramaConsultaId(e.target.value);
-                          if (!modoManualConvocatoria) setConvocatoriaConsultaId("");
-                        }}
-                        className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none"
-                      >
-                        <option value="">Selecciona un Programa de Beca...</option>
-                        {programas.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.codigo} — {p.nombre}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        id="comite-consulta-programa"
-                        type="text"
-                        value={programaConsultaId}
-                        onChange={(e) => setProgramaConsultaId(e.target.value)}
-                        placeholder="UUID del Programa de Beca"
-                        className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 font-mono text-xs text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none"
-                      />
-                    )}
-                  </div>
+                <div className="grid grid-cols-1 items-end gap-3 md:grid-cols-2">
+                  <SelectorPrograma
+                    id="comite-consulta-programa"
+                    programas={programas}
+                    valorId={programaConsultaId}
+                    deshabilitado={cargandoComite}
+                    onCambiar={(nuevoId) => {
+                      setProgramaConsultaId(nuevoId);
+                      setErrorBusqueda(null);
+                      if (nuevoId !== programaConsultaId) {
+                        setConvocatoriaConsultaId("");
+                      }
+                    }}
+                  />
 
-                  <div>
-                    <div className="mb-1 flex items-center justify-between">
-                      <label
-                        htmlFor="comite-consulta-convocatoria"
-                        className="text-xs font-semibold text-[#0F172A]"
-                      >
-                        Convocatoria
-                      </label>
-                      {convocatorias.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setModoManualConvocatoria((prev) => !prev)}
-                          className="text-[11px] font-medium text-[#EA580C] hover:underline"
-                        >
-                          {modoManualConvocatoria ? "Usar selector" : "UUID manual"}
-                        </button>
-                      )}
-                    </div>
-                    {!modoManualConvocatoria && convocatoriasFiltradasConsulta.length > 0 ? (
-                      <select
-                        id="comite-consulta-convocatoria"
-                        value={convocatoriaConsultaId}
-                        onChange={(e) => {
-                          const idElegido = e.target.value;
-                          setConvocatoriaConsultaId(idElegido);
-                          const conv = convocatoriasFiltradasConsulta.find(
-                            (c) => c.id === idElegido,
-                          );
-                          if (conv && !programaConsultaId) {
-                            setProgramaConsultaId(conv.programaBecaId);
-                          }
-                        }}
-                        className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none"
-                      >
-                        <option value="">Selecciona una Convocatoria...</option>
-                        {convocatoriasFiltradasConsulta.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.codigo} — {c.nombre} ({c.estado})
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        id="comite-consulta-convocatoria"
-                        type="text"
-                        value={convocatoriaConsultaId}
-                        onChange={(e) => setConvocatoriaConsultaId(e.target.value)}
-                        placeholder="UUID de la Convocatoria"
-                        className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 font-mono text-xs text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none"
-                      />
-                    )}
-                  </div>
+                  <SelectorConvocatoria
+                    id="comite-consulta-convocatoria"
+                    convocatorias={convocatorias}
+                    programaBecaId={programaConsultaId}
+                    valorId={convocatoriaConsultaId}
+                    deshabilitado={cargandoComite}
+                    onCambiar={(nuevoId, conv) => {
+                      setConvocatoriaConsultaId(nuevoId);
+                      setErrorBusqueda(null);
+                      if (conv && !programaConsultaId) {
+                        setProgramaConsultaId(conv.programaBecaId);
+                      }
+                    }}
+                  />
                 </div>
               ) : (
                 <div>
                   <label
-                    htmlFor="comite-consulta-id"
-                    className="mb-1 block text-xs font-semibold text-[#0F172A]"
+                    htmlFor="comite-consulta-referencia"
+                    className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
                   >
-                    Identificador del Comité Evaluador (UUID)
+                    Referencia del Comité Evaluador
                   </label>
                   <input
-                    id="comite-consulta-id"
+                    id="comite-consulta-referencia"
                     type="text"
+                    disabled={cargandoComite}
                     value={comiteIdInput}
-                    onChange={(e) => setComiteIdInput(e.target.value)}
-                    placeholder="Pega el UUID del comité evaluador"
-                    className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 font-mono text-xs text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                    onChange={(e) => {
+                      setComiteIdInput(e.target.value);
+                      setErrorBusqueda(null);
+                    }}
+                    placeholder="Ingresa la referencia del Comité Evaluador"
+                    className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 font-mono text-xs text-[#0F172A] placeholder:font-sans placeholder:text-[#94A3B8] focus:border-[#F97316] focus:bg-white focus:outline-none disabled:opacity-60"
                   />
                 </div>
               )}
@@ -572,32 +607,59 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
               {errorBusqueda && (
                 <p className="text-xs font-medium text-[#D97706]">{errorBusqueda}</p>
               )}
+
+              {avisoHistorial && (
+                <p className="text-xs font-medium text-[#1E40AF]">{avisoHistorial}</p>
+              )}
             </form>
 
-            {historialComites.length > 0 && (
-              <div className="mt-4 border-t border-[#F1F5F9] pt-3">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569]">
-                  <History className="h-3.5 w-3.5 text-[#F97316]" />
-                  Comités recientes en esta sesión
-                </span>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {historialComites.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => void buscarComitePorId(item.id)}
-                      className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition-colors ${
-                        comite?.id === item.id
-                          ? "border-[#FED7AA] bg-[#FFF7ED] font-semibold text-[#9A3412]"
-                          : "border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:bg-white"
-                      }`}
-                    >
-                      <span className="max-w-[180px] truncate">{item.nombre}</span>
-                      <Badge variant={item.activo ? "success" : "neutral"}>
-                        {item.miembros.filter((m) => m.activo).length} activos
-                      </Badge>
-                    </button>
-                  ))}
+            {historialLocal.length > 0 && (
+              <div className="mt-4 space-y-3 border-t border-[#F1F5F9] pt-4">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569]">
+                    <History className="h-3.5 w-3.5 text-[#F97316]" />
+                    Comités recientes en este navegador ({historialLocal.length})
+                  </span>
+
+                  <ComboboxBuscable
+                    opciones={opcionesHistorialComites}
+                    valor={comite?.id ?? ""}
+                    onSeleccionar={(nuevoId) => {
+                      if (nuevoId) {
+                        void buscarComitePorId(nuevoId, true);
+                      }
+                    }}
+                    placeholder="Buscar comité reciente por nombre, programa o convocatoria..."
+                    ariaLabel="Buscar comité reciente por nombre, programa o convocatoria"
+                    textoSinResultados="Sin comités coincidentes en el historial local"
+                    tamano="sm"
+                    className="w-full sm:w-96"
+                  />
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {historialLocal.map((item) => {
+                    const contexto = [item.programaNombre, item.convocatoriaNombre]
+                      .filter(Boolean)
+                      .join(" · ");
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => void buscarComitePorId(item.id, true)}
+                        className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-left text-xs transition-colors ${
+                          comite?.id === item.id
+                            ? "border-[#FED7AA] bg-[#FFF7ED] text-[#9A3412]"
+                            : "border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:bg-white"
+                        }`}
+                      >
+                        <span className="max-w-[180px] truncate font-semibold">{item.nombre}</span>
+                        <span className="max-w-[220px] truncate text-[11px] text-[#64748B]">
+                          {contexto || `Referencia ${truncarGuid(item.id)}`}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -639,7 +701,7 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
             <EmptyState
               icon={<Users className="h-6 w-6 text-[#F97316]" />}
               title="Ningún Comité Evaluador cargado"
-              description="Consulta un comité existente por Programa y Convocatoria (o por su UUID) o conforma un nuevo Comité Evaluador."
+              description="Consulta un comité existente por Programa de Beca y Convocatoria (o por su referencia) o conforma un nuevo Comité Evaluador."
               action={
                 <button
                   type="button"
@@ -670,7 +732,7 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
                     </div>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#475569]">
                       <span className="inline-flex items-center gap-1.5">
-                        <strong className="text-[#0F172A]">ID Comité:</strong>
+                        <strong className="text-[#0F172A]">Referencia:</strong>
                         <code className="rounded bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[11px]">
                           {truncarGuid(comite.id)}
                         </code>
@@ -678,7 +740,8 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
                           type="button"
                           onClick={() => copiar("comite", comite.id)}
                           className="text-[#64748B] hover:text-[#EA580C]"
-                          title="Copiar UUID completo del comité"
+                          title="Copiar referencia completa del comité"
+                          aria-label="Copiar referencia completa del comité"
                         >
                           {copiadoKey === "comite" ? (
                             <Check className="h-3.5 w-3.5 text-[#10B981]" />
@@ -691,13 +754,15 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
                         <strong className="text-[#0F172A]">Programa de Beca:</strong>{" "}
                         {programaActual
                           ? `${programaActual.codigo} — ${programaActual.nombre}`
-                          : truncarGuid(comite.programaBecaId)}
+                          : historialActual?.programaNombre ||
+                            `Referencia ${truncarGuid(comite.programaBecaId)}`}
                       </span>
                       <span>
                         <strong className="text-[#0F172A]">Convocatoria:</strong>{" "}
                         {convocatoriaActual
                           ? `${convocatoriaActual.codigo} — ${convocatoriaActual.nombre}`
-                          : truncarGuid(comite.convocatoriaId)}
+                          : historialActual?.convocatoriaNombre ||
+                            `Referencia ${truncarGuid(comite.convocatoriaId)}`}
                       </span>
                     </div>
                   </div>
@@ -757,7 +822,16 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
                   accentColor="slate"
                   footer={
                     <span className="text-[#64748B]">
-                      Jefatura: <code className="font-mono">{truncarGuid(comite.jefaturaUsuarioId)}</code>
+                      Jefatura:{" "}
+                      <span
+                        className={
+                          jefaturaResuelta?.esNombre
+                            ? "font-semibold text-[#0F172A]"
+                            : "font-mono"
+                        }
+                      >
+                        {jefaturaResuelta?.texto}
+                      </span>
                     </span>
                   }
                 />
@@ -765,7 +839,7 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
 
               {/* Miembros + Carga en cuadrícula */}
               <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-                {/* Tabla de Miembros (HU 6.1) */}
+                {/* Tabla de Miembros */}
                 <section className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-xs xl:col-span-7">
                   <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
                     <div>
@@ -773,7 +847,7 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
                         Miembros del Comité ({comite.miembros.length})
                       </h3>
                       <p className="text-xs text-[#64748B]">
-                        Jefatura y evaluadores internos/externos vinculados a esta convocatoria.
+                        Jefatura y evaluadores internos y externos vinculados a esta convocatoria.
                       </p>
                     </div>
                   </div>
@@ -782,7 +856,7 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
                     <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-xs">
                       <thead className="bg-[#F8FAFC] text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
                         <tr>
-                          <th className="px-4 py-3">Usuario (UUID)</th>
+                          <th className="px-4 py-3">Miembro</th>
                           <th className="px-4 py-3">Rol / Tipo</th>
                           <th className="px-4 py-3">Estado</th>
                           <th className="px-4 py-3">Vigencia</th>
@@ -792,11 +866,18 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
                       <tbody className="divide-y divide-[#F1F5F9]">
                         {comite.miembros.map((miembro) => {
                           const esJefatura = miembro.rol === "JEFATURA";
+                          const persona = resolverEtiquetaPersona(miembro.usuarioEvaluadorId);
                           return (
                             <tr key={miembro.id} className="hover:bg-[#F8FAFC]/70">
-                              <td className="px-4 py-3 font-mono text-[#0F172A]">
+                              <td className="px-4 py-3 text-[#0F172A]">
                                 <span className="inline-flex items-center gap-1.5">
-                                  {truncarGuid(miembro.usuarioEvaluadorId)}
+                                  <span
+                                    className={
+                                      persona.esNombre ? "font-semibold" : "font-mono text-xs"
+                                    }
+                                  >
+                                    {persona.texto}
+                                  </span>
                                   {usuarioActualId === miembro.usuarioEvaluadorId && (
                                     <Badge variant="primary">Tú</Badge>
                                   )}
@@ -804,7 +885,8 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
                                     type="button"
                                     onClick={() => copiar(miembro.id, miembro.usuarioEvaluadorId)}
                                     className="text-[#94A3B8] hover:text-[#EA580C]"
-                                    title="Copiar UUID completo"
+                                    title="Copiar referencia completa"
+                                    aria-label="Copiar referencia completa"
                                   >
                                     {copiadoKey === miembro.id ? (
                                       <Check className="h-3.5 w-3.5 text-[#10B981]" />
@@ -820,7 +902,7 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
                                     {esJefatura ? "Jefatura" : "Evaluador"}
                                   </Badge>
                                   <Badge variant={miembro.tipo === "INTERNO" ? "info" : "primary"}>
-                                    {miembro.tipo === "INTERNO" ? "Interno" : "Externo"}
+                                    {etiquetaTipoMiembro(miembro.tipo)}
                                   </Badge>
                                 </div>
                               </td>
@@ -866,7 +948,7 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
                   </div>
                 </section>
 
-                {/* Tabla de Carga de Evaluadores (HU 6.2) */}
+                {/* Tabla de Carga de Evaluadores */}
                 <section className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-xs xl:col-span-5">
                   <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
                     <div>
@@ -914,16 +996,22 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
                           100,
                           Math.round((item.asignacionesAbiertas / cargaMaxima) * 100),
                         );
+                        const persona = resolverEtiquetaPersona(item.usuarioEvaluadorId);
                         return (
                           <div key={item.miembroComiteId} className="px-5 py-3">
                             <div className="flex items-center justify-between gap-2 text-xs">
                               <div className="min-w-0">
-                                <p className="truncate font-mono font-semibold text-[#0F172A]">
-                                  {truncarGuid(item.usuarioEvaluadorId)}
+                                <p
+                                  className={`truncate font-semibold text-[#0F172A] ${
+                                    persona.esNombre ? "" : "font-mono"
+                                  }`}
+                                >
+                                  {persona.texto}
+                                  {usuarioActualId === item.usuarioEvaluadorId && " (Tú)"}
                                 </p>
                                 <p className="text-[11px] text-[#64748B]">
                                   {item.rol === "JEFATURA" ? "Jefatura" : "Evaluador"} ·{" "}
-                                  {item.tipo === "INTERNO" ? "Interno" : "Externo"}
+                                  {etiquetaTipoMiembro(item.tipo)}
                                 </p>
                               </div>
                               <Badge variant={item.asignacionesAbiertas > 5 ? "warning" : "info"}>
@@ -946,13 +1034,15 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
                 </section>
               </div>
 
-              {/* Panel de Asignación de Evaluadores (HU 6.2) */}
+              {/* Panel de Asignación de Evaluadores */}
               <AsignarEvaluadoresPanel
                 comite={comite}
                 carga={carga}
                 usuarioActualId={usuarioActualId}
                 excepcionRecienAutorizada={excepcionRecienAutorizada}
-                onPostulacionSeleccionada={(id) => setPostulacionCompartidaId(id)}
+                onPostulacionSeleccionada={(id, codigo) =>
+                  setPostulacionCompartida({ id, codigo })
+                }
                 onAsignacionExitosa={() => void cargarCargaComite(comite.id)}
               />
             </div>
@@ -960,10 +1050,12 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
         </div>
       </PermissionGate>
 
-      {/* Panel independiente de consulta y autorización de Excepción de Evaluador Único (HU 6.3) */}
+      {/* Panel independiente de consulta y autorización de Excepción de Evaluador Único */}
       <PermissionGate anyOf={PERMISOS_CONSULTA_EXCEPCION}>
         <ExcepcionEvaluadorUnicoPanel
-          postulacionIdSugerida={postulacionCompartidaId}
+          postulacionIdSugerida={postulacionCompartida?.id}
+          codigoPostulacionSugerido={postulacionCompartida?.codigo}
+          convocatoriaId={comite?.convocatoriaId}
           onAuthorized={(exc) => setExcepcionRecienAutorizada(exc)}
         />
       </PermissionGate>
@@ -975,6 +1067,7 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
         programas={programas}
         convocatorias={convocatorias}
         usuarioActualId={usuarioActualId}
+        usuarioActualNombre={usuarioActualNombre}
         initialProgramaBecaId={programaConsultaId}
         initialConvocatoriaId={convocatoriaConsultaId}
         onCreated={(creado) => {
@@ -990,6 +1083,7 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
           comiteId={comite.id}
           nombreComite={comite.nombre}
           usuarioActualId={usuarioActualId}
+          usuarioActualNombre={usuarioActualNombre}
           onAdded={(actualizado) => {
             void aplicarComiteCargado(actualizado);
             setMensajeExito("Nuevo miembro incorporado al Comité Evaluador.");
@@ -1001,7 +1095,7 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
       <Modal
         open={miembroDesvincular !== null}
         onClose={() => setMiembroDesvincular(null)}
-        eyebrow="Confirmar desvinculación · RF-06"
+        eyebrow={EYEBROW_EVALUACION_COMITE}
         title="Desvincular Miembro del Comité"
         subtitle="El miembro pasará a estado inactivo y conservará su fecha de desvinculación para auditoría."
         maxWidthClass="max-w-md"
@@ -1031,11 +1125,11 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
           <ProblemAlert error={errorDesvincular} onDismiss={() => setErrorDesvincular(null)} />
           {miembroDesvincular && (
             <p className="text-sm text-[#334155]">
-              ¿Deseas desvincular al evaluador{" "}
-              <code className="rounded bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-xs text-[#0F172A]">
-                {miembroDesvincular.usuarioEvaluadorId}
-              </code>{" "}
-              ({miembroDesvincular.tipo === "INTERNO" ? "Evaluador Interno" : "Evaluador Externo"}) del comité?
+              ¿Deseas desvincular a{" "}
+              <strong className="text-[#0F172A]">
+                {resolverEtiquetaPersona(miembroDesvincular.usuarioEvaluadorId).texto}
+              </strong>{" "}
+              ({etiquetaTipoMiembro(miembroDesvincular.tipo)}) del comité?
             </p>
           )}
         </div>

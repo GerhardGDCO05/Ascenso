@@ -6,15 +6,19 @@ import {
   LONGITUD_MAXIMA_MOTIVO_CONFLICTO,
   LONGITUD_MINIMA_MOTIVO_CONFLICTO,
   humanizarErrorConflictoInteres,
-  validarIdentificadorEntidad,
   validarMotivoConflicto,
 } from "@/components/conflictos-interes/conflictos-utils";
-import type { HistorialSupervisionItem } from "@/components/evaluaciones/evaluaciones-utils";
+import { EYEBROW_EVALUACION_COMITE } from "@/components/evaluacion/etiquetas-dominio";
+import { SelectorPostulacion } from "@/components/evaluacion/selector-postulacion";
+import {
+  guardarPostulacionEnHistorialSupervision,
+  type HistorialSupervisionItem,
+} from "@/components/evaluaciones/evaluaciones-utils";
 import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import { registrarConflictoInteres } from "@/lib/api/ms-pos/conflictos-interes.service";
 import type { ConflictoInteresDto, RolConflicto } from "@/lib/api/ms-pos/types";
-import { formatearFechaHora, truncarGuid } from "@/lib/api/ms-prg/formatters";
+import { esGuidValido, formatearFechaHora, truncarGuid } from "@/lib/api/ms-prg/formatters";
 
 export interface DeclararConflictoModalProps {
   open: boolean;
@@ -38,6 +42,9 @@ export function DeclararConflictoModal({
   onDeclarado,
 }: DeclararConflictoModalProps) {
   const [postulacionId, setPostulacionId] = useState(postulacionIdInicial);
+  const [codigoPostulacionElegida, setCodigoPostulacionElegida] = useState<string | undefined>(
+    undefined,
+  );
   const [motivoJustificado, setMotivoJustificado] = useState("");
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
   const [errorApi, setErrorApi] = useState<unknown>(null);
@@ -56,6 +63,7 @@ export function DeclararConflictoModal({
     estabaAbiertoRef.current = true;
 
     setPostulacionId(postulacionIdInicial.trim());
+    setCodigoPostulacionElegida(undefined);
     setMotivoJustificado("");
     setErrorValidacion(null);
     setErrorApi(null);
@@ -74,12 +82,12 @@ export function DeclararConflictoModal({
     setErrorApi(null);
 
     const postulacionLimpia = postulacionId.trim();
-    const errorPostulacion = validarIdentificadorEntidad(
-      postulacionLimpia,
-      "identificador de postulación",
-    );
-    if (errorPostulacion) {
-      setErrorValidacion(errorPostulacion);
+    if (!postulacionLimpia) {
+      setErrorValidacion("Elige la postulación sobre la que declaras el conflicto.");
+      return;
+    }
+    if (!esGuidValido(postulacionLimpia)) {
+      setErrorValidacion("La referencia de la postulación ingresada no tiene un formato válido.");
       return;
     }
 
@@ -95,6 +103,9 @@ export function DeclararConflictoModal({
         motivoJustificado: motivoJustificado.trim(),
         rolDeclarante,
       });
+      if (!postulacionBloqueada) {
+        guardarPostulacionEnHistorialSupervision(postulacionLimpia, codigoPostulacionElegida);
+      }
       onDeclarado(registrado);
       onClose();
     } catch (err) {
@@ -112,7 +123,7 @@ export function DeclararConflictoModal({
           onClose();
         }
       }}
-      eyebrow="Evaluación y Comité"
+      eyebrow={EYEBROW_EVALUACION_COMITE}
       title="Declarar Conflicto de Interés"
       subtitle={
         esEvaluador
@@ -185,7 +196,7 @@ export function DeclararConflictoModal({
         {postulacionBloqueada ? (
           <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[#64748B]">Identificador de postulación</span>
+              <span className="text-[#64748B]">Referencia de la postulación</span>
               <code className="rounded bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0F172A]">
                 {truncarGuid(postulacionId)}
               </code>
@@ -199,26 +210,20 @@ export function DeclararConflictoModal({
           </div>
         ) : (
           <div className="space-y-2.5">
-            <div>
-              <label
-                htmlFor="conflicto-postulacion-id"
-                className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
-              >
-                Identificador de postulación <span className="text-[#EF4444]">*</span>
-              </label>
-              <input
-                id="conflicto-postulacion-id"
-                type="text"
-                disabled={enviando}
-                value={postulacionId}
-                onChange={(e) => {
-                  setPostulacionId(e.target.value);
-                  setErrorValidacion(null);
-                }}
-                placeholder="Ingresa o pega el identificador completo de la postulación"
-                className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 font-mono text-xs text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none disabled:opacity-60"
-              />
-            </div>
+            <SelectorPostulacion
+              id="conflicto-postulacion-id"
+              valorId={postulacionId}
+              obligatorio
+              deshabilitado={enviando}
+              historialReciente={[]}
+              etiqueta="Postulación"
+              placeholder="Busca por código de postulación..."
+              onCambiar={(nuevoId, postulacion) => {
+                setPostulacionId(nuevoId);
+                setCodigoPostulacionElegida(postulacion?.codigoPostulacion);
+                setErrorValidacion(null);
+              }}
+            />
 
             {sugerenciasPostulacion.length > 0 && (
               <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
@@ -237,6 +242,7 @@ export function DeclararConflictoModal({
                         disabled={enviando}
                         onClick={() => {
                           setPostulacionId(item.postulacionId);
+                          setCodigoPostulacionElegida(item.codigoPostulacion);
                           setErrorValidacion(null);
                         }}
                         className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] transition-colors ${
@@ -245,7 +251,9 @@ export function DeclararConflictoModal({
                             : "border-[#E2E8F0] bg-white text-[#334155] hover:border-[#CBD5E1]"
                         }`}
                       >
-                        <span className="font-mono">{truncarGuid(item.postulacionId)}</span>
+                        <span className="font-mono">
+                          {item.codigoPostulacion || `Referencia ${truncarGuid(item.postulacionId)}`}
+                        </span>
                         <span className="text-[10px] text-[#94A3B8]">
                           {formatearFechaHora(item.consultadoEn)}
                         </span>
