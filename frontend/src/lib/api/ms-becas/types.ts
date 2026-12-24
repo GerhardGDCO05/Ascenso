@@ -672,6 +672,79 @@ export interface ConsultaHistorialQuery {
 
 export type PaginaHistorialBecasDto = PaginadoResponse<HistorialEventoDto>;
 
+// --------------------------- Historial longitudinal (MS-AUD: RF-18 / RF-28) ---------------------------
+
+/** Respuesta paginada real de MS-AUD (`PaginaResultado<T>`). */
+export interface PaginaResultadoAuditoriaDto<T> {
+  elementos: T[];
+  pagina: number;
+  tamanoPagina: number;
+  totalElementos: number;
+  totalPaginas: number;
+}
+
+/** Beca de una persona con su último estado conocido (`EstadoBecaDto`). */
+export interface EstadoBecaAuditoriaDto {
+  postulanteEstudianteId: string;
+  becaId: string;
+  cadenaBecaId: string;
+  programaBecaId: string;
+  periodoAcademicoId: string;
+  estadoActual: EstadoBeca | string;
+  fechaUltimoCambio: string;
+}
+
+/** Hecho cronológico en la línea de tiempo del historial (`HechoHistorialDto`). */
+export interface HechoHistorialAuditoriaDto {
+  fechaHecho: string;
+  tipoEntidad: TipoEntidadHistorial | string;
+  entidadReferenciaId: string;
+  becaId: string;
+  cadenaBecaId: string;
+  programaBecaId: string;
+  periodoAcademicoId: string;
+  estadoAnterior: string | null;
+  estadoNuevo: string;
+  motivoJustificado: string;
+  estadoTerminalIrreversible: boolean;
+  usuarioAutorId: string;
+  operacionConOtp: boolean;
+}
+
+/** Periodo en el que una persona registra más de una beca activa (`AlertaDobleBeneficioDto`). */
+export interface AlertaDobleBeneficioAuditoriaDto {
+  periodoAcademicoId: string;
+  becaIds: string[];
+  programaBecaIds: string[];
+}
+
+/** Ficha integral de historial de una persona (`FichaHistorialDto`). */
+export interface FichaHistorialAuditoriaDto {
+  postulanteEstudianteId: string;
+  becas: EstadoBecaAuditoriaDto[];
+  hechos: PaginaResultadoAuditoriaDto<HechoHistorialAuditoriaDto>;
+  alertasDobleBeneficio: AlertaDobleBeneficioAuditoriaDto[];
+  tieneConflictoDobleBeneficio: boolean;
+}
+
+export interface ConsultaBecariosHistorialQuery {
+  programaId?: string;
+  periodoId?: string;
+  pagina?: number;
+  tamanoPagina?: number;
+}
+
+export interface ConsultaFichaHistorialQuery {
+  periodoId?: string;
+  pagina?: number;
+  tamanoPagina?: number;
+}
+
+export interface ConsultaMiHistorialQuery {
+  pagina?: number;
+  tamanoPagina?: number;
+}
+
 // --------------------------- Panel (planificado) ---------------------------
 
 export interface PanelBecasKpisDto {

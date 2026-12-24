@@ -12,6 +12,7 @@ public static class PoliticasPermisosPlataforma
     public const string ClaimPermissions = "permissions";
 
     public const string GestionRoles = "PoliticaGestionRoles";
+    public const string LecturaRoles = "PoliticaLecturaRoles";
     public const string AsignacionRoles = "PoliticaAsignacionRoles";
     public const string AtencionPostulaciones = "PoliticaAtencionPostulaciones";
     public const string AtencionMensajeria = "PoliticaAtencionMensajeria";

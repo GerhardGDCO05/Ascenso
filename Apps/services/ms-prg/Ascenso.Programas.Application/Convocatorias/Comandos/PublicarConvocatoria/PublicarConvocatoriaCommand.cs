@@ -2,4 +2,7 @@ namespace Ascenso.Programas.Application.Convocatorias.Comandos.PublicarConvocato
 
 public sealed record PublicarConvocatoriaCommand(
     Guid ConvocatoriaId,
-    Guid UsuarioModificacionId);
+    Guid UsuarioModificacionId,
+    int? VersionEsperada = null,
+    bool EsAccesoGlobal = true,
+    IReadOnlyCollection<Guid>? ProgramasAutorizados = null);

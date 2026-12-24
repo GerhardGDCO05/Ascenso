@@ -14,4 +14,7 @@ public sealed record EditarConvocatoriaBorradorCommand(
     bool RequiereRevisionDocumentalPrevia,
     int CuposAsignados,
     CriteriosElegibilidadCicloDto CriteriosElegibilidad,
-    Guid UsuarioModificacionId);
+    Guid UsuarioModificacionId,
+    int? VersionEsperada = null,
+    bool EsAccesoGlobal = true,
+    IReadOnlyCollection<Guid>? ProgramasAutorizados = null);

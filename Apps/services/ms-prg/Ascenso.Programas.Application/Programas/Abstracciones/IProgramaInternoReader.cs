@@ -1,4 +1,5 @@
 using Ascenso.Programas.Domain.Programas.Agregados;
+using Ascenso.Programas.Domain.Programas.Entidades;
 using Ascenso.Programas.Domain.Universidades.Agregados;
 using Ascenso.Programas.Domain.Universidades.Entidades;
 
@@ -14,11 +15,33 @@ public sealed record DatosDisponibilidadProgramaInterna(
     ProgramaBeca Programa,
     decimal ComprometidoRenovacionesPendientes);
 
+public sealed record DatosCalendarioAcademicoInterno(
+    ProgramaBeca Programa,
+    CalendarioAcademicoPrograma? Calendario);
+
+public sealed record DatosPlanDesembolsosInterno(
+    ProgramaBeca Programa,
+    PlanDesembolsoPrograma? Plan);
+
+public sealed record DatosPeriodoSiguienteRenovacionInterno(
+    ProgramaBeca Programa,
+    CalendarioAcademicoPrograma? CalendarioOrigen,
+    CalendarioAcademicoPrograma? CalendarioSiguiente);
+
+public sealed record DatosPlanRenovacionInterno(
+    ProgramaBeca Programa,
+    PlanDesembolsoPrograma? Plan,
+    CostoMatriculaReferencia? CostoMatriculaVigente);
+
 /// <summary>
-/// Puerto de lectura optimizada para los contratos internos de condiciones y disponibilidad de programas.
+/// Puerto de lectura optimizada para los contratos internos de programas.
 /// </summary>
 public interface IProgramaInternoReader
 {
+    Task<ProgramaBeca?> ObtenerProgramaPorIdAsync(
+        Guid programaBecaId,
+        CancellationToken cancellationToken = default);
+
     Task<DatosCondicionesProgramaInterno?> ObtenerDatosCondicionesAsync(
         Guid programaBecaId,
         Guid carreraId,
@@ -27,5 +50,25 @@ public interface IProgramaInternoReader
 
     Task<DatosDisponibilidadProgramaInterna?> ObtenerDatosDisponibilidadAsync(
         Guid programaBecaId,
+        CancellationToken cancellationToken = default);
+
+    Task<DatosCalendarioAcademicoInterno?> ObtenerDatosCalendarioAcademicoAsync(
+        Guid programaBecaId,
+        Guid periodoAcademicoId,
+        CancellationToken cancellationToken = default);
+
+    Task<DatosPlanDesembolsosInterno?> ObtenerDatosPlanDesembolsosAsync(
+        Guid programaBecaId,
+        Guid periodoAcademicoId,
+        CancellationToken cancellationToken = default);
+
+    Task<DatosPeriodoSiguienteRenovacionInterno?> ObtenerDatosPeriodoSiguienteRenovacionAsync(
+        Guid programaBecaId,
+        Guid periodoOrigenId,
+        CancellationToken cancellationToken = default);
+
+    Task<DatosPlanRenovacionInterno?> ObtenerDatosPlanRenovacionAsync(
+        Guid programaBecaId,
+        Guid periodoSolicitadoId,
         CancellationToken cancellationToken = default);
 }

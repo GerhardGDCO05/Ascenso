@@ -62,7 +62,8 @@ public static class PostulacionMapeador
 
     public static PostulacionDto ADto(
         this Postulacion postulacion,
-        DateTimeOffset? ahoraUtc = null)
+        DateTimeOffset? ahoraUtc = null,
+        DatosClavePostulanteResumenDto? postulante = null)
     {
         ArgumentNullException.ThrowIfNull(postulacion);
 
@@ -92,6 +93,69 @@ public static class PostulacionMapeador
                 .Select(h => h.ADto())
                 .ToArray(),
             puedeRetirar,
+            postulacion.Version,
+            postulante);
+    }
+
+    public static DatosClavePostulanteResumenDto ADatosClaveResumenDto(this Postulante postulante)
+    {
+        ArgumentNullException.ThrowIfNull(postulante);
+
+        return new DatosClavePostulanteResumenDto(
+            postulante.Id,
+            postulante.NumeroDocumentoIdentidad,
+            postulante.Nombres,
+            postulante.Apellidos,
+            postulante.DatosContacto.CorreoElectronico,
+            postulante.EstadoPerfil.ACodigo());
+    }
+
+    public static PostulacionEquipoResumenDto AEquipoResumenDto(
+        this ItemPostulacionEquipo item,
+        DateTimeOffset ahoraUtc)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+
+        var postulacion = item.Postulacion;
+        var documentos = postulacion.Documentos;
+
+        var totalDocumentos = documentos.Count;
+        var documentosAprobados = documentos.Count(d => d.Estado == EstadoDocumentoPostulacion.Aprobado);
+        var documentosRechazados = documentos.Count(d => d.Estado == EstadoDocumentoPostulacion.Rechazado);
+        var documentosPlazoVencido = documentos.Count(d =>
+            (d.Estado == EstadoDocumentoPostulacion.NoSubsanado && d.Congelado)
+            || d.TienePlazoVencidoEn(ahoraUtc));
+        var documentosConProrrogaActiva = documentos.Count(d =>
+            d.Estado == EstadoDocumentoPostulacion.NoSubsanado
+            && !d.Congelado
+            && !d.TienePlazoVencidoEn(ahoraUtc));
+        var documentosPendientes = documentos.Count(d =>
+            d.Estado is EstadoDocumentoPostulacion.Cargado
+                or EstadoDocumentoPostulacion.EnRevision
+                or EstadoDocumentoPostulacion.Corregido);
+        var requiereSubsanacion = documentosRechazados > 0
+            || documentosPlazoVencido > 0
+            || documentosConProrrogaActiva > 0;
+        var nombreCompleto = $"{item.NombresPostulante} {item.ApellidosPostulante}".Trim();
+
+        return new PostulacionEquipoResumenDto(
+            postulacion.Id,
+            postulacion.CodigoPostulacion,
+            postulacion.PostulanteId,
+            nombreCompleto,
+            item.DocumentoIdentidadPostulante,
+            item.CorreoPostulante,
+            postulacion.ConvocatoriaId,
+            postulacion.ProgramaBecaId,
+            postulacion.PeriodoAcademicoId,
+            postulacion.Estado.ACodigo(),
+            postulacion.FechaEnvio,
+            totalDocumentos,
+            documentosAprobados,
+            documentosPendientes,
+            documentosRechazados,
+            documentosPlazoVencido,
+            requiereSubsanacion,
             postulacion.Version);
     }
 
@@ -99,11 +163,17 @@ public static class PostulacionMapeador
     {
         ArgumentNullException.ThrowIfNull(historial);
 
+        var motivo = historial.Motivo.StartsWith(
+            "Otorgamiento confirmado por MS-BEC [Idempotency-Key: ",
+            StringComparison.Ordinal)
+            ? "Otorgamiento de beca confirmado."
+            : historial.Motivo;
+
         return new HistorialEstadoPostulacionDto(
             historial.Id,
             historial.EstadoAnterior.ACodigo(),
             historial.EstadoNuevo.ACodigo(),
-            historial.Motivo,
+            motivo,
             historial.UsuarioAutorId,
             historial.FechaCambio);
     }
@@ -214,7 +284,8 @@ public static class PostulacionMapeador
     public static ResumenPrevioEnvioBorradorDto AResumenPrevioEnvioDto(
         BorradorPostulacion borrador,
         Postulante postulante,
-        ConvocatoriaInformacion convocatoria)
+        ConvocatoriaInformacion convocatoria,
+        DateTimeOffset? ahoraUtc = null)
     {
         ArgumentNullException.ThrowIfNull(borrador);
         ArgumentNullException.ThrowIfNull(postulante);
@@ -226,7 +297,10 @@ public static class PostulacionMapeador
         var totalObligatorios = requisitos.Count(r => r.Obligatorio);
         var obligatoriosCargados = requisitos.Count(r => r.Obligatorio && idsCargados.Contains(r.Id));
 
+        var convocatoriaAbierta = !ahoraUtc.HasValue || convocatoria.EstaAbiertaEn(ahoraUtc.Value);
+
         var puedeEnviar = borrador.EstaEnProgreso()
+            && convocatoriaAbierta
             && postulante.EstadoPerfil == EstadoPerfil.Completo
             && faltantes.Count == 0;
 

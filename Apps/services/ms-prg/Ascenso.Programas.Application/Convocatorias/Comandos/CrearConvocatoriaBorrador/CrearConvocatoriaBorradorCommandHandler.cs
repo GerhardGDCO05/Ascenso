@@ -15,6 +15,7 @@ public sealed class CrearConvocatoriaBorradorCommandHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly ValidadorDisponibilidadConvocatoria _validadorDisponibilidad;
     private readonly IConvocatoriaTransactionExecutor _transaccion;
+    private readonly IRelojConvocatorias _reloj;
     private readonly IValidator<CrearConvocatoriaBorradorCommand> _validator;
 
     public CrearConvocatoriaBorradorCommandHandler(
@@ -22,12 +23,14 @@ public sealed class CrearConvocatoriaBorradorCommandHandler
         IUnitOfWork unitOfWork,
         ValidadorDisponibilidadConvocatoria validadorDisponibilidad,
         IConvocatoriaTransactionExecutor transaccion,
+        IRelojConvocatorias reloj,
         IValidator<CrearConvocatoriaBorradorCommand> validator)
     {
         _convocatoriaRepository = convocatoriaRepository ?? throw new ArgumentNullException(nameof(convocatoriaRepository));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _validadorDisponibilidad = validadorDisponibilidad ?? throw new ArgumentNullException(nameof(validadorDisponibilidad));
         _transaccion = transaccion ?? throw new ArgumentNullException(nameof(transaccion));
+        _reloj = reloj ?? throw new ArgumentNullException(nameof(reloj));
         _validator = validator ?? throw new ArgumentNullException(nameof(validator));
     }
 
@@ -38,6 +41,11 @@ public sealed class CrearConvocatoriaBorradorCommandHandler
         ArgumentNullException.ThrowIfNull(command);
 
         await _validator.ValidateAndThrowAsync(command, cancellationToken);
+
+        VerificadorAlcancePrograma.AsegurarAcceso(
+            command.ProgramaBecaId,
+            command.EsAccesoGlobal,
+            command.ProgramasAutorizados);
 
         var codigoNormalizado = command.Codigo.Trim().ToUpperInvariant();
         if (await _convocatoriaRepository.ExisteCodigoAsync(codigoNormalizado, cancellationToken))
@@ -76,7 +84,8 @@ public sealed class CrearConvocatoriaBorradorCommandHandler
                 command.RequiereRevisionDocumentalPrevia,
                 command.CuposAsignados,
                 criterios,
-                command.UsuarioCreacionId);
+                command.UsuarioCreacionId,
+                _reloj.Ahora);
 
             await _convocatoriaRepository.AgregarAsync(convocatoria, token);
             await _unitOfWork.GuardarCambiosAsync(token);

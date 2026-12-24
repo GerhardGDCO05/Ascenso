@@ -16,6 +16,8 @@ public sealed class ProgramaBeca : AggregateRoot
     private readonly List<AsignacionFondoPrograma> _asignacionesFondo = [];
     private readonly List<ReservaPresupuestaria> _reservasPresupuestarias = [];
     private readonly List<MovimientoPresupuestario> _movimientosPresupuestarios = [];
+    private readonly List<CalendarioAcademicoPrograma> _calendariosAcademicos = [];
+    private readonly List<PlanDesembolsoPrograma> _planesDesembolso = [];
 
     private ProgramaBeca()
     {
@@ -127,6 +129,10 @@ public sealed class ProgramaBeca : AggregateRoot
     public IReadOnlyCollection<ReservaPresupuestaria> ReservasPresupuestarias => _reservasPresupuestarias.AsReadOnly();
 
     public IReadOnlyCollection<MovimientoPresupuestario> MovimientosPresupuestarios => _movimientosPresupuestarios.AsReadOnly();
+
+    public IReadOnlyCollection<CalendarioAcademicoPrograma> CalendariosAcademicos => _calendariosAcademicos.AsReadOnly();
+
+    public IReadOnlyCollection<PlanDesembolsoPrograma> PlanesDesembolso => _planesDesembolso.AsReadOnly();
 
     public static ProgramaBeca Crear(
         string codigo,
@@ -857,7 +863,8 @@ public sealed class ProgramaBeca : AggregateRoot
         string motivo,
         Guid usuarioModificacionId,
         DateTimeOffset? fechaLiberacion = null,
-        Guid? correlacionId = null)
+        Guid? correlacionId = null,
+        bool yaLiquidadaPorMovimientoTerminal = false)
     {
         if (reservaId == Guid.Empty)
         {
@@ -883,18 +890,38 @@ public sealed class ProgramaBeca : AggregateRoot
             ? correlacionId.Value
             : UuidV7.Nuevo(fechaEfectiva);
 
+        if (estadoPrevio == EstadoReservaPresupuestaria.Activada)
+        {
+            if (yaLiquidadaPorMovimientoTerminal)
+            {
+                throw new ReservaYaLiquidadaPorMovimientoException(Id, reserva.Id);
+            }
+
+            if (CuposOcupados < reserva.Cupos)
+            {
+                throw new CupoComprometidoInsuficienteException(Id, CuposOcupados);
+            }
+
+            if (ComprometidoBecasActivas < reserva.Monto)
+            {
+                throw new SaldoComprometidoInsuficienteException(Id, reserva.Monto, ComprometidoBecasActivas);
+            }
+        }
+        else if (estadoPrevio is EstadoReservaPresupuestaria.Reservada or EstadoReservaPresupuestaria.Confirmada)
+        {
+            if (PresupuestoReservado < reserva.Monto || CuposReservados < reserva.Cupos)
+            {
+                throw new InvalidOperationException(
+                    $"Los acumuladores reservados del programa '{Id}' son insuficientes para liberar la reserva '{reserva.Id}'.");
+            }
+        }
+
         reserva.LiberarInterna(motivo, usuarioModificacionId, fechaEfectiva);
 
         switch (estadoPrevio)
         {
             case EstadoReservaPresupuestaria.Reservada:
             case EstadoReservaPresupuestaria.Confirmada:
-                if (PresupuestoReservado < reserva.Monto || CuposReservados < reserva.Cupos)
-                {
-                    throw new InvalidOperationException(
-                        $"Los acumuladores reservados del programa '{Id}' son insuficientes para liberar la reserva '{reserva.Id}'.");
-                }
-
                 PresupuestoReservado = decimal.Round(
                     PresupuestoReservado - reserva.Monto,
                     2,
@@ -903,12 +930,6 @@ public sealed class ProgramaBeca : AggregateRoot
                 break;
 
             case EstadoReservaPresupuestaria.Activada:
-                if (ComprometidoBecasActivas < reserva.Monto || CuposOcupados < reserva.Cupos)
-                {
-                    throw new InvalidOperationException(
-                        $"Los acumuladores activos del programa '{Id}' son insuficientes para liberar la reserva '{reserva.Id}'.");
-                }
-
                 ComprometidoBecasActivas = decimal.Round(
                     ComprometidoBecasActivas - reserva.Monto,
                     2,
@@ -1125,9 +1146,15 @@ public sealed class ProgramaBeca : AggregateRoot
         bool desdeBolsaSuspendida,
         Guid usuarioAutorId,
         DateTimeOffset? fechaMovimiento = null,
-        Guid? correlacionId = null)
+        Guid? correlacionId = null,
+        bool yaLiquidada = false)
     {
         ValidarParametrosMovimientoExterno(becaId, referenciaId, periodoAcademicoId, usuarioAutorId);
+
+        if (yaLiquidada)
+        {
+            throw new BecaYaLiquidadaException(Id, becaId);
+        }
 
         var montoRedondeado = decimal.Round(monto, 2, MidpointRounding.AwayFromZero);
         if (montoRedondeado < 0.00m)
@@ -1184,6 +1211,55 @@ public sealed class ProgramaBeca : AggregateRoot
             $"Revocación definitiva de beca '{becaId}' desde bolsa {bolsaOrigen} (referencia '{referenciaId}').",
             usuarioAutorId,
             referenciaId,
+            fechaEfectiva,
+            correlacionEfectiva,
+            becaId);
+
+        _movimientosPresupuestarios.Add(movimiento);
+        ActualizarAuditoria(usuarioAutorId, fechaEfectiva);
+
+        return movimiento;
+    }
+
+    public MovimientoPresupuestario RegistrarConclusionBeca(
+        Guid becaId,
+        string periodoAcademicoId,
+        string motivo,
+        bool yaLiquidada,
+        Guid usuarioAutorId,
+        DateTimeOffset? fechaMovimiento = null,
+        Guid? correlacionId = null)
+    {
+        ValidarParametrosMovimientoExterno(becaId, becaId, periodoAcademicoId, usuarioAutorId);
+
+        if (string.IsNullOrWhiteSpace(motivo))
+        {
+            throw new ArgumentException("El motivo de liberación del cupo es obligatorio.", nameof(motivo));
+        }
+
+        if (yaLiquidada)
+        {
+            throw new BecaYaLiquidadaException(Id, becaId);
+        }
+
+        if (CuposOcupados < 1)
+        {
+            throw new CupoComprometidoInsuficienteException(Id, CuposOcupados);
+        }
+
+        CuposOcupados -= 1;
+
+        var fechaEfectiva = (fechaMovimiento ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        var correlacionEfectiva = ResolverCorrelacion(correlacionId, fechaEfectiva);
+
+        var movimiento = MovimientoPresupuestario.Crear(
+            Id,
+            TipoMovimientoPresupuestario.ConclusionBeca,
+            0.00m,
+            periodoAcademicoId.Trim(),
+            $"Conclusión de beca '{becaId}': {motivo.Trim()}",
+            usuarioAutorId,
+            becaId,
             fechaEfectiva,
             correlacionEfectiva,
             becaId);
@@ -1264,6 +1340,144 @@ public sealed class ProgramaBeca : AggregateRoot
             fechaEfectiva));
 
         return (reserva, movimiento);
+    }
+
+    public CalendarioAcademicoPrograma ConfigurarCalendarioAcademico(
+        Guid periodoAcademicoId,
+        DateOnly fechaLimiteReporteAcademico,
+        DateOnly? ventanaRenovacionInicio,
+        DateOnly? ventanaRenovacionFin,
+        bool activo,
+        Guid usuarioModificacionId,
+        DateTimeOffset? fechaConfiguracion = null,
+        Guid? periodoSiguienteId = null)
+    {
+        if (periodoAcademicoId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del período académico es obligatorio.", nameof(periodoAcademicoId));
+        }
+
+        if (usuarioModificacionId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del usuario modificador es obligatorio.", nameof(usuarioModificacionId));
+        }
+
+        if (Estado is EstadoProgramaBeca.Cerrado or EstadoProgramaBeca.Archivado)
+        {
+            throw new EstadoProgramaInvalidoParaOperacionException(Id, Estado, nameof(ConfigurarCalendarioAcademico));
+        }
+
+        var fechaEfectiva = (fechaConfiguracion ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        var existente = _calendariosAcademicos.SingleOrDefault(item => item.PeriodoAcademicoId == periodoAcademicoId);
+
+        if (existente is not null)
+        {
+            existente.Actualizar(
+                fechaLimiteReporteAcademico,
+                ventanaRenovacionInicio,
+                ventanaRenovacionFin,
+                activo,
+                usuarioModificacionId,
+                fechaEfectiva,
+                periodoSiguienteId);
+
+            ActualizarAuditoria(usuarioModificacionId, fechaEfectiva);
+            return existente;
+        }
+
+        var nuevo = CalendarioAcademicoPrograma.Crear(
+            Id,
+            periodoAcademicoId,
+            fechaLimiteReporteAcademico,
+            ventanaRenovacionInicio,
+            ventanaRenovacionFin,
+            activo,
+            usuarioModificacionId,
+            fechaEfectiva,
+            periodoSiguienteId);
+
+        _calendariosAcademicos.Add(nuevo);
+        ActualizarAuditoria(usuarioModificacionId, fechaEfectiva);
+
+        return nuevo;
+    }
+
+    public PlanDesembolsoPrograma ConfigurarPlanDesembolsos(
+        Guid periodoAcademicoId,
+        FrecuenciaDesembolso frecuencia,
+        DestinatarioPago destinatario,
+        DateOnly fechaInicio,
+        DateOnly fechaFin,
+        IReadOnlyList<DefinicionCuotaPlanDesembolso> cuotas,
+        bool activo,
+        Guid usuarioModificacionId,
+        DateTimeOffset? fechaConfiguracion = null,
+        Guid? costoMatriculaReferenciaId = null,
+        bool requiereNuevaFirma = false,
+        string? urlPlantillaCompromiso = null)
+    {
+        if (periodoAcademicoId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del período académico es obligatorio.", nameof(periodoAcademicoId));
+        }
+
+        if (usuarioModificacionId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del usuario modificador es obligatorio.", nameof(usuarioModificacionId));
+        }
+
+        if (Estado is EstadoProgramaBeca.Cerrado or EstadoProgramaBeca.Archivado)
+        {
+            throw new EstadoProgramaInvalidoParaOperacionException(Id, Estado, nameof(ConfigurarPlanDesembolsos));
+        }
+
+        if (requiereNuevaFirma && !RequiereCompromisoFirmado)
+        {
+            throw new PlanDesembolsosInvalidoException(
+                "No se puede exigir una nueva firma si el programa no requiere compromiso firmado.");
+        }
+
+        var fechaEfectiva = (fechaConfiguracion ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        var existente = _planesDesembolso.SingleOrDefault(item => item.PeriodoAcademicoId == periodoAcademicoId);
+
+        if (existente is not null)
+        {
+            existente.Actualizar(
+                frecuencia,
+                destinatario,
+                fechaInicio,
+                fechaFin,
+                cuotas,
+                activo,
+                usuarioModificacionId,
+                fechaEfectiva,
+                costoMatriculaReferenciaId,
+                requiereNuevaFirma,
+                urlPlantillaCompromiso);
+
+            ActualizarAuditoria(usuarioModificacionId, fechaEfectiva);
+            return existente;
+        }
+
+        var nuevo = PlanDesembolsoPrograma.Crear(
+            Id,
+            periodoAcademicoId,
+            frecuencia,
+            destinatario,
+            fechaInicio,
+            fechaFin,
+            cuotas,
+            activo,
+            usuarioModificacionId,
+            fechaEfectiva,
+            costoMatriculaReferenciaId,
+            requiereNuevaFirma,
+            urlPlantillaCompromiso);
+
+        _planesDesembolso.Add(nuevo);
+        ActualizarAuditoria(usuarioModificacionId, fechaEfectiva);
+
+        return nuevo;
     }
 
     private static void ValidarParametrosMovimientoExterno(

@@ -88,9 +88,14 @@ export function editarDocumentoRequerido(
 export function eliminarDocumentoRequerido(
   convocatoriaId: string,
   documentoId: string,
+  versionEsperada?: number,
 ): Promise<ConvocatoriaDetalleDto> {
+  const query =
+    typeof versionEsperada === "number"
+      ? `?versionEsperada=${encodeURIComponent(String(versionEsperada))}`
+      : "";
   return apiDelete<ConvocatoriaDetalleDto>(
     "prg",
-    `${BASE}/${convocatoriaId}/documentos-requeridos/${documentoId}`,
+    `${BASE}/${convocatoriaId}/documentos-requeridos/${documentoId}${query}`,
   );
 }

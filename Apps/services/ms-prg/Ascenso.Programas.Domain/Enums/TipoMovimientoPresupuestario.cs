@@ -16,5 +16,6 @@ public enum TipoMovimientoPresupuestario
     SuspensionBeca = 9,
     ReanudacionBeca = 10,
     RevocacionBeca = 11,
-    ExpiracionReserva = 12
+    ExpiracionReserva = 12,
+    ConclusionBeca = 13
 }

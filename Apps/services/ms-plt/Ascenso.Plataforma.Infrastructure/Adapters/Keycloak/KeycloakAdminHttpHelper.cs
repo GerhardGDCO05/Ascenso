@@ -35,7 +35,7 @@ internal static class KeycloakAdminHttpHelper
         var cuerpo = await respuesta.Content.ReadFromJsonAsync<TokenAdminRespuesta>(cancellationToken: ct);
         if (cuerpo is null || string.IsNullOrWhiteSpace(cuerpo.AccessToken))
         {
-            throw new DependenciaNoDisponibleException("Keycloak Admin devolvió una respuesta de token inválida.");
+            throw new DependenciaNoDisponibleException("El servicio de identidad devolvió una respuesta inválida.");
         }
 
         return cuerpo.AccessToken;
@@ -67,7 +67,7 @@ internal static class KeycloakAdminHttpHelper
         }
 
         throw new DependenciaNoDisponibleException(
-            $"Keycloak Admin respondió con HTTP {(int)respuesta.StatusCode} al intentar {operacion}.");
+            $"El servicio de identidad respondió con HTTP {(int)respuesta.StatusCode} al intentar {operacion}.");
     }
 
     private sealed class TokenAdminRespuesta

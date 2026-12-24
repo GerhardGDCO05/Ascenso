@@ -1,4 +1,6 @@
+using Ascenso.Programas.Application.Convocatorias.Abstracciones;
 using Ascenso.Programas.Application.Convocatorias.DTOs;
+using Ascenso.Programas.Application.Convocatorias.Servicios;
 using Ascenso.Programas.Domain.Enums;
 using Ascenso.Programas.Domain.Excepciones;
 using Ascenso.Programas.Domain.Interfaces;
@@ -10,15 +12,18 @@ public sealed class AgregarDocumentoRequeridoCommandHandler
 {
     private readonly IConvocatoriaRepository _convocatoriaRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IRelojConvocatorias _reloj;
     private readonly IValidator<AgregarDocumentoRequeridoCommand> _validator;
 
     public AgregarDocumentoRequeridoCommandHandler(
         IConvocatoriaRepository convocatoriaRepository,
         IUnitOfWork unitOfWork,
+        IRelojConvocatorias reloj,
         IValidator<AgregarDocumentoRequeridoCommand> validator)
     {
         _convocatoriaRepository = convocatoriaRepository ?? throw new ArgumentNullException(nameof(convocatoriaRepository));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
+        _reloj = reloj ?? throw new ArgumentNullException(nameof(reloj));
         _validator = validator ?? throw new ArgumentNullException(nameof(validator));
     }
 
@@ -33,6 +38,16 @@ public sealed class AgregarDocumentoRequeridoCommandHandler
         var convocatoria = await _convocatoriaRepository.ObtenerPorIdAsync(command.ConvocatoriaId, cancellationToken)
             ?? throw new ConvocatoriaNoEncontradaException(command.ConvocatoriaId);
 
+        VerificadorAlcancePrograma.AsegurarAcceso(
+            convocatoria.ProgramaBecaId,
+            command.EsAccesoGlobal,
+            command.ProgramasAutorizados);
+
+        if (command.VersionEsperada.HasValue && convocatoria.Version != command.VersionEsperada.Value)
+        {
+            throw new ExcepcionConflictoConcurrencia();
+        }
+
         if (convocatoria.Estado != EstadoConvocatoria.Borrador)
         {
             throw new ConvocatoriaNoEditableException(convocatoria.Id, convocatoria.Estado);
@@ -45,7 +60,8 @@ public sealed class AgregarDocumentoRequeridoCommandHandler
             command.Obligatorio,
             command.TiposMimePermitidos,
             command.TamanioMaximoMb,
-            command.UsuarioModificacionId);
+            command.UsuarioModificacionId,
+            _reloj.Ahora);
 
         _convocatoriaRepository.Actualizar(convocatoria);
         await _unitOfWork.GuardarCambiosAsync(cancellationToken);

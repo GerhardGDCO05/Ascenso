@@ -5,6 +5,7 @@ using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerCargaEvalu
 using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerExcepcionEvaluadorUnico;
 using Ascenso.Postulaciones.Application.Asignaciones.Consultas.ObtenerMisAsignaciones;
 using Ascenso.Postulaciones.Application.Borradores.Comandos.CargarDocumentoBorrador;
+using Ascenso.Postulaciones.Application.Borradores.Comandos.DescartarBorrador;
 using Ascenso.Postulaciones.Application.Borradores.Comandos.EliminarDocumentoBorrador;
 using Ascenso.Postulaciones.Application.Borradores.Comandos.IniciarORetomarBorrador;
 using Ascenso.Postulaciones.Application.Borradores.Consultas.ListarMisBorradores;
@@ -56,6 +57,8 @@ using Ascenso.Postulaciones.Application.Postulaciones.Comandos.RetirarPostulacio
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.SubsanarDocumentoPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.VencerSubsanacionDocumentos;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ListarMisPostulaciones;
+using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ListarPostulacionesEquipo;
+using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerArchivoDocumentoPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerMiPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerVerificacionElegibilidad;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.VerificarTitularidadPostulacion;
@@ -109,6 +112,7 @@ public static class DependencyInjection
         services.AddScoped<ObtenerConvocatoriaPublicaQueryHandler>();
         services.AddScoped<IniciarORetomarBorradorCommandHandler>();
         services.AddScoped<CargarDocumentoBorradorCommandHandler>();
+        services.AddScoped<DescartarBorradorCommandHandler>();
         services.AddScoped<EliminarDocumentoBorradorCommandHandler>();
         services.AddScoped<ListarMisBorradoresQueryHandler>();
         services.AddScoped<ObtenerMiBorradorQueryHandler>();
@@ -149,6 +153,8 @@ public static class DependencyInjection
         services.AddScoped<ReabrirSubsanacionDocumentalCommandHandler>();
         services.AddScoped<VencerSubsanacionDocumentosCommandHandler>();
         services.AddScoped<ListarMisPostulacionesQueryHandler>();
+        services.AddScoped<ListarPostulacionesEquipoQueryHandler>();
+        services.AddScoped<ObtenerArchivoDocumentoPostulacionQueryHandler>();
         services.AddScoped<ObtenerMiPostulacionQueryHandler>();
         services.AddScoped<ObtenerVerificacionElegibilidadQueryHandler>();
         services.AddScoped<VerificarTitularidadPostulacionQueryHandler>();

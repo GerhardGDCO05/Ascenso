@@ -6,6 +6,7 @@ using Ascenso.Postulaciones.Domain.Excepciones;
 using Ascenso.Postulaciones.Domain.Interfaces.Contratos;
 using Ascenso.Postulaciones.Domain.Postulaciones.Entidades;
 using Ascenso.Postulaciones.Domain.Postulaciones.Eventos;
+using Ascenso.Postulaciones.Domain.Postulaciones.Politicas;
 
 namespace Ascenso.Postulaciones.Domain.Postulaciones.Agregados;
 
@@ -190,15 +191,24 @@ public sealed class Postulacion : AggregateRoot
         var ahoraUtc = ahora.ToUniversalTime();
         EstadoElegibilidadAutomatica = estadoElegibilidad;
 
+        EstadoPostulacion estadoDestino;
+        string motivo;
         if (estadoElegibilidad == EstadoElegibilidadAutomatica.Rechazada)
         {
-            Estado = EstadoPostulacion.NoElegible;
+            estadoDestino = EstadoPostulacion.NoElegible;
             CausaNoElegibilidad = Enums.CausaNoElegibilidad.ReglaElegibilidad;
+            motivo = "Compuerta de elegibilidad rechazada; postulación marcada como No elegible.";
         }
         else
         {
-            Estado = EstadoPostulacion.EnVerificacion;
+            estadoDestino = EstadoPostulacion.EnVerificacion;
             CausaNoElegibilidad = null;
+            motivo = "Compuerta de elegibilidad habilitada; expediente listo para revisión documental.";
+        }
+
+        if (Estado != estadoDestino)
+        {
+            TransicionarEstado(estadoDestino, motivo, usuarioId, ahoraUtc);
         }
 
         ActualizarAuditoria(usuarioId, ahoraUtc);
@@ -237,13 +247,15 @@ public sealed class Postulacion : AggregateRoot
         var ahoraUtc = ahora.ToUniversalTime();
         _verificacionesElegibilidad.Add(verificacion);
 
-        Estado = EstadoPostulacion.EnVerificacion;
-
         if (!verificacion.EsElegible)
         {
             EstadoElegibilidadAutomatica = EstadoElegibilidadAutomatica.Rechazada;
-            Estado = EstadoPostulacion.NoElegible;
             CausaNoElegibilidad = Enums.CausaNoElegibilidad.ReglaElegibilidad;
+            TransicionarEstado(
+                EstadoPostulacion.NoElegible,
+                "Verificación automática de elegibilidad no superada por incumplimiento de requisitos básicos.",
+                usuarioSistemaId,
+                ahoraUtc);
             ActualizarAuditoria(usuarioSistemaId, ahoraUtc);
 
             var codigosIncumplidos = verificacion.ReglasEvaluadas
@@ -267,27 +279,26 @@ public sealed class Postulacion : AggregateRoot
 
             return verificacion;
         }
-        else if (requiereRevisionDocumentalPrevia)
+
+        if (requiereRevisionDocumentalPrevia)
         {
             EstadoElegibilidadAutomatica = EstadoElegibilidadAutomatica.Aprobada;
-            Estado = EstadoPostulacion.EnVerificacion;
             CausaNoElegibilidad = null;
+            TransicionarEstado(
+                EstadoPostulacion.EnVerificacion,
+                "Verificación automática de elegibilidad superada; expediente listo para revisión documental.",
+                usuarioSistemaId,
+                ahoraUtc);
         }
         else
         {
             EstadoElegibilidadAutomatica = EstadoElegibilidadAutomatica.Aprobada;
-            Estado = EstadoPostulacion.EnEvaluacion;
             CausaNoElegibilidad = null;
-
-            RegistrarEventoDominio(
-                new PostulacionElegibleParaEvaluacionEvento(
-                    Id,
-                    CodigoPostulacion,
-                    PostulanteId,
-                    ConvocatoriaId,
-                    ProgramaBecaId,
-                    PeriodoAcademicoId,
-                    ahoraUtc));
+            TransicionarEstado(
+                EstadoPostulacion.EnEvaluacion,
+                "Verificación automática de elegibilidad superada en convocatoria sin revisión documental previa.",
+                usuarioSistemaId,
+                ahoraUtc);
         }
 
         ActualizarAuditoria(usuarioSistemaId, ahoraUtc);
@@ -329,41 +340,21 @@ public sealed class Postulacion : AggregateRoot
 
         var justificacionLimpia = verificacion.JustificacionAnulacion!;
 
-        Estado = EstadoPostulacion.EnVerificacion;
         EstadoElegibilidadAutomatica = EstadoElegibilidadAutomatica.AnuladaPorExcepcion;
         CausaNoElegibilidad = null;
-
-        _historialEstados.Add(
-            HistorialEstadoPostulacion.Crear(
-                Id,
-                EstadoPostulacion.NoElegible,
-                EstadoPostulacion.EnVerificacion,
-                justificacionLimpia,
-                actorId,
-                ahoraUtc));
+        TransicionarEstado(
+            EstadoPostulacion.EnVerificacion,
+            justificacionLimpia,
+            actorId,
+            ahoraUtc);
 
         if (!requiereRevisionDocumentalPrevia)
         {
-            Estado = EstadoPostulacion.EnEvaluacion;
-
-            _historialEstados.Add(
-                HistorialEstadoPostulacion.Crear(
-                    Id,
-                    EstadoPostulacion.EnVerificacion,
-                    EstadoPostulacion.EnEvaluacion,
-                    "Elegibilidad anulada por excepción en convocatoria sin revisión documental previa.",
-                    actorId,
-                    ahoraUtc.AddMilliseconds(1)));
-
-            RegistrarEventoDominio(
-                new PostulacionElegibleParaEvaluacionEvento(
-                    Id,
-                    CodigoPostulacion,
-                    PostulanteId,
-                    ConvocatoriaId,
-                    ProgramaBecaId,
-                    PeriodoAcademicoId,
-                    ahoraUtc));
+            TransicionarEstado(
+                EstadoPostulacion.EnEvaluacion,
+                "Elegibilidad anulada por excepción en convocatoria sin revisión documental previa.",
+                actorId,
+                ahoraUtc.AddMilliseconds(1));
         }
 
         ActualizarAuditoria(actorId, ahoraUtc);
@@ -421,16 +412,11 @@ public sealed class Postulacion : AggregateRoot
         var ahoraUtc = ahora.ToUniversalTime();
         var motivoRegistrado = motivoLimpio ?? "Retiro voluntario confirmado por el postulante.";
 
-        Estado = EstadoPostulacion.Retirada;
-
-        _historialEstados.Add(
-            HistorialEstadoPostulacion.Crear(
-                Id,
-                estadoAnterior,
-                EstadoPostulacion.Retirada,
-                motivoRegistrado,
-                usuarioPostulanteId,
-                ahoraUtc));
+        TransicionarEstado(
+            EstadoPostulacion.Retirada,
+            motivoRegistrado,
+            usuarioPostulanteId,
+            ahoraUtc);
 
         ActualizarAuditoria(usuarioPostulanteId, ahoraUtc);
 
@@ -504,17 +490,12 @@ public sealed class Postulacion : AggregateRoot
         }
 
         var fechaUtc = fechaActual.ToUniversalTime();
-        Estado = EstadoPostulacion.Otorgada;
-
-        _historialEstados.Add(
-            HistorialEstadoPostulacion.Crear(
-                Id,
-                EstadoPostulacion.EnEvaluacion,
-                EstadoPostulacion.Otorgada,
-                motivoEsperado,
-                usuarioActorId,
-                fechaUtc,
-                correlacionId));
+        TransicionarEstado(
+            EstadoPostulacion.Otorgada,
+            motivoEsperado,
+            usuarioActorId,
+            fechaUtc,
+            correlacionId);
 
         ActualizarAuditoria(usuarioActorId, fechaUtc);
 
@@ -559,9 +540,13 @@ public sealed class Postulacion : AggregateRoot
                 d.DocumentoRequeridoId == reqId
                 && d.Estado == EstadoDocumentoPostulacion.Aprobado));
 
-        if (todosObligatoriosAprobados)
+        if (todosObligatoriosAprobados && Estado != EstadoPostulacion.EnEvaluacion)
         {
-            Estado = EstadoPostulacion.EnEvaluacion;
+            TransicionarEstado(
+                EstadoPostulacion.EnEvaluacion,
+                "Todos los documentos obligatorios fueron aprobados; expediente habilitado para evaluación.",
+                coordinadorId,
+                ahoraUtc);
         }
 
         ActualizarAuditoria(coordinadorId, ahoraUtc);
@@ -677,8 +662,12 @@ public sealed class Postulacion : AggregateRoot
             documento.MarcarNoSubsanado(usuarioSistemaId, ahoraUtc);
         }
 
-        Estado = EstadoPostulacion.NoElegible;
         CausaNoElegibilidad = Enums.CausaNoElegibilidad.DocumentacionNoSubsanada;
+        TransicionarEstado(
+            EstadoPostulacion.NoElegible,
+            "Plazo de subsanación documental vencido sin recibir corrección.",
+            usuarioSistemaId,
+            ahoraUtc);
         ActualizarAuditoria(usuarioSistemaId, ahoraUtc);
 
         return true;
@@ -736,10 +725,14 @@ public sealed class Postulacion : AggregateRoot
             documento.ReabrirParaSubsanacion(nuevaFechaUtc, coordinadorId, ahoraUtc);
         }
 
-        Estado = EstadoPostulacion.EnVerificacion;
         CausaNoElegibilidad = null;
         JustificacionUltimaReapertura = justificacionLimpia;
         FechaUltimaReapertura = ahoraUtc;
+        TransicionarEstado(
+            EstadoPostulacion.EnVerificacion,
+            $"Plazo de subsanación reabierto excepcionalmente: {justificacionLimpia}",
+            coordinadorId,
+            ahoraUtc);
         ActualizarAuditoria(coordinadorId, ahoraUtc);
 
         var idsReabiertos = documentosNoSubsanados.Select(d => d.DocumentoRequeridoId).ToArray();
@@ -757,6 +750,42 @@ public sealed class Postulacion : AggregateRoot
                 ahoraUtc));
 
         return idsReabiertos;
+    }
+
+    private void TransicionarEstado(
+        EstadoPostulacion estadoDestino,
+        string motivo,
+        Guid usuarioActorId,
+        DateTimeOffset fechaUtc,
+        Guid? correlacionId = null)
+    {
+        MaquinaEstadosPostulacion.AsegurarTransicionValida(Estado, estadoDestino);
+
+        var estadoAnterior = Estado;
+        Estado = estadoDestino;
+
+        _historialEstados.Add(
+            HistorialEstadoPostulacion.Crear(
+                Id,
+                estadoAnterior,
+                estadoDestino,
+                motivo,
+                usuarioActorId,
+                fechaUtc,
+                correlacionId));
+
+        if (estadoDestino == EstadoPostulacion.EnEvaluacion)
+        {
+            RegistrarEventoDominio(
+                new PostulacionElegibleParaEvaluacionEvento(
+                    Id,
+                    CodigoPostulacion,
+                    PostulanteId,
+                    ConvocatoriaId,
+                    ProgramaBecaId,
+                    PeriodoAcademicoId,
+                    fechaUtc));
+        }
     }
 
     private void AsegurarCompuertaRevisionDocumental()

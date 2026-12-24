@@ -13,8 +13,25 @@ internal static class TraductorExcepcionesPersistencia
     {
         ArgumentNullException.ThrowIfNull(excepcion);
 
-        if (excepcion.InnerException is not PostgresException pg
-            || !string.Equals(pg.SqlState, PostgresErrorCodes.UniqueViolation, StringComparison.Ordinal))
+        if (excepcion.InnerException is not PostgresException pg)
+        {
+            return null;
+        }
+
+        if (string.Equals(pg.SqlState, PostgresErrorCodes.ForeignKeyViolation, StringComparison.Ordinal))
+        {
+            if (string.Equals(pg.TableName, "asignaciones_roles", StringComparison.OrdinalIgnoreCase)
+                || (pg.ConstraintName is not null
+                    && pg.ConstraintName.Contains("asignaciones_roles", StringComparison.OrdinalIgnoreCase)
+                    && pg.ConstraintName.Contains("rol", StringComparison.OrdinalIgnoreCase)))
+            {
+                return new RolEnUsoException();
+            }
+
+            return null;
+        }
+
+        if (!string.Equals(pg.SqlState, PostgresErrorCodes.UniqueViolation, StringComparison.Ordinal))
         {
             return null;
         }
@@ -47,7 +64,7 @@ internal static class TraductorExcepcionesPersistencia
         if (string.Equals(pg.ConstraintName, "ux_periodos_academicos_unico_actual", StringComparison.OrdinalIgnoreCase))
         {
             return new PeriodoActualDuplicadoException(
-                "Ya existe un periodo académico marcado como actual (RN-PLT-04).");
+                "Ya existe un periodo académico marcado como actual.");
         }
 
         return new ExcepcionConflictoConcurrencia(

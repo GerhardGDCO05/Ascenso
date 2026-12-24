@@ -80,6 +80,18 @@ internal sealed partial class PublicadorEventosPlataformaMassTransit : IPublicad
         LogUsuarioEventoPublicado(_logger, nameof(UsuarioInternoDesactivadoPayload), sobre.EventId, evento.UsuarioId);
     }
 
+    public async Task PublicarUsuarioInternoActivadoAsync(
+        UsuarioInternoActivadoEvento evento,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+
+        var sobre = UsuarioInternoActivadoPayload.CrearSobreIntegracion(evento);
+        await _publishEndpoint.Publish(sobre, ct);
+
+        LogUsuarioEventoPublicado(_logger, nameof(UsuarioInternoActivadoPayload), sobre.EventId, evento.UsuarioId);
+    }
+
     public async Task PublicarConsultaCreadaAsync(
         ConsultaCreadaEvento evento,
         CancellationToken ct = default)

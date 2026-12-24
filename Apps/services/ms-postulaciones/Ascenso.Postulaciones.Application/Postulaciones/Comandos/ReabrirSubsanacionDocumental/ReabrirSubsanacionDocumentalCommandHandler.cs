@@ -15,6 +15,7 @@ public sealed class ReabrirSubsanacionDocumentalCommandHandler
 {
     private readonly IUsuarioActual _usuarioActual;
     private readonly IPostulacionRepository _postulacionRepository;
+    private readonly IConvocatoriasClient _convocatoriasClient;
     private readonly IVerificadorConflictoInteresDecisor _verificadorConflicto;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPublicadorAuditoria _publicadorAuditoria;
@@ -26,6 +27,7 @@ public sealed class ReabrirSubsanacionDocumentalCommandHandler
     public ReabrirSubsanacionDocumentalCommandHandler(
         IUsuarioActual usuarioActual,
         IPostulacionRepository postulacionRepository,
+        IConvocatoriasClient convocatoriasClient,
         IVerificadorConflictoInteresDecisor verificadorConflicto,
         IUnitOfWork unitOfWork,
         IPublicadorAuditoria publicadorAuditoria,
@@ -36,6 +38,7 @@ public sealed class ReabrirSubsanacionDocumentalCommandHandler
     {
         _usuarioActual = usuarioActual ?? throw new ArgumentNullException(nameof(usuarioActual));
         _postulacionRepository = postulacionRepository ?? throw new ArgumentNullException(nameof(postulacionRepository));
+        _convocatoriasClient = convocatoriasClient ?? throw new ArgumentNullException(nameof(convocatoriasClient));
         _verificadorConflicto = verificadorConflicto ?? throw new ArgumentNullException(nameof(verificadorConflicto));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _publicadorAuditoria = publicadorAuditoria ?? throw new ArgumentNullException(nameof(publicadorAuditoria));
@@ -60,6 +63,13 @@ public sealed class ReabrirSubsanacionDocumentalCommandHandler
             cancellationToken)
             ?? throw new PostulacionNoEncontradaException();
 
+        if (!command.EsAccesoGlobal
+            && (command.ProgramasAutorizados is not { Count: > 0 }
+                || !command.ProgramasAutorizados.Contains(postulacion.ProgramaBecaId)))
+        {
+            throw new ProgramaNoAutorizadoAnulacionException();
+        }
+
         var tieneConflicto = await _verificadorConflicto.TieneConflictoEnPostulacionesAsync(
             postulacion.ConvocatoriaId,
             coordinadorId,
@@ -69,6 +79,19 @@ public sealed class ReabrirSubsanacionDocumentalCommandHandler
         if (tieneConflicto)
         {
             throw new CoordinadorConConflictoInteresException();
+        }
+
+        var convocatoria = await _convocatoriasClient.ObtenerPorIdAsync(
+            postulacion.ConvocatoriaId,
+            cancellationToken)
+            ?? throw new ConvocatoriaNoEncontradaException();
+
+        if (command.NuevaFechaLimiteCorreccion.ToUniversalTime()
+            > convocatoria.FechaCierreEvaluacion.ToUniversalTime())
+        {
+            throw new ReaperturaSubsanacionInvalidaException(
+                "La nueva fecha límite de subsanación no puede exceder la fecha de cierre de evaluación de la convocatoria.",
+                estadoHttp: 422);
         }
 
         var ahora = _timeProvider.GetUtcNow();

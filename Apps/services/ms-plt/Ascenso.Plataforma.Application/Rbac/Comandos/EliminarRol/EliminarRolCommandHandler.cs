@@ -62,15 +62,55 @@ public sealed class EliminarRolCommandHandler
         var rol = await _rolRepository.ObtenerPorIdAsync(command.RolId, ct)
             ?? throw new RolNoEncontradoException(command.RolId);
 
+        if (command.VersionEsperada.HasValue && command.VersionEsperada.Value != rol.Version)
+        {
+            throw new ExcepcionConflictoConcurrencia(
+                $"El rol '{rol.Nombre}' fue modificado por otro administrador (versión actual: {rol.Version}, esperada: {command.VersionEsperada.Value}).");
+        }
+
         var ahoraUtc = _timeProvider.GetUtcNow();
         var eventoEliminado = rol.AsegurarEliminable(actorId, ahoraUtc);
 
-        await _unitOfWork.EjecutarEnTransaccionAsync(async token =>
+        if (await _rolRepository.TieneUsuariosAsignadosAsync(rol.Id, ct))
         {
-            _rolRepository.Eliminar(rol);
-            await _unitOfWork.GuardarCambiosAsync(token);
-            await _sincronizadorKeycloak.EliminarRolAsync(rol.Codigo, token);
-        }, ct);
+            throw new RolEnUsoException(
+                $"No se puede eliminar el rol '{rol.Nombre}' porque tiene usuarios asignados.");
+        }
+
+        var snapshotEliminado = new SolicitudSincronizacionRolKeycloak(
+            rol.Codigo,
+            rol.Nombre,
+            rol.Descripcion,
+            rol.Exige2FA,
+            eventoEliminado.PermisosAntes,
+            RequiereRevocacionSesiones: false);
+
+        await _sincronizadorKeycloak.EliminarRolAsync(rol.Codigo, ct);
+
+        try
+        {
+            await _unitOfWork.EjecutarEnTransaccionAsync(async token =>
+            {
+                _rolRepository.Eliminar(rol);
+                await _unitOfWork.GuardarCambiosAsync(token);
+            }, ct);
+        }
+        catch
+        {
+            try
+            {
+                await _sincronizadorKeycloak.SincronizarRolAsync(snapshotEliminado, CancellationToken.None);
+            }
+            catch (Exception compensacionEx)
+            {
+                _registradorFalloAuditoria.RegistrarErrorPublicacion(
+                    "COMPENSACION_ELIMINACION_ROL",
+                    rol.Id,
+                    compensacionEx);
+            }
+
+            throw;
+        }
 
         await RbacAplicacionHelper.PublicarEventosPostCommitAsync(
             eventoEliminado,

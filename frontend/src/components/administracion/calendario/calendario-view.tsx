@@ -34,7 +34,10 @@ import type {
   PeriodoAcademicoDto,
   ResultadoActivacionPeriodoDto,
 } from "@/lib/api/ms-plt/types";
+import { humanizarErrorServidor } from "@/lib/api/problem-details";
 import { tienePermiso } from "@/lib/auth/permissions";
+
+const MAPA_NOMBRES_VACIO = new Map<string, string>();
 
 type FiltroEstado = "TODOS" | EstadoPeriodoCodigo;
 
@@ -65,7 +68,9 @@ function formatearFechaCorta(fechaIso: string): string {
 export function CalendarioView() {
   const { data: session } = useSession();
   const permisos = session?.user?.permissions ?? [];
+  const puedeGestionarCalendario = tienePermiso(permisos, "calendario:gestionar");
   const puedeActivarPeriodo = tienePermiso(permisos, "calendario:activar_periodo");
+  const esSoloLectura = !puedeGestionarCalendario && !puedeActivarPeriodo;
 
   const [periodos, setPeriodos] = useState<PeriodoAcademicoDto[]>([]);
   const [estadoActivacion, setEstadoActivacion] = useState<EstadoActivacionCalendarioDto | null>(
@@ -121,8 +126,11 @@ export function CalendarioView() {
   );
 
   const siguienteProgramado = useMemo(() => {
-    if (estadoActivacion?.siguientePeriodoProgramado) {
+    if (puedeActivarPeriodo && estadoActivacion !== null) {
       return estadoActivacion.siguientePeriodoProgramado;
+    }
+    if (puedeActivarPeriodo) {
+      return null;
     }
     const ordenVigente = periodoVigente?.ordenSecuencia ?? 0;
     return (
@@ -130,7 +138,7 @@ export function CalendarioView() {
       periodos.find((p) => p.estado === "PROGRAMADO") ??
       null
     );
-  }, [estadoActivacion, periodoVigente, periodos]);
+  }, [puedeActivarPeriodo, estadoActivacion, periodoVigente, periodos]);
 
   const conteos = useMemo(() => {
     let finalizados = 0;
@@ -189,7 +197,7 @@ export function CalendarioView() {
     setEliminando(true);
     setErrorEliminar(null);
     try {
-      await eliminarPeriodoAcademico(periodoEliminar.id);
+      await eliminarPeriodoAcademico(periodoEliminar.id, periodoEliminar.version);
       const codigoEliminado = periodoEliminar.codigo;
       setPeriodoEliminar(null);
       setMensajeExito(`Periodo programado ${codigoEliminado} eliminado correctamente.`);
@@ -259,7 +267,24 @@ export function CalendarioView() {
         </div>
       )}
 
-      <ProblemAlert error={errorCarga} onDismiss={() => setErrorCarga(null)} />
+      <ProblemAlert
+        error={humanizarErrorServidor(errorCarga, MAPA_NOMBRES_VACIO)}
+        ocultarMetadatosTecnicos
+        onDismiss={() => setErrorCarga(null)}
+      />
+
+      {esSoloLectura && (
+        <div
+          role="status"
+          className="flex items-center gap-2.5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-3 text-sm text-[#1E40AF]"
+        >
+          <Lock className="h-4 w-4 shrink-0 text-[#2563EB]" />
+          <span>
+            Estás consultando el calendario académico en modo solo lectura. No tienes permisos para
+            crear, modificar ni activar periodos.
+          </span>
+        </div>
+      )}
 
       {/* Alerta preventiva operativa arriba de los KPIs */}
       {puedeActivarPeriodo &&
@@ -463,7 +488,8 @@ export function CalendarioView() {
               <tbody className="divide-y divide-[#F1F5F9]">
                 {periodosFiltrados.map((periodo) => {
                   const esSiguienteActivable =
-                    siguienteProgramado !== null && siguienteProgramado.id === periodo.id;
+                    puedeActivarPeriodo &&
+                    estadoActivacion?.siguientePeriodoProgramado?.id === periodo.id;
 
                   return (
                     <tr
@@ -487,19 +513,19 @@ export function CalendarioView() {
                       </td>
                       <td className="px-5 py-3.5">
                         {periodo.estado === "FINALIZADO" && (
-                          <Badge variant="neutral">FINALIZADO</Badge>
+                          <Badge variant="neutral">Finalizado</Badge>
                         )}
                         {periodo.estado === "VIGENTE" && (
                           <div className="flex flex-wrap items-center gap-1.5">
                             <Badge variant="success" dot>
-                              VIGENTE
+                              Vigente
                             </Badge>
                             {periodo.esActual && <Badge variant="primary">Actual</Badge>}
                           </div>
                         )}
                         {periodo.estado === "PROGRAMADO" && (
                           <Badge variant="info" dot>
-                            PROGRAMADO
+                            Programado
                           </Badge>
                         )}
                       </td>
@@ -536,20 +562,22 @@ export function CalendarioView() {
                           </PermissionGate>
                         )}
 
-                        {periodo.estado === "PROGRAMADO" && (
-                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                            <PermissionGate permission="calendario:gestionar">
-                              <button
-                                type="button"
-                                onClick={() => abrirEditar(periodo)}
-                                className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F8FAFC]"
-                              >
-                                Editar
-                              </button>
-                            </PermissionGate>
+                        {periodo.estado === "PROGRAMADO" &&
+                          (!puedeGestionarCalendario && !esSiguienteActivable ? (
+                            <span className="text-xs text-[#94A3B8]">Solo lectura</span>
+                          ) : (
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              {puedeGestionarCalendario && (
+                                <button
+                                  type="button"
+                                  onClick={() => abrirEditar(periodo)}
+                                  className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F8FAFC]"
+                                >
+                                  Editar
+                                </button>
+                              )}
 
-                            {esSiguienteActivable && (
-                              <PermissionGate permission="calendario:activar_periodo">
+                              {esSiguienteActivable && (
                                 <button
                                   type="button"
                                   onClick={() => setPeriodoActivar(periodo)}
@@ -557,23 +585,22 @@ export function CalendarioView() {
                                 >
                                   Activar como vigente
                                 </button>
-                              </PermissionGate>
-                            )}
+                              )}
 
-                            <PermissionGate permission="calendario:gestionar">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setErrorEliminar(null);
-                                  setPeriodoEliminar(periodo);
-                                }}
-                                className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#B91C1C] transition-colors hover:border-[#FECACA] hover:bg-[#FEE2E2]"
-                              >
-                                Eliminar
-                              </button>
-                            </PermissionGate>
-                          </div>
-                        )}
+                              {puedeGestionarCalendario && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setErrorEliminar(null);
+                                    setPeriodoEliminar(periodo);
+                                  }}
+                                  className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#B91C1C] transition-colors hover:border-[#FECACA] hover:bg-[#FEE2E2]"
+                                >
+                                  Eliminar
+                                </button>
+                              )}
+                            </div>
+                          ))}
                       </td>
                     </tr>
                   );
@@ -605,7 +632,7 @@ export function CalendarioView() {
         open={periodoEliminar !== null}
         onClose={eliminando ? () => undefined : () => setPeriodoEliminar(null)}
         title={`Eliminar periodo ${periodoEliminar?.codigo ?? ""}`}
-        subtitle="Solo es posible eliminar periodos en estado PROGRAMADO que no tengan convocatorias, becas ni trámites asociados."
+        subtitle="Solo es posible eliminar periodos en estado Programado que no tengan convocatorias, becas ni trámites asociados."
         eyebrow="Confirmar eliminación"
         maxWidthClass="max-w-md"
         footer={
@@ -630,7 +657,11 @@ export function CalendarioView() {
         }
       >
         <div className="space-y-3">
-          <ProblemAlert error={errorEliminar} onDismiss={() => setErrorEliminar(null)} />
+          <ProblemAlert
+            error={humanizarErrorServidor(errorEliminar, MAPA_NOMBRES_VACIO)}
+            ocultarMetadatosTecnicos
+            onDismiss={() => setErrorEliminar(null)}
+          />
           <p className="text-sm text-[#475569]">
             ¿Estás seguro de que deseas eliminar el periodo{" "}
             <strong className="text-[#0F172A]">

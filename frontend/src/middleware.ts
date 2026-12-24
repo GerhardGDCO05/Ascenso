@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
+import { obtenerRolesFuncionales } from "@/lib/auth/token";
 
-const RUTAS_PROTEGIDAS = [
+const RUTAS_SOLO_EQUIPO_INTERNO = [
   "/programas",
   "/presupuesto",
   "/donantes",
@@ -11,8 +12,17 @@ const RUTAS_PROTEGIDAS = [
   "/evaluaciones",
   "/conflictos-interes",
   "/convocatorias",
+  "/postulaciones",
   "/administracion",
 ];
+
+const RUTAS_PORTAL_POSTULANTE = [
+  "/mi-perfil",
+  "/convocatorias-abiertas",
+  "/mis-postulaciones",
+];
+
+const RUTAS_PROTEGIDAS = [...RUTAS_SOLO_EQUIPO_INTERNO, ...RUTAS_PORTAL_POSTULANTE];
 
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
@@ -35,6 +45,51 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
+  const roles = Array.isArray(token.roles) ? token.roles : [];
+  const rolesFuncionales = obtenerRolesFuncionales(roles);
+  const esSoloPostulante =
+    rolesFuncionales.length > 0 &&
+    rolesFuncionales.every((rol) => rol.trim().toUpperCase() === "POSTULANTE");
+
+  const esRutaInterna = RUTAS_SOLO_EQUIPO_INTERNO.some(
+    (ruta) => pathname === ruta || pathname.startsWith(`${ruta}/`),
+  );
+
+  if (esSoloPostulante && esRutaInterna) {
+    return NextResponse.redirect(new URL("/convocatorias-abiertas", request.url));
+  }
+
+  const permisos = Array.isArray(token.permissions)
+    ? token.permissions.filter((p): p is string => typeof p === "string")
+    : [];
+
+  if (
+    permisos.length > 0 &&
+    (pathname === "/administracion" || pathname.startsWith("/administracion/"))
+  ) {
+    const tieneCalendario =
+      permisos.includes("calendario:gestionar") ||
+      permisos.includes("calendario:activar_periodo");
+    const tieneRoles = permisos.includes("roles:gestionar");
+    const tieneUsuarios = permisos.includes("usuarios:asignar_roles");
+
+    const primeraAutorizada = tieneCalendario
+      ? "/administracion/calendario"
+      : tieneRoles
+        ? "/administracion/roles"
+        : tieneUsuarios
+          ? "/administracion/usuarios"
+          : null;
+
+    if (
+      (pathname.startsWith("/administracion/calendario") && !tieneCalendario) ||
+      (pathname.startsWith("/administracion/roles") && !tieneRoles) ||
+      (pathname.startsWith("/administracion/usuarios") && !tieneUsuarios)
+    ) {
+      return NextResponse.redirect(new URL(primeraAutorizada ?? "/", request.url));
+    }
+  }
+
   return NextResponse.next();
 }
 
@@ -49,6 +104,10 @@ export const config = {
     "/evaluaciones/:path*",
     "/conflictos-interes/:path*",
     "/convocatorias/:path*",
+    "/postulaciones/:path*",
     "/administracion/:path*",
+    "/mi-perfil/:path*",
+    "/convocatorias-abiertas/:path*",
+    "/mis-postulaciones/:path*",
   ],
 };

@@ -87,14 +87,15 @@ public sealed class MovimientoPresupuestario : EntidadInmutable
         var permiteMontoCero = tipoMovimiento is TipoMovimientoPresupuestario.CierrePeriodo
             or TipoMovimientoPresupuestario.SuspensionBeca
             or TipoMovimientoPresupuestario.ReanudacionBeca
-            or TipoMovimientoPresupuestario.RevocacionBeca;
+            or TipoMovimientoPresupuestario.RevocacionBeca
+            or TipoMovimientoPresupuestario.ConclusionBeca;
 
         var montoRedondeado = decimal.Round(monto, 2, MidpointRounding.AwayFromZero);
         if (montoRedondeado < 0.00m || (!permiteMontoCero && montoRedondeado <= 0.00m))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(monto),
-                "El monto del movimiento presupuestario debe ser mayor que cero (o mayor o igual a cero en cierre de período, suspensión, reanudación o revocación).");
+                "El monto del movimiento presupuestario debe ser mayor que cero (o mayor o igual a cero en cierre de período, suspensión, reanudación, revocación o conclusión).");
         }
 
         if (string.IsNullOrWhiteSpace(periodoAcademicoId))

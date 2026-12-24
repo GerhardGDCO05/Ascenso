@@ -67,11 +67,22 @@ public sealed class LiberarReservaInternaCommandHandler
                 var programa = await _programaRepository.ObtenerPorIdAsync(command.ProgramaBecaId, ct)
                     ?? throw new ProgramaBecaNoEncontradoException(command.ProgramaBecaId);
 
+                var reservaExistente = programa.ReservasPresupuestarias
+                    .SingleOrDefault(item => item.Id == command.ReservaId);
+
+                var yaLiquidadaPorMovimiento = reservaExistente is not null
+                    && reservaExistente.Estado == Domain.Enums.EstadoReservaPresupuestaria.Activada
+                    && await _programaRepository.ReferenciaTieneCierreTerminalEnProgramaAsync(
+                        command.ProgramaBecaId,
+                        reservaExistente.ReferenciaExternaId,
+                        ct);
+
                 var (reserva, _) = programa.LiberarReservaInterna(
                     command.ReservaId,
                     motivoEfectivo,
                     command.UsuarioModificacionId,
-                    _reloj.Ahora);
+                    _reloj.Ahora,
+                    yaLiquidadaPorMovimientoTerminal: yaLiquidadaPorMovimiento);
 
                 var eventoDominio = programa.EventosDominio
                     .OfType<ReservaPresupuestoLiberadaDominioEvent>()

@@ -10,7 +10,9 @@ namespace Ascenso.Postulaciones.Api.Seguridad;
 public static class PoliticasAutorizacionDocumentosPostulacion
 {
     public const string ClaimPermissions = EvaluadorPermisosPbac.ClaimPermissions;
+    public const string LecturaEquipo = "LecturaPostulacionesEquipo";
     public const string RevisionDocumentos = "RevisionDocumentosPostulacion";
+    public const string PermisoLeerTodas = "postulaciones:leer_todas";
     public const string PermisoRevisarDocumentos = "postulaciones:revisar_documentos";
 
     public static AuthorizationPolicyBuilder RequerirPermiso(

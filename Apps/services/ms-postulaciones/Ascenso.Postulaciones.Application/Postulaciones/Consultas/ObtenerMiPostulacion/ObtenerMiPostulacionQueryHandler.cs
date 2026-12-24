@@ -39,15 +39,41 @@ public sealed class ObtenerMiPostulacionQueryHandler
 
         var usuarioId = _usuarioActual.ObtenerUsuarioIdRequerido();
 
-        var postulante = await _postulanteRepository.ObtenerPorUsuarioIdAsync(usuarioId, cancellationToken)
+        var postulacion = await _postulacionRepository.ObtenerPorIdAsync(
+            query.PostulacionId,
+            cancellationToken)
             ?? throw new PostulacionNoEncontradaException();
 
-        var postulacion = await _postulacionRepository.ObtenerPorIdAsync(query.PostulacionId, cancellationToken);
-        if (postulacion is null || postulacion.PostulanteId != postulante.Id)
+        var postulantePropio = await _postulanteRepository.ObtenerPorUsuarioIdAsync(
+            usuarioId,
+            cancellationToken);
+        var esTitular = postulantePropio is not null && postulacion.PostulanteId == postulantePropio.Id;
+
+        if (esTitular)
+        {
+            return postulacion.ADto(
+                _timeProvider.GetUtcNow(),
+                postulantePropio!.ADatosClaveResumenDto());
+        }
+
+        if (!query.PermitirAccesoAdministrativo)
         {
             throw new PostulacionNoEncontradaException();
         }
 
-        return postulacion.ADto(_timeProvider.GetUtcNow());
+        if (!query.EsAccesoGlobal
+            && (query.ProgramasAutorizados is not { Count: > 0 }
+                || !query.ProgramasAutorizados.Contains(postulacion.ProgramaBecaId)))
+        {
+            throw new PostulacionNoEncontradaException();
+        }
+
+        var postulanteAdmin = await _postulanteRepository.ObtenerPorIdAsync(
+            postulacion.PostulanteId,
+            cancellationToken);
+
+        return postulacion.ADto(
+            _timeProvider.GetUtcNow(),
+            postulanteAdmin?.ADatosClaveResumenDto());
     }
 }

@@ -223,7 +223,9 @@ public sealed class ReservaPresupuestaria : EntidadAuditable<Guid>
             throw new ArgumentException("El motivo de liberación de la reserva es obligatorio.", nameof(motivo));
         }
 
-        if (Estado is not (EstadoReservaPresupuestaria.Reservada or EstadoReservaPresupuestaria.Confirmada))
+        if (Estado is not (EstadoReservaPresupuestaria.Reservada
+            or EstadoReservaPresupuestaria.Confirmada
+            or EstadoReservaPresupuestaria.Activada))
         {
             throw new TransicionEstadoReservaInvalidaException(
                 Id,

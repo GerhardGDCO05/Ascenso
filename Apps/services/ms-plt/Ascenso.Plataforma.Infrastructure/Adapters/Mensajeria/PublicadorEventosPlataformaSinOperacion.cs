@@ -31,6 +31,11 @@ internal sealed class PublicadorEventosPlataformaSinOperacion : IPublicadorEvent
         CancellationToken ct = default)
         => Task.CompletedTask;
 
+    public Task PublicarUsuarioInternoActivadoAsync(
+        UsuarioInternoActivadoEvento evento,
+        CancellationToken ct = default)
+        => Task.CompletedTask;
+
     public Task PublicarConsultaCreadaAsync(
         ConsultaCreadaEvento evento,
         CancellationToken ct = default)

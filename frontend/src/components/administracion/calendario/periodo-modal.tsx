@@ -9,6 +9,21 @@ import {
   crearPeriodoAcademico,
 } from "@/lib/api/ms-plt/periodos-academicos.service";
 import type { PeriodoAcademicoDto } from "@/lib/api/ms-plt/types";
+import { humanizarErrorServidor } from "@/lib/api/problem-details";
+
+const MAPA_NOMBRES_VACIO = new Map<string, string>();
+
+function sumarUnDiaIso(fechaIso: string): string {
+  const [anioStr, mesStr, diaStr] = fechaIso.split("-");
+  const anio = Number.parseInt(anioStr ?? "", 10);
+  const mes = Number.parseInt(mesStr ?? "", 10);
+  const dia = Number.parseInt(diaStr ?? "", 10);
+  if (Number.isNaN(anio) || Number.isNaN(mes) || Number.isNaN(dia)) {
+    return "2000-01-02";
+  }
+  const fecha = new Date(Date.UTC(anio, mes - 1, dia + 1));
+  return fecha.toISOString().slice(0, 10);
+}
 
 export interface PeriodoModalProps {
   open: boolean;
@@ -96,7 +111,7 @@ export function PeriodoModal({
           codigo: esVigente ? periodoEditar.codigo : codigoLimpio,
           nombre: nombreLimpio,
           ordenSecuencia: periodoEditar.ordenSecuencia,
-          fechaInicio,
+          fechaInicio: esVigente ? periodoEditar.fechaInicio : fechaInicio,
           fechaFin,
           motivo: esVigente ? motivoLimpio : motivoLimpio || null,
           version: periodoEditar.version,
@@ -130,7 +145,7 @@ export function PeriodoModal({
   const subtituloModal = !esEdicion
     ? "Se creará en estado Programado al final de la secuencia. Se permite solapamiento de fechas con otros periodos."
     : esVigente
-      ? "El código es inmutable mientras el periodo está vigente. Toda extensión queda auditada."
+      ? "El código y la fecha de inicio son inmutables mientras el periodo está vigente. Toda extensión queda auditada."
       : "Puedes ajustar los datos mientras el periodo permanezca en estado Programado.";
 
   return (
@@ -168,7 +183,7 @@ export function PeriodoModal({
         </>
       }
     >
-      <form id="form-periodo-academico" onSubmit={manejarEnvio} className="space-y-4">
+      <form id="form-periodo-academico" noValidate onSubmit={manejarEnvio} className="space-y-4">
         {errorValidacion && (
           <div
             role="alert"
@@ -178,7 +193,11 @@ export function PeriodoModal({
           </div>
         )}
 
-        <ProblemAlert error={errorServidor} onDismiss={() => setErrorServidor(null)} />
+        <ProblemAlert
+          error={humanizarErrorServidor(errorServidor, MAPA_NOMBRES_VACIO)}
+          ocultarMetadatosTecnicos
+          onDismiss={() => setErrorServidor(null)}
+        />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="sm:col-span-1">
@@ -195,7 +214,7 @@ export function PeriodoModal({
               onChange={(e) => setCodigo(e.target.value)}
               disabled={esVigente || guardando}
               placeholder="Ej. 2026-2"
-              maxLength={30}
+              maxLength={32}
               className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#F97316] focus:outline-none disabled:cursor-not-allowed disabled:bg-[#F1F5F9] disabled:text-[#64748B]"
             />
           </div>
@@ -214,7 +233,7 @@ export function PeriodoModal({
               onChange={(e) => setNombre(e.target.value)}
               disabled={guardando}
               placeholder="Ej. Semestre II 2026"
-              maxLength={150}
+              maxLength={120}
               className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#F97316] focus:outline-none disabled:opacity-60"
             />
           </div>
@@ -231,11 +250,18 @@ export function PeriodoModal({
             <input
               id="periodo-inicio"
               type="date"
+              min="2000-01-01"
+              max="2100-12-31"
               value={fechaInicio}
               onChange={(e) => setFechaInicio(e.target.value)}
-              disabled={guardando}
-              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] tabular-nums focus:border-[#F97316] focus:outline-none disabled:opacity-60"
+              disabled={esVigente || guardando}
+              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] tabular-nums focus:border-[#F97316] focus:outline-none disabled:cursor-not-allowed disabled:bg-[#F1F5F9] disabled:text-[#64748B]"
             />
+            {esVigente && (
+              <p className="mt-1 text-[11px] text-[#64748B]">
+                La fecha de inicio no puede modificarse en un periodo vigente.
+              </p>
+            )}
           </div>
 
           <div>
@@ -248,6 +274,8 @@ export function PeriodoModal({
             <input
               id="periodo-fin"
               type="date"
+              min={fechaInicio ? sumarUnDiaIso(fechaInicio) : "2000-01-02"}
+              max="2100-12-31"
               value={fechaFin}
               onChange={(e) => setFechaFin(e.target.value)}
               disabled={guardando}

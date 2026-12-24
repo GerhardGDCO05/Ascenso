@@ -160,6 +160,24 @@ public sealed class ActualizarPerfilSocioeconomicoCommandHandlerTests
         await _unitOfWork.DidNotReceiveWithAnyArgs().GuardarCambiosAsync(default);
     }
 
+    [Fact]
+    public async Task Debe_RechazarCon409_Cuando_LaVersionEsperadaNoCoincide()
+    {
+        var existente = CrearPostulanteExistente();
+        _postulanteRepository
+            .ObtenerParaActualizarPorUsuarioIdAsync(_usuarioId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<Postulante?>(existente));
+
+        var comando = CrearComandoValido() with { VersionEsperada = existente.Version + 1 };
+
+        var accion = () => _handler.HandleAsync(comando, CancellationToken.None);
+
+        await accion.Should()
+            .ThrowAsync<ExcepcionConflictoConcurrencia>()
+            .Where(ex => ex.EstadoHttp == 409 && ex.Codigo == ExcepcionConflictoConcurrencia.CodigoError);
+        await _unitOfWork.DidNotReceiveWithAnyArgs().GuardarCambiosAsync(default);
+    }
+
     private static ActualizarPerfilSocioeconomicoCommand CrearComandoValido(
         IReadOnlyList<DatosMiembroFamiliarCommand>? miembros = null)
         => new(

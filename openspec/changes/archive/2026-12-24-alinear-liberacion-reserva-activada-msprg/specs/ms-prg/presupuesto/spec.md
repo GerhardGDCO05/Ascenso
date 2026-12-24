@@ -1,0 +1,125 @@
+## ADDED Requirements
+
+### Requirement: Liberación Interna de Cupo Ocupado por Conclusión de Beca
+El sistema `MS-PRG` SHALL exponer `POST /internal/v1/programas/{programaBecaId:guid}/cupos/{becaId:guid}/liberaciones` bajo `programas:asignar_cupos` con `Idempotency-Key` obligatorio y cuerpo `{ periodoAcademicoId, motivo }`, descontando `1` cupo de `cuposOcupados` sin alterar `presupuestoEjecutado`, persistiendo el movimiento inmutable asociado a `becaId` y respondiendo `200 OK` con `{ liberacionId, programaBecaId, becaId, periodoAcademicoId, claveIdempotencia, estado: "LIBERADO" }`.
+
+#### Scenario: Liberación exitosa de cupo ocupado al concluir una beca sin renovación
+- **GIVEN** un `ProgramaBeca` existente con `cuposOcupados >= 1` y una beca `becaId` activa sin cierre terminal previo registrado (`REVOCACION_BECA` ni `CONCLUSION_BECA`)
+- **WHEN** un cliente con permiso `programas:asignar_cupos` envía `POST /internal/v1/programas/{programaBecaId}/cupos/{becaId}/liberaciones` con `Idempotency-Key = K` y cuerpo `{ periodoAcademicoId, motivo: "CONCLUSION_RENOVACION" }`
+- **THEN** el sistema descuenta `cuposOcupados -= 1` restituyendo `1` cupo a `cuposDisponibles` sin modificar `presupuestoEjecutado`, persiste el movimiento inmutable `CONCLUSION_BECA` asociado a `becaId` y `periodoAcademicoId`, guarda la respuesta en `programas.idempotencia_operaciones` y responde `200 OK` con `{ liberacionId, programaBecaId, becaId, periodoAcademicoId, claveIdempotencia: K, estado: "LIBERADO" }`
+
+#### Scenario: Reintento idempotente exitoso de liberación de cupo ocupado
+- **GIVEN** una solicitud previa `POST /internal/v1/programas/{programaBecaId}/cupos/{becaId}/liberaciones` completada con `Idempotency-Key = K`
+- **WHEN** el cliente reintenta la misma operación con el mismo `Idempotency-Key = K` y el mismo payload
+- **THEN** el sistema responde `200 OK` devolviendo exactamente el acuse originalmente persistido, sin volver a descontar `cuposOcupados` ni duplicar filas en `movimientos_presupuestarios`
+
+#### Scenario: Rechazo por doble cierre terminal o cupo comprometido insuficiente
+- **GIVEN** una beca `becaId` que ya registró un cierre terminal previo (`REVOCACION_BECA` o `CONCLUSION_BECA`) o un programa con `cuposOcupados < 1`
+- **WHEN** se envía `POST /internal/v1/programas/{programaBecaId}/cupos/{becaId}/liberaciones` con una `Idempotency-Key` distinta de la operación original
+- **THEN** el sistema rechaza la operación con `409 Conflict` (`BECA_YA_LIQUIDADA` o `CUPO_COMPROMETIDO_INSUFICIENTE`) sin modificar cupos ni saldos y sin registrar la clave como exitosa
+
+#### Scenario: Validaciones de autorización, existencia y cuerpo en liberación de cupo ocupado
+- **GIVEN** una solicitud a `POST /internal/v1/programas/{programaBecaId}/cupos/{becaId}/liberaciones`
+- **WHEN** el cliente carece de `programas:asignar_cupos`, el programa no existe, falta `Idempotency-Key` válida o `periodoAcademicoId` / `motivo` son inválidos
+- **THEN** el sistema responde respectivamente `403 PERMISO_DENEGADO`, `404 PROGRAMA_BECA_NO_ENCONTRADO` o `400` (`IDEMPOTENCY_KEY_REQUERIDA` / `VALIDACION_INVALIDA`) sin alterar el estado persistido
+
+## MODIFIED Requirements
+
+### Requirement: Transición Interna de Confirmación, Activación sin Doble Descuento y Liberación de Reservas
+El sistema `MS-PRG` SHALL exponer `POST /internal/v1/programas/{programaBecaId:guid}/reservas/{reservaId:guid}/{confirmar|activar|liberar}` bajo `programas:asignar_cupos` con `Idempotency-Key` obligatorio y sin requerir cuerpo JSON, garantizando cero doble descuento (`RN-PRG-03`) en `CONFIRMADA -> ACTIVADA` y permitiendo `ACTIVADA -> LIBERADA` únicamente en cierres de negocio acordados sin liquidación financiera previa.
+
+#### Scenario: Confirmación interna de reserva pendiente
+- **GIVEN** una `ReservaPresupuestaria` existente perteneciente a `programaBecaId` en estado `Reservada` (`PENDIENTE`)
+- **WHEN** se envía `POST /internal/v1/programas/{programaBecaId}/reservas/{reservaId}/confirmar` con `Idempotency-Key`
+- **THEN** el sistema transiciona la reserva a `Confirmada`, mantiene `monto` dentro de `PresupuestoReservado` y `cupos` dentro de `CuposReservados` (ofertas pendientes por aceptar), registra `MovimientoPresupuestario` de tipo `ConfirmacionReserva` y responde `200 OK` con `{ reservaId, estado: "CONFIRMADA", monto, cupos, expiraEn }`.
+
+#### Scenario: Activación interna de reserva confirmada sin doble descuento sobre disponible
+- **GIVEN** una `ReservaPresupuestaria` perteneciente a `programaBecaId` en estado `Confirmada` (`CONFIRMADA`) con `monto` y `cupos` reflejados en `PresupuestoReservado` y `CuposReservados`
+- **WHEN** se envía `POST /internal/v1/programas/{programaBecaId}/reservas/{reservaId}/activar` con `Idempotency-Key`
+- **THEN** el sistema transiciona la reserva a `Activada`, descuenta `PresupuestoReservado -= monto` y suma `ComprometidoBecasActivas += monto`, descuenta `CuposReservados -= cupos` y suma `CuposOcupados += cupos` manteniendo exactamente iguales `PresupuestoDisponible` y `CuposDisponibles` (sin doble descuento), registra `MovimientoPresupuestario` de tipo `ActivacionBeca` y responde `200 OK` con `{ reservaId, estado: "ACTIVADA", monto, cupos, expiraEn }`.
+
+#### Scenario: Liberación interna de reserva pendiente o confirmada restituyendo disponibilidad
+- **GIVEN** una `ReservaPresupuestaria` perteneciente a `programaBecaId` en estado `Reservada` (`PENDIENTE`) o `Confirmada` (`CONFIRMADA`)
+- **WHEN** se envía `POST /internal/v1/programas/{programaBecaId}/reservas/{reservaId}/liberar` con `Idempotency-Key`
+- **THEN** el sistema transiciona la reserva a `Liberada`, descuenta `PresupuestoReservado -= monto` y `CuposReservados -= cupos` restituyendo ambos al disponible del programa, registra `MovimientoPresupuestario` de tipo `LiberacionReserva` y responde `200 OK` con `{ reservaId, estado: "LIBERADA", monto, cupos, expiraEn }`.
+
+#### Scenario: Liberación interna de reserva activada por revocación o conclusión acordada sin doble descuento
+- **GIVEN** una `ReservaPresupuestaria` perteneciente a `programaBecaId` en estado `Activada` (`ACTIVADA`) sin un cierre terminal previo registrado sobre su referencia o beca, y un programa con `ComprometidoBecasActivas >= monto` y `CuposOcupados >= cupos`
+- **WHEN** se envía `POST /internal/v1/programas/{programaBecaId}/reservas/{reservaId}/liberar` con `Idempotency-Key` (y motivo opcional de cierre acordado)
+- **THEN** el sistema transiciona la reserva a `Liberada`, descuenta `ComprometidoBecasActivas -= monto` y `CuposOcupados -= cupos` restituyendo ambos a `PresupuestoDisponible` y `CuposDisponibles`, registra `MovimientoPresupuestario` de tipo `LiberacionReserva`, encola `ReservaPresupuestoLiberada` en el Outbox y responde `200 OK` con `{ reservaId, estado: "LIBERADA", monto, cupos, expiraEn }`.
+
+#### Scenario: Rechazo de liberación desde activada cuando el saldo o cupo ya fue liquidado o es insuficiente
+- **GIVEN** una `ReservaPresupuestaria` en estado `Activada` cuyo compromiso ya fue liquidado por un movimiento terminal (`REVOCACION_BECA` o `CONCLUSION_BECA`) o donde `ComprometidoBecasActivas < monto` o `CuposOcupados < cupos`
+- **WHEN** se envía `POST /internal/v1/programas/{programaBecaId}/reservas/{reservaId}/liberar` con una `Idempotency-Key` distinta de cualquier liberación previa
+- **THEN** el sistema rechaza la operación con `409 Conflict` (`RESERVA_YA_LIQUIDADA_POR_MOVIMIENTO`, `SALDO_COMPROMETIDO_INSUFICIENTE` o `CUPO_COMPROMETIDO_INSUFICIENTE`) sin alterar saldos ni cupos ni transicionar la reserva.
+
+#### Scenario: Rechazo de transición inválida de estado en reserva interna
+- **GIVEN** una `ReservaPresupuestaria` cuya transición solicitada no es válida (por ejemplo, intentar `activar` desde `Reservada` o `Liberada`, intentar `confirmar` desde `Activada` o `Liberada`, o intentar `liberar` desde `Liberada`) con una `Idempotency-Key` distinta de la operación original
+- **WHEN** se procesa el comando de transición
+- **THEN** el sistema rechaza la operación con `409 Conflict` y `codigo = "TRANSICION_ESTADO_RESERVA_INVALIDA"` sin modificar saldos ni cupos.
+
+### Requirement: Idempotencia Real por Idempotency-Key en Operaciones POST de Reservas
+El sistema `MS-PRG` SHALL persistir en `programas.idempotencia_operaciones` la huella SHA-256 y la respuesta por `(clave_idempotencia, operacion)` para los `POST` internos de reservas, `movimientos-presupuesto` y `cupos/{becaId}/liberaciones`, admitiendo claves de hasta `200` caracteres sin caracteres de control. Todo reintento idéntico SHALL devolver `200 OK` sin duplicar movimientos; un cambio de payload SHALL rechazarse con `409 IDEMPOTENCY_KEY_CONFLICTO`.
+
+#### Scenario: Reintento idempotente exitoso tras reserva o transición previa
+- **GIVEN** una operación `POST` de reserva (`reservar`, `confirmar`, `activar` o `liberar`) previamente completada y persistida con `Idempotency-Key = K`
+- **WHEN** el cliente reintenta la misma operación con el mismo `Idempotency-Key = K` y el mismo payload (aun si en el ínterin la reserva ya avanzó a otro estado por una operación posterior)
+- **THEN** el sistema responde `200 OK` devolviendo exactamente el DTO originalmente persistido para esa clave, sin ejecutar cambios en `ProgramaBeca` ni agregar filas duplicadas en `movimientos_presupuestarios`
+
+#### Scenario: Reintento idempotente exitoso tras movimiento presupuestario previo
+- **GIVEN** una operación `POST` interna hacia `/internal/v1/programas/{programaBecaId}/movimientos-presupuesto` previamente completada con `Idempotency-Key = K`
+- **WHEN** el cliente reintenta la misma operación con el mismo `Idempotency-Key = K` y el mismo payload
+- **THEN** el sistema responde `200 OK` devolviendo exactamente el acuse originalmente persistido, sin modificar saldos ni duplicar filas en `movimientos_presupuestarios`
+
+#### Scenario: Reintento idempotente exitoso tras liberación de cupo ocupado previa
+- **GIVEN** una operación `POST` interna hacia `/internal/v1/programas/{programaBecaId}/cupos/{becaId}/liberaciones` previamente completada con `Idempotency-Key = K`
+- **WHEN** el cliente reintenta la misma operación con el mismo `Idempotency-Key = K` y el mismo payload
+- **THEN** el sistema responde `200 OK` devolviendo exactamente el acuse originalmente persistido, sin modificar cupos ni duplicar filas en `movimientos_presupuestarios`
+
+#### Scenario: Rechazo 409 IDEMPOTENCY_KEY_CONFLICTO por reutilización con payload diferente
+- **GIVEN** una `Idempotency-Key = K` ya registrada para una operación específica con una huella de payload determinada
+- **WHEN** se envía una nueva petición con la misma `Idempotency-Key = K` para esa operación pero con un programa, reserva, beca, referencia, tipo de movimiento, período, motivo o monto distinto
+- **THEN** el sistema rechaza la petición con `409 Conflict` y `codigo = "IDEMPOTENCY_KEY_CONFLICTO"` sin alterar el estado existente
+
+#### Scenario: Rechazo 400 IDEMPOTENCY_KEY_REQUERIDA por clave inválida o con caracteres de control
+- **GIVEN** una petición `POST` interna hacia reservas, `movimientos-presupuesto` o `cupos/{becaId}/liberaciones` sin `Idempotency-Key`, con valor vacío, longitud mayor a `200` caracteres o caracteres de control
+- **WHEN** el sistema valida el encabezado de idempotencia
+- **THEN** rechaza la petición con `400 Bad Request` y `codigo = "IDEMPOTENCY_KEY_REQUERIDA"` sin ejecutar mutaciones
+
+### Requirement: Registro Atómico e Idempotente de Movimientos Presupuestarios Internos
+El sistema `MS-PRG` SHALL exponer `POST /internal/v1/programas/{programaBecaId:guid}/movimientos-presupuesto` bajo `programas:asignar_cupos` con `Idempotency-Key` obligatorio para `DESEMBOLSO_CONFIRMADO`, `SUSPENSION`, `REANUDACION` y `REVOCACION`. Cada operación exitosa SHALL responder `200 OK` con `{ movimientoId, referenciaId, claveIdempotencia, estado: "REGISTRADO" }`, registrar el asiento con `becaId` y actualizar bolsas sin doble descuento ni cierres terminales duplicados (`RN-PRG-03`).
+
+#### Scenario: Desembolso confirmado traslada saldo de comprometido activo a ejecutado sin alterar disponible
+- **GIVEN** un programa existente con `comprometidoBecasActivas >= monto` y una solicitud válida con `tipoMovimiento = "DESEMBOLSO_CONFIRMADO"` y `monto > 0`
+- **WHEN** un cliente con permiso `programas:asignar_cupos` envía `POST /internal/v1/programas/{programaBecaId}/movimientos-presupuesto` con `Idempotency-Key`
+- **THEN** el sistema descuenta `comprometidoBecasActivas -= monto`, suma `presupuestoEjecutado += monto`, mantiene intactos `presupuestoDisponible` y todos los cupos, persiste el movimiento `DESEMBOLSO_CONFIRMADO` (`ConfirmacionDesembolso`) y responde `200 OK` con `{ movimientoId, referenciaId, claveIdempotencia, estado: "REGISTRADO" }`
+
+#### Scenario: Suspensión de beca traslada saldo pendiente y cupo a bolsas suspendidas sin liberar disponible
+- **GIVEN** un programa existente con `comprometidoBecasActivas >= monto` y `cuposOcupados >= 1`
+- **WHEN** se registra `POST /internal/v1/programas/{programaBecaId}/movimientos-presupuesto` con `tipoMovimiento = "SUSPENSION"` y `monto >= 0`
+- **THEN** el sistema descuenta `comprometidoBecasActivas -= monto`, suma `comprometidoBecasSuspendidas += monto`, descuenta `cuposOcupados -= 1`, suma `cuposSuspendidos += 1`, mantiene intacto `presupuestoDisponible` y `cuposDisponibles`, persiste el movimiento `SUSPENSION_BECA` asociado a `becaId` y responde `200 OK` con `estado = "REGISTRADO"`
+
+#### Scenario: Reanudación de beca restituye saldo y cupo desde bolsas suspendidas hacia activas
+- **GIVEN** un programa existente con `comprometidoBecasSuspendidas >= monto` y `cuposSuspendidos >= 1`
+- **WHEN** se registra `POST /internal/v1/programas/{programaBecaId}/movimientos-presupuesto` con `tipoMovimiento = "REANUDACION"` y `monto >= 0`
+- **THEN** el sistema descuenta `comprometidoBecasSuspendidas -= monto`, suma `comprometidoBecasActivas += monto`, descuenta `cuposSuspendidos -= 1`, suma `cuposOcupados += 1`, mantiene intactos `presupuestoDisponible` y `cuposDisponibles`, persiste el movimiento `REANUDACION_BECA` asociado a `becaId` y responde `200 OK` con `estado = "REGISTRADO"`
+
+#### Scenario: Revocación de beca libera saldo pendiente y un cupo desde la bolsa vigente de la beca
+- **GIVEN** un programa donde la beca identificada por `becaId` no registra un cierre terminal previo y se encuentra en bolsa activa (sin suspensión vigente) o en bolsa suspendida (su último movimiento de ciclo de vida fue `SUSPENSION_BECA`) con saldo y cupo suficientes en dicha bolsa
+- **WHEN** se registra `POST /internal/v1/programas/{programaBecaId}/movimientos-presupuesto` con `tipoMovimiento = "REVOCACION"` y `monto >= 0`
+- **THEN** el sistema descuenta `monto` y `1` cupo exclusivamente de la bolsa correspondiente (activa o suspendida), no altera `presupuestoEjecutado`, restituye ambos al `presupuestoDisponible` y `cuposDisponibles`, persiste el movimiento `REVOCACION_BECA` asociado a `becaId` y responde `200 OK` con `estado = "REGISTRADO"`
+
+#### Scenario: Rechazo de revocación duplicada cuando la beca ya registró un cierre terminal previo
+- **GIVEN** una beca `becaId` que ya registró `REVOCACION_BECA` o `CONCLUSION_BECA` en el programa
+- **WHEN** se intenta registrar un nuevo `POST /internal/v1/programas/{programaBecaId}/movimientos-presupuesto` con `tipoMovimiento = "REVOCACION"` y una `Idempotency-Key` distinta de la operación original
+- **THEN** el sistema rechaza la operación con `409 Conflict` y código `BECA_YA_LIQUIDADA` sin alterar saldos ni cupos y sin registrar la clave de idempotencia como exitosa
+
+#### Scenario: Rechazo por saldo o cupo insuficiente en bolsa origen
+- **GIVEN** un programa cuyo saldo o cupo en la bolsa origen (activa o suspendida) es menor al requerido por el movimiento
+- **WHEN** se procesa `POST /internal/v1/programas/{programaBecaId}/movimientos-presupuesto`
+- **THEN** el sistema rechaza la operación con `409 Conflict` y código específico (`SALDO_COMPROMETIDO_INSUFICIENTE`, `CUPO_COMPROMETIDO_INSUFICIENTE`, `SALDO_SUSPENDIDO_INSUFICIENTE` o `CUPO_SUSPENDIDO_INSUFICIENTE`), sin modificar saldos ni registrar la clave de idempotencia como exitosa
+
+#### Scenario: Validaciones de solicitud, autorización y existencia del programa
+- **GIVEN** una solicitud a `POST /internal/v1/programas/{programaBecaId}/movimientos-presupuesto`
+- **WHEN** el usuario carece de `programas:asignar_cupos`, el programa no existe, el `tipoMovimiento` es desconocido, `monto < 0` o `monto == 0` en `DESEMBOLSO_CONFIRMADO`
+- **THEN** el sistema responde respectivamente `403 PERMISO_DENEGADO`, `404 PROGRAMA_BECA_NO_ENCONTRADO` o `400 VALIDACION_INVALIDA` sin alterar el estado persistido ni registrar la clave de idempotencia

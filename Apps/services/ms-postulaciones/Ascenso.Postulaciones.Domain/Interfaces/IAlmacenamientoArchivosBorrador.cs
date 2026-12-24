@@ -18,6 +18,10 @@ public interface IAlmacenamientoArchivosBorrador
         TimeSpan vigencia,
         CancellationToken cancellationToken = default);
 
+    Task<ResultadoLecturaArchivo?> AbrirLecturaAsync(
+        string rutaAlmacenamiento,
+        CancellationToken cancellationToken = default);
+
     Task EliminarAsync(
         string rutaAlmacenamiento,
         CancellationToken cancellationToken = default);

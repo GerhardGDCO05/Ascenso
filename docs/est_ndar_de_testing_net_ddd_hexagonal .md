@@ -111,3 +111,26 @@ Guía de referencia para diseñar, escribir y ejecutar pruebas automatizadas con
 * **MAL:** Dejar reglas de negocio críticas sueltas sobre tipos primitivos (`decimal`, `string`) sin encapsular.
 
 * **BIEN:** Usar Value Objects cuando haya invariantes y probar igualdad por valor, rechazo de valores inválidos e inmutabilidad.
+
+### Evolución de agregados sin revisión transversal
+
+* **MAL:** Conectar una nueva colección de trazabilidad (`HistorialEstados`), auditoría o invariante únicamente en los métodos de la HU actual, dejando métodos previos cambiando `Estado = ...` por su cuenta.
+
+* **BIEN:** Centralizar toda transición de estado en un único método privado del agregado y revisar todos los métodos existentes que muten ese campo (actualizando también cualquier aserción antigua que haya quedado obsoleta).
+
+---
+
+## 7. Invariantes transversales y evolución de agregados
+
+Cuando un agregado evoluciona a lo largo de varias Historias de Usuario, las pruebas por caso de uso aislado no bastan para detectar omisiones transversales (por ejemplo, una transición antigua que cambia `Estado` sin registrar historial). Para prevenirlo, se aplican estas tres reglas obligatorias:
+
+1. **Transiciones centralizadas en el Agregado (Diseño DDD):** evitar asignar `Estado = ...` directamente en múltiples métodos públicos. Encapsular el cambio en un único método privado (por ejemplo, `TransicionarEstado(nuevoEstado, motivo, actorId, fecha)`) que actualice `Estado`, agregue la entrada al historial y actualice la auditoría (`Version` y `FechaUltimaModificacion`) en un solo lugar.
+2. **Revisión de impacto transversal al introducir conceptos nuevos:** cada vez que una HU añada historial, auditoría, un evento de dominio transversal o una invariante global a un agregado existente:
+   * Buscar todas las asignaciones previas relacionadas dentro del agregado (por ejemplo, `Estado =`).
+   * Alinear esos métodos con la nueva regla transversal.
+   * Revisar los tests existentes para reemplazar aserciones obsoletas (como esperar un historial vacío tras una transición que ahora sí debe registrarse).
+3. **Prueba transversal de ciclo de vida completo en `Domain.Tests`:** por cada agregado con máquina de estados o historial auditable, mantener al menos una prueba que recorra su ciclo de vida paso a paso verificando que:
+   * Cada transición incremente `HistorialEstados.Count` en `+1`.
+   * La cadena de estados sea continua (`historial[i].EstadoAnterior == historial[i - 1].EstadoNuevo`).
+   * El último `EstadoNuevo` coincida con el `Estado` actual del agregado.
+   * Cada transición actualice `Version` y `FechaUltimaModificacion` de forma determinista.

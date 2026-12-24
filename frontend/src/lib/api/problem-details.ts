@@ -192,11 +192,111 @@ const TITULOS_LEGIBLES_POR_CODIGO: Record<string, string> = {
   CONFLICTO_NO_REQUIERE_DELEGACION: "Este conflicto no admite delegación",
   DELEGADO_INVALIDO: "Persona seleccionada no elegible",
   CONFLICTO_INTERES_DECISOR: "No puedes delegar sobre tu propio conflicto",
+  POSTULANTE_NO_ENCONTRADO: "Perfil de postulante no registrado",
+  POSTULANTE_DUPLICADO: "Postulante ya registrado",
+  PERFIL_YA_REGISTRADO: "Postulante ya registrado",
+  DOCUMENTO_IDENTIDAD_DUPLICADO: "Documento de identidad ya registrado",
+  IDENTIDAD_DUPLICADA: "Documento de identidad ya registrado",
+  PERFIL_POSTULANTE_INCOMPLETO: "Perfil de postulante incompleto",
+  PERFIL_INCOMPLETO: "Perfil de postulante incompleto",
+  DOBLE_BENEFICIO: "Incompatibilidad con beca activa",
+  CONVOCATORIA_NO_ABIERTA: "Convocatoria no disponible para postulación",
+  CONVOCATORIA_CERRADA: "Plazo de convocatoria cerrado",
+  POSTULACION_DUPLICADA: "Ya tienes una postulación registrada",
+  BORRADOR_NO_ENCONTRADO: "Borrador de postulación no encontrado",
+  BORRADOR_NO_EDITABLE: "Este borrador ya no puede modificarse",
+  DOCUMENTOS_OBLIGATORIOS_INCOMPLETOS: "Faltan documentos obligatorios",
+  DOCUMENTO_INVALIDO: "Archivo no válido",
+  DOCUMENTO_SOPORTE_INVALIDO: "Archivo de soporte no válido",
+  TIPO_ARCHIVO_NO_PERMITIDO: "Formato de archivo no permitido",
+  ARCHIVO_DEMASIADO_GRANDE: "El archivo excede el tamaño máximo",
+  SUBSANACION_NO_PERMITIDA: "Subsanación no disponible",
+  PLAZO_SUBSANACION_VENCIDO: "Plazo de subsanación vencido",
+  MOTIVO_RECHAZO_INVALIDO: "Motivo o fecha límite inválida",
+  DOCUMENTO_NO_SUBSANABLE: "Acción no disponible para este documento",
+  REAPERTURA_SUBSANACION_INVALIDA: "No es posible reabrir el plazo de subsanación",
+  PROGRAMA_NO_AUTORIZADO: "Fuera de tu alcance de programa",
+  PROGRAMA_NO_AUTORIZADO_ANULACION: "Fuera de tu alcance de programa",
+  CONFLICTO_INTERES_ANULACION_ELEGIBILIDAD: "Conflicto de interés declarado",
+  COORDINADOR_CON_CONFLICTO_INTERES: "Conflicto de interés declarado",
+  JUSTIFICACION_REQUERIDA: "Justificación obligatoria",
+  POSTULACION_NO_EN_VERIFICACION: "Expediente fuera de etapa de verificación",
+  TRANSICION_INVALIDA: "Operación no permitida en el estado actual",
+  RETIRO_NO_PERMITIDO: "No es posible retirar esta postulación",
+  ACCESO_RETIRO_POSTULACION_DENEGADO: "Sin permisos para retirar esta postulación",
+  ACCESO_VERIFICACION_ELEGIBILIDAD_DENEGADO: "Sin permisos para ver esta verificación",
+  POSTULACION_NO_ENCONTRADA: "Postulación no encontrada",
+  VERSION_CONFLICTO: "El estado de la postulación cambió",
+  ROL_EN_USO: "Rol en uso por usuarios",
+  ROL_SISTEMA_PROTEGIDO: "Rol de sistema protegido",
+  ROL_DUPLICADO: "Rol duplicado",
+  ROL_NO_ENCONTRADO: "Rol no encontrado",
+  PERMISOS_INVALIDOS: "Permisos seleccionados no válidos",
+  PERMISOS_REQUERIDOS: "Permisos obligatorios",
+  ROLES_REQUERIDOS: "Roles obligatorios",
+  ROL_INACTIVO: "Rol inactivo",
+  ROL_NO_EXISTENTE: "Rol no disponible",
+  USUARIO_DUPLICADO: "Usuario ya registrado",
+  USUARIO_NO_ENCONTRADO: "Usuario no encontrado",
+  AUTO_DESACTIVACION_NO_PERMITIDA: "Acción no permitida sobre tu propia cuenta",
+  ULTIMO_DIRECCION_ACTIVO: "Última cuenta de Dirección activa",
+  ALCANCE_PROGRAMA_REQUERIDO: "Alcance por programa obligatorio",
+  TRANSICION_ESTADO_USUARIO_INVALIDA: "Cambio de estado no permitido",
+  CODIGO_PERIODO_DUPLICADO: "Código de periodo ya registrado",
+  ORDEN_SECUENCIA_PERIODO_DUPLICADO: "Orden de secuencia ya registrado",
+  PERIODO_ACTUAL_DUPLICADO: "Ya existe un periodo vigente",
+  PERIODO_ACADEMICO_NO_ENCONTRADO: "Periodo académico no encontrado",
+  PERIODO_INMUTABLE: "Periodo no modificable",
+  PERIODO_EN_USO: "Periodo en uso",
+  RANGO_FECHAS_PERIODO_INVALIDO: "Rango de fechas inválido",
+  MOTIVO_EXTENSION_PERIODO_REQUERIDO: "Motivo de extensión obligatorio",
+  CONFIRMACION_ACTIVACION_PERIODO_REQUERIDA: "Confirmación explícita obligatoria",
+  TRANSICION_PERIODO_INVALIDA: "Cambio de estado del periodo no permitido",
+  DEPENDENCIA_NO_DISPONIBLE: "Servicio temporalmente no disponible",
+  CONFLICTO_UNICIDAD: "Registro duplicado",
+  NO_AUTENTICADO: "Sesión no autenticada",
 };
 
+const IDENTIFICADORES_TECNICOS_LEGIBLES: Record<string, string> = {
+  NO_ELEGIBLE: "No elegible",
+  DOCUMENTACION_NO_SUBSANADA: "documentación no subsanada",
+  REGLA_ELEGIBILIDAD: "requisitos de elegibilidad no cumplidos",
+  EN_VERIFICACION: "En verificación",
+  EN_EVALUACION: "En evaluación",
+  NO_SUBSANADO: "No subsanado",
+  EN_REVISION: "En revisión",
+  POSTULACION_ENVIADA: "Enviada",
+  EN_LISTA_ESPERA: "En lista de espera",
+  NO_OTORGADA: "No otorgada",
+  OTORGADA: "Otorgada",
+  RECHAZADA: "Rechazada",
+  RETIRADA: "Retirada",
+  RECIBIDA: "Recibida",
+  APROBADO: "Aprobado",
+  RECHAZADO: "Rechazado",
+  CORREGIDO: "Corregido",
+  CARGADO: "Cargado",
+  BORRADOR: "Borrador",
+  PUBLICADA: "Publicada",
+  CERRADA: "Cerrada",
+  CANCELADA: "Cancelada",
+  EN_PROGRESO: "En progreso",
+  DESCARTADO: "Descartado",
+  PROGRAMADO: "Programado",
+  VIGENTE: "Vigente",
+  FINALIZADO: "Finalizado",
+  ACTIVO: "Activo",
+  INACTIVO: "Inactivo",
+  PENDIENTE_ACTIVACION: "Pendiente de activación",
+  ENLACE_INSTITUCIONAL: "Enlace universitario",
+  INTERNO: "Interno",
+};
+
+const ENUM_TECNICO_REGEX = /\b[A-ZÁÉÍÓÚÑ]{2,}(?:_[A-Z0-9ÁÉÍÓÚÑ]+)*\b/g;
+
 /**
- * Reemplaza títulos genéricos y cualquier UUID presente en mensajes de error del servidor
- * por títulos específicos y nombres legibles usando el mapa de catálogos cargados en la vista.
+ * Reemplaza títulos genéricos, cualquier UUID y enums técnicos SNAKE_CASE presentes en
+ * mensajes de error del servidor por títulos específicos y nombres legibles para el usuario.
  */
 export function humanizarErrorServidor(
   error: unknown,
@@ -214,12 +314,35 @@ export function humanizarErrorServidor(
   const reemplazarUuids = (texto: string): string =>
     texto.replace(UUID_REGEX, (match) => mapaMinusculas.get(match.toLowerCase()) ?? "el registro seleccionado");
 
+  const humanizarTexto = (texto: string): string =>
+    reemplazarUuids(texto)
+      .replace(/\[Idempotency-Key:[^\]]*\]/gi, "")
+      .replace(/\(?\bRN-(?:PLT|POS|PRG|BEC|AUD)-\d+\)?/gi, "")
+      .replace(/\b(?:en|por|desde|de)\s+MS-(?:PRG|POS|BEC|PLT|AUD)\b/gi, "")
+      .replace(/\bMS-(?:PRG|POS|BEC|PLT|AUD)\b/gi, "el servicio correspondiente")
+      .replace(/\b(?:en|de)\s+Keycloak\b/gi, "")
+      .replace(/\bKeycloak\b/gi, "el sistema de autenticación")
+      .replace(/\bTOTP\b/gi, "verificación en dos pasos")
+      .replace(ENUM_TECNICO_REGEX, (token) => {
+        const traduccion = IDENTIFICADORES_TECNICOS_LEGIBLES[token];
+        if (traduccion) {
+          return traduccion;
+        }
+        if (token.includes("_")) {
+          return token.toLowerCase().replace(/_/g, " ");
+        }
+        return token;
+      })
+      .replace(/\s{2,}/g, " ")
+      .replace(/\s+([.,;:])/g, "$1")
+      .trim();
+
   if (error instanceof ApiProblemError) {
     const errorsHumanizados = error.errors
       ? Object.fromEntries(
           Object.entries(error.errors).map(([campo, mensajes]) => [
             campo,
-            mensajes.map(reemplazarUuids),
+            mensajes.map(humanizarTexto),
           ]),
         )
       : undefined;
@@ -230,13 +353,17 @@ export function humanizarErrorServidor(
       (codigoNormalizado && TITULOS_LEGIBLES_POR_CODIGO[codigoNormalizado]) ||
       (tituloNormalizado === "error de regla de negocio" ||
       tituloNormalizado === "regla de negocio no cumplida"
-        ? "Revisa los datos ingresados"
-        : reemplazarUuids(error.title));
+        ? error.status >= 500
+          ? "Servicio temporalmente no disponible"
+          : "Revisa los datos ingresados"
+        : error.status >= 500 && !error.title.trim()
+          ? "Servicio temporalmente no disponible"
+          : humanizarTexto(error.title));
 
     return new ApiProblemError({
       status: error.status,
       title: tituloHumanizado,
-      detail: error.detail ? reemplazarUuids(error.detail) : undefined,
+      detail: error.detail ? humanizarTexto(error.detail) : undefined,
       instance: error.instance,
       codigo: error.codigo,
       type: error.type,
@@ -245,7 +372,7 @@ export function humanizarErrorServidor(
   }
 
   if (error instanceof Error) {
-    return new Error(reemplazarUuids(error.message));
+    return new Error(humanizarTexto(error.message));
   }
 
   return error;

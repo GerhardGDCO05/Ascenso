@@ -9,6 +9,16 @@
     }
   },
   "response": {
-    "status": 200
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "reservaId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "estado": "CONFIRMADA",
+      "monto": 3000.0,
+      "cupos": 1,
+      "expiraEn": "2099-12-31T23:59:59Z"
+    }
   }
 }

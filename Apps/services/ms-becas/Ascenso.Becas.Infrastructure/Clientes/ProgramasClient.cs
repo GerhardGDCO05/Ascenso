@@ -373,10 +373,50 @@ public sealed class ProgramasClient : IProgramasClient
             throw await CrearRechazoAsync(respuesta, cancellationToken);
         }
 
-        if (!respuesta.IsSuccessStatusCode)
+        if (respuesta.StatusCode != HttpStatusCode.OK)
         {
             throw new HttpRequestException(
                 $"MS-PRG respondió {(int)respuesta.StatusCode} al {operacion} la reserva.",
+                inner: null,
+                respuesta.StatusCode);
+        }
+
+        var cuerpo = await SolicitudIntegracion.LeerCuerpoAsync(
+            respuesta,
+            cancellationToken);
+
+        RespuestaReserva? acuse;
+        try
+        {
+            acuse = JsonSerializer.Deserialize<RespuestaReserva>(
+                cuerpo,
+                SolicitudIntegracion.OpcionesJson);
+        }
+        catch (JsonException excepcion)
+        {
+            throw new HttpRequestException(
+                $"MS-PRG devolvió un acuse inválido al {operacion} la reserva.",
+                excepcion,
+                respuesta.StatusCode);
+        }
+
+        var estadoEsperado = operacion switch
+        {
+            "confirmar" => "CONFIRMADA",
+            "activar" => "ACTIVADA",
+            "liberar" => "LIBERADA",
+            _ => throw new ArgumentOutOfRangeException(nameof(operacion))
+        };
+
+        if (acuse is null
+            || acuse.ReservaId != reservaId
+            || !string.Equals(acuse.Estado?.Trim(), estadoEsperado, StringComparison.Ordinal)
+            || acuse.Monto < 0m
+            || acuse.Cupos < 0
+            || acuse.ExpiraEn == default)
+        {
+            throw new HttpRequestException(
+                $"MS-PRG devolvió un acuse incompleto o inconsistente al {operacion} la reserva.",
                 inner: null,
                 respuesta.StatusCode);
         }

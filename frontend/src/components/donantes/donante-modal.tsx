@@ -1,13 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, X } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
-import { ProblemAlert } from "@/components/ui/problem-alert";
+import { ApiProblemError } from "@/lib/api/problem-details";
 import {
   actualizarContactoDonante,
   registrarDonante,
 } from "@/lib/api/ms-prg/donantes.service";
 import type { DonanteDetalleDto, TipoDonante } from "@/lib/api/ms-prg/types";
+import {
+  formatearTelefono,
+  validarCargo,
+  validarDireccionFiscal,
+  validarEmail,
+  validarIdentificacionFiscal,
+  validarNombreRepresentante,
+  validarRazonSocial,
+  validarTelefono,
+} from "@/lib/validation/donantes-form";
 
 export interface DonanteModalProps {
   open: boolean;
@@ -17,11 +28,41 @@ export interface DonanteModalProps {
   onSuccess: (donante: DonanteDetalleDto, mensaje: string) => void;
 }
 
+type CampoDonante =
+  | "razonSocialNombre"
+  | "identificacionFiscal"
+  | "email"
+  | "telefono"
+  | "direccionFiscal"
+  | "nombreRepresentante"
+  | "cargo"
+  | "emailContacto"
+  | "telefonoContacto";
+
 const TIPOS_DONANTE: Array<{ value: TipoDonante; label: string; desc: string }> = [
   { value: "EMPRESA", label: "EMPRESA", desc: "Corporación / Jurídico" },
   { value: "ORGANIZACION", label: "ORGANIZACIÓN", desc: "Fundación / ONG" },
   { value: "EGRESADO_PERSONA", label: "PERSONA NATURAL", desc: "Egresado / Filántropo" },
 ];
+
+const TODOS_CAMPOS_TOCADOS: Record<CampoDonante, boolean> = {
+  razonSocialNombre: true,
+  identificacionFiscal: true,
+  email: true,
+  telefono: true,
+  direccionFiscal: true,
+  nombreRepresentante: true,
+  cargo: true,
+  emailContacto: true,
+  telefonoContacto: true,
+};
+
+function claseInput(tieneError: boolean, extra = ""): string {
+  const borde = tieneError
+    ? "border-[#EF4444] focus:border-[#DC2626] focus:ring-1 focus:ring-[#FCA5A5]"
+    : "border-[#E2E8F0] focus:border-[#F97316]";
+  return `${borde} ${extra}`.trim();
+}
 
 export function DonanteModal({ open, onClose, donanteEditar, onSuccess }: DonanteModalProps) {
   const esEdicion = Boolean(donanteEditar);
@@ -36,12 +77,14 @@ export function DonanteModal({ open, onClose, donanteEditar, onSuccess }: Donant
   const [cargo, setCargo] = useState("");
   const [emailContacto, setEmailContacto] = useState("");
   const [telefonoContacto, setTelefonoContacto] = useState("");
+  const [tocados, setTocados] = useState<Partial<Record<CampoDonante, boolean>>>({});
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setTocados({});
 
     if (donanteEditar) {
       const tipo = donanteEditar.tipoDonante;
@@ -51,12 +94,13 @@ export function DonanteModal({ open, onClose, donanteEditar, onSuccess }: Donant
       setRazonSocialNombre(donanteEditar.razonSocialNombre);
       setIdentificacionFiscal(donanteEditar.identificacionFiscal);
       setEmail(donanteEditar.email);
-      setTelefono(donanteEditar.telefono);
+      setTelefono(formatearTelefono(donanteEditar.telefono) || donanteEditar.telefono);
       setDireccionFiscal(donanteEditar.direccionFiscal);
       setNombreRepresentante(donanteEditar.contactoPrincipal?.nombreRepresentante ?? "");
       setCargo(donanteEditar.contactoPrincipal?.cargo ?? "");
       setEmailContacto(donanteEditar.contactoPrincipal?.emailContacto ?? "");
-      setTelefonoContacto(donanteEditar.contactoPrincipal?.telefonoContacto ?? "");
+      const telContactoRaw = donanteEditar.contactoPrincipal?.telefonoContacto ?? "";
+      setTelefonoContacto(formatearTelefono(telContactoRaw) || telContactoRaw);
     } else {
       setTipoDonante("EMPRESA");
       setRazonSocialNombre("");
@@ -71,9 +115,69 @@ export function DonanteModal({ open, onClose, donanteEditar, onSuccess }: Donant
     }
   }, [open, donanteEditar]);
 
+  const erroresCampos = useMemo<Record<CampoDonante, string | null>>(
+    () => ({
+      razonSocialNombre: esEdicion ? null : validarRazonSocial(razonSocialNombre),
+      identificacionFiscal: esEdicion ? null : validarIdentificacionFiscal(identificacionFiscal),
+      email: validarEmail(email),
+      telefono: validarTelefono(telefono),
+      direccionFiscal: validarDireccionFiscal(direccionFiscal),
+      nombreRepresentante: validarNombreRepresentante(nombreRepresentante),
+      cargo: validarCargo(cargo),
+      emailContacto: validarEmail(emailContacto),
+      telefonoContacto: validarTelefono(telefonoContacto),
+    }),
+    [
+      esEdicion,
+      razonSocialNombre,
+      identificacionFiscal,
+      email,
+      telefono,
+      direccionFiscal,
+      nombreRepresentante,
+      cargo,
+      emailContacto,
+      telefonoContacto,
+    ],
+  );
+
+  const formularioValido = useMemo(
+    () => Object.values(erroresCampos).every((msg) => msg === null),
+    [erroresCampos],
+  );
+
+  function marcarTocado(campo: CampoDonante) {
+    setTocados((prev) => (prev[campo] ? prev : { ...prev, [campo]: true }));
+  }
+
+  function errorVisible(campo: CampoDonante): string | null {
+    if (
+      campo === "identificacionFiscal" &&
+      error instanceof ApiProblemError &&
+      error.codigo === "IDENTIFICACION_FISCAL_DUPLICADA"
+    ) {
+      return error.detail ?? error.message;
+    }
+    return tocados[campo] ? erroresCampos[campo] : null;
+  }
+
+  const mensajeErrorServidor = useMemo(() => {
+    if (!error) return null;
+    if (error instanceof ApiProblemError) {
+      return error.detail ?? error.message;
+    }
+    return error instanceof Error ? error.message : "No se pudo completar la operación.";
+  }, [error]);
+
   async function manejarSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
+    setTocados(TODOS_CAMPOS_TOCADOS);
+
+    if (!formularioValido) {
+      return;
+    }
+
     setGuardando(true);
 
     try {
@@ -96,7 +200,7 @@ export function DonanteModal({ open, onClose, donanteEditar, onSuccess }: Donant
         const creado = await registrarDonante({
           tipoDonante,
           razonSocialNombre: razonSocialNombre.trim(),
-          identificacionFiscal: identificacionFiscal.trim(),
+          identificacionFiscal: identificacionFiscal.trim().toUpperCase(),
           email: email.trim(),
           telefono: telefono.trim(),
           direccionFiscal: direccionFiscal.trim(),
@@ -125,32 +229,50 @@ export function DonanteModal({ open, onClose, donanteEditar, onSuccess }: Donant
           : "Los donantes se crean en estado ACTIVO con saldo inicial $0.00 USD."
       }
       footer={
-        <>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={guardando}
-            className="h-10 rounded-lg border border-[#E2E8F0] bg-white px-4 text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-60"
-          >
-            Cancelar
-          </button>
-          <button
-            type="submit"
-            form="form-donante"
-            disabled={guardando}
-            className="h-10 rounded-lg bg-[#F97316] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#EA580C] disabled:cursor-not-allowed disabled:opacity-70"
-          >
-            {guardando
-              ? "Guardando..."
-              : esEdicion
-                ? "Guardar contacto"
-                : "Guardar y crear ficha"}
-          </button>
-        </>
+        <div className="flex w-full flex-wrap items-center justify-end gap-3">
+          {mensajeErrorServidor && (
+            <div
+              role="alert"
+              className="mr-auto flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs font-medium text-[#991B1B]"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0 text-[#DC2626]" />
+              <span className="min-w-0 flex-1 leading-snug">{mensajeErrorServidor}</span>
+              <button
+                type="button"
+                onClick={() => setError(null)}
+                className="shrink-0 rounded p-0.5 text-[#991B1B]/70 hover:text-[#991B1B]"
+                aria-label="Ocultar error"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+          <div className="flex shrink-0 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={guardando}
+              className="h-10 rounded-lg border border-[#E2E8F0] bg-white px-4 text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-60"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              form="form-donante"
+              disabled={guardando}
+              className="h-10 rounded-lg bg-[#F97316] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#EA580C] disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              {guardando
+                ? "Guardando..."
+                : esEdicion
+                  ? "Guardar contacto"
+                  : "Guardar y crear ficha"}
+            </button>
+          </div>
+        </div>
       }
     >
-      <form id="form-donante" onSubmit={manejarSubmit} className="space-y-5">
-        <ProblemAlert error={error} onDismiss={() => setError(null)} />
+      <form id="form-donante" onSubmit={manejarSubmit} noValidate className="space-y-5">
 
         <div>
           <label className="mb-2 block text-xs font-semibold text-[#0F172A]">Tipo de Donante</label>
@@ -194,11 +316,24 @@ export function DonanteModal({ open, onClose, donanteEditar, onSuccess }: Donant
               type="text"
               required
               readOnly={esEdicion}
+              aria-invalid={Boolean(errorVisible("razonSocialNombre"))}
               value={razonSocialNombre}
-              onChange={(e) => setRazonSocialNombre(e.target.value)}
+              onChange={(e) => {
+                setRazonSocialNombre(e.target.value);
+                marcarTocado("razonSocialNombre");
+              }}
+              onBlur={() => marcarTocado("razonSocialNombre")}
               placeholder="Ej. Empresas Polar C.A."
-              className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] read-only:bg-[#F1F5F9] read-only:text-[#475569] focus:border-[#F97316] focus:outline-none"
+              className={claseInput(
+                Boolean(errorVisible("razonSocialNombre")),
+                "h-10 w-full rounded-lg border bg-white px-3 text-sm text-[#0F172A] read-only:bg-[#F1F5F9] read-only:text-[#475569] focus:outline-none",
+              )}
             />
+            {errorVisible("razonSocialNombre") && (
+              <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626]">
+                {errorVisible("razonSocialNombre")}
+              </p>
+            )}
           </div>
 
           <div>
@@ -209,11 +344,30 @@ export function DonanteModal({ open, onClose, donanteEditar, onSuccess }: Donant
               type="text"
               required
               readOnly={esEdicion}
+              aria-invalid={Boolean(errorVisible("identificacionFiscal"))}
               value={identificacionFiscal}
-              onChange={(e) => setIdentificacionFiscal(e.target.value)}
+              onChange={(e) => {
+                setIdentificacionFiscal(e.target.value.toUpperCase());
+                marcarTocado("identificacionFiscal");
+                if (
+                  error instanceof ApiProblemError &&
+                  error.codigo === "IDENTIFICACION_FISCAL_DUPLICADA"
+                ) {
+                  setError(null);
+                }
+              }}
+              onBlur={() => marcarTocado("identificacionFiscal")}
               placeholder="J-00006372-9"
-              className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 font-mono text-sm text-[#0F172A] read-only:bg-[#F1F5F9] read-only:text-[#475569] focus:border-[#F97316] focus:outline-none"
+              className={claseInput(
+                Boolean(errorVisible("identificacionFiscal")),
+                "h-10 w-full rounded-lg border bg-white px-3 font-mono text-sm text-[#0F172A] read-only:bg-[#F1F5F9] read-only:text-[#475569] focus:outline-none",
+              )}
             />
+            {errorVisible("identificacionFiscal") && (
+              <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626]">
+                {errorVisible("identificacionFiscal")}
+              </p>
+            )}
           </div>
 
           <div>
@@ -222,12 +376,27 @@ export function DonanteModal({ open, onClose, donanteEditar, onSuccess }: Donant
             </label>
             <input
               type="email"
+              inputMode="email"
+              autoComplete="email"
               required
+              aria-invalid={Boolean(errorVisible("email"))}
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value.replace(/\s+/g, ""));
+                marcarTocado("email");
+              }}
+              onBlur={() => marcarTocado("email")}
               placeholder="alianzas@institucion.org"
-              className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none"
+              className={claseInput(
+                Boolean(errorVisible("email")),
+                "h-10 w-full rounded-lg border bg-white px-3 text-sm text-[#0F172A] focus:outline-none",
+              )}
             />
+            {errorVisible("email") && (
+              <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626]">
+                {errorVisible("email")}
+              </p>
+            )}
           </div>
 
           <div>
@@ -236,12 +405,27 @@ export function DonanteModal({ open, onClose, donanteEditar, onSuccess }: Donant
             </label>
             <input
               type="tel"
+              inputMode="numeric"
+              autoComplete="tel"
               required
+              aria-invalid={Boolean(errorVisible("telefono"))}
               value={telefono}
-              onChange={(e) => setTelefono(e.target.value)}
-              placeholder="+58 212 555-0100"
-              className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none"
+              onChange={(e) => {
+                setTelefono(formatearTelefono(e.target.value));
+                marcarTocado("telefono");
+              }}
+              onBlur={() => marcarTocado("telefono")}
+              placeholder="+58 414 3042916"
+              className={claseInput(
+                Boolean(errorVisible("telefono")),
+                "h-10 w-full rounded-lg border bg-white px-3 font-mono text-sm text-[#0F172A] focus:outline-none",
+              )}
             />
+            {errorVisible("telefono") && (
+              <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626]">
+                {errorVisible("telefono")}
+              </p>
+            )}
           </div>
 
           <div>
@@ -251,11 +435,24 @@ export function DonanteModal({ open, onClose, donanteEditar, onSuccess }: Donant
             <input
               type="text"
               required
+              aria-invalid={Boolean(errorVisible("direccionFiscal"))}
               value={direccionFiscal}
-              onChange={(e) => setDireccionFiscal(e.target.value)}
+              onChange={(e) => {
+                setDireccionFiscal(e.target.value);
+                marcarTocado("direccionFiscal");
+              }}
+              onBlur={() => marcarTocado("direccionFiscal")}
               placeholder="Av. Principal, Torre Corporativa, Caracas"
-              className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none"
+              className={claseInput(
+                Boolean(errorVisible("direccionFiscal")),
+                "h-10 w-full rounded-lg border bg-white px-3 text-sm text-[#0F172A] focus:outline-none",
+              )}
             />
+            {errorVisible("direccionFiscal") && (
+              <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626]">
+                {errorVisible("direccionFiscal")}
+              </p>
+            )}
           </div>
         </div>
 
@@ -271,22 +468,48 @@ export function DonanteModal({ open, onClose, donanteEditar, onSuccess }: Donant
               <input
                 type="text"
                 required
+                aria-invalid={Boolean(errorVisible("nombreRepresentante"))}
                 value={nombreRepresentante}
-                onChange={(e) => setNombreRepresentante(e.target.value)}
+                onChange={(e) => {
+                  setNombreRepresentante(e.target.value);
+                  marcarTocado("nombreRepresentante");
+                }}
+                onBlur={() => marcarTocado("nombreRepresentante")}
                 placeholder="Dra. Valentina Castro"
-                className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none"
+                className={claseInput(
+                  Boolean(errorVisible("nombreRepresentante")),
+                  "h-9 w-full rounded-lg border bg-white px-3 text-sm text-[#0F172A] focus:outline-none",
+                )}
               />
+              {errorVisible("nombreRepresentante") && (
+                <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626]">
+                  {errorVisible("nombreRepresentante")}
+                </p>
+              )}
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-[#475569]">Cargo *</label>
               <input
                 type="text"
                 required
+                aria-invalid={Boolean(errorVisible("cargo"))}
                 value={cargo}
-                onChange={(e) => setCargo(e.target.value)}
+                onChange={(e) => {
+                  setCargo(e.target.value);
+                  marcarTocado("cargo");
+                }}
+                onBlur={() => marcarTocado("cargo")}
                 placeholder="Directora de RSE"
-                className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none"
+                className={claseInput(
+                  Boolean(errorVisible("cargo")),
+                  "h-9 w-full rounded-lg border bg-white px-3 text-sm text-[#0F172A] focus:outline-none",
+                )}
               />
+              {errorVisible("cargo") && (
+                <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626]">
+                  {errorVisible("cargo")}
+                </p>
+              )}
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-[#475569]">
@@ -294,12 +517,26 @@ export function DonanteModal({ open, onClose, donanteEditar, onSuccess }: Donant
               </label>
               <input
                 type="email"
+                inputMode="email"
                 required
+                aria-invalid={Boolean(errorVisible("emailContacto"))}
                 value={emailContacto}
-                onChange={(e) => setEmailContacto(e.target.value)}
+                onChange={(e) => {
+                  setEmailContacto(e.target.value.replace(/\s+/g, ""));
+                  marcarTocado("emailContacto");
+                }}
+                onBlur={() => marcarTocado("emailContacto")}
                 placeholder="vcastro@institucion.org"
-                className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none"
+                className={claseInput(
+                  Boolean(errorVisible("emailContacto")),
+                  "h-9 w-full rounded-lg border bg-white px-3 text-sm text-[#0F172A] focus:outline-none",
+                )}
               />
+              {errorVisible("emailContacto") && (
+                <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626]">
+                  {errorVisible("emailContacto")}
+                </p>
+              )}
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-[#475569]">
@@ -307,12 +544,26 @@ export function DonanteModal({ open, onClose, donanteEditar, onSuccess }: Donant
               </label>
               <input
                 type="tel"
+                inputMode="numeric"
                 required
+                aria-invalid={Boolean(errorVisible("telefonoContacto"))}
                 value={telefonoContacto}
-                onChange={(e) => setTelefonoContacto(e.target.value)}
-                placeholder="+58 414 123-4567"
-                className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none"
+                onChange={(e) => {
+                  setTelefonoContacto(formatearTelefono(e.target.value));
+                  marcarTocado("telefonoContacto");
+                }}
+                onBlur={() => marcarTocado("telefonoContacto")}
+                placeholder="+58 414 3042916"
+                className={claseInput(
+                  Boolean(errorVisible("telefonoContacto")),
+                  "h-9 w-full rounded-lg border bg-white px-3 font-mono text-sm text-[#0F172A] focus:outline-none",
+                )}
               />
+              {errorVisible("telefonoContacto") && (
+                <p role="alert" className="mt-1 text-xs font-medium text-[#DC2626]">
+                  {errorVisible("telefonoContacto")}
+                </p>
+              )}
             </div>
           </div>
         </div>

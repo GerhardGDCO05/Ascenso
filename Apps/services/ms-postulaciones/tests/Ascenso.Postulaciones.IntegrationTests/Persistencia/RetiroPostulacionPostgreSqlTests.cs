@@ -86,7 +86,10 @@ public sealed class RetiroPostulacionPostgreSqlTests
         var persistida = await new PostulacionRepository(ctxVerificacion).ObtenerPorIdAsync(postulacionId);
         persistida.Should().NotBeNull();
         persistida!.Estado.Should().Be(EstadoPostulacion.EnEvaluacion);
-        persistida.HistorialEstados.Should().BeEmpty();
+        persistida.HistorialEstados.Should().ContainSingle(h =>
+            h.EstadoAnterior == EstadoPostulacion.EnVerificacion
+            && h.EstadoNuevo == EstadoPostulacion.EnEvaluacion
+            && h.UsuarioAutorId == coordinadorId);
     }
 
     private async Task<(Guid PostulacionId, Guid UsuarioTitularId, Guid DocumentoRequeridoId)> PrepararPostulacionEnVerificacionAsync()

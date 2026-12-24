@@ -4,27 +4,46 @@ function escaparCeldaCsv(valor: unknown): string {
   }
 
   const texto = String(valor);
-  const necesitaComillas = /[",\n\r;]/.test(texto);
+  const necesitaComillas = /[",\t\n\r;]/.test(texto);
   const escapado = texto.replace(/"/g, '""');
   return necesitaComillas ? `"${escapado}"` : escapado;
+}
+
+function codificarUtf16LeConBom(texto: string): Uint8Array<ArrayBuffer> {
+  const buffer = new ArrayBuffer(2 + texto.length * 2);
+  const bytes = new Uint8Array(buffer);
+  bytes[0] = 0xff;
+  bytes[1] = 0xfe;
+
+  for (let i = 0; i < texto.length; i += 1) {
+    const codigo = texto.charCodeAt(i);
+    const offset = 2 + i * 2;
+    bytes[offset] = codigo & 0xff;
+    bytes[offset + 1] = (codigo >> 8) & 0xff;
+  }
+
+  return bytes;
 }
 
 export function generarCsv(
   encabezados: readonly string[],
   filas: ReadonlyArray<ReadonlyArray<unknown>>,
+  delimitador = "\t",
 ): string {
-  const lineaEncabezados = encabezados.map(escaparCeldaCsv).join(",");
-  const lineasDatos = filas.map((fila) => fila.map(escaparCeldaCsv).join(","));
-  return `\uFEFF${[lineaEncabezados, ...lineasDatos].join("\r\n")}`;
+  const lineaEncabezados = encabezados.map(escaparCeldaCsv).join(delimitador);
+  const lineasDatos = filas.map((fila) => fila.map(escaparCeldaCsv).join(delimitador));
+  return [lineaEncabezados, ...lineasDatos].join("\r\n");
 }
 
 export function descargarCsv(
   nombreArchivo: string,
   encabezados: readonly string[],
   filas: ReadonlyArray<ReadonlyArray<unknown>>,
+  delimitador = "\t",
 ): void {
-  const contenido = generarCsv(encabezados, filas);
-  const blob = new Blob([contenido], { type: "text/csv;charset=utf-8;" });
+  const contenido = generarCsv(encabezados, filas, delimitador);
+  const bytes = codificarUtf16LeConBom(contenido);
+  const blob = new Blob([bytes], { type: "text/csv;charset=utf-16le;" });
   const url = URL.createObjectURL(blob);
   const enlace = document.createElement("a");
   enlace.href = url;

@@ -113,7 +113,7 @@ export function FileUploadDropzone({
         >
           <Upload className="h-5 w-5 text-[#F97316]" />
           <span className="text-xs font-semibold text-[#0F172A]">
-            Seleccionar documento para subir a Firebase Storage
+            Seleccionar documento
           </span>
           <span className="text-[11px] text-[#64748B]">
             {helperText ??

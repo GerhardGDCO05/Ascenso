@@ -98,7 +98,35 @@ public sealed record PostulacionDto(
     VerificacionElegibilidadDto? VerificacionElegibilidad = null,
     IReadOnlyList<HistorialEstadoPostulacionDto>? HistorialEstados = null,
     bool PuedeRetirar = false,
-    int Version = 1);
+    int Version = 1,
+    DatosClavePostulanteResumenDto? Postulante = null);
+
+public sealed record PostulacionEquipoResumenDto(
+    Guid Id,
+    string CodigoPostulacion,
+    Guid PostulanteId,
+    string NombrePostulante,
+    string DocumentoIdentidad,
+    string CorreoPostulante,
+    Guid ConvocatoriaId,
+    Guid ProgramaBecaId,
+    Guid PeriodoAcademicoId,
+    string Estado,
+    DateTimeOffset FechaEnvio,
+    int TotalDocumentos,
+    int DocumentosAprobados,
+    int DocumentosPendientes,
+    int DocumentosRechazados,
+    int DocumentosPlazoVencido,
+    bool RequiereSubsanacion,
+    int Version);
+
+public sealed record ListaPaginadaPostulacionesDto(
+    IReadOnlyList<PostulacionEquipoResumenDto> Elementos,
+    int TotalElementos,
+    int Pagina,
+    int TamanioPagina,
+    int TotalPaginas);
 
 public sealed record DatosClavePostulanteResumenDto(
     Guid PostulanteId,

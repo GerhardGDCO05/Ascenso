@@ -9,9 +9,9 @@
 ## Checklist Global de Fases
 
 - [x] **Fase 1 (Archivada — PR #112):** `pantallas-plt-admin-int1-frontend` — Base de navegación por rol/permiso + Administración de Plataforma (`RF-37.1`, `RF-37.2`, `RF-38.1`, `RF-38.2` en `MS-PLT`)
-- [ ] **Fase 2 (En curso):** `pantallas-convocatorias-int1-frontend` — Gestión de Convocatorias y Documentos Requeridos (`RF-02.1`, `RF-03.1` en `MS-PRG`)
-- [ ] **Fase 3:** `pantallas-postulante-int1-frontend` — Portal del Postulante (`RF-01.1`, `RF-01.2`, `RF-02.2`, `RF-03.2`, `RF-03.3`, `RF-04`, `RF-05` en `MS-POS`)
-- [ ] **Fase 4:** `pantallas-revision-doc-int1-frontend` — Bandeja/Visor de Revisión Documental y Anulación de Elegibilidad (`RF-03.4`, `RF-04` en `MS-POS`)
+- [x] **Fase 2 (Archivada — PR #113):** `pantallas-convocatorias-int1-frontend` — Gestión de Convocatorias y Documentos Requeridos (`RF-02.1`, `RF-03.1` en `MS-PRG`)
+- [x] **Fase 3 (Archivada — PR #121):** `pantallas-postulante-int1-frontend` — Portal del Postulante (`RF-01.1`, `RF-01.2`, `RF-02.2`, `RF-03.2`, `RF-03.3`, `RF-04`, `RF-05` en `MS-POS`)
+- [x] **Fase 4 (Archivada — PR #122):** `pantallas-revision-doc-int1-frontend` — Bandeja/Visor de Revisión Documental y Anulación de Elegibilidad (`RF-03.4`, `RF-04` en `MS-POS`)
 - [ ] **Fase 5:** `pantallas-mensajeria-int1-frontend` — Mensajería Contextual en Tiempo Real con SignalR (`RF-32.1`, `RF-32.2` en `MS-PLT`)
 
 ---

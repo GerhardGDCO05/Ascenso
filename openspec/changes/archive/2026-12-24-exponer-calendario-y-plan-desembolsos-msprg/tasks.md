@@ -1,0 +1,30 @@
+# Tasks
+
+## 1. Dominio (`Ascenso.Programas.Domain`)
+
+- [x] 1.1 Agregar enumeraciones `FrecuenciaDesembolso` (`Mensual` → `MENSUAL`, `Semestral` → `SEMESTRAL`) y `DestinatarioPago` (`Becario` → `BECARIO`, `Institucion` → `INSTITUCION`) y verificar su serialización mediante `CodigoEnum` en pruebas unitarias de dominio.
+- [x] 1.2 Crear las entidades `CalendarioAcademicoPrograma`, `PlanDesembolsoPrograma` y `CuotaPlanDesembolso` (heredando de `EntidadAuditable`, sin setters públicos mutables, con identificadores UUIDv7) y las excepciones de dominio (`CalendarioAcademicoNoEncontradoException` HTTP `404`, `PlanDesembolsosNoEncontradoException` HTTP `404`, `ProgramaBecaInactivoException` HTTP `404`, `CalendarioAcademicoInvalidoException` HTTP `400`, `PlanDesembolsosInvalidoException` HTTP `400`), verificando las invariantes de fechas, numeración consecutiva `1..N`, orden cronológico y montos positivos a 2 decimales con pruebas unitarias en `Ascenso.Programas.Domain.Tests`.
+- [x] 1.3 Incorporar en `ProgramaBeca` las colecciones encapsuladas `CalendariosAcademicos` y `PlanesDesembolso` y los métodos `ConfigurarCalendarioAcademico(...)` y `ConfigurarPlanDesembolsos(...)` (upsert por `periodoAcademicoId`, bloqueado en estados `Cerrado` y `Archivado`), verificando alta, actualización y rechazos con pruebas unitarias de `ProgramaBeca` ejecutando `dotnet test Apps/services/ms-prg/tests/Ascenso.Programas.Domain.Tests/Ascenso.Programas.Domain.Tests.csproj -c Release`.
+
+## 2. Aplicación (`Ascenso.Programas.Application`)
+
+- [x] 2.1 Ampliar `IProgramaInternoReader` con `ObtenerDatosCalendarioAcademicoAsync` y `ObtenerDatosPlanDesembolsosAsync` (con `CancellationToken`) y agregar los DTOs 1:1 en `ProgramaInternoDtos.cs` (`CalendarioAcademicoInternoDto`, `PlanDesembolsoInternoDto`, `CuotaPlanDesembolsoInternoDto`), verificando compilación sin advertencias del proyecto `Ascenso.Programas.Application`.
+- [x] 2.2 Implementar las consultas internas `ObtenerCalendarioAcademicoInternoQuery` / `QueryHandler` y `ObtenerPlanDesembolsosInternoQuery` / `QueryHandler` (validando `Guid.Empty` → `400`, existencia y estado operativo del programa → `404`, existencia y `Activo == true` de calendario/plan → `404`) y cubrir todos los casos con pruebas unitarias en `ContratosInternosApplicationTests.cs`.
+- [x] 2.3 Implementar los comandos administrativos `ConfigurarCalendarioAcademicoCommand` / `CommandHandler` / `CommandValidator` y `ConfigurarPlanDesembolsosCommand` / `CommandHandler` / `CommandValidator`, registrarlos en `DependencyInjection.cs` y verificar su comportamiento y validaciones ejecutando `dotnet test Apps/services/ms-prg/tests/Ascenso.Programas.Application.Tests/Ascenso.Programas.Application.Tests.csproj -c Release`.
+
+## 3. Infraestructura y Persistencia (`Ascenso.Programas.Infrastructure`)
+
+- [x] 3.1 Crear `CalendarioAcademicoProgramaConfiguracion`, `PlanDesembolsoProgramaConfiguracion` y `CuotaPlanDesembolsoConfiguracion` (tablas `calendarios_academicos_programa`, `planes_desembolso_programa` y `cuotas_plan_desembolso` en esquema `programas`, claves foráneas, índices únicos por `(programa_beca_id, periodo_academico_id)` y `(plan_desembolso_programa_id, numero_cuota)`, y restricciones `CHECK`), registrar los `DbSet`s en `ProgramasDbContext` y mapear las colecciones en `ProgramaBecaConfiguracion`, verificando el modelo en `ModeloPersistenciaProgramasTests.cs`.
+- [x] 3.2 Implementar `ObtenerDatosCalendarioAcademicoAsync` y `ObtenerDatosPlanDesembolsosAsync` (`AsNoTracking`, ordenando cuotas por `NumeroCuota`) en `ProgramaInternoReader` y actualizar la carga del agregado en `ProgramaBecaRepository` para incluir `CalendariosAcademicos` y `PlanesDesembolso` (`ThenInclude(p => p.Cuotas)`), verificando compilación y pruebas de infraestructura.
+- [x] 3.3 Generar la migración EF Core aditiva en `Apps/services/ms-prg/Ascenso.Programas.Infrastructure/Persistence/Migrations/` y verificar que `dotnet test Apps/services/ms-prg/tests/Ascenso.Programas.Infrastructure.Tests/Ascenso.Programas.Infrastructure.Tests.csproj -c Release` pase sin errores.
+
+## 4. API, Integración y Validación CI (`Ascenso.Programas.Api`)
+
+- [x] 4.1 Exponer en `ProgramasInternosController` las rutas `GET /internal/v1/programas/{programaBecaId:guid}/periodos/{periodoAcademicoId:guid}/calendario-academico` y `GET /internal/v1/programas/{programaBecaId:guid}/periodos/{periodoAcademicoId:guid}/plan-desembolsos` protegidas por `[Authorize(Policy = PermisosPrograma.Leer)]`, y en `ProgramasController` las rutas administrativas `PUT /api/v1/programas/{programaId:guid}/periodos/{periodoAcademicoId:guid}/calendario-academico` y `PUT /api/v1/programas/{programaId:guid}/periodos/{periodoAcademicoId:guid}/plan-desembolsos` protegidas por `[Authorize(Policy = PermisosPrograma.Editar)]`, verificando que los DTOs JSON serializados coincidan 1:1 con `CalendarioAcademicoProgramaClient.cs` y `PlanDesembolsoProgramaClient.cs`.
+- [x] 4.2 Agregar pruebas de integración HTTP en `ContratosInternosApiIntegrationTests.cs` cubriendo: `200 OK` (esquema JSON exacto), `404` por programa inexistente/inactivo/período sin configuración/inactivo, `400` por `Guid.Empty`, `401`/`403 PERMISO_DENEGADO` por autorización PBAC, y flujo completo `PUT` administrativo → `GET` interno; verificar que las banderas `CalendarioAcademicoContratoConfirmado` y `PlanDesembolsosContratoConfirmado` de `MS-BEC` permanecen en `false`.
+- [x] 4.3 Ejecutar la validación completa de la solución `MS-PRG` en `Release` (`dotnet build Apps/services/ms-prg/Ascenso.Programas.sln -c Release --warnaserror`, `dotnet test Apps/services/ms-prg/Ascenso.Programas.sln -c Release` y `dotnet format Apps/services/ms-prg/Ascenso.Programas.sln --verify-no-changes --no-restore`) comprobando 0 errores y 0 advertencias.
+
+## Workflow follow-up
+
+- Archivar el cambio con `openspec archive` una vez completada la implementación y la auditoría en la fase de `apply`.
+- Validar en un cambio posterior (fuera de alcance) el encendido de `CalendarioAcademicoContratoConfirmado` y `PlanDesembolsosContratoConfirmado` en `MS-BEC` tras pruebas E2E contra `MS-PRG` y `MS-PLT` reales.

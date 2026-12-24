@@ -59,7 +59,8 @@ public sealed class AnulacionElegibilidadApplicationTests
         var accion = () => escenario.Handler.HandleAsync(
             new AnularElegibilidadCommand(
                 escenario.Postulacion.Id,
-                "Justificación completa de al menos diez caracteres."));
+                "Justificación completa de al menos diez caracteres.",
+                ProgramasAutorizados: [_programaId]));
 
         await accion.Should()
             .ThrowAsync<ConflictoInteresAnulacionElegibilidadException>()
@@ -75,7 +76,8 @@ public sealed class AnulacionElegibilidadApplicationTests
         var accion = () => escenario.Handler.HandleAsync(
             new AnularElegibilidadCommand(
                 escenario.Postulacion.Id,
-                "Intento de anular elegibilidad cuando la causa fue documental."));
+                "Intento de anular elegibilidad cuando la causa fue documental.",
+                ProgramasAutorizados: [_programaId]));
 
         await accion.Should()
             .ThrowAsync<TransicionPostulacionInvalidaException>()
@@ -92,6 +94,22 @@ public sealed class AnulacionElegibilidadApplicationTests
                 escenario.Postulacion.Id,
                 "Justificación suficiente de prueba.",
                 ProgramasAutorizados: [_otroProgramaId]));
+
+        await accion.Should()
+            .ThrowAsync<ProgramaNoAutorizadoAnulacionException>()
+            .Where(ex => ex.EstadoHttp == 403 && ex.Codigo == "PROGRAMA_NO_AUTORIZADO");
+    }
+
+    [Fact]
+    public async Task AnularElegibilidad_CoordinadorNoGlobalSinProgramasAutorizados_LanzaProgramaNoAutorizado403()
+    {
+        var escenario = CrearEscenario();
+
+        var accion = () => escenario.Handler.HandleAsync(
+            new AnularElegibilidadCommand(
+                escenario.Postulacion.Id,
+                "Justificación suficiente sin programa_ids.",
+                ProgramasAutorizados: null));
 
         await accion.Should()
             .ThrowAsync<ProgramaNoAutorizadoAnulacionException>()
@@ -124,7 +142,8 @@ public sealed class AnulacionElegibilidadApplicationTests
             new AnularElegibilidadCommand(
                 escenario.Postulacion.Id,
                 "Justificación válida para prueba de concurrencia optimista.",
-                VersionEsperada: versionObsoleta));
+                VersionEsperada: versionObsoleta,
+                ProgramasAutorizados: [_programaId]));
 
         await accion.Should()
             .ThrowAsync<ExcepcionConflictoConcurrencia>()
@@ -141,7 +160,8 @@ public sealed class AnulacionElegibilidadApplicationTests
         var accion = () => escenario.Handler.HandleAsync(
             new AnularElegibilidadCommand(
                 escenario.Postulacion.Id,
-                "Justificación válida para concurrencia optimista en almacenamiento."));
+                "Justificación válida para concurrencia optimista en almacenamiento.",
+                ProgramasAutorizados: [_programaId]));
 
         await accion.Should()
             .ThrowAsync<ExcepcionConflictoConcurrencia>()
@@ -199,10 +219,11 @@ public sealed class AnulacionElegibilidadApplicationTests
         var dto = await escenario.Handler.HandleAsync(
             new AnularElegibilidadCommand(
                 escenario.Postulacion.Id,
-                "Excepción aprobada en convocatoria sin revisión documental previa."));
+                "Excepción aprobada en convocatoria sin revisión documental previa.",
+                ProgramasAutorizados: [_programaId]));
 
         dto.Estado.Should().Be("EN_EVALUACION");
-        dto.HistorialEstados.Should().HaveCount(2);
+        dto.HistorialEstados.Should().HaveCount(3);
 
         await escenario.PublicadorEventos.Received(1).PublicarElegibilidadAnuladaPorExcepcionAsync(
             Arg.Is<ElegibilidadAnuladaPorExcepcionEvento>(e =>
@@ -414,6 +435,11 @@ public sealed class AnulacionElegibilidadApplicationTests
             CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<Postulacion>>(
                 _almacen.Where(p => p.PostulanteId == postulanteId).ToArray());
+
+        public Task<ResultadoListadoPostulacionesEquipo> ListarPaginadoEquipoAsync(
+            FiltroListadoPostulacionesEquipo filtro,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(new ResultadoListadoPostulacionesEquipo([], 0));
 
         public Task<IReadOnlyList<Postulacion>> ListarConSubsanacionVencidaAsync(
             DateTimeOffset ahoraUtc,

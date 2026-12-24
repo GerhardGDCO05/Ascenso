@@ -52,6 +52,8 @@ public sealed class ConvocatoriasApiIntegrationTests : IClassFixture<Convocatori
             (HttpMethod.Get, $"/api/v1/convocatorias/{Guid.NewGuid():D}", null),
             (HttpMethod.Put, $"/api/v1/convocatorias/{Guid.NewGuid():D}", "{}"),
             (HttpMethod.Post, $"/api/v1/convocatorias/{Guid.NewGuid():D}/publicar", "{}"),
+            (HttpMethod.Post, $"/api/v1/convocatorias/{Guid.NewGuid():D}/cerrar", "{}"),
+            (HttpMethod.Post, $"/api/v1/convocatorias/{Guid.NewGuid():D}/cancelar", "{}"),
             (HttpMethod.Get, $"/api/v1/convocatorias/{Guid.NewGuid():D}/documentos-requeridos", null),
             (HttpMethod.Post, $"/api/v1/convocatorias/{Guid.NewGuid():D}/documentos-requeridos", "{}"),
             (HttpMethod.Put, $"/api/v1/convocatorias/{Guid.NewGuid():D}/documentos-requeridos/{Guid.NewGuid():D}", "{}"),
@@ -671,7 +673,9 @@ public sealed class AutenticacionPruebaHandler : AuthenticationHandler<Authentic
 
         var claims = new List<Claim>
         {
-            new("sub", "01966000-0000-7000-8000-000000000701")
+            new("sub", "01966000-0000-7000-8000-000000000701"),
+            new("roles", "DIRECCION"),
+            new("amr", "otp")
         };
         claims.AddRange(Request.Headers[CabeceraPermiso]
             .Where(valor => !string.IsNullOrWhiteSpace(valor))

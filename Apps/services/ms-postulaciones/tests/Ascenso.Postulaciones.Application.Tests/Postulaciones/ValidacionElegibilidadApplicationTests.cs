@@ -257,7 +257,11 @@ public sealed class ValidacionElegibilidadApplicationTests
             .Returns((Postulante?)null);
 
         var dictamen = await escenario.HandlerConsulta.HandleAsync(
-            new ObtenerVerificacionElegibilidadQuery(enviada.Id, PermitirAccesoAdministrativo: true));
+            new ObtenerVerificacionElegibilidadQuery(
+                enviada.Id,
+                PermitirAccesoAdministrativo: true,
+                EsAccesoGlobal: false,
+                ProgramasAutorizados: [escenario.Convocatoria.ProgramaBecaId]));
 
         dictamen.PostulacionId.Should().Be(enviada.Id);
         dictamen.EsElegible.Should().BeTrue();
@@ -278,7 +282,9 @@ public sealed class ValidacionElegibilidadApplicationTests
             new ObtenerVerificacionElegibilidadQuery(
                 enviada.Id,
                 PermitirAccesoAdministrativo: true,
-                PuedeEvaluarAnulacion: true));
+                PuedeEvaluarAnulacion: true,
+                EsAccesoGlobal: false,
+                ProgramasAutorizados: [escenario.Convocatoria.ProgramaBecaId]));
 
         dictamen.PuedeAnularElegibilidad.Should().BeTrue();
     }
@@ -296,7 +302,9 @@ public sealed class ValidacionElegibilidadApplicationTests
             new ObtenerVerificacionElegibilidadQuery(
                 enviada.Id,
                 PermitirAccesoAdministrativo: true,
-                PuedeEvaluarAnulacion: true));
+                PuedeEvaluarAnulacion: true,
+                EsAccesoGlobal: false,
+                ProgramasAutorizados: [escenario.Convocatoria.ProgramaBecaId]));
 
         dictamen.PuedeAnularElegibilidad.Should().BeFalse();
     }
@@ -566,6 +574,11 @@ public sealed class ValidacionElegibilidadApplicationTests
             CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<Postulacion>>(
                 Almacen.Where(p => p.PostulanteId == postulanteId).ToArray());
+
+        public Task<ResultadoListadoPostulacionesEquipo> ListarPaginadoEquipoAsync(
+            FiltroListadoPostulacionesEquipo filtro,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(new ResultadoListadoPostulacionesEquipo([], 0));
 
         public Task<IReadOnlyList<Postulacion>> ListarConSubsanacionVencidaAsync(
             DateTimeOffset ahoraUtc,

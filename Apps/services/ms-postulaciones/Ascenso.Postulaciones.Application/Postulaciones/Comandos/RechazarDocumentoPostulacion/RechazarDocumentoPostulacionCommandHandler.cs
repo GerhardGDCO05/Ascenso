@@ -63,6 +63,13 @@ public sealed class RechazarDocumentoPostulacionCommandHandler
             cancellationToken)
             ?? throw new PostulacionNoEncontradaException();
 
+        if (!command.EsAccesoGlobal
+            && (command.ProgramasAutorizados is not { Count: > 0 }
+                || !command.ProgramasAutorizados.Contains(postulacion.ProgramaBecaId)))
+        {
+            throw new ProgramaNoAutorizadoAnulacionException();
+        }
+
         var tieneConflicto = await _verificadorConflicto.TieneConflictoEnPostulacionesAsync(
             postulacion.ConvocatoriaId,
             coordinadorId,
@@ -74,15 +81,18 @@ public sealed class RechazarDocumentoPostulacionCommandHandler
             throw new CoordinadorConConflictoInteresException();
         }
 
-        var fechaLimite = command.FechaLimiteCorreccion;
-        if (!fechaLimite.HasValue)
-        {
-            var convocatoria = await _convocatoriasClient.ObtenerPorIdAsync(
-                postulacion.ConvocatoriaId,
-                cancellationToken)
-                ?? throw new ConvocatoriaNoEncontradaException();
+        var convocatoria = await _convocatoriasClient.ObtenerPorIdAsync(
+            postulacion.ConvocatoriaId,
+            cancellationToken)
+            ?? throw new ConvocatoriaNoEncontradaException();
 
-            fechaLimite = convocatoria.FechaLimiteSubsanacionDocumentos;
+        var fechaLimite = command.FechaLimiteCorreccion
+            ?? convocatoria.FechaLimiteSubsanacionDocumentos;
+
+        if (fechaLimite.ToUniversalTime() > convocatoria.FechaLimiteSubsanacionDocumentos.ToUniversalTime())
+        {
+            throw new MotivoRechazoInvalidoException(
+                "La fecha límite de corrección no puede exceder la fecha límite de subsanación configurada en la convocatoria.");
         }
 
         var ahora = _timeProvider.GetUtcNow();
@@ -90,7 +100,7 @@ public sealed class RechazarDocumentoPostulacionCommandHandler
         var documento = postulacion.RechazarDocumento(
             command.DocumentoRequeridoId,
             command.MotivoRechazo,
-            fechaLimite.Value,
+            fechaLimite,
             coordinadorId,
             ahora);
 

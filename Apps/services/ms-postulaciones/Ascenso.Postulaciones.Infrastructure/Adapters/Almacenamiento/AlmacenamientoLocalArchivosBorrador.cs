@@ -71,6 +71,37 @@ public sealed class AlmacenamientoLocalArchivosBorrador : IAlmacenamientoArchivo
         return Task.FromResult(new UrlPrevisualizacionDocumento(url, expiraEn));
     }
 
+    public Task<ResultadoLecturaArchivo?> AbrirLecturaAsync(
+        string rutaAlmacenamiento,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (string.IsNullOrWhiteSpace(rutaAlmacenamiento))
+        {
+            return Task.FromResult<ResultadoLecturaArchivo?>(null);
+        }
+
+        var rutaNormalizada = NormalizarRutaLogica(rutaAlmacenamiento);
+        var rutaFisica = ResolverRutaFisica(rutaNormalizada);
+
+        if (!File.Exists(rutaFisica))
+        {
+            return Task.FromResult<ResultadoLecturaArchivo?>(null);
+        }
+
+        var flujo = new FileStream(
+            rutaFisica,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read,
+            bufferSize: 64 * 1024,
+            useAsync: true);
+
+        return Task.FromResult<ResultadoLecturaArchivo?>(
+            new ResultadoLecturaArchivo(flujo, flujo.Length));
+    }
+
     public Task EliminarAsync(
         string rutaAlmacenamiento,
         CancellationToken cancellationToken = default)

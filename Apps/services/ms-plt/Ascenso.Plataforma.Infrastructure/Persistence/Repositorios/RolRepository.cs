@@ -59,6 +59,11 @@ internal sealed class RolRepository : IRolRepository
                     && (!excluirRolId.HasValue || r.Id != excluirRolId.Value),
                 ct);
 
+    public Task<bool> TieneUsuariosAsignadosAsync(Guid rolId, CancellationToken ct = default)
+        => _dbContext.AsignacionesRoles
+            .AsNoTracking()
+            .AnyAsync(a => a.RolId == rolId, ct);
+
     public async Task AgregarAsync(Rol rol, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(rol);

@@ -77,13 +77,13 @@ internal sealed partial class SincronizadorUsuariosKeycloakHttp : ISincronizador
         {
             LogTimeoutUsuario(_logger, solicitud.Email, ex);
             throw new DependenciaNoDisponibleException(
-                "Keycloak Admin no respondió dentro del tiempo límite al aprovisionar el usuario.");
+                "El servicio de identidad no respondió dentro del tiempo límite al aprovisionar el usuario.");
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException)
         {
             LogErrorUsuario(_logger, solicitud.Email, ex);
             throw new DependenciaNoDisponibleException(
-                "No fue posible aprovisionar el usuario en Keycloak Admin.");
+                "No fue posible aprovisionar el usuario en el servicio de identidad.");
         }
     }
 
@@ -123,13 +123,13 @@ internal sealed partial class SincronizadorUsuariosKeycloakHttp : ISincronizador
         {
             LogTimeoutUsuario(_logger, solicitud.Email, ex);
             throw new DependenciaNoDisponibleException(
-                "Keycloak Admin no respondió dentro del tiempo límite al actualizar el usuario.");
+                "El servicio de identidad no respondió dentro del tiempo límite al actualizar el usuario.");
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException)
         {
             LogErrorUsuario(_logger, solicitud.Email, ex);
             throw new DependenciaNoDisponibleException(
-                "No fue posible actualizar el usuario en Keycloak Admin.");
+                "No fue posible actualizar el usuario en el servicio de identidad.");
         }
     }
 
@@ -165,13 +165,13 @@ internal sealed partial class SincronizadorUsuariosKeycloakHttp : ISincronizador
         {
             LogTimeoutUsuario(_logger, email, ex);
             throw new DependenciaNoDisponibleException(
-                "Keycloak Admin no respondió dentro del tiempo límite al desactivar el usuario.");
+                "El servicio de identidad no respondió dentro del tiempo límite al desactivar el usuario.");
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException)
         {
             LogErrorUsuario(_logger, email, ex);
             throw new DependenciaNoDisponibleException(
-                "No fue posible desactivar el usuario en Keycloak Admin.");
+                "No fue posible desactivar el usuario en el servicio de identidad.");
         }
     }
 
@@ -205,13 +205,13 @@ internal sealed partial class SincronizadorUsuariosKeycloakHttp : ISincronizador
         {
             LogTimeoutUsuario(_logger, email, ex);
             throw new DependenciaNoDisponibleException(
-                "Keycloak Admin no respondió dentro del tiempo límite al activar el usuario.");
+                "El servicio de identidad no respondió dentro del tiempo límite al activar el usuario.");
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException)
         {
             LogErrorUsuario(_logger, email, ex);
             throw new DependenciaNoDisponibleException(
-                "No fue posible activar el usuario en Keycloak Admin.");
+                "No fue posible activar el usuario en el servicio de identidad.");
         }
     }
 

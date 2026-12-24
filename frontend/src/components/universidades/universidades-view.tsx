@@ -255,7 +255,7 @@ export function UniversidadesView() {
             Universidades Aliadas y Convenios
           </h1>
           <p className="mt-1 text-sm text-[#475569]">
-            Directorio maestro-detalle, convenios PDF en Firebase Storage, carreras elegibles y
+            Directorio maestro-detalle, convenios en PDF, carreras elegibles y
             versionado histórico de aranceles.
           </p>
         </div>

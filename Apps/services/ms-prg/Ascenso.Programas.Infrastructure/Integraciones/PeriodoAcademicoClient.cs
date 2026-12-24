@@ -35,14 +35,14 @@ public sealed class PeriodoAcademicoClient : IPeriodoAcademicoClient
         if (string.IsNullOrWhiteSpace(_opciones.UrlBase))
         {
             throw new ServicioPeriodoAcademicoNoDisponibleException(
-                "no está configurada la URL base de MS-PLT (ServiciosExternos:PeriodoAcademico:UrlBase).");
+                "el servicio de calendario académico no está disponible en este momento.");
         }
 
         if (!Uri.TryCreate(_opciones.UrlBase, UriKind.Absolute, out var uriBase)
             || uriBase.Scheme is not ("http" or "https"))
         {
             throw new ServicioPeriodoAcademicoNoDisponibleException(
-                "la URL base de MS-PLT no es una dirección HTTP o HTTPS absoluta válida.");
+                "el servicio de calendario académico no tiene una dirección válida configurada.");
         }
 
         var url = new Uri(
@@ -61,7 +61,7 @@ public sealed class PeriodoAcademicoClient : IPeriodoAcademicoClient
             if (!respuesta.IsSuccessStatusCode)
             {
                 throw new ServicioPeriodoAcademicoNoDisponibleException(
-                    $"MS-PLT respondió {(int)respuesta.StatusCode} al consultar el periodo '{periodoId}'.");
+                    "el servicio de calendario académico no pudo validar el periodo solicitado.");
             }
 
             var periodo = await respuesta.Content.ReadFromJsonAsync<PeriodoAcademicoRespuesta>(cancellationToken);
@@ -72,7 +72,7 @@ public sealed class PeriodoAcademicoClient : IPeriodoAcademicoClient
                 || string.IsNullOrWhiteSpace(periodo.Estado))
             {
                 throw new ServicioPeriodoAcademicoNoDisponibleException(
-                    $"MS-PLT devolvió una respuesta inválida para el periodo '{periodoId}'.");
+                    "el servicio de calendario académico devolvió datos incompletos para el periodo solicitado.");
             }
 
             return new PeriodoAcademicoInformacion(
@@ -83,17 +83,17 @@ public sealed class PeriodoAcademicoClient : IPeriodoAcademicoClient
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             throw new ServicioPeriodoAcademicoNoDisponibleException(
-                $"se agotó el tiempo de espera al consultar el periodo '{periodoId}'.");
+                "se agotó el tiempo de espera al consultar el calendario académico.");
         }
-        catch (HttpRequestException ex)
+        catch (HttpRequestException)
         {
             throw new ServicioPeriodoAcademicoNoDisponibleException(
-                $"no fue posible conectar con MS-PLT: {ex.Message}");
+                "no fue posible comunicarse con el servicio de calendario académico.");
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
             throw new ServicioPeriodoAcademicoNoDisponibleException(
-                $"MS-PLT devolvió JSON inválido para el periodo '{periodoId}': {ex.Message}");
+                "el servicio de calendario académico devolvió una respuesta con formato inválido.");
         }
     }
 

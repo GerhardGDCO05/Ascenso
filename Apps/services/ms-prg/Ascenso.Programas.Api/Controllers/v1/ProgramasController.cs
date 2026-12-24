@@ -1,8 +1,11 @@
 using System.Security.Claims;
+using Ascenso.Programas.Api.Seguridad;
 using Ascenso.Programas.Application.Donantes.DTOs;
 using Ascenso.Programas.Application.Programas.Comandos.AsignarPresupuestoDonantes;
 using Ascenso.Programas.Application.Programas.Comandos.CerrarPeriodoPrograma;
+using Ascenso.Programas.Application.Programas.Comandos.ConfigurarCalendarioAcademico;
 using Ascenso.Programas.Application.Programas.Comandos.ConfigurarCriteriosElegibilidad;
+using Ascenso.Programas.Application.Programas.Comandos.ConfigurarPlanDesembolsos;
 using Ascenso.Programas.Application.Programas.Comandos.ConfirmarReservaPresupuesto;
 using Ascenso.Programas.Application.Programas.Comandos.CrearProgramaBeca;
 using Ascenso.Programas.Application.Programas.Comandos.LiberarReservaPresupuesto;
@@ -13,6 +16,7 @@ using Ascenso.Programas.Application.Programas.Consultas.ConsultarProgramas;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerBalancePrograma;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerProgramaPorId;
 using Ascenso.Programas.Application.Programas.DTOs;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Ascenso.Programas.Api.Controllers.v1;
@@ -27,6 +31,8 @@ public sealed class ProgramasController : ControllerBase
     private readonly AsignarPresupuestoDonantesCommandHandler _asignarPresupuestoHandler;
     private readonly ReajustarPresupuestoDonanteCommandHandler _reajustarPresupuestoHandler;
     private readonly ConfigurarCriteriosElegibilidadCommandHandler _configurarElegibilidadHandler;
+    private readonly ConfigurarCalendarioAcademicoCommandHandler _configurarCalendarioHandler;
+    private readonly ConfigurarPlanDesembolsosCommandHandler _configurarPlanDesembolsosHandler;
     private readonly ReservarPresupuestoProgramaCommandHandler _reservarPresupuestoHandler;
     private readonly ConfirmarReservaPresupuestoCommandHandler _confirmarReservaHandler;
     private readonly LiberarReservaPresupuestoCommandHandler _liberarReservaHandler;
@@ -41,6 +47,8 @@ public sealed class ProgramasController : ControllerBase
         AsignarPresupuestoDonantesCommandHandler asignarPresupuestoHandler,
         ReajustarPresupuestoDonanteCommandHandler reajustarPresupuestoHandler,
         ConfigurarCriteriosElegibilidadCommandHandler configurarElegibilidadHandler,
+        ConfigurarCalendarioAcademicoCommandHandler configurarCalendarioHandler,
+        ConfigurarPlanDesembolsosCommandHandler configurarPlanDesembolsosHandler,
         ReservarPresupuestoProgramaCommandHandler reservarPresupuestoHandler,
         ConfirmarReservaPresupuestoCommandHandler confirmarReservaHandler,
         LiberarReservaPresupuestoCommandHandler liberarReservaHandler,
@@ -54,6 +62,8 @@ public sealed class ProgramasController : ControllerBase
         _asignarPresupuestoHandler = asignarPresupuestoHandler ?? throw new ArgumentNullException(nameof(asignarPresupuestoHandler));
         _reajustarPresupuestoHandler = reajustarPresupuestoHandler ?? throw new ArgumentNullException(nameof(reajustarPresupuestoHandler));
         _configurarElegibilidadHandler = configurarElegibilidadHandler ?? throw new ArgumentNullException(nameof(configurarElegibilidadHandler));
+        _configurarCalendarioHandler = configurarCalendarioHandler ?? throw new ArgumentNullException(nameof(configurarCalendarioHandler));
+        _configurarPlanDesembolsosHandler = configurarPlanDesembolsosHandler ?? throw new ArgumentNullException(nameof(configurarPlanDesembolsosHandler));
         _reservarPresupuestoHandler = reservarPresupuestoHandler ?? throw new ArgumentNullException(nameof(reservarPresupuestoHandler));
         _confirmarReservaHandler = confirmarReservaHandler ?? throw new ArgumentNullException(nameof(confirmarReservaHandler));
         _liberarReservaHandler = liberarReservaHandler ?? throw new ArgumentNullException(nameof(liberarReservaHandler));
@@ -237,6 +247,70 @@ public sealed class ProgramasController : ControllerBase
         return Ok(resultado);
     }
 
+    [HttpPut("{programaId:guid}/periodos/{periodoAcademicoId:guid}/calendario-academico")]
+    [Authorize(Policy = PermisosPrograma.Editar)]
+    [ProducesResponseType(typeof(CalendarioAcademicoConfiguradoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<CalendarioAcademicoConfiguradoDto>> ConfigurarCalendarioAcademico(
+        Guid programaId,
+        Guid periodoAcademicoId,
+        [FromBody] ConfigurarCalendarioAcademicoRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var comando = new ConfigurarCalendarioAcademicoCommand(
+            programaId,
+            periodoAcademicoId,
+            request.FechaLimiteReporteAcademico,
+            request.VentanaRenovacionInicio,
+            request.VentanaRenovacionFin,
+            request.Activo,
+            ResolverActorId(request.UsuarioModificacionId),
+            request.PeriodoSiguienteId);
+
+        var resultado = await _configurarCalendarioHandler.HandleAsync(comando, cancellationToken);
+        return Ok(resultado);
+    }
+
+    [HttpPut("{programaId:guid}/periodos/{periodoAcademicoId:guid}/plan-desembolsos")]
+    [Authorize(Policy = PermisosPrograma.Editar)]
+    [ProducesResponseType(typeof(PlanDesembolsoConfiguradoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<PlanDesembolsoConfiguradoDto>> ConfigurarPlanDesembolsos(
+        Guid programaId,
+        Guid periodoAcademicoId,
+        [FromBody] ConfigurarPlanDesembolsosRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var comando = new ConfigurarPlanDesembolsosCommand(
+            programaId,
+            periodoAcademicoId,
+            request.Frecuencia,
+            request.Destinatario,
+            request.FechaInicio,
+            request.FechaFin,
+            request.Activo,
+            request.Cuotas,
+            ResolverActorId(request.UsuarioModificacionId),
+            request.CostoMatriculaReferenciaId,
+            request.RequiereNuevaFirma,
+            request.UrlPlantillaCompromiso);
+
+        var resultado = await _configurarPlanDesembolsosHandler.HandleAsync(comando, cancellationToken);
+        return Ok(resultado);
+    }
+
     [HttpPost("{programaId:guid}/reservas")]
     [ProducesResponseType(typeof(ReservaPresupuestariaResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ReservaPresupuestariaResponse), StatusCodes.Status200OK)]
@@ -394,3 +468,23 @@ public sealed record CerrarPeriodoProgramaRequest(
     string Observaciones,
     bool CerrarProgramaDefinitivamente = false,
     Guid? UsuarioModificacionId = null);
+
+public sealed record ConfigurarCalendarioAcademicoRequest(
+    DateOnly FechaLimiteReporteAcademico,
+    DateOnly? VentanaRenovacionInicio = null,
+    DateOnly? VentanaRenovacionFin = null,
+    bool Activo = true,
+    Guid? UsuarioModificacionId = null,
+    Guid? PeriodoSiguienteId = null);
+
+public sealed record ConfigurarPlanDesembolsosRequest(
+    string Frecuencia,
+    string Destinatario,
+    DateOnly FechaInicio,
+    DateOnly FechaFin,
+    IReadOnlyList<CuotaPlanDesembolsoInternoDto> Cuotas,
+    bool Activo = true,
+    Guid? UsuarioModificacionId = null,
+    Guid? CostoMatriculaReferenciaId = null,
+    bool RequiereNuevaFirma = false,
+    string? UrlPlantillaCompromiso = null);

@@ -104,6 +104,14 @@ public sealed class ActualizarAsignacionesUsuarioCommandHandler
             throw new UltimoDireccionActivoException();
         }
 
+        var snapshotAnterior = new SolicitudActualizacionUsuarioKeycloak(
+            usuario.KeycloakSubjectId,
+            usuario.EmailLogin,
+            usuario.Requiere2FA,
+            usuario.ObtenerRolesCodigos(),
+            usuario.ObtenerProgramasAsignados(),
+            RequiereRevocacionSesiones: false);
+
         var codigosSensibles = await _permisoRepository.ListarCodigosSensiblesAsync(ct);
         var ahoraUtc = _timeProvider.GetUtcNow();
 
@@ -114,20 +122,39 @@ public sealed class ActualizarAsignacionesUsuarioCommandHandler
             actorId,
             ahoraUtc);
 
-        await _unitOfWork.EjecutarEnTransaccionAsync(async token =>
-        {
-            await _unitOfWork.GuardarCambiosAsync(token);
+        await _sincronizadorKeycloak.ActualizarUsuarioAsync(
+            new SolicitudActualizacionUsuarioKeycloak(
+                usuario.KeycloakSubjectId,
+                usuario.EmailLogin,
+                usuario.Requiere2FA,
+                eventoActualizado.RolesDespues,
+                eventoActualizado.ProgramasDespues,
+                eventoActualizado.RequiereRevocacionSesiones),
+            ct);
 
-            await _sincronizadorKeycloak.ActualizarUsuarioAsync(
-                new SolicitudActualizacionUsuarioKeycloak(
-                    usuario.KeycloakSubjectId,
-                    usuario.EmailLogin,
-                    usuario.Requiere2FA,
-                    eventoActualizado.RolesDespues,
-                    eventoActualizado.ProgramasDespues,
-                    eventoActualizado.RequiereRevocacionSesiones),
-                token);
-        }, ct);
+        try
+        {
+            await _unitOfWork.EjecutarEnTransaccionAsync(async token =>
+            {
+                await _unitOfWork.GuardarCambiosAsync(token);
+            }, ct);
+        }
+        catch
+        {
+            try
+            {
+                await _sincronizadorKeycloak.ActualizarUsuarioAsync(snapshotAnterior, CancellationToken.None);
+            }
+            catch (Exception compensacionEx)
+            {
+                _registradorFalloAuditoria.RegistrarErrorPublicacion(
+                    "COMPENSACION_ASIGNACIONES_USUARIO",
+                    usuario.Id,
+                    compensacionEx);
+            }
+
+            throw;
+        }
 
         await IdentidadAplicacionHelper.PublicarAuditoriaBestEffortAsync(
             _publicadorAuditoria,

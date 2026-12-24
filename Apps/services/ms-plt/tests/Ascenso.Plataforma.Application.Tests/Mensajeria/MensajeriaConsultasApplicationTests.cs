@@ -863,6 +863,9 @@ public sealed class MensajeriaConsultasApplicationTests
         public Task PublicarUsuarioInternoDesactivadoAsync(UsuarioInternoDesactivadoEvento evento, CancellationToken ct = default)
             => Task.CompletedTask;
 
+        public Task PublicarUsuarioInternoActivadoAsync(UsuarioInternoActivadoEvento evento, CancellationToken ct = default)
+            => Task.CompletedTask;
+
         public Task PublicarConsultaCreadaAsync(ConsultaCreadaEvento evento, CancellationToken ct = default)
         {
             if (LanzarAlPublicar)

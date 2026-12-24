@@ -15,7 +15,7 @@ namespace Ascenso.Becas.Application.Otorgamiento.Comandos.CicloVidaBeca;
 
 /// <summary>
 /// Coordina beca y calendario bajo el mismo bloqueo de beca y la misma transacción local.
-/// Los movimientos contables de MS-PRG se incorporan en la tarea 17.6.
+/// Los movimientos remotos se registran con intención durable antes de cambiar el estado local.
 /// </summary>
 public sealed class CasosUsoCicloVidaBeca :
     ICommandHandler<SuspenderBecaCommand, Guid>,
@@ -84,6 +84,8 @@ public sealed class CasosUsoCicloVidaBeca :
             var calendario = await ObtenerCalendarioActualAsync(beca, token);
             var movimiento = CrearMovimiento(beca,
                 TipoMovimientoPresupuestoPrograma.Suspension, monto, version);
+            await ExigirSinOtraIntencionFinancieraAsync(
+                beca.Id, movimiento.ClaveIdempotencia, token);
             var intencion = await PrepararIntencionAsync(movimiento,
                 command, null, token);
             var contexto = intencion.Contexto;
@@ -121,6 +123,8 @@ public sealed class CasosUsoCicloVidaBeca :
             var calendario = await ObtenerCalendarioActualAsync(beca, token);
             var movimiento = CrearMovimiento(beca,
                 TipoMovimientoPresupuestoPrograma.Reanudacion, monto, version);
+            await ExigirSinOtraIntencionFinancieraAsync(
+                beca.Id, movimiento.ClaveIdempotencia, token);
             var intencion = await PrepararIntencionAsync(movimiento,
                 null, command, token);
             var contexto = intencion.Contexto;
@@ -166,35 +170,83 @@ public sealed class CasosUsoCicloVidaBeca :
                 || command.Justificacion.Trim().Length < 10)
                 throw new SolicitudInvalidaException("La revocación requiere una justificación suficiente.");
 
-            await _movimientos.AsegurarDisponibleAsync(token);
             var version = beca.Version;
             var montoPendiente = beca.MontoComprometidoPeriodoActual;
+            var calendario = await ObtenerCalendarioActualAsync(beca, token);
+            var movimiento = CrearMovimiento(beca,
+                TipoMovimientoPresupuestoPrograma.Revocacion, montoPendiente, version);
+            await ExigirSinOtraIntencionFinancieraAsync(
+                beca.Id, movimiento.ClaveIdempotencia, token);
+            var intencion = await ObtenerOCrearIntencionRevocacionAsync(
+                movimiento, command, autorizacionId, token);
+            var revocacion = intencion.Revocacion!;
+            await _movimientos.AsegurarDisponibleAsync(token);
+            if (!revocacion.OtpConsumido)
+            {
+                var huella = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+                    $"{beca.Id:N}|{command.Justificacion.Trim()}")));
+                var resultadoOtp = await _otp.ConsumirAsync(autorizacionId,
+                    revocacion.Contexto.UsuarioAutorId, TipoOperacionOTP.RevocarBeca,
+                    "BECA", beca.Id, huella, command.CodigoOtp, token);
+                if (!resultadoOtp.Consumido)
+                {
+                    await _intencionesFinancieras.EliminarAsync(
+                        movimiento.ClaveIdempotencia, token);
+                    throw new OperacionNoPermitidaException(
+                        resultadoOtp.CodigoError ?? "OTP_RECHAZADO");
+                }
+
+                await _intencionesFinancieras.MarcarOtpConsumidoAsync(
+                    movimiento.ClaveIdempotencia, token);
+            }
+
+            (ofertaPendienteId, referenciaJob) = await CompletarRevocacionAsync(
+                beca, calendario, movimiento, revocacion.Contexto, token);
+        }, cancellationToken);
+
+        if (ofertaPendienteId.HasValue)
+            await CanceladorExpiracionOferta.CancelarAsync(_programador, _logger,
+                ofertaPendienteId.Value, referenciaJob);
+    }
+
+    public async Task ReconciliarRevocacionAsync(IntencionMovimientoFinanciero intencion,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(intencion);
+        var revocacion = intencion.Revocacion
+            ?? throw new ArgumentException("La intención no representa una revocación.", nameof(intencion));
+        if (!revocacion.OtpConsumido)
+            return;
+
+        Guid? ofertaPendienteId = null;
+        string? referenciaJob = null;
+        await _unidadDeTrabajo.EjecutarEnTransaccionAsync(async token =>
+        {
+            var beca = await ObtenerBecaBloqueadaAsync(revocacion.BecaId, token);
+            if (beca.Estado is not (EstadoBeca.Otorgada or EstadoBeca.Activa or EstadoBeca.Suspendida))
+                throw new ConflictoOperacionException(
+                    "La beca no admite revocación definitiva en su estado actual.");
+            if (string.IsNullOrWhiteSpace(revocacion.Justificacion)
+                || revocacion.Justificacion.Trim().Length < 10
+                || revocacion.AutorizacionOtpId != revocacion.Contexto.AutorizacionOtpId)
+                throw new ConflictoOperacionException(
+                    "La intención de revocación no contiene una autorización válida.");
+            if (beca.Oferta?.Estado == EstadoOferta.PendienteRespuesta
+                && await _aceptaciones.ObtenerAsync(beca.Oferta.Id, token) is not null)
+                throw new ConflictoOperacionException(
+                    "La oferta tiene una aceptación pendiente de coordinación.");
 
             var calendario = await ObtenerCalendarioActualAsync(beca, token);
-            var contexto = ContextoAplicacion.Crear(_contextoActual, _reloj,
-                command.Justificacion, autorizacionOtpId: autorizacionId);
-            var huella = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-                $"{beca.Id:N}|{command.Justificacion.Trim()}")));
-            var resultadoOtp = await _otp.ConsumirAsync(autorizacionId,
-                contexto.UsuarioAutorId, TipoOperacionOTP.RevocarBeca,
-                "BECA", beca.Id, huella, command.CodigoOtp, token);
-            if (!resultadoOtp.Consumido)
-                throw new OperacionNoPermitidaException(resultadoOtp.CodigoError ?? "OTP_RECHAZADO");
-
-            if (beca.Oferta?.Estado == EstadoOferta.PendienteRespuesta)
-            {
-                ofertaPendienteId = beca.Oferta.Id;
-                referenciaJob = beca.Oferta.ReferenciaJobExpiracionHangfireId;
-            }
-            beca.Revocar(contexto);
-            calendario?.CancelarCuotasFuturasPorRevocacion(beca.Id, beca.Estado, contexto);
-
-            await _movimientos.RegistrarAsync(CrearMovimiento(beca,
+            var movimiento = CrearMovimiento(beca,
                 TipoMovimientoPresupuestoPrograma.Revocacion,
-                montoPendiente, version), token);
+                beca.MontoComprometidoPeriodoActual, beca.Version);
+            if (movimiento != intencion.Movimiento)
+                throw new ConflictoOperacionException(
+                    "El movimiento financiero no coincide con la intención de revocación.");
 
-            await EncolarEventosAsync(beca, calendario, token);
-            await _unidadDeTrabajo.GuardarCambiosAsync(token);
+            await _movimientos.AsegurarDisponibleAsync(token);
+            (ofertaPendienteId, referenciaJob) = await CompletarRevocacionAsync(
+                beca, calendario, movimiento, revocacion.Contexto, token);
         }, cancellationToken);
 
         if (ofertaPendienteId.HasValue)
@@ -233,6 +285,71 @@ public sealed class CasosUsoCicloVidaBeca :
         return new IntencionMovimientoFinanciero(movimiento,
             suspension, reanudacion,
             ContextoAplicacion.Crear(_contextoActual, _reloj, justificacion));
+    }
+
+    private async Task ExigirSinOtraIntencionFinancieraAsync(Guid becaId,
+        string claveIdempotencia, CancellationToken token)
+    {
+        var pendientes = await _intencionesFinancieras.ObtenerPorBecaAsync(becaId, token);
+        if (pendientes.Any(intencion =>
+                intencion.Movimiento.ClaveIdempotencia != claveIdempotencia))
+            throw new ConflictoOperacionException(
+                "La beca tiene otra coordinación financiera pendiente.");
+    }
+
+    private async Task<IntencionMovimientoFinanciero> ObtenerOCrearIntencionRevocacionAsync(
+        MovimientoPresupuestoPrograma movimiento,
+        RevocarBecaDefinitivamenteCommand command, Guid autorizacionId,
+        CancellationToken token)
+    {
+        var existente = await _intencionesFinancieras.ObtenerAsync(
+            movimiento.ClaveIdempotencia, token);
+        if (existente is not null)
+        {
+            var revocacionExistente = existente.Revocacion;
+            if (existente.Movimiento != movimiento || revocacionExistente is null
+                || revocacionExistente.BecaId != command.BecaId
+                || revocacionExistente.Justificacion != command.Justificacion.Trim()
+                || revocacionExistente.AutorizacionOtpId != autorizacionId
+                || revocacionExistente.Contexto.AutorizacionOtpId != autorizacionId
+                || revocacionExistente.Contexto.UsuarioAutorId != _contextoActual.UsuarioId)
+                throw new ConflictoOperacionException(
+                    "Existe una intención financiera distinta para esta revocación.");
+            return existente;
+        }
+
+        var justificacion = command.Justificacion.Trim();
+        var contexto = ContextoAplicacion.Crear(_contextoActual, _reloj,
+            justificacion, autorizacionOtpId: autorizacionId);
+        var intencion = new IntencionMovimientoFinanciero(movimiento, null, null,
+            contexto, Revocacion: new IntencionRevocacionBeca(
+                command.BecaId, justificacion, autorizacionId, contexto));
+        await _intencionesFinancieras.GuardarAsync(intencion, token);
+        return intencion;
+    }
+
+    private async Task<(Guid? OfertaId, string? ReferenciaJob)> CompletarRevocacionAsync(
+        Beca beca, CalendarioDesembolso? calendario,
+        MovimientoPresupuestoPrograma movimiento,
+        Domain.Otorgamiento.ValueObjects.ContextoOperacion contexto,
+        CancellationToken token)
+    {
+        await _movimientos.RegistrarAsync(movimiento, token);
+        Guid? ofertaId = null;
+        string? referenciaJob = null;
+        if (beca.Oferta?.Estado == EstadoOferta.PendienteRespuesta)
+        {
+            ofertaId = beca.Oferta.Id;
+            referenciaJob = beca.Oferta.ReferenciaJobExpiracionHangfireId;
+        }
+
+        beca.Revocar(contexto);
+        calendario?.CancelarCuotasFuturasPorRevocacion(beca.Id, beca.Estado, contexto);
+        await EncolarEventosAsync(beca, calendario, token);
+        await _intencionesFinancieras.EliminarEnTransaccionAsync(
+            movimiento.ClaveIdempotencia, token);
+        await _unidadDeTrabajo.GuardarCambiosAsync(token);
+        return (ofertaId, referenciaJob);
     }
 
     private Task<CalendarioDesembolso?> ObtenerCalendarioActualAsync(Beca beca, CancellationToken token)

@@ -13,6 +13,7 @@ public sealed class ObtenerResumenPrevioEnvioQueryHandler
     private readonly IPostulanteRepository _postulanteRepository;
     private readonly IBorradorPostulacionRepository _borradorRepository;
     private readonly IConvocatoriasClient _convocatoriasClient;
+    private readonly TimeProvider _timeProvider;
     private readonly IValidator<ObtenerResumenPrevioEnvioQuery> _validator;
 
     public ObtenerResumenPrevioEnvioQueryHandler(
@@ -20,12 +21,14 @@ public sealed class ObtenerResumenPrevioEnvioQueryHandler
         IPostulanteRepository postulanteRepository,
         IBorradorPostulacionRepository borradorRepository,
         IConvocatoriasClient convocatoriasClient,
+        TimeProvider timeProvider,
         IValidator<ObtenerResumenPrevioEnvioQuery> validator)
     {
         _usuarioActual = usuarioActual ?? throw new ArgumentNullException(nameof(usuarioActual));
         _postulanteRepository = postulanteRepository ?? throw new ArgumentNullException(nameof(postulanteRepository));
         _borradorRepository = borradorRepository ?? throw new ArgumentNullException(nameof(borradorRepository));
         _convocatoriasClient = convocatoriasClient ?? throw new ArgumentNullException(nameof(convocatoriasClient));
+        _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
         _validator = validator ?? throw new ArgumentNullException(nameof(validator));
     }
 
@@ -53,6 +56,10 @@ public sealed class ObtenerResumenPrevioEnvioQueryHandler
             cancellationToken)
             ?? throw new ConvocatoriaNoEncontradaException();
 
-        return PostulacionMapeador.AResumenPrevioEnvioDto(borrador, postulante, convocatoria);
+        return PostulacionMapeador.AResumenPrevioEnvioDto(
+            borrador,
+            postulante,
+            convocatoria,
+            _timeProvider.GetUtcNow());
     }
 }

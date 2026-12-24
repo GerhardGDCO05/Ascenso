@@ -108,6 +108,26 @@ public sealed class IniciarORetomarBorradorCommandHandler
                     existente.ADto(convocatoria.DocumentosRequeridos),
                     EsNuevo: false);
             }
+
+            if (existente.FueDescartado())
+            {
+                await ValidarNoDobleBeneficioAsync(
+                    postulante.Id,
+                    convocatoria.ProgramaBecaId,
+                    convocatoria.PeriodoAcademicoId,
+                    cancellationToken);
+
+                var borradorParaReactivar = await _borradorRepository
+                    .ObtenerParaActualizarPorIdAsync(existente.Id, cancellationToken)
+                    ?? existente;
+
+                borradorParaReactivar.Reactivar(usuarioId, ahora);
+                await _unitOfWork.GuardarCambiosAsync(cancellationToken);
+
+                return new ResultadoInicioBorradorDto(
+                    borradorParaReactivar.ADto(convocatoria.DocumentosRequeridos),
+                    EsNuevo: true);
+            }
         }
 
         await ValidarNoDobleBeneficioAsync(
@@ -154,6 +174,20 @@ public sealed class IniciarORetomarBorradorCommandHandler
                 throw new PostulacionDuplicadaException();
             }
 
+            if (concurrente.FueDescartado())
+            {
+                var borradorParaReactivar = await _borradorRepository
+                    .ObtenerParaActualizarPorIdAsync(concurrente.Id, cancellationToken)
+                    ?? concurrente;
+
+                borradorParaReactivar.Reactivar(usuarioId, ahora);
+                await _unitOfWork.GuardarCambiosAsync(cancellationToken);
+
+                return new ResultadoInicioBorradorDto(
+                    borradorParaReactivar.ADto(convocatoria.DocumentosRequeridos),
+                    EsNuevo: true);
+            }
+
             return new ResultadoInicioBorradorDto(
                 concurrente.ADto(convocatoria.DocumentosRequeridos),
                 EsNuevo: false);
@@ -170,7 +204,7 @@ public sealed class IniciarORetomarBorradorCommandHandler
             programaBecaId,
             cancellationToken)
             ?? throw new DependenciaNoDisponibleException(
-                "No se encontró la configuración del programa de becas en MS-PRG.");
+                "No se encontró la configuración del programa de becas.");
 
         var becasActivas = await _becasActivasClient.ConsultarActivasAsync(
             postulanteId,

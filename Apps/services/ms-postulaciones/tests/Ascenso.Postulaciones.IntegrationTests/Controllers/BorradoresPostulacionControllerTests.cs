@@ -777,6 +777,103 @@ public sealed class BorradoresPostulacionControllerTests : IClassFixture<Postula
     }
 
     [Fact]
+    public async Task DeleteBorrador_Debe_Retornar204NoContent_YLimpiarArchivos_Cuando_EstaEnProgreso()
+    {
+        var usuarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(usuarioId);
+        var convocatoria = CrearConvocatoria();
+        var borrador = BorradorPostulacion.Crear(
+            postulante.Id,
+            convocatoria.Id,
+            convocatoria.ProgramaBecaId,
+            convocatoria.PeriodoAcademicoId,
+            usuarioId,
+            _ahora.AddHours(-2));
+        borrador.RegistrarOReemplazarDocumento(
+            convocatoria.DocumentosRequeridos[0].Id,
+            "cedula.pdf",
+            "application/pdf",
+            100,
+            "borradores/descartar-cedula.pdf",
+            new string('b', 64),
+            usuarioId,
+            _ahora.AddHours(-1));
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var borradorRepo = Substitute.For<IBorradorPostulacionRepository>();
+        var almacenamiento = Substitute.For<IAlmacenamientoArchivosBorrador>();
+
+        postulanteRepo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>()).Returns(postulante);
+        borradorRepo.ObtenerParaActualizarPorIdAsync(borrador.Id, Arg.Any<CancellationToken>()).Returns(borrador);
+
+        using var fabrica = CrearFabrica(postulanteRepo, borradorRepo, almacenamiento: almacenamiento);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
+
+        var respuesta = await cliente.DeleteAsync($"/api/v1/borradores-postulacion/{borrador.Id}");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        borrador.Estado.Should().Be(EstadoBorrador.Descartado);
+        borrador.Documentos.Should().BeEmpty();
+        await almacenamiento.Received(1).EliminarAsync("borradores/descartar-cedula.pdf", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task DeleteBorrador_Debe_Retornar409Conflict_Cuando_YaFueEnviado()
+    {
+        var usuarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(usuarioId);
+        var convocatoria = CrearConvocatoria();
+        var borradorEnviado = BorradorPostulacion.Crear(
+            postulante.Id,
+            convocatoria.Id,
+            convocatoria.ProgramaBecaId,
+            convocatoria.PeriodoAcademicoId,
+            usuarioId,
+            _ahora.AddHours(-2));
+        borradorEnviado.MarcarComoEnviado(usuarioId, _ahora.AddHours(-1));
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var borradorRepo = Substitute.For<IBorradorPostulacionRepository>();
+        postulanteRepo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>()).Returns(postulante);
+        borradorRepo.ObtenerParaActualizarPorIdAsync(borradorEnviado.Id, Arg.Any<CancellationToken>()).Returns(borradorEnviado);
+
+        using var fabrica = CrearFabrica(postulanteRepo, borradorRepo);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
+
+        var respuesta = await cliente.DeleteAsync($"/api/v1/borradores-postulacion/{borradorEnviado.Id}");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        await VerificarCodigoErrorAsync(respuesta, "BORRADOR_NO_EDITABLE");
+    }
+
+    [Fact]
+    public async Task DeleteBorrador_Debe_Retornar404NotFound_Cuando_NoPerteneceAlPostulante()
+    {
+        var usuarioId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(usuarioId);
+        var borradorAjeno = BorradorPostulacion.Crear(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            _ahora.AddHours(-1));
+
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var borradorRepo = Substitute.For<IBorradorPostulacionRepository>();
+        postulanteRepo.ObtenerPorUsuarioIdAsync(usuarioId, Arg.Any<CancellationToken>()).Returns(postulante);
+        borradorRepo.ObtenerParaActualizarPorIdAsync(borradorAjeno.Id, Arg.Any<CancellationToken>()).Returns(borradorAjeno);
+
+        using var fabrica = CrearFabrica(postulanteRepo, borradorRepo);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(fabrica, usuarioId);
+
+        var respuesta = await cliente.DeleteAsync($"/api/v1/borradores-postulacion/{borradorAjeno.Id}");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await VerificarCodigoErrorAsync(respuesta, "BORRADOR_NO_ENCONTRADO");
+    }
+
+    [Fact]
     public async Task GetPrevisualizacionDocumento_Debe_Retornar200OkConUrlFirmada_Cuando_DocumentoExiste()
     {
         var usuarioId = Guid.NewGuid();

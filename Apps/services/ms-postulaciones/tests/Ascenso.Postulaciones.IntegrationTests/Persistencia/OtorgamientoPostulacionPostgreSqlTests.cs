@@ -75,7 +75,7 @@ public sealed class OtorgamientoPostulacionPostgreSqlTests
             var persistida = await new PostulacionRepository(ctxLectura2).ObtenerPorIdAsync(postulacionId);
             persistida!.Estado.Should().Be(EstadoPostulacion.Otorgada);
             persistida.Version.Should().Be(versionTrasOtorgar);
-            persistida.HistorialEstados.Should().ContainSingle();
+            persistida.HistorialEstados.Should().HaveCount(3);
         }
 
         // Act 3: Intento con clave distinta

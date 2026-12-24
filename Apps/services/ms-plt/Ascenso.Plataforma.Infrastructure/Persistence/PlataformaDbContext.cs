@@ -58,9 +58,9 @@ public sealed class PlataformaDbContext : DbContext, IUnitOfWork
         {
             return await SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateConcurrencyException ex)
+        catch (DbUpdateConcurrencyException)
         {
-            throw new ExcepcionConflictoConcurrencia(ex.Message);
+            throw new ExcepcionConflictoConcurrencia();
         }
         catch (DbUpdateException ex)
         {

@@ -51,20 +51,48 @@ public sealed class PublicarConvocatoriaCommandHandler
             throw new ArgumentException("El usuario que publica la convocatoria es obligatorio.", nameof(command));
         }
 
-        var convocatoria = await _convocatoriaRepository.ObtenerPorIdAsync(command.ConvocatoriaId, cancellationToken)
+        var convocatoriaPrevia = await _convocatoriaRepository.ObtenerPorIdAsync(command.ConvocatoriaId, cancellationToken)
             ?? throw new ConvocatoriaNoEncontradaException(command.ConvocatoriaId);
 
-        if (convocatoria.Estado != EstadoConvocatoria.Borrador)
+        VerificadorAlcancePrograma.AsegurarAcceso(
+            convocatoriaPrevia.ProgramaBecaId,
+            command.EsAccesoGlobal,
+            command.ProgramasAutorizados);
+
+        if (command.VersionEsperada.HasValue && convocatoriaPrevia.Version != command.VersionEsperada.Value)
         {
-            throw new ConvocatoriaNoEditableException(convocatoria.Id, convocatoria.Estado);
+            throw new ExcepcionConflictoConcurrencia();
+        }
+
+        if (convocatoriaPrevia.Estado != EstadoConvocatoria.Borrador)
+        {
+            throw new ConvocatoriaNoEditableException(convocatoriaPrevia.Id, convocatoriaPrevia.Estado);
         }
 
         await _validadorDisponibilidad.ValidarPeriodoAsync(
-            convocatoria.PeriodoAcademicoId,
+            convocatoriaPrevia.PeriodoAcademicoId,
             cancellationToken);
 
         return await _transaccion.ExecuteAsync(async token =>
         {
+            var convocatoria = await _convocatoriaRepository.ObtenerPorIdAsync(command.ConvocatoriaId, token)
+                ?? throw new ConvocatoriaNoEncontradaException(command.ConvocatoriaId);
+
+            VerificadorAlcancePrograma.AsegurarAcceso(
+                convocatoria.ProgramaBecaId,
+                command.EsAccesoGlobal,
+                command.ProgramasAutorizados);
+
+            if (command.VersionEsperada.HasValue && convocatoria.Version != command.VersionEsperada.Value)
+            {
+                throw new ExcepcionConflictoConcurrencia();
+            }
+
+            if (convocatoria.Estado != EstadoConvocatoria.Borrador)
+            {
+                throw new ConvocatoriaNoEditableException(convocatoria.Id, convocatoria.Estado);
+            }
+
             await _validadorDisponibilidad.ValidarProgramaAsync(
                 convocatoria.ProgramaBecaId,
                 convocatoria.CuposAsignados,

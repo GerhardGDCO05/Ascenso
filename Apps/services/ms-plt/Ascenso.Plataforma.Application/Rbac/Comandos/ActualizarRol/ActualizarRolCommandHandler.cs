@@ -82,6 +82,14 @@ public sealed class ActualizarRolCommandHandler
             throw new RolDuplicadoException($"Ya existe otro rol registrado con el nombre '{nombreLimpio}'.");
         }
 
+        var snapshotAnterior = new SolicitudSincronizacionRolKeycloak(
+            rol.Codigo,
+            rol.Nombre,
+            rol.Descripcion,
+            rol.Exige2FA,
+            rol.Permisos.Select(p => p.CodigoPermiso).OrderBy(c => c, StringComparer.Ordinal).ToArray(),
+            RequiereRevocacionSesiones: false);
+
         var permisos = await RbacAplicacionHelper.ResolverPermisosCatalogoAsync(
             _permisoRepository,
             command.PermisosCodigos,
@@ -99,20 +107,39 @@ public sealed class ActualizarRolCommandHandler
             actorId,
             ahoraUtc);
 
-        await _unitOfWork.EjecutarEnTransaccionAsync(async token =>
-        {
-            await _unitOfWork.GuardarCambiosAsync(token);
+        await _sincronizadorKeycloak.SincronizarRolAsync(
+            new SolicitudSincronizacionRolKeycloak(
+                rol.Codigo,
+                rol.Nombre,
+                rol.Descripcion,
+                rol.Exige2FA,
+                eventoActualizado.PermisosDespues,
+                eventoActualizado.RequiereRevocacionSesiones),
+            ct);
 
-            await _sincronizadorKeycloak.SincronizarRolAsync(
-                new SolicitudSincronizacionRolKeycloak(
-                    rol.Codigo,
-                    rol.Nombre,
-                    rol.Descripcion,
-                    rol.Exige2FA,
-                    eventoActualizado.PermisosDespues,
-                    eventoActualizado.RequiereRevocacionSesiones),
-                token);
-        }, ct);
+        try
+        {
+            await _unitOfWork.EjecutarEnTransaccionAsync(async token =>
+            {
+                await _unitOfWork.GuardarCambiosAsync(token);
+            }, ct);
+        }
+        catch
+        {
+            try
+            {
+                await _sincronizadorKeycloak.SincronizarRolAsync(snapshotAnterior, CancellationToken.None);
+            }
+            catch (Exception compensacionEx)
+            {
+                _registradorFalloAuditoria.RegistrarErrorPublicacion(
+                    "COMPENSACION_ACTUALIZACION_ROL",
+                    rol.Id,
+                    compensacionEx);
+            }
+
+            throw;
+        }
 
         await RbacAplicacionHelper.PublicarEventosPostCommitAsync(
             eventoActualizado,

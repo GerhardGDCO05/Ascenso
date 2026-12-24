@@ -242,7 +242,7 @@ public sealed class ConvocatoriaApplicationHandlersTests
     {
         var convocatoria = CrearConvocatoria();
         _convocatoriaRepository.ConsultarPaginadoAsync(
-                2, 1, EstadoConvocatoria.Publicada, _programaId, "talento", Arg.Any<CancellationToken>())
+                2, 1, EstadoConvocatoria.Publicada, _programaId, "talento", null, Arg.Any<CancellationToken>())
             .Returns(((IReadOnlyList<Convocatoria>)[convocatoria], 4));
 
         var respuesta = await new ConsultarConvocatoriasQueryHandler(_convocatoriaRepository).HandleAsync(
@@ -266,7 +266,7 @@ public sealed class ConvocatoriaApplicationHandlersTests
 
         await _convocatoriaRepository.DidNotReceive().ConsultarPaginadoAsync(
             Arg.Any<int>(), Arg.Any<int>(), Arg.Any<EstadoConvocatoria?>(), Arg.Any<Guid?>(),
-            Arg.Any<string?>(), Arg.Any<CancellationToken>());
+            Arg.Any<string?>(), Arg.Any<IReadOnlyCollection<Guid>?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -303,12 +303,35 @@ public sealed class ConvocatoriaApplicationHandlersTests
         respuesta.Single().Id.Should().Be(convocatoria.Id);
     }
 
+    [Fact]
+    public async Task Debe_RechazarOperacionesNoGlobalesSinAlcanceDePrograma_YVersionDesactualizada()
+    {
+        var convocatoria = CrearConvocatoria();
+        _convocatoriaRepository.ObtenerPorIdAsync(convocatoria.Id, Arg.Any<CancellationToken>())
+            .Returns(convocatoria);
+
+        var obtenerHandler = new ObtenerConvocatoriaPorIdQueryHandler(_convocatoriaRepository);
+        await obtenerHandler.Invoking(h => h.HandleAsync(
+                new ObtenerConvocatoriaPorIdQuery(convocatoria.Id, EsAccesoGlobal: false, ProgramasAutorizados: null)))
+            .Should().ThrowAsync<ProgramaNoAutorizadoConvocatoriaException>();
+
+        var consultaVacia = await new ConsultarConvocatoriasQueryHandler(_convocatoriaRepository)
+            .HandleAsync(new ConsultarConvocatoriasQuery(1, 20, null, null, null, EsAccesoGlobal: false, ProgramasAutorizados: []));
+        consultaVacia.TotalRegistros.Should().Be(0);
+        consultaVacia.Items.Should().BeEmpty();
+
+        var edicionVersionInvalida = ComandoEdicion(convocatoria.Id) with { VersionEsperada = convocatoria.Version + 5 };
+        await CrearHandlerEdicion().Invoking(h => h.HandleAsync(edicionVersionInvalida))
+            .Should().ThrowAsync<ExcepcionConflictoConcurrencia>();
+    }
+
     private EditarConvocatoriaBorradorCommandHandler CrearHandlerEdicion()
         => new(
             _convocatoriaRepository,
             _unitOfWork,
             CrearValidadorDisponibilidad(),
             new ConvocatoriaTransactionExecutorFalso(),
+            _reloj,
             new EditarConvocatoriaBorradorCommandValidator());
 
     private PublicarConvocatoriaCommandHandler CrearHandlerPublicacion()
@@ -324,10 +347,11 @@ public sealed class ConvocatoriaApplicationHandlersTests
         => new(
             _convocatoriaRepository,
             _unitOfWork,
+            _reloj,
             new AgregarDocumentoRequeridoCommandValidator());
 
     private EliminarDocumentoRequeridoCommandHandler CrearHandlerEliminarDocumento()
-        => new(_convocatoriaRepository, _unitOfWork);
+        => new(_convocatoriaRepository, _unitOfWork, _reloj);
 
     private ValidadorDisponibilidadConvocatoria CrearValidadorDisponibilidad()
         => new(_catalogoReader, _periodoClient, _reloj);

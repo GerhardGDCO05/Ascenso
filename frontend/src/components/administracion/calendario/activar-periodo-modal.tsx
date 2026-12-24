@@ -10,6 +10,9 @@ import type {
   PeriodoAcademicoDto,
   ResultadoActivacionPeriodoDto,
 } from "@/lib/api/ms-plt/types";
+import { humanizarErrorServidor } from "@/lib/api/problem-details";
+
+const MAPA_NOMBRES_VACIO = new Map<string, string>();
 
 export interface ActivarPeriodoModalProps {
   open: boolean;
@@ -90,7 +93,11 @@ export function ActivarPeriodoModal({
       }
     >
       <div className="space-y-4">
-        <ProblemAlert error={errorServidor} onDismiss={() => setErrorServidor(null)} />
+        <ProblemAlert
+          error={humanizarErrorServidor(errorServidor, MAPA_NOMBRES_VACIO)}
+          ocultarMetadatosTecnicos
+          onDismiss={() => setErrorServidor(null)}
+        />
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
@@ -105,10 +112,10 @@ export function ActivarPeriodoModal({
                 <p className="text-xs text-[#475569]">{periodoSaliente.nombre}</p>
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
                   <Badge variant="success" dot>
-                    VIGENTE
+                    Vigente
                   </Badge>
                   <ArrowRight className="h-3.5 w-3.5 text-[#64748B]" />
-                  <Badge variant="neutral">FINALIZADO</Badge>
+                  <Badge variant="neutral">Finalizado</Badge>
                 </div>
                 <p className="mt-2.5 text-[11px] leading-relaxed text-[#64748B]">
                   Pasará a histórico de solo lectura y <strong>no podrá revertirse</strong> a
@@ -133,11 +140,11 @@ export function ActivarPeriodoModal({
             <p className="text-xs text-[#475569]">{periodoEntrante.nombre}</p>
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
               <Badge variant="info" dot>
-                PROGRAMADO
+                Programado
               </Badge>
               <ArrowRight className="h-3.5 w-3.5 text-[#EA580C]" />
               <Badge variant="success" dot>
-                VIGENTE
+                Vigente
               </Badge>
             </div>
             <p className="mt-2.5 text-[11px] leading-relaxed text-[#9A3412]">

@@ -44,6 +44,12 @@ public sealed class ActualizarPerfilSocioeconomicoCommandHandler
             .ObtenerParaActualizarPorUsuarioIdAsync(usuarioId, cancellationToken)
             ?? throw new PostulanteNoEncontradoException();
 
+        if (command.VersionEsperada.HasValue && postulante.Version != command.VersionEsperada.Value)
+        {
+            throw new ExcepcionConflictoConcurrencia(
+                "Tu perfil fue modificado en otra sesión. Recarga la página e intenta nuevamente.");
+        }
+
         if (!PostulanteMapeador.IntentarConvertirEstadoCivil(command.EstadoCivil, out var estadoCivil))
         {
             throw new CatalogoInvalidoException(nameof(command.EstadoCivil));

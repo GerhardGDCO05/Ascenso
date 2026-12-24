@@ -43,13 +43,18 @@ public sealed class ObtenerVerificacionElegibilidadQueryHandler
         var postulacion = await _postulacionRepository.ObtenerPorIdAsync(query.PostulacionId, cancellationToken)
             ?? throw new PostulacionNoEncontradaException();
 
-        if (!query.PermitirAccesoAdministrativo)
+        var postulantePropio = await _postulanteRepository.ObtenerPorUsuarioIdAsync(
+            usuarioId,
+            cancellationToken);
+        var esTitular = postulantePropio is not null && postulacion.PostulanteId == postulantePropio.Id;
+        var tieneAlcanceAdministrativo = query.PermitirAccesoAdministrativo
+            && (query.EsAccesoGlobal
+                || (query.ProgramasAutorizados is { Count: > 0 }
+                    && query.ProgramasAutorizados.Contains(postulacion.ProgramaBecaId)));
+
+        if (!esTitular && !tieneAlcanceAdministrativo)
         {
-            var postulante = await _postulanteRepository.ObtenerPorUsuarioIdAsync(usuarioId, cancellationToken);
-            if (postulante is null || postulacion.PostulanteId != postulante.Id)
-            {
-                throw new AccesoVerificacionElegibilidadDenegadoException();
-            }
+            throw new AccesoVerificacionElegibilidadDenegadoException();
         }
 
         var verificacion = postulacion.UltimaVerificacionElegibilidad
@@ -57,7 +62,8 @@ public sealed class ObtenerVerificacionElegibilidadQueryHandler
                 "La postulación aún no cuenta con un dictamen de verificación de elegibilidad.");
 
         var puedeAnularElegibilidad = false;
-        if (query.PuedeEvaluarAnulacion
+        if (tieneAlcanceAdministrativo
+            && query.PuedeEvaluarAnulacion
             && postulacion.Estado == EstadoPostulacion.NoElegible
             && postulacion.CausaNoElegibilidad == CausaNoElegibilidad.ReglaElegibilidad
             && !verificacion.AnuladaPorCoordinador)

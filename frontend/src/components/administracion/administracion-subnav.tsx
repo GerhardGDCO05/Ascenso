@@ -4,11 +4,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CalendarDays, ShieldCheck, Users, type LucideIcon } from "lucide-react";
+import { useSession } from "next-auth/react";
+import { tieneAlgunPermiso } from "@/lib/auth/permissions";
 
 interface AdministracionTabItem {
   href: string;
   label: string;
   icon: LucideIcon;
+  permisos: readonly string[];
 }
 
 interface IndicadorPosicion {
@@ -23,16 +26,19 @@ const ADMINISTRACION_TABS: readonly AdministracionTabItem[] = [
     href: "/administracion/calendario",
     label: "Calendario Académico",
     icon: CalendarDays,
+    permisos: ["calendario:gestionar", "calendario:activar_periodo"],
   },
   {
     href: "/administracion/roles",
     label: "Roles y Permisos",
     icon: ShieldCheck,
+    permisos: ["roles:gestionar"],
   },
   {
     href: "/administracion/usuarios",
     label: "Usuarios Internos",
     icon: Users,
+    permisos: ["usuarios:asignar_roles"],
   },
 ];
 
@@ -41,6 +47,11 @@ let ultimaPosicionIndicador: IndicadorPosicion | null = null;
 
 export function AdministracionSubnav() {
   const pathname = usePathname();
+  const { data: session } = useSession();
+  const permisos = session?.user?.permissions ?? [];
+  const tabsVisibles = ADMINISTRACION_TABS.filter((tab) =>
+    tieneAlgunPermiso(permisos, tab.permisos),
+  );
   const navRef = useRef<HTMLElement | null>(null);
   const linkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
 
@@ -50,9 +61,9 @@ export function AdministracionSubnav() {
   const [animar, setAnimar] = useState(false);
 
   const tabActivo =
-    ADMINISTRACION_TABS.find(
+    tabsVisibles.find(
       ({ href }) => pathname === href || pathname.startsWith(`${href}/`),
-    )?.href ?? ADMINISTRACION_TABS[0]?.href;
+    )?.href ?? tabsVisibles[0]?.href;
 
   useLayoutEffect(() => {
     if (!tabActivo) return;
@@ -110,6 +121,10 @@ export function AdministracionSubnav() {
     return () => window.removeEventListener("resize", actualizarPosicion);
   }, [tabActivo]);
 
+  if (tabsVisibles.length <= 1) {
+    return null;
+  }
+
   return (
     <nav
       ref={navRef}
@@ -132,9 +147,13 @@ export function AdministracionSubnav() {
         />
       )}
 
-      {ADMINISTRACION_TABS.map(({ href, label, icon: Icon }) => {
+      {tabsVisibles.map(({ href, label, icon: Icon }) => {
         const activo = href === tabActivo;
-        return (
+        if (tabsVisibles.length <= 1) {
+    return null;
+  }
+
+  return (
           <Link
             key={href}
             ref={(el) => {

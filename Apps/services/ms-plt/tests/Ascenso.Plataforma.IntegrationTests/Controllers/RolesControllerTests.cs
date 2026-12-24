@@ -6,6 +6,9 @@ using Ascenso.Plataforma.Api.Seguridad;
 using Ascenso.Plataforma.Application.Auditoria.Eventos;
 using Ascenso.Plataforma.Application.Auditoria.Interfaces;
 using Ascenso.Plataforma.Application.Rbac.DTOs;
+using Ascenso.Plataforma.Domain.Identidad.Agregados;
+using Ascenso.Plataforma.Domain.Identidad.Entidades;
+using Ascenso.Plataforma.Domain.Identidad.Enums;
 using Ascenso.Plataforma.Domain.Interfaces;
 using Ascenso.Plataforma.Domain.Rbac.Eventos;
 using Ascenso.Plataforma.Domain.Rbac.Servicios;
@@ -274,6 +277,82 @@ public sealed class RolesControllerTests
 
         respEliminarPersonalizado.StatusCode.Should().Be(HttpStatusCode.NoContent);
         respConsultarEliminado.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task GetRoles_ConPermisoUsuariosAsignarRoles_Retorna200PeroBloqueaMutaciones403()
+    {
+        // Arrange
+        using var fabrica = await CrearFabricaConPostgresYSemillaAsync();
+        using var cliente = PlataformaWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            _actorDireccionId,
+            roles: ["GESTOR_USUARIOS_TEST"],
+            permisos: [PoliticasPermisosPlataforma.PermisoUsuariosAsignarRoles],
+            claimsAdicionales: [new KeyValuePair<string, string>("amr", "totp")]);
+
+        // Act
+        var respListar = await cliente.GetAsync("/api/v1/roles");
+        var respCrear = await cliente.PostAsJsonAsync(
+            "/api/v1/roles",
+            new CrearRolRequest(null, "Sin Permiso Crear", "Bloqueado", true, [CatalogoRbacSistema.PermisoConvocatoriasLeer]));
+
+        // Assert
+        respListar.StatusCode.Should().Be(HttpStatusCode.OK);
+        respCrear.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task DeleteRol_ConUsuarioAsignado_Retorna409RolEnUso()
+    {
+        // Arrange
+        using var fabrica = await CrearFabricaConPostgresYSemillaAsync();
+        using var cliente = CrearClienteDireccionCon2Fa(fabrica);
+
+        var respCreacion = await cliente.PostAsJsonAsync(
+            "/api/v1/roles",
+            new CrearRolRequest(
+                "ROL_EN_USO_HTTP",
+                "Rol En Uso HTTP",
+                "Asignado a un usuario",
+                false,
+                [CatalogoRbacSistema.PermisoConvocatoriasLeer]));
+        var rolCreado = (await respCreacion.Content.ReadFromJsonAsync<RolDto>())!;
+
+        await using (var ctx = _pgFixture.CrearContexto())
+        {
+            var rol = (await ctx.Roles.FindAsync(rolCreado.Id))!;
+            var persona = Persona.Crear(
+                Guid.Parse("01950000-0000-7000-8000-000000009481"),
+                "Carlos",
+                "Ruiz",
+                "carlos.rolenuso@ascenso.edu",
+                null,
+                null,
+                null,
+                _ahoraUtc,
+                _actorDireccionId);
+            var usuario = Usuario.RegistrarInterno(
+                Guid.Parse("01950000-0000-7000-8000-000000009482"),
+                persona,
+                TipoUsuario.Interno,
+                solicitar2FA: false,
+                [new SolicitudAsignacionRol(rol)],
+                [],
+                _actorDireccionId,
+                _ahoraUtc);
+            await ctx.Personas.AddAsync(persona);
+            await ctx.Usuarios.AddAsync(usuario);
+            await ctx.GuardarCambiosAsync();
+        }
+
+        // Act
+        var respEliminar = await cliente.DeleteAsync($"/api/v1/roles/{rolCreado.Id}");
+
+        // Assert
+        respEliminar.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        using var json = JsonDocument.Parse(await respEliminar.Content.ReadAsStringAsync());
+        json.RootElement.GetProperty("codigo").GetString().Should().Be("ROL_EN_USO");
     }
 
     private async Task<PlataformaWebApplicationFactory> CrearFabricaConPostgresYSemillaAsync(

@@ -15,6 +15,7 @@ public sealed class AlmacenamientoFirebaseArchivos : IAlmacenamientoArchivos
 
     private readonly IAlmacenObjetosNube _objetos;
     private readonly string _bucket;
+    private readonly Uri? _emuladorLecturaBaseUri;
 
     public AlmacenamientoFirebaseArchivos(
         IAlmacenObjetosNube objetos,
@@ -32,6 +33,17 @@ public sealed class AlmacenamientoFirebaseArchivos : IAlmacenamientoArchivos
         }
 
         _bucket = firebase.Bucket.Trim();
+
+        if (firebase.EmulatorHost is not null)
+        {
+            _emuladorLecturaBaseUri = FirebaseStorageEmulador.CrearBaseUri(
+                firebase.EmulatorPublicHost ?? firebase.EmulatorHost);
+        }
+        else if (firebase.EmulatorPublicHost is not null)
+        {
+            throw new InvalidOperationException(
+                "El host público del emulador requiere configurar también el host del emulador.");
+        }
     }
 
     public async Task<ArchivoAlmacenado> SubirAsync(
@@ -73,6 +85,15 @@ public sealed class AlmacenamientoFirebaseArchivos : IAlmacenamientoArchivos
         cancellationToken.ThrowIfCancellationRequested();
 
         var objeto = ObtenerObjeto(referencia);
+
+        if (_emuladorLecturaBaseUri is not null)
+        {
+            return Task.FromResult(
+                FirebaseStorageEmulador.CrearUrlLectura(
+                    _emuladorLecturaBaseUri,
+                    _bucket,
+                    objeto));
+        }
 
         return _objetos.CrearUrlFirmadaLecturaAsync(
             _bucket,

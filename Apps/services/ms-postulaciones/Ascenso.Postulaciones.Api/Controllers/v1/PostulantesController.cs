@@ -97,7 +97,8 @@ public sealed class PostulantesController : ControllerBase
                     miembro.Edad,
                     miembro.Ocupacion,
                     miembro.IngresoMensual))
-                .ToArray()!);
+                .ToArray()!,
+            request.VersionEsperada);
 
         var resultado = await _actualizarPerfilHandler.HandleAsync(comando, cancellationToken);
 
@@ -126,7 +127,8 @@ public sealed class PostulantesController : ControllerBase
         bool? Trabaja,
         string Ocupacion,
         decimal? IngresoMensualPostulante,
-        IReadOnlyList<DatosMiembroFamiliarRequest>? MiembrosFamiliares);
+        IReadOnlyList<DatosMiembroFamiliarRequest>? MiembrosFamiliares,
+        int? VersionEsperada = null);
 
     public sealed record class DatosMiembroFamiliarRequest(
         string Parentesco,

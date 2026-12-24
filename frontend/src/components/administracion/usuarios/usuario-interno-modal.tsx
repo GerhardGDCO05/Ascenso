@@ -12,6 +12,7 @@ import { ProblemAlert } from "@/components/ui/problem-alert";
 import type { ProgramaAuxiliarOption } from "@/lib/api/ms-pos/types";
 import type { TipoUsuarioCodigo, UsuarioInternoDto } from "@/lib/api/ms-plt/types";
 import { registrarUsuarioInterno } from "@/lib/api/ms-plt/usuarios-internos.service";
+import { humanizarErrorServidor } from "@/lib/api/problem-details";
 
 export interface UsuarioInternoModalProps {
   open: boolean;
@@ -197,7 +198,7 @@ export function UsuarioInternoModal({
         </>
       }
     >
-      <form id="form-registrar-usuario" onSubmit={manejarEnvio} className="space-y-4">
+      <form id="form-registrar-usuario" noValidate onSubmit={manejarEnvio} className="space-y-4">
         {errorValidacion && (
           <div
             role="alert"
@@ -207,7 +208,11 @@ export function UsuarioInternoModal({
           </div>
         )}
 
-        <ProblemAlert error={errorServidor} onDismiss={() => setErrorServidor(null)} />
+        <ProblemAlert
+          error={humanizarErrorServidor(errorServidor, mapaProgramas)}
+          ocultarMetadatosTecnicos
+          onDismiss={() => setErrorServidor(null)}
+        />
 
         {/* Datos personales */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -454,7 +459,7 @@ export function UsuarioInternoModal({
                   <span
                     key={id}
                     className="inline-flex items-center gap-1.5 rounded-full border border-[#FED7AA] bg-white px-2.5 py-1 text-xs font-medium text-[#0F172A]"
-                    title={nombrePrograma ? id : "Catálogo de programas no disponible"}
+                    title={etiqueta}
                   >
                     <span>{etiqueta}</span>
                     <button

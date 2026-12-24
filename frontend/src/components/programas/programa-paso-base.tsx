@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Lock } from "lucide-react";
 import { PermissionGate } from "@/components/auth/permission-gate";
 import { ProblemAlert } from "@/components/ui/problem-alert";
+import { formatearMonedaUsd } from "@/lib/api/ms-prg/formatters";
 import { crearProgramaBeca } from "@/lib/api/ms-prg/programas.service";
 import type { ModalidadCobertura, ProgramaBecaDetalleDto } from "@/lib/api/ms-prg/types";
 
@@ -16,20 +17,31 @@ export interface ProgramaPasoBaseProps {
 const MODALIDADES: Array<{ value: ModalidadCobertura; label: string; desc: string }> = [
   {
     value: "TOTAL",
-    label: "TOTAL",
+    label: "Cobertura Total",
     desc: "Cobertura integral (100%) de matrícula y aranceles.",
   },
   {
     value: "PARCIAL",
-    label: "PARCIAL",
+    label: "Cobertura Parcial",
     desc: "Porcentaje configurable sobre el costo de matrícula.",
   },
   {
     value: "MONTO_FIJO",
-    label: "MONTO_FIJO",
-    desc: "Estipendio fijo asignado por período académico.",
+    label: "Monto Fijo",
+    desc: "Estipendio fijo asignado por becario en cada período.",
   },
 ];
+
+function etiquetaModalidad(programa: ProgramaBecaDetalleDto): string {
+  const { modalidad, porcentajeCobertura, montoFijoPeriodo } = programa.politicaCobertura;
+  if (modalidad === "PARCIAL") {
+    return `Cobertura parcial (${porcentajeCobertura}%)`;
+  }
+  if (modalidad === "MONTO_FIJO") {
+    return `Monto fijo (${formatearMonedaUsd(montoFijoPeriodo)} / becario)`;
+  }
+  return "Cobertura total (100%)";
+}
 
 export function ProgramaPasoBase({
   programa,
@@ -93,12 +105,7 @@ export function ProgramaPasoBase({
           <div className="rounded-lg border border-[#E2E8F0] bg-white p-3">
             <span className="text-[#64748B] block">Modalidad Cobertura</span>
             <strong className="mt-0.5 block text-sm text-[#EA580C]">
-              {programa.politicaCobertura.modalidad}
-              {programa.politicaCobertura.modalidad === "PARCIAL"
-                ? ` (${programa.politicaCobertura.porcentajeCobertura}%)`
-                : programa.politicaCobertura.modalidad === "MONTO_FIJO"
-                  ? ` ($${programa.politicaCobertura.montoFijoPeriodo})`
-                  : " (100%)"}
+              {etiquetaModalidad(programa)}
             </strong>
           </div>
           <div className="rounded-lg border border-[#E2E8F0] bg-white p-3 sm:col-span-2 lg:col-span-4">

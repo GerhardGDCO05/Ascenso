@@ -163,7 +163,7 @@ public sealed class Rol : AggregateRoot
         if (EsSistema && CatalogoRbacSistema.EsRolCon2FaObligatorio(Codigo) && !exige2FA)
         {
             throw new RolSistemaProtegidoException(
-                $"No se puede desactivar el segundo factor obligatorio (RN-PLT-01) del rol de sistema '{Codigo}'.");
+                $"No se puede desactivar la verificación en dos pasos obligatoria del rol de sistema '{Nombre}'.");
         }
 
         var permisosAntes = _permisos
@@ -179,6 +179,15 @@ public sealed class Rol : AggregateRoot
         var conjuntoAntes = new HashSet<string>(permisosAntes, StringComparer.Ordinal);
         var conjuntoDespues = new HashSet<string>(permisosDespues, StringComparer.Ordinal);
         var conjuntoSensibles = new HashSet<string>(codigosPermisosSensibles, StringComparer.Ordinal);
+
+        if (EsSistema
+            && string.Equals(Codigo, CatalogoRbacSistema.RolDireccion, StringComparison.Ordinal)
+            && (!conjuntoDespues.Contains(CatalogoRbacSistema.PermisoRolesGestionar)
+                || !conjuntoDespues.Contains(CatalogoRbacSistema.PermisoUsuariosAsignarRoles)))
+        {
+            throw new RolSistemaProtegidoException(
+                "El rol base Dirección debe conservar los permisos de gestión de roles y asignación de usuarios para evitar el auto-bloqueo administrativo.");
+        }
 
         var permisosAgregados = permisosDespues
             .Where(c => !conjuntoAntes.Contains(c))

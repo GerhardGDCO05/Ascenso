@@ -190,6 +190,11 @@ internal sealed class PublicadorEventosSpy : IPublicadorEventosPlataforma
         CancellationToken ct = default)
         => Task.CompletedTask;
 
+    public Task PublicarUsuarioInternoActivadoAsync(
+        UsuarioInternoActivadoEvento evento,
+        CancellationToken ct = default)
+        => Task.CompletedTask;
+
     public Task PublicarConsultaCreadaAsync(ConsultaCreadaEvento evento, CancellationToken ct = default)
         => Task.CompletedTask;
 
