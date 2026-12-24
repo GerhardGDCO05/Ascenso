@@ -103,7 +103,7 @@ public sealed class EmitirOfertaBecaHandler
         {
             _metricaConfiguracion.Registrar(IMetricaConfiguracionFaltante.RecursoPrograma);
             throw new ConfiguracionProgramaNoDisponibleException(
-                adjudicacion.ProgramaBecaId,
+                adjudicacion.ProgramaBecaId!.Value,
                 "MS-PRG no devolvió condiciones vigentes para el programa, la carrera y el periodo.");
         }
 
@@ -118,7 +118,7 @@ public sealed class EmitirOfertaBecaHandler
         {
             _metricaConfiguracion.Registrar(IMetricaConfiguracionFaltante.RecursoPrograma);
             throw new ConfiguracionProgramaNoDisponibleException(
-                adjudicacion.ProgramaBecaId,
+                adjudicacion.ProgramaBecaId!.Value,
                 "El monto calculado de la oferta debe ser mayor que cero.");
         }
 
@@ -308,7 +308,7 @@ public sealed class EmitirOfertaBecaHandler
         try
         {
             resultado = await _programas.ReservarAsync(
-                adjudicacion.ProgramaBecaId,
+                adjudicacion.ProgramaBecaId!.Value,
                 solicitud,
                 cancellationToken);
         }
@@ -350,7 +350,7 @@ public sealed class EmitirOfertaBecaHandler
         try
         {
             return await _programas.ObtenerCondicionesAsync(
-                adjudicacion.ProgramaBecaId,
+                adjudicacion.ProgramaBecaId!.Value,
                 adjudicacion.CarreraId,
                 adjudicacion.PeriodoAcademicoId,
                 adjudicacion.UniversidadAliadaId,
@@ -368,7 +368,7 @@ public sealed class EmitirOfertaBecaHandler
         ResultadoCondicionesPrograma condiciones,
         ResultadoAdjudicabilidad adjudicacion)
     {
-        if (condiciones.ProgramaBecaId != adjudicacion.ProgramaBecaId
+        if (condiciones.ProgramaBecaId != adjudicacion.ProgramaBecaId!.Value
             || condiciones.CarreraId != adjudicacion.CarreraId
             || condiciones.PeriodoAcademicoId != adjudicacion.PeriodoAcademicoId
             || condiciones.UniversidadAliadaId != adjudicacion.UniversidadAliadaId
@@ -388,7 +388,7 @@ public sealed class EmitirOfertaBecaHandler
             || condiciones.DuracionPeriodos <= 0)
         {
             throw new ConfiguracionProgramaNoDisponibleException(
-                adjudicacion.ProgramaBecaId,
+                adjudicacion.ProgramaBecaId!.Value,
                 "MS-PRG devolvió una configuración de programa incompleta.");
         }
 
@@ -663,7 +663,8 @@ public sealed class EmitirOfertaBecaHandler
                 new InvalidOperationException("La postulación devuelta no coincide con la solicitada."));
         }
 
-        if (adjudicacion.ProgramaBecaId == Guid.Empty
+        if (adjudicacion.ProgramaBecaId is null
+            || adjudicacion.ProgramaBecaId == Guid.Empty
             || adjudicacion.PeriodoAcademicoId == Guid.Empty
             || string.IsNullOrWhiteSpace(adjudicacion.PeriodoCodigo)
             || adjudicacion.UniversidadAliadaId == Guid.Empty

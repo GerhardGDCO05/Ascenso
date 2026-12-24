@@ -36,8 +36,9 @@ service firebase.storage {
   match /b/{bucket}/o {
     match /{allPaths=**} {
       allow read: if true;
-      allow write: if request.resource.size < 10 * 1024 * 1024
-                   && request.resource.contentType == 'application/pdf';
+      allow write: if request.resource == null
+                   || (request.resource.size < 10 * 1024 * 1024
+                       && request.resource.contentType == 'application/pdf');
     }
   }
 }
@@ -84,6 +85,34 @@ En una terminal dedicada:
    - macOS / Linux: `curl http://127.0.0.1:9199/v0/b/ascenso-dev-6def3.firebasestorage.app/o`
 2. Abrir la UI local en `http://localhost:4000/storage` y cambiar el selector superior de bucket a `ascenso-dev-6def3.firebasestorage.app` (por defecto la UI abre `.appspot.com`). El aviso de Realtime Database inactivo es normal.
 3. Reiniciar `npm --prefix frontend run dev` (o `npm.cmd` en Windows) para cargar `.env.local` y probar una subida de PDF en `/universidades` o `/donantes`.
+
+## MS-BEC: ejecutar y comprobar el adaptador .NET
+
+El backend conserva `Local` como predeterminado. Para probarlo contra este mismo emulador, inicia MS-BEC en el host con el bucket de desarrollo y sin credenciales cloud:
+
+```bash
+Storage__Provider=Firebase \
+Storage__Firebase__Bucket=ascenso-dev-6def3.firebasestorage.app \
+Storage__Firebase__EmulatorHost=127.0.0.1:9199 \
+Storage__Firebase__EmulatorPublicHost=127.0.0.1:9199 \
+make run
+```
+
+La prueba de integración optativa valida una subida con el cliente Google Cloud Storage, descarga el contenido mediante el enlace del emulador y elimina el objeto:
+
+```bash
+FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9199 \
+FIREBASE_STORAGE_EMULATOR_PUBLIC_HOST=127.0.0.1:9199 \
+FIREBASE_STORAGE_BUCKET=ascenso-dev-6def3.firebasestorage.app \
+dotnet test Apps/services/ms-becas/Ascenso.Becas.sln \
+  --filter FullyQualifiedName~FirebaseStorageEmulatorTests
+```
+
+Si no se definen las variables de la prueba, xUnit la marca como omitida. `FIREBASE_STORAGE_EMULATOR_HOST` es el host de conexión del backend; `FIREBASE_STORAGE_EMULATOR_PUBLIC_HOST` es el host de descarga que debe resolver el navegador. Al correr MS-BEC en el host, ambos usan `127.0.0.1:9199`.
+
+Para ejecutar la API en Compose, configura en `.env` `STORAGE_PROVIDER=Firebase`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_STORAGE_EMULATOR_HOST_API=host.docker.internal:9199` y `FIREBASE_STORAGE_EMULATOR_PUBLIC_HOST=127.0.0.1:9199`. El emulador debe escuchar en una interfaz accesible desde el contenedor, no solo en `127.0.0.1`; enlazarlo a `0.0.0.0` puede exponerlo a la red local, así que úsalo solo en una red de desarrollo confiable. `host.docker.internal` es solo para tráfico contenedor→host; no debe aparecer en enlaces devueltos al navegador.
+
+El enlace de lectura del emulador no está firmado. En desarrollo, la lectura directa queda sujeta a las reglas locales cargadas en el emulador; la regla de lectura permisiva de esta guía es solo para datos locales. El bucket cloud mantiene sus reglas y URLs firmadas, sin cambios.
 
 ## Para cambiar a Firebase Cloud (producción / demo con Blaze)
 Eliminar o comentar `NEXT_PUBLIC_FIREBASE_STORAGE_EMULATOR_HOST` en `frontend/.env.local` y reiniciar Next.js. No requiere cambios de código.

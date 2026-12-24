@@ -69,6 +69,27 @@ public sealed class AlmacenamientoFirebaseArchivosTests
         archivo.Url.Should().Be($"gs://{Bucket}/becas/beca-1/carta.pdf");
     }
 
+    [Fact]
+    public async Task Debe_ResolverUnaUrlDelEmulador_SinFirmarElObjeto()
+    {
+        var objetos = new AlmacenObjetosNubeFalso();
+        var almacenamiento = CrearAlmacenamiento(
+            objetos,
+            emulatorHost: "host.docker.internal:9199",
+            emulatorPublicHost: "127.0.0.1:9199");
+        var archivo = await almacenamiento.SubirAsync(
+            new MemoryStream(Encoding.UTF8.GetBytes("carta")),
+            "application/pdf",
+            "becas/beca 1/carta.pdf");
+
+        var url = await almacenamiento.ResolverUrlLecturaAsync(archivo.Url);
+
+        url.Should().Be(
+            "http://127.0.0.1:9199/v0/b/bucket-pruebas/o/becas%2Fbeca%201%2Fcarta.pdf?alt=media");
+        objetos.Firmas.Should().BeEmpty();
+        archivo.Url.Should().Be($"gs://{Bucket}/becas/beca%201/carta.pdf");
+    }
+
     [Theory]
     [InlineData(
         "https://storage.googleapis.com/bucket-pruebas/becas/beca-1/carta.pdf")]
@@ -133,14 +154,18 @@ public sealed class AlmacenamientoFirebaseArchivosTests
     }
 
     private static AlmacenamientoFirebaseArchivos CrearAlmacenamiento(
-        IAlmacenObjetosNube objetos)
+        IAlmacenObjetosNube objetos,
+        string? emulatorHost = null,
+        string? emulatorPublicHost = null)
         => new(
             objetos,
             new OpcionesAlmacenamiento
             {
                 Firebase = new OpcionesAlmacenamientoFirebase
                 {
-                    Bucket = Bucket
+                    Bucket = Bucket,
+                    EmulatorHost = emulatorHost,
+                    EmulatorPublicHost = emulatorPublicHost
                 }
             });
 

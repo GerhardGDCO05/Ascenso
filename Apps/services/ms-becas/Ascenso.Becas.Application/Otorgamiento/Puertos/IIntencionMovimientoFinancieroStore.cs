@@ -14,14 +14,23 @@ public interface IIntencionMovimientoFinancieroStore
     Task<IntencionMovimientoFinanciero?> ObtenerAsync(string claveIdempotencia,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<IntencionMovimientoFinanciero>> ObtenerPorBecaAsync(Guid becaId,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<string>> ListarPendientesAsync(int limite, string? despuesDe = null,
+        CancellationToken cancellationToken = default);
+
+    Task MarcarOtpConsumidoAsync(string claveIdempotencia,
+        CancellationToken cancellationToken = default);
+
+    Task EliminarAsync(string claveIdempotencia,
         CancellationToken cancellationToken = default);
 
     Task EliminarEnTransaccionAsync(string claveIdempotencia,
         CancellationToken cancellationToken = default);
 }
 
-/// <summary>Una única transición sin OTP; no almacena secretos de autenticación.</summary>
+/// <summary>Una única transición; nunca almacena el código OTP.</summary>
 public sealed record IntencionMovimientoFinanciero(
     MovimientoPresupuestoPrograma Movimiento,
     SuspenderBecaCommand? Suspension,
@@ -29,4 +38,20 @@ public sealed record IntencionMovimientoFinanciero(
     ContextoOperacion Contexto,
     EvaluarPausaCommand? EvaluacionPausa = null,
     ReactivarPausaCommand? ReactivacionPausa = null,
-    AplicarConsecuenciaPermanenciaCommand? ConsecuenciaAcademica = null);
+    AplicarConsecuenciaPermanenciaCommand? ConsecuenciaAcademica = null,
+    IntencionConfirmacionDesembolso? ConfirmacionDesembolso = null,
+    IntencionRevocacionBeca? Revocacion = null);
+
+public sealed record IntencionConfirmacionDesembolso(
+    Guid CalendarioId,
+    int NumeroCuota,
+    Guid AutorizacionOtpId,
+    ContextoOperacion Contexto,
+    bool OtpConsumido = false);
+
+public sealed record IntencionRevocacionBeca(
+    Guid BecaId,
+    string Justificacion,
+    Guid AutorizacionOtpId,
+    ContextoOperacion Contexto,
+    bool OtpConsumido = false);

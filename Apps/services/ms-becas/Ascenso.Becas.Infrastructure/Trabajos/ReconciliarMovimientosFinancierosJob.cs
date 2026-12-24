@@ -1,3 +1,4 @@
+using Ascenso.Becas.Application.Desembolsos;
 using Ascenso.Becas.Application.Excepciones;
 using Ascenso.Becas.Application.Otorgamiento.Comandos.CicloVidaBeca;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
@@ -76,6 +77,12 @@ public sealed class ReconciliarMovimientosFinancierosJob
                         await _proveedor.GetRequiredService<AplicarConsecuenciaPermanenciaHandler>()
                             .HandleAsync(intencion.ConsecuenciaAcademica,
                             cancellationToken);
+                    else if (intencion.ConfirmacionDesembolso is { OtpConsumido: true })
+                        await _proveedor.GetRequiredService<CasosUsoDesembolso>()
+                            .ReconciliarConfirmacionDesembolsoAsync(intencion, cancellationToken);
+                    else if (intencion.Revocacion is { OtpConsumido: true })
+                        await _proveedor.GetRequiredService<CasosUsoCicloVidaBeca>()
+                            .ReconciliarRevocacionAsync(intencion, cancellationToken);
                 }
                 catch (Exception excepcion) when (excepcion is
                     DependenciaNoDisponibleException or ConfiguracionProgramaNoDisponibleException

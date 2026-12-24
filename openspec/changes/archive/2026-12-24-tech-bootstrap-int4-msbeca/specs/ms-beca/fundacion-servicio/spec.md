@@ -140,15 +140,28 @@ Cada solicitud SHALL propagar un `correlationId` y registrarlo en logs estructur
 - **WHEN** una operación incluye un código OTP o un número de cuenta
 - **THEN** los logs y trazas los enmascaran o los omiten por completo
 
-### Requirement: Preparación de almacenamiento cloud sin conexión real
+### Requirement: Almacenamiento local, emulador y cloud aislado
 
-MS-BEC SHALL usar almacenamiento local por defecto en desarrollo y pruebas. SHALL conservar un adaptador de Google Cloud Storage para una integración futura con el bucket de Firebase, activable solo mediante configuración explícita de bucket e identidad externa; el repositorio y CI no SHALL conectar con un proyecto real.
+MS-BEC SHALL usar almacenamiento local por defecto y permitir seleccionar explícitamente Firebase Storage Emulator con bucket y host configurados, sin credenciales cloud. El modo cloud SHALL requerir configuración explícita de bucket e identidad externa; el repositorio y CI no SHALL conectar con proyectos reales.
 
 #### Scenario: Desarrollo local sin conexión cloud
 
 - **WHEN** el servicio arranca con la configuración local predeterminada
 - **THEN** los archivos se guardan localmente sin credenciales cloud
 - **AND** no se solicita acceso a Firebase ni a Google Cloud
+
+#### Scenario: Desarrollo local con Firebase Storage Emulator
+
+- **WHEN** el entorno selecciona Firebase, configura el bucket y el host del emulador, y no configura credenciales cloud
+- **THEN** MS-BEC usa Firebase Storage Emulator para subir y eliminar objetos sin autenticación cloud
+- **AND** conserva referencias `gs://` y devuelve una URL del emulador para la lectura autorizada
+- **AND** no intenta firmar URLs cloud ni conectarse a Firebase real
+
+#### Scenario: El emulador no está configurado
+
+- **WHEN** el entorno selecciona Firebase sin configurar un host de emulador
+- **THEN** MS-BEC sigue el modo cloud y exige una identidad utilizable
+- **AND** no cambia automáticamente a almacenamiento local ni a un emulador implícito
 
 #### Scenario: Cloud Storage seleccionado sin identidad
 
@@ -159,6 +172,12 @@ MS-BEC SHALL usar almacenamiento local por defecto en desarrollo y pruebas. SHAL
 
 - **WHEN** Cloud Storage está seleccionado pero el proyecto no tiene acceso al bucket
 - **THEN** MS-BEC informa el error del proveedor y no cambia automáticamente al almacenamiento local
+
+#### Scenario: Cloud Storage seleccionado con credenciales cloud
+
+- **WHEN** el entorno selecciona Firebase con bucket e identidad cloud, y sin host de emulador
+- **THEN** MS-BEC usa IAM para operar sobre el bucket
+- **AND** devuelve URLs de lectura firmadas con vigencia máxima de 15 minutos después de autorizar la consulta
 
 ### Requirement: Acceso privado a Firebase Storage
 

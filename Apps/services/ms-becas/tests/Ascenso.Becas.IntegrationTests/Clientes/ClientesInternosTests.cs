@@ -38,16 +38,14 @@ public sealed class ClientesInternosTests
                 .WithBody(JsonSerializer.Serialize(new
                 {
                     postulacionId,
+                    convocatoriaOrigenId = convocatoriaId,
                     adjudicable = true,
                     programaBecaId = programaId,
-                    periodoAcademicoId = periodoId,
-                    periodoCodigo = "2026-1",
-                    universidadAliadaId = universidadId,
-                    carreraId,
-                    postulanteEstudianteId = estudianteId,
-                    nombreEstudiante = "Ana Pérez",
-                    numeroDocumentoEstudiante = "12345678",
-                    convocatoriaOrigenId = convocatoriaId
+                    estadoConfirmacionRanking = "CONFIRMADO",
+                    clasificacion = "ADMITIDO",
+                    posicionRanking = 1,
+                    montoEstimadoBeca = 2000m,
+                    promovidaDeListaEspera = false
                 })));
 
         using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
@@ -57,14 +55,10 @@ public sealed class ClientesInternosTests
         resultado.Adjudicable.Should().BeTrue();
         resultado.PostulacionId.Should().Be(postulacionId);
         resultado.ProgramaBecaId.Should().Be(programaId);
-        resultado.PeriodoAcademicoId.Should().Be(periodoId);
-        resultado.PeriodoCodigo.Should().Be("2026-1");
-        resultado.UniversidadAliadaId.Should().Be(universidadId);
-        resultado.CarreraId.Should().Be(carreraId);
-        resultado.PostulanteEstudianteId.Should().Be(estudianteId);
-        resultado.NombreEstudiante.Should().Be("Ana Pérez");
-        resultado.NumeroDocumentoEstudiante.Should().Be("12345678");
         resultado.ConvocatoriaOrigenId.Should().Be(convocatoriaId);
+        resultado.EstadoConfirmacionRanking.Should().Be("CONFIRMADO");
+        resultado.PosicionRanking.Should().Be(1);
+        resultado.MontoEstimadoBeca.Should().Be(2000m);
 
         var peticion = servidor.LogEntries.Should().ContainSingle().Subject.RequestMessage!;
         peticion.Headers![CorrelacionConstantes.Encabezado]!.Single().Should().Be(Correlacion);
@@ -683,7 +677,22 @@ public sealed class ClientesInternosTests
             .Given(Request.Create()
                 .WithPath($"/internal/v1/programas/{programaId}/reservas/{reservaId}/{operacion}")
                 .UsingPost())
-            .RespondWith(Response.Create().WithStatusCode(200));
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(JsonSerializer.Serialize(new
+                {
+                    reservaId,
+                    estado = operacion switch
+                    {
+                        "confirmar" => "CONFIRMADA",
+                        "activar" => "ACTIVADA",
+                        _ => "LIBERADA"
+                    },
+                    monto = 1000m,
+                    cupos = 1,
+                    expiraEn = DateTimeOffset.UtcNow.AddMinutes(30)
+                })));
 
         using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
         var programas = new ProgramasClient(cliente, new CorrelacionFija());
@@ -712,6 +721,37 @@ public sealed class ClientesInternosTests
             entrada.RequestMessage.Headers[CorrelacionConstantes.Encabezado]!
                 .Single().Should().Be(Correlacion);
         }
+    }
+
+    [Fact]
+    public async Task Debe_RechazarAcuseDeReservaInconsistente()
+    {
+        using var servidor = WireMockServer.Start();
+        var programaId = Guid.CreateVersion7();
+        var reservaId = Guid.CreateVersion7();
+        var ofertaId = Guid.CreateVersion7();
+
+        servidor
+            .Given(Request.Create()
+                .WithPath($"/internal/v1/programas/{programaId}/reservas/{reservaId}/activar")
+                .UsingPost())
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(JsonSerializer.Serialize(new
+                {
+                    reservaId = Guid.CreateVersion7(),
+                    estado = "CONFIRMADA",
+                    monto = 1000m,
+                    cupos = 1,
+                    expiraEn = DateTimeOffset.UtcNow.AddMinutes(30)
+                })));
+
+        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        var accion = () => new ProgramasClient(cliente, new CorrelacionFija())
+            .ActivarReservaAsync(programaId, reservaId, ofertaId);
+
+        await accion.Should().ThrowAsync<HttpRequestException>();
     }
 
     [Fact]

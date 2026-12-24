@@ -211,6 +211,50 @@ public sealed class DesembolsosControllerTests : IClassFixture<OfertasBecaApiFac
         Assert.Equal((HttpStatusCode)estado, respuesta.StatusCode);
     }
 
+    [Theory]
+    [InlineData(409, "CONFLICTO_OPERACION")]
+    [InlineData(412, "COMPROMISO_NO_FIRMADO")]
+    public async Task EjecucionExpone409Y412CuandoElDespachoRechazaLaOperacion(
+        int estado, string codigo)
+    {
+        var becaId = Guid.CreateVersion7();
+        var programaId = Guid.CreateVersion7();
+        var calendario = CrearCalendario(becaId);
+        var excepcion = estado == 409
+            ? (Exception)new ConflictoOperacionException("La cuota no admite ejecución.")
+            : new CompromisoNoFirmadoException(becaId);
+        var comandos = Substitute.For<ICommandDispatcher>();
+        comandos.EnviarAsync<RegistrarEjecucionDesembolsoCommand, DesembolsoDto>(
+                Arg.Any<RegistrarEjecucionDesembolsoCommand>(),
+                Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException<DesembolsoDto>(excepcion));
+        using var fabrica = CrearFabrica(becaId, programaId, comandos,
+            calendarios: CrearRepositorioCalendario(calendario));
+        using var cliente = fabrica.CreateClient();
+        Autenticar(cliente, programaId, "ADMIN_FINANCIERO");
+
+        using var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/becas/calendarios-desembolso/{calendario.Id}/cuotas/1/ejecucion",
+            new
+            {
+                monto = 100m,
+                fechaEjecucion = new DateOnly(2026, 9, 1),
+                destinatario = "INSTITUCION",
+                datosPagoBecarioId = (Guid?)null,
+                cuentaDestinoCifrada = "snapshot-cifrado",
+                metodoPago = "TRANSFERENCIA_BANCARIA",
+                referenciaBancaria = "REF-EJECUCION"
+            });
+
+        Assert.Equal((HttpStatusCode)estado, respuesta.StatusCode);
+        using var problema = JsonDocument.Parse(await respuesta.Content.ReadAsStringAsync());
+        Assert.Equal(codigo, problema.RootElement.GetProperty("code").GetString());
+        await comandos.Received(1).EnviarAsync<RegistrarEjecucionDesembolsoCommand, DesembolsoDto>(
+            Arg.Is<RegistrarEjecucionDesembolsoCommand>(comando =>
+                comando.CalendarioId == calendario.Id && comando.NumeroCuota == 1),
+            Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task DatosPagoExigenIdentificadorOtpYLoEntreganAlContextoHttp()
     {

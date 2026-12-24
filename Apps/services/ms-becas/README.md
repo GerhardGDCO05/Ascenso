@@ -44,8 +44,10 @@ Variables principales de `.env`:
 | `RABBITMQ_DEFAULT_USER`, `RABBITMQ_DEFAULT_PASS`, `RABBITMQ_PORT`, `RABBITMQ_MANAGEMENT_PORT` | Credenciales y puertos de RabbitMQ. |
 | `KEYCLOAK_ADMIN`, `KEYCLOAK_ADMIN_PASSWORD`, `KEYCLOAK_PORT` | Administrador inicial y puerto de Keycloak. |
 | `DEV_STUBS_BIND_ADDRESS`, `DEV_STUBS_PORT` | Dirección y puerto local de WireMock para simular MS-POS y MS-PRG. |
-| `STORAGE_PROVIDER`, `FIREBASE_STORAGE_BUCKET` | Selección del proveedor y bucket cuando se usa Firebase Storage. |
-| `Storage__Firebase__RutaCredenciales` | Configuración futura del runtime cloud para una ruta externa de credenciales; si se omite, se usa ADC. No se configura en el entorno local. |
+| `STORAGE_PROVIDER`, `FIREBASE_STORAGE_BUCKET` | Selección explícita del proveedor y bucket cuando se usa Firebase Storage. |
+| `Storage__Firebase__EmulatorHost`, `Storage__Firebase__EmulatorPublicHost` | Host al que se conecta MS-BEC y host de descarga visible al navegador cuando se usa el emulador; solo HTTP local. |
+| `FIREBASE_STORAGE_EMULATOR_HOST_API`, `FIREBASE_STORAGE_EMULATOR_PUBLIC_HOST` | Variables de `.env` que Compose asigna a los hosts interno y público del emulador. |
+| `Storage__Firebase__RutaCredenciales` | Ruta externa de credenciales para cloud; si se omite se usa ADC. No se necesita para el emulador. |
 | `API_PORT` | Puerto publicado cuando se usa el perfil Docker `api`. |
 | `*_BIND_ADDRESS` | Dirección local donde se publican los puertos; por defecto `127.0.0.1`. |
 
@@ -96,15 +98,42 @@ local de una oferta. La postulación adjudicable disponible es
 están en `deploy/wiremock/mappings/`. Esta configuración es solo para
 desarrollo y no cambia ni requiere los otros microservicios.
 
-## Almacenamiento de documentos y preparación de Firebase Storage
+## Almacenamiento de documentos y Firebase Storage Emulator
 
-El desarrollo local usa `STORAGE_PROVIDER=Local`: las cartas y los compromisos se guardan en el volumen local y no se solicita ninguna credencial ni se contacta Firebase o Google Cloud. Las pruebas de archivos usan adaptadores falsos y almacenamiento local; CI tampoco usa un proyecto cloud.
+El valor predeterminado sigue siendo `STORAGE_PROVIDER=Local`: las cartas y los compromisos se guardan en el volumen local y no se solicita ninguna credencial ni se contacta Firebase o Google Cloud. CI tampoco usa un proyecto cloud.
 
-El código conserva el adaptador de Google Cloud Storage para una integración futura con el bucket de Firebase que ya utiliza la Fundación. Para activarlo en otro momento deberán configurarse externamente el nombre real del bucket y una identidad con permisos mínimos. No se incluyen credenciales, bucket ni conexión real en este repositorio. `STORAGE_PROVIDER=Firebase` activa ese adaptador solo cuando el entorno se configure expresamente.
+Para probar el adaptador de MS-BEC con Firebase Storage Emulator, configura explícitamente el proveedor, el bucket de desarrollo y el host del emulador. No se necesitan credenciales. Las referencias persistidas siguen siendo `gs://...`; la URL de lectura apunta al emulador solamente en este modo. Nunca configures el host del emulador para cloud o producción.
+
+Con MS-BEC ejecutándose en el host, usa la misma dirección local del emulador:
+
+```bash
+Storage__Provider=Firebase \
+Storage__Firebase__Bucket=ascenso-dev-6def3.firebasestorage.app \
+Storage__Firebase__EmulatorHost=127.0.0.1:9199 \
+Storage__Firebase__EmulatorPublicHost=127.0.0.1:9199 \
+make run
+```
+
+Para la API en Compose, configura en `.env`:
+
+```dotenv
+STORAGE_PROVIDER=Firebase
+FIREBASE_STORAGE_BUCKET=ascenso-dev-6def3.firebasestorage.app
+FIREBASE_STORAGE_EMULATOR_HOST_API=host.docker.internal:9199
+FIREBASE_STORAGE_EMULATOR_PUBLIC_HOST=127.0.0.1:9199
+```
+
+El emulador debe aceptar conexiones desde el contenedor y desde el navegador. La configuración de la guía del emulador usa `127.0.0.1`, que sirve para API en el host; para Compose hay que enlazar el emulador a una interfaz accesible desde Docker. Esto puede exponer el puerto en la red local: úsalo solo en una red de desarrollo confiable. El host interno de la API y el host público de descarga se configuran por separado para no devolver al navegador una URL `host.docker.internal`.
+
+La prueba optativa de ida y vuelta sube, lee y elimina un objeto real del emulador. La guía [Firebase Storage Emulator](../../../docs/firebase-storage-emulator.md) contiene el comando para ejecutarla.
+
+## Firebase Storage Cloud
+
+`STORAGE_PROVIDER=Firebase` sin host de emulador selecciona el adaptador cloud y requiere el nombre del bucket y una identidad externa con permisos mínimos. No se incluyen credenciales, bucket ni conexión real en este repositorio.
 
 Cloud Storage for Firebase requiere el plan Blaze con cuenta de facturación; Spark no permite acceso al bucket. Blaze incluye cuotas sin cargo, pero el consumo que las supere puede generar cargos. Antes de activar el proveedor cloud, el equipo debe verificar el plan, el bucket, la región, los permisos IAM y las alertas de presupuesto según la [documentación oficial](https://firebase.google.com/docs/storage/faqs-storage-changes-announced-sept-2024) y los [precios vigentes](https://firebase.google.com/pricing/).
 
-La configuración prevista es:
+La configuración cloud prevista es:
 
 ```dotenv
 STORAGE_PROVIDER=Firebase

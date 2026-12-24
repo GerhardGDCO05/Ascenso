@@ -10,7 +10,7 @@ Restricciones que condicionan el diseño:
 - Keycloak como IdP único, con 2FA para roles administrativos y *Service Tokens* para `/internal/v1/...`.
 - REST síncrono para catálogos y mutaciones entre microservicios según DEC-08. MassTransit + RabbitMQ con Outbox local para eventos informativos hacia `MS-AUD` y `MS-PLT`; el DDD no exige Outbox como patrón obligatorio.
 - Hangfire persistente para temporizadores críticos.
-- El desarrollo y CI usan almacenamiento local para binarios. PostgreSQL guarda la referencia del objeto, hash, tamaño y MIME. El adaptador de Google Cloud Storage queda preparado para el bucket Firebase existente, sin credenciales, aprovisionamiento ni conexión real en este cambio.
+- El desarrollo y CI usan almacenamiento local por defecto para binarios. MS-BEC admite Firebase Storage Emulator como modo local optativo y no usa credenciales cloud en ese modo. PostgreSQL guarda la referencia del objeto, hash, tamaño y MIME. El acceso a Firebase real permanece separado y requiere bucket e identidad externos; CI no conecta a proyectos reales.
 
 ## Goals / Non-Goals
 
@@ -257,9 +257,9 @@ El dashboard de Hangfire solo se habilita en desarrollo o con política administ
 
 ### 11. Archivos y carta de otorgamiento
 
-El puerto `IAlmacenamientoArchivos` recibe un `Stream`, content type y ruta lógica, calcula SHA-256 y devuelve una referencia estable. En desarrollo y CI, `Storage:Provider=Local` usa el volumen local y no solicita credenciales. El adaptador `Google.Cloud.Storage.V1` permanece compilable para un bucket Firebase existente, pero ningún entorno del repositorio lo selecciona por defecto. Cloud Storage for Firebase requiere Blaze y una identidad externa con IAM; el uso puede estar dentro de cuotas sin cargo, pero requiere facturación habilitada. No se provisionan bucket ni credenciales reales en este cambio.
+El puerto `IAlmacenamientoArchivos` recibe un `Stream`, content type y ruta lógica, calcula SHA-256 y devuelve una referencia estable. En desarrollo y CI, `Storage:Provider=Local` sigue siendo el valor predeterminado y no solicita credenciales. El modo optativo `Storage:Provider=Firebase` con `Storage:Firebase:EmulatorHost` y bucket configurados construye un cliente `Google.Cloud.Storage.V1` con base URI del emulador y sin credenciales. No se debe configurar un host de emulador en producción. Cloud Storage for Firebase real requiere Blaze y una identidad externa con IAM; no se provisionan bucket ni credenciales reales en este cambio.
 
-PostgreSQL conserva la referencia estable, hash, tamaño y MIME; no almacena URLs firmadas. El adaptador cloud podrá generar una URL firmada limitada al objeto y a 15 minutos después de autorizar la consulta. Las Firebase Security Rules previstas niegan acceso directo a clientes y no sustituyen IAM del backend. Las pruebas cloud usan dobles aislados y nunca llaman a un proyecto real. Las rutas son inmutables:
+PostgreSQL conserva la referencia estable `gs://`, hash, tamaño y MIME; no almacena URLs firmadas. En cloud, el adaptador genera una URL firmada limitada al objeto y a 15 minutos después de autorizar la consulta. En emulador, donde no hay identidad firmante cloud, devuelve una URL local de descarga del emulador; el host de descarga puede ser distinto del host al que accede la API en Compose. El acceso a ese enlace se gobierna con las reglas locales del emulador, que no se publican al bucket cloud. Las Firebase Security Rules productivas previstas niegan acceso directo a clientes y no sustituyen IAM del backend. Las pruebas automáticas no usan proyectos reales; la prueba de ida y vuelta contra el emulador es optativa. Las rutas son inmutables:
 
 - `becas/{becaId}/ofertas/{ofertaId}/carta-otorgamiento.pdf`
 - `becas/{becaId}/compromisos/{compromisoId}/intento-{n}.pdf`
@@ -295,7 +295,7 @@ Se usa un `WebApplicationFactory` con un esquema de autenticación de prueba par
 
 - `compose.yaml` con PostgreSQL 17, RabbitMQ 4 (management), Keycloak 26, un perfil opcional para la API y un servicio `dev-stubs` (WireMock o API mínima) que simula `MS-POS`/`MS-PRG` con datos semilla. Healthchecks y volúmenes persistentes.
 - `deploy/keycloak/ascenso-realm.json` con realm `ascenso`, clientes `ms-bec` y `ms-bec-internal`, roles base y usuarios de prueba. El client interno usa *client credentials* y scopes `becas.internal.read`.
-- Compose y GitHub Actions usan almacenamiento local o adaptadores falsos para pruebas, sin credenciales ni llamadas a proyectos reales. El adaptador de Google Cloud Storage queda preparado para una activación posterior con bucket e identidad externa. Este cambio no modifica otros microservicios.
+- Compose y GitHub Actions usan almacenamiento local por defecto o adaptadores falsos para pruebas, sin credenciales ni llamadas a proyectos reales. Compose permite apuntar explícitamente MS-BEC a un emulador accesible en la red; CI no activa ese modo automáticamente. El adaptador cloud real requiere bucket e identidad externa. Este cambio no modifica otros microservicios.
 - `Makefile` con `up`, `down`, `migrate`, `run`, `test`, `format`; `README.md` con requisitos y pasos.
 - `Dockerfile` multi-stage, usuario no root y `HEALTHCHECK`.
 - CI en GitHub Actions: restore bloqueado, build `-warnaserror`, `dotnet format --verify-no-changes`, pruebas unitarias/arquitectura, pruebas de integración con Docker, cobertura y build de imagen. Se publica el artefacto de cobertura.
@@ -320,7 +320,7 @@ por lo que la operación falla cerrada y 20.4 sigue pendiente de integración.
 | Los claims `postulante_id` y `programa_ids` requieren cambios en `MS-PLT`/Keycloak. | Se definen como contrato de identidad y se valida en pruebas; si faltan, el servicio falla cerrado (`401`/`403`), nunca autoriza de más. |
 | La emisión hace llamadas síncronas a `MS-PRG` antes del commit local; una caída puede dejar estados divergentes. | Las intenciones duraderas y claves de idempotencia permiten reintento local. Falta verificar con MS-PRG real la recuperación, la idempotencia y la resolución de reservas vencidas en 15.4; los eventos no sustituyen las operaciones REST. |
 | El índice único parcial no cubre todos los casos de acumulación (una beca acumulable y otra no). | La regla se valida en el dominio con aislamiento `Serializable` y bloqueo por estudiante; el índice es una defensa adicional, no la única. |
-| La integración cloud aún no se ha ejercitado contra un bucket real. | Se prueban las operaciones locales y el adaptador cloud con dobles aislados; antes de activarlo se verifican Blaze, IAM, cuotas y contratos en un entorno controlado. |
+| El emulador implementa solo una parte de la API de Cloud Storage y sus reglas locales no representan IAM productivo; la integración cloud real tampoco se ejercita contra un bucket real. | Se comprueba el ciclo de objetos contra el emulador local y se mantiene `Local` como predeterminado. Las URLs del emulador se habilitan solo con configuración explícita; antes de activar cloud se verifican Blaze, IAM, cuotas y contratos en un entorno controlado. |
 | Hangfire y MassTransit comparten PostgreSQL y pueden competir por conexiones. | Se usan pools separados, límites de workers y healthchecks; el esquema `hangfire` se mantiene aislado. |
 | El bloqueo `FOR UPDATE` puede aumentar la contención en becas muy activas. | Las operaciones son por beca/estudiante y de corta duración; se monitorea la latencia y se mantiene el timeout de 3 s para dependencias. |
 | El endpoint de condiciones de MS-PRG puede no estar disponible o devolver un esquema incompleto. | MS-BEC falla cerrado antes de reservar o crear la oferta; el contrato incluye todos los metadatos necesarios y se verifica con pruebas HTTP locales. La integración real requiere validación del equipo propietario. |
@@ -329,7 +329,7 @@ por lo que la operación falla cerrada y 20.4 sigue pendiente de integración.
 
 1. Crear la base `ascenso_becas`, el usuario de aplicación y los esquemas `becas` y `hangfire` en el entorno destino.
 2. Registrar el cliente `ms-bec` y el cliente de servicio `ms-bec-internal` en Keycloak; cargar roles, scopes y mappers de claims.
-3. Mantener `Storage:Provider=Local` en desarrollo y CI. Antes de activar Cloud Storage en una fase posterior, el propietario debe confirmar Blaze, región, bucket, cuotas e IAM mínimo; este cambio no aprovisiona recursos ni usa credenciales reales.
+3. Mantener `Storage:Provider=Local` por defecto en desarrollo y CI. Para probar archivos con el emulador, configurar explícitamente Firebase, bucket y host del emulador y las reglas locales; antes de activar Cloud Storage real, confirmar Blaze, región, bucket, cuotas e IAM mínimo. Este cambio no aprovisiona recursos ni usa credenciales reales.
 4. Declarar los exchanges de salida de `MS-BEC` para auditoría y comunicaciones. Configurar los clientes REST internos de `MS-PRG` sin suscribir consumidores de catálogo.
 5. Ejecutar `dotnet ef database update` como paso previo al despliegue de la API. La migración correctiva primero rellena `nombre_programa_snapshot` para becas legadas solo si `occurred_at` y `fecha_ultima_actualizacion` de `programa_beca_ref` no son posteriores a `Beca.fecha_creacion`, y luego elimina las tres tablas espejo. Verificar en una copia con datos previos tanto la copia admisible como el `null` de registros sin una proyección temporalmente confiable.
 6. Desplegar la API y verificar `/health/ready`, el dashboard de Hangfire y la publicación de un evento de prueba en Outbox.
