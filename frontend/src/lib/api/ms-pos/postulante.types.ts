@@ -308,6 +308,7 @@ export interface PostulacionDto {
   historialEstados?: HistorialEstadoPostulacionDto[] | null;
   puedeRetirar?: boolean;
   version?: number;
+  postulante?: DatosClavePostulanteResumenDto | null;
 }
 
 export interface DatosClavePostulanteResumenDto {

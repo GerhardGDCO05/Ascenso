@@ -195,14 +195,49 @@ const TITULOS_LEGIBLES_POR_CODIGO: Record<string, string> = {
   ARCHIVO_DEMASIADO_GRANDE: "El archivo excede el tamaño máximo",
   SUBSANACION_NO_PERMITIDA: "Subsanación no disponible",
   PLAZO_SUBSANACION_VENCIDO: "Plazo de subsanación vencido",
+  MOTIVO_RECHAZO_INVALIDO: "Motivo o fecha límite inválida",
+  DOCUMENTO_NO_SUBSANABLE: "Acción no disponible para este documento",
+  REAPERTURA_SUBSANACION_INVALIDA: "No es posible reabrir el plazo de subsanación",
+  PROGRAMA_NO_AUTORIZADO: "Fuera de tu alcance de programa",
+  PROGRAMA_NO_AUTORIZADO_ANULACION: "Fuera de tu alcance de programa",
+  CONFLICTO_INTERES_ANULACION_ELEGIBILIDAD: "Conflicto de interés declarado",
   RETIRO_NO_PERMITIDO: "No es posible retirar esta postulación",
   POSTULACION_NO_ENCONTRADA: "Postulación no encontrada",
   VERSION_CONFLICTO: "El estado de la postulación cambió",
 };
 
+const IDENTIFICADORES_TECNICOS_LEGIBLES: Record<string, string> = {
+  NO_ELEGIBLE: "No elegible",
+  DOCUMENTACION_NO_SUBSANADA: "documentación no subsanada",
+  REGLA_ELEGIBILIDAD: "requisitos de elegibilidad no cumplidos",
+  EN_VERIFICACION: "En verificación",
+  EN_EVALUACION: "En evaluación",
+  NO_SUBSANADO: "No subsanado",
+  EN_REVISION: "En revisión",
+  POSTULACION_ENVIADA: "Enviada",
+  EN_LISTA_ESPERA: "En lista de espera",
+  NO_OTORGADA: "No otorgada",
+  OTORGADA: "Otorgada",
+  RECHAZADA: "Rechazada",
+  RETIRADA: "Retirada",
+  RECIBIDA: "Recibida",
+  APROBADO: "Aprobado",
+  RECHAZADO: "Rechazado",
+  CORREGIDO: "Corregido",
+  CARGADO: "Cargado",
+  BORRADOR: "Borrador",
+  PUBLICADA: "Publicada",
+  CERRADA: "Cerrada",
+  CANCELADA: "Cancelada",
+  EN_PROGRESO: "En progreso",
+  DESCARTADO: "Descartado",
+};
+
+const ENUM_TECNICO_REGEX = /\b[A-ZÁÉÍÓÚÑ]{2,}(?:_[A-Z0-9ÁÉÍÓÚÑ]+)*\b/g;
+
 /**
- * Reemplaza títulos genéricos y cualquier UUID presente en mensajes de error del servidor
- * por títulos específicos y nombres legibles usando el mapa de catálogos cargados en la vista.
+ * Reemplaza títulos genéricos, cualquier UUID y enums técnicos SNAKE_CASE presentes en
+ * mensajes de error del servidor por títulos específicos y nombres legibles para el usuario.
  */
 export function humanizarErrorServidor(
   error: unknown,
@@ -220,12 +255,24 @@ export function humanizarErrorServidor(
   const reemplazarUuids = (texto: string): string =>
     texto.replace(UUID_REGEX, (match) => mapaMinusculas.get(match.toLowerCase()) ?? "el registro seleccionado");
 
+  const humanizarTexto = (texto: string): string =>
+    reemplazarUuids(texto).replace(ENUM_TECNICO_REGEX, (token) => {
+      const traduccion = IDENTIFICADORES_TECNICOS_LEGIBLES[token];
+      if (traduccion) {
+        return traduccion;
+      }
+      if (token.includes("_")) {
+        return token.toLowerCase().replace(/_/g, " ");
+      }
+      return token;
+    });
+
   if (error instanceof ApiProblemError) {
     const errorsHumanizados = error.errors
       ? Object.fromEntries(
           Object.entries(error.errors).map(([campo, mensajes]) => [
             campo,
-            mensajes.map(reemplazarUuids),
+            mensajes.map(humanizarTexto),
           ]),
         )
       : undefined;
@@ -241,12 +288,12 @@ export function humanizarErrorServidor(
           : "Revisa los datos ingresados"
         : error.status >= 500 && !error.title.trim()
           ? "Servicio temporalmente no disponible"
-          : reemplazarUuids(error.title));
+          : humanizarTexto(error.title));
 
     return new ApiProblemError({
       status: error.status,
       title: tituloHumanizado,
-      detail: error.detail ? reemplazarUuids(error.detail) : undefined,
+      detail: error.detail ? humanizarTexto(error.detail) : undefined,
       instance: error.instance,
       codigo: error.codigo,
       type: error.type,
@@ -255,7 +302,7 @@ export function humanizarErrorServidor(
   }
 
   if (error instanceof Error) {
-    return new Error(reemplazarUuids(error.message));
+    return new Error(humanizarTexto(error.message));
   }
 
   return error;

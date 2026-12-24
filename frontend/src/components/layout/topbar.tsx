@@ -58,6 +58,26 @@ const PERMISOS_COMITES = [
   "asignaciones:autorizar_excepcion",
 ] as const;
 
+const PERMISOS_REVISION_POSTULACIONES = [
+  "postulaciones:leer_todas",
+  "postulaciones:revisar_documentos",
+] as const;
+
+const PERMISOS_ADMISION = [
+  "convocatorias:leer",
+  ...PERMISOS_REVISION_POSTULACIONES,
+] as const;
+
+function resolverHrefAdmision(permissions: readonly string[]): string {
+  if (tienePermiso(permissions, "convocatorias:leer")) {
+    return "/convocatorias";
+  }
+  if (tieneAlgunPermiso(permissions, PERMISOS_REVISION_POSTULACIONES)) {
+    return "/postulaciones";
+  }
+  return "/convocatorias";
+}
+
 function resolverHrefEvaluacionComite(permissions: readonly string[]): string {
   if (tienePermiso(permissions, "rubricas:gestionar")) {
     return "/rubricas";
@@ -206,19 +226,26 @@ export function Topbar() {
     (ruta) => pathname === ruta || pathname.startsWith(`${ruta}/`),
   );
   const mostrarPortalPostulante = soloPostulante;
+  const hrefAdmision = resolverHrefAdmision(permissions);
   const hrefEvaluacionComite = resolverHrefEvaluacionComite(permissions);
   const navItemsVisibles = mostrarPortalPostulante
     ? NAV_ITEMS_POSTULANTE
-    : NAV_ITEMS.filter(
-        (item) =>
+    : NAV_ITEMS.filter((item) => {
+        if (item.label === "Admisión" && permissions.length > 0) {
+          return tieneAlgunPermiso(permissions, PERMISOS_ADMISION);
+        }
+        return (
           !soloExterno ||
           !item.soloEquipoInterno ||
           (item.permisosVisibilidad
             ? tieneAlgunPermiso(permissions, item.permisosVisibilidad)
-            : false),
-      ).map((item) =>
-        item.label === "Evaluación y Comité" ? { ...item, href: hrefEvaluacionComite } : item,
-      );
+            : false)
+        );
+      }).map((item) => {
+        if (item.label === "Admisión") return { ...item, href: hrefAdmision };
+        if (item.label === "Evaluación y Comité") return { ...item, href: hrefEvaluacionComite };
+        return item;
+      });
   const rolPrincipal = obtenerRolFuncionalPrincipal(roles);
   const rolPrincipalLabel = rolPrincipal ? formatearNombreRol(rolPrincipal) : null;
   const nombreMostrar =

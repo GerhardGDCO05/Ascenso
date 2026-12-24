@@ -584,6 +584,11 @@ public sealed class GestionDocumentosBorradorTests
                 $"https://storage.local/signed/{rutaAlmacenamiento}",
                 _ahoraVigente.Add(vigencia)));
 
+        public Task<ResultadoLecturaArchivo?> AbrirLecturaAsync(
+            string rutaAlmacenamiento,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult<ResultadoLecturaArchivo?>(null);
+
         public Task EliminarAsync(string rutaAlmacenamiento, CancellationToken cancellationToken = default)
         {
             RutasActivas.Remove(rutaAlmacenamiento);

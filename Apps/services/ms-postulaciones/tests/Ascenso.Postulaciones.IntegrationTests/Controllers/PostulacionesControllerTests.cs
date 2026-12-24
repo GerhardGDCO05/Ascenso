@@ -653,9 +653,12 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
 
         var postulacionRepo = Substitute.For<IPostulacionRepository>();
         postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        var convocatoriasClient = Substitute.For<IConvocatoriasClient>();
+        convocatoriasClient.ObtenerPorIdAsync(convocatoria.Id, Arg.Any<CancellationToken>()).Returns(convocatoria);
 
         using var fabrica = CrearFabrica(
             postulacionRepo: postulacionRepo,
+            convocatoriasClient: convocatoriasClient,
             reloj: new FakeTimeProvider(new DateTimeOffset(2026, 12, 7, 19, 0, 0, TimeSpan.Zero)));
         using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
             fabrica,
@@ -800,9 +803,12 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
 
         var postulacionRepo = Substitute.For<IPostulacionRepository>();
         postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        var convocatoriasClient = Substitute.For<IConvocatoriasClient>();
+        convocatoriasClient.ObtenerPorIdAsync(convocatoria.Id, Arg.Any<CancellationToken>()).Returns(convocatoria);
 
         using var fabrica = CrearFabrica(
             postulacionRepo: postulacionRepo,
+            convocatoriasClient: convocatoriasClient,
             reloj: new FakeTimeProvider(_ahora.AddHours(1)));
         using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
             fabrica,
@@ -1876,5 +1882,190 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             fechaApertura.AddDays(-1),
             fechaApertura.AddDays(-2),
             fechaApertura.AddDays(-1));
+    }
+
+    [Fact]
+    public async Task GetPostulacionesEquipo_SinPermiso_Retorna403Forbidden()
+    {
+        using var fabrica = CrearFabrica();
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            Guid.NewGuid(),
+            roles: ["POSTULANTE"],
+            permisos: ["postulaciones:leer_propias"]);
+
+        var respuesta = await cliente.GetAsync("/api/v1/postulaciones");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task GetPostulacionesEquipo_ConPermisoRevisar_Retorna200Paginado()
+    {
+        var coordinadorId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(Guid.NewGuid());
+        var convocatoria = CrearConvocatoria();
+        var borrador = CrearBorrador(postulante.Id, convocatoria, postulante.UsuarioId, incluirObligatorios: true);
+        var postulacion = Postulacion.CrearDesdeBorrador(borrador, convocatoria.DocumentosRequeridos, postulante.UsuarioId, _ahora.AddMinutes(-30));
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ListarPaginadoEquipoAsync(Arg.Any<FiltroListadoPostulacionesEquipo>(), Arg.Any<CancellationToken>())
+            .Returns(new ResultadoListadoPostulacionesEquipo(
+                [new ItemPostulacionEquipo(postulacion, postulante.Nombres, postulante.Apellidos, postulante.NumeroDocumentoIdentidad, postulante.DatosContacto.CorreoElectronico)],
+                1));
+
+        using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [PoliticasAutorizacionElegibilidad.RolCoordinadorPrograma],
+            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos]);
+
+        var respuesta = await cliente.GetAsync("/api/v1/postulaciones?pagina=1&tamanioPagina=20");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        var dto = await respuesta.Content.ReadFromJsonAsync<ListaPaginadaPostulacionesDto>();
+        dto.Should().NotBeNull();
+        dto!.TotalElementos.Should().Be(1);
+        dto.Elementos.Should().ContainSingle(e => e.CodigoPostulacion == postulacion.CodigoPostulacion);
+    }
+
+    [Fact]
+    public async Task GetArchivoDocumento_ComoRevisorAutorizado_Retorna200InlineConBytesReales()
+    {
+        var coordinadorId = Guid.NewGuid();
+        var postulante = CrearPostulanteCompleto(Guid.NewGuid());
+        var convocatoria = CrearConvocatoria();
+        var docReqId = convocatoria.DocumentosRequeridos[0].Id;
+        var borrador = CrearBorrador(postulante.Id, convocatoria, postulante.UsuarioId, incluirObligatorios: true);
+        var postulacion = Postulacion.CrearDesdeBorrador(borrador, convocatoria.DocumentosRequeridos, postulante.UsuarioId, _ahora.AddMinutes(-30));
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        var bytesEsperados = "%PDF-1.7 inline-preview"u8.ToArray();
+        var almacenamiento = Substitute.For<IAlmacenamientoArchivosBorrador>();
+        almacenamiento.AbrirLecturaAsync($"gs://ascenso/borradores/{docReqId:N}.pdf", Arg.Any<CancellationToken>())
+            .Returns(new ResultadoLecturaArchivo(new MemoryStream(bytesEsperados), bytesEsperados.Length));
+
+        using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo, almacenamiento: almacenamiento);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [PoliticasAutorizacionElegibilidad.RolCoordinadorPrograma],
+            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos]);
+
+        var respuesta = await cliente.GetAsync($"/api/v1/postulaciones/{postulacion.Id}/documentos/{docReqId}/archivo?version=1");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        respuesta.Content.Headers.ContentType?.MediaType.Should().Be("application/pdf");
+        respuesta.Content.Headers.ContentDisposition?.DispositionType.Should().Be("inline");
+        var bytesRecibidos = await respuesta.Content.ReadAsByteArrayAsync();
+        bytesRecibidos.Should().Equal(bytesEsperados);
+    }
+
+    [Fact]
+    public async Task PostAprobarDocumento_CoordinadorFueraDeAlcancePrograma_Retorna403ProgramaNoAutorizado()
+    {
+        var postulante = CrearPostulanteCompleto(Guid.NewGuid());
+        var convocatoria = CrearConvocatoria();
+        var docReqId = convocatoria.DocumentosRequeridos[0].Id;
+        var borrador = CrearBorrador(postulante.Id, convocatoria, postulante.UsuarioId, incluirObligatorios: true);
+        var postulacion = Postulacion.CrearDesdeBorrador(borrador, convocatoria.DocumentosRequeridos, postulante.UsuarioId, _ahora.AddMinutes(-30));
+        postulacion.HabilitarVerificacionDocumental(EstadoElegibilidadAutomatica.Aprobada, Guid.NewGuid(), _ahora.AddMinutes(-20));
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            Guid.NewGuid(),
+            roles: [PoliticasAutorizacionElegibilidad.RolCoordinadorPrograma],
+            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos],
+            claimsAdicionales: [new KeyValuePair<string, string>("programa_ids", Guid.NewGuid().ToString())]);
+
+        var respuesta = await cliente.PostAsync($"/api/v1/postulaciones/{postulacion.Id}/documentos/{docReqId}/aprobar", null);
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task PostRechazarDocumento_CoordinadorFueraDeAlcancePrograma_Retorna403ProgramaNoAutorizado()
+    {
+        var postulante = CrearPostulanteCompleto(Guid.NewGuid());
+        var convocatoria = CrearConvocatoria();
+        var docReqId = convocatoria.DocumentosRequeridos[0].Id;
+        var borrador = CrearBorrador(postulante.Id, convocatoria, postulante.UsuarioId, incluirObligatorios: true);
+        var postulacion = Postulacion.CrearDesdeBorrador(borrador, convocatoria.DocumentosRequeridos, postulante.UsuarioId, _ahora.AddMinutes(-30));
+        postulacion.HabilitarVerificacionDocumental(EstadoElegibilidadAutomatica.Aprobada, Guid.NewGuid(), _ahora.AddMinutes(-20));
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            Guid.NewGuid(),
+            roles: [PoliticasAutorizacionElegibilidad.RolCoordinadorPrograma],
+            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos],
+            claimsAdicionales: [new KeyValuePair<string, string>("programa_ids", Guid.NewGuid().ToString())]);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/documentos/{docReqId}/rechazar",
+            new RechazarDocumentoPostulacionRequest("Documento ilegible.", _ahora.AddDays(3)));
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task PostReabrirSubsanacion_CoordinadorFueraDeAlcancePrograma_Retorna403ProgramaNoAutorizado()
+    {
+        var postulante = CrearPostulanteCompleto(Guid.NewGuid());
+        var convocatoria = CrearConvocatoria();
+        var borrador = CrearBorrador(postulante.Id, convocatoria, postulante.UsuarioId, incluirObligatorios: true);
+        var postulacion = Postulacion.CrearDesdeBorrador(borrador, convocatoria.DocumentosRequeridos, postulante.UsuarioId, _ahora.AddMinutes(-30));
+        postulacion.HabilitarVerificacionDocumental(EstadoElegibilidadAutomatica.Aprobada, Guid.NewGuid(), _ahora.AddMinutes(-20));
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            Guid.NewGuid(),
+            roles: [PoliticasAutorizacionElegibilidad.RolCoordinadorPrograma],
+            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos],
+            claimsAdicionales: [new KeyValuePair<string, string>("programa_ids", Guid.NewGuid().ToString())]);
+
+        var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/reabrir-subsanacion",
+            new ReabrirSubsanacionDocumentalRequest("Prórroga excepcional justificada.", _ahora.AddDays(4)));
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task GetVerificacionElegibilidad_CoordinadorFueraDeAlcancePrograma_Retorna403Forbidden()
+    {
+        var postulante = CrearPostulanteCompleto(Guid.NewGuid());
+        var convocatoria = CrearConvocatoria();
+        var borrador = CrearBorrador(postulante.Id, convocatoria, postulante.UsuarioId, incluirObligatorios: true);
+        var postulacion = Postulacion.CrearDesdeBorrador(borrador, convocatoria.DocumentosRequeridos, postulante.UsuarioId, _ahora.AddMinutes(-30));
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            Guid.NewGuid(),
+            roles: [PoliticasAutorizacionElegibilidad.RolCoordinadorPrograma],
+            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos],
+            claimsAdicionales: [new KeyValuePair<string, string>("programa_ids", Guid.NewGuid().ToString())]);
+
+        var respuesta = await cliente.GetAsync($"/api/v1/postulaciones/{postulacion.Id}/verificacion-elegibilidad");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 }

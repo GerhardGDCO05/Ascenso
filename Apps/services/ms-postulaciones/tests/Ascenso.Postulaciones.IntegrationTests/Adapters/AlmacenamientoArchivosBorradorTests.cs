@@ -53,6 +53,17 @@ public sealed class AlmacenamientoArchivosBorradorTests : IDisposable
         url.Url.Should().StartWith("https://files.ascenso.local/borradores/1/notas.pdf?exp=");
         url.ExpiraEn.Should().Be(new DateTimeOffset(2026, 12, 5, 12, 15, 0, TimeSpan.Zero));
 
+        var lectura = await adaptador.AbrirLecturaAsync(almacenado.RutaAlmacenamiento);
+        lectura.Should().NotBeNull();
+        using (var lector = new StreamReader(lectura!.Contenido))
+        {
+            (await lector.ReadToEndAsync()).Should().Be("%PDF-1.7 test");
+        }
+        lectura.TamanioBytes.Should().Be(13);
+
+        var inexistente = await adaptador.AbrirLecturaAsync("borradores/no-existe.pdf");
+        inexistente.Should().BeNull();
+
         await adaptador.EliminarAsync(almacenado.RutaAlmacenamiento);
         File.Exists(Path.Combine(_directorioTemporal, "borradores", "1", "notas.pdf")).Should().BeFalse();
     }
@@ -89,6 +100,25 @@ public sealed class AlmacenamientoArchivosBorradorTests : IDisposable
             TimeSpan.FromMinutes(15));
         url.Url.Should().Contain("X-Goog-Signature=abc");
         url.ExpiraEn.Should().Be(new DateTimeOffset(2026, 12, 5, 12, 15, 0, TimeSpan.Zero));
+
+        objetos.DescargarAsync(
+                "ascenso-bucket",
+                "borradores/1/notas.pdf",
+                Arg.Any<Stream>(),
+                Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                var destino = callInfo.Arg<Stream>();
+                destino.Write("%PDF-1.7 firebase"u8);
+                return Task.FromResult(true);
+            });
+
+        var lectura = await adaptador.AbrirLecturaAsync(almacenado.RutaAlmacenamiento);
+        lectura.Should().NotBeNull();
+        using (var lector = new StreamReader(lectura!.Contenido))
+        {
+            (await lector.ReadToEndAsync()).Should().Be("%PDF-1.7 firebase");
+        }
 
         await adaptador.EliminarAsync(almacenado.RutaAlmacenamiento);
         await objetos.Received(1).EliminarAsync(

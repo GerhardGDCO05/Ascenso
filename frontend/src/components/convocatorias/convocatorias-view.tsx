@@ -10,6 +10,7 @@ import {
   Search,
   ShieldAlert,
 } from "lucide-react";
+import { AdmisionSubnav } from "@/components/admision/admision-subnav";
 import { PermissionGate } from "@/components/auth/permission-gate";
 import { ConvocatoriaModal } from "@/components/convocatorias/convocatoria-modal";
 import { DocumentosConvocatoriaDrawer } from "@/components/convocatorias/documentos-convocatoria-drawer";
@@ -257,6 +258,8 @@ function ConvocatoriasContenido() {
 
   return (
     <div className="space-y-6">
+      <AdmisionSubnav />
+
       {/* Encabezado de página (sin tarjetas KPI) */}
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>

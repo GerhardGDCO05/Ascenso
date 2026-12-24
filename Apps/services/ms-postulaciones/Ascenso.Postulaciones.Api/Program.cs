@@ -210,6 +210,12 @@ builder.Services.AddAuthorization(options =>
             PoliticasAutorizacionElegibilidad.RolDireccion));
 
     options.AddPolicy(
+        PoliticasAutorizacionDocumentosPostulacion.LecturaEquipo,
+        policy => policy.RequerirAlgunoDePermisos(
+            PoliticasAutorizacionDocumentosPostulacion.PermisoLeerTodas,
+            PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos));
+
+    options.AddPolicy(
         PoliticasAutorizacionDocumentosPostulacion.RevisionDocumentos,
         policy => policy.RequerirPermiso(PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos));
 });

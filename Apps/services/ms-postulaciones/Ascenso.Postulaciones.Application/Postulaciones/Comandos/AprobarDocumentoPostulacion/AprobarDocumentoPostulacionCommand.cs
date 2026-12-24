@@ -2,4 +2,6 @@ namespace Ascenso.Postulaciones.Application.Postulaciones.Comandos.AprobarDocume
 
 public sealed record AprobarDocumentoPostulacionCommand(
     Guid PostulacionId,
-    Guid DocumentoRequeridoId);
+    Guid DocumentoRequeridoId,
+    bool EsAccesoGlobal = true,
+    IReadOnlyCollection<Guid>? ProgramasAutorizados = null);

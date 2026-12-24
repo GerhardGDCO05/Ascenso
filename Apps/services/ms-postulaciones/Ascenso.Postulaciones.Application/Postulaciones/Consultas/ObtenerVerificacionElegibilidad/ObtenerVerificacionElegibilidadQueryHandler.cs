@@ -43,7 +43,16 @@ public sealed class ObtenerVerificacionElegibilidadQueryHandler
         var postulacion = await _postulacionRepository.ObtenerPorIdAsync(query.PostulacionId, cancellationToken)
             ?? throw new PostulacionNoEncontradaException();
 
-        if (!query.PermitirAccesoAdministrativo)
+        if (query.PermitirAccesoAdministrativo)
+        {
+            if (!query.EsAccesoGlobal
+                && query.ProgramasAutorizados is { Count: > 0 }
+                && !query.ProgramasAutorizados.Contains(postulacion.ProgramaBecaId))
+            {
+                throw new AccesoVerificacionElegibilidadDenegadoException();
+            }
+        }
+        else
         {
             var postulante = await _postulanteRepository.ObtenerPorUsuarioIdAsync(usuarioId, cancellationToken);
             if (postulante is null || postulacion.PostulanteId != postulante.Id)

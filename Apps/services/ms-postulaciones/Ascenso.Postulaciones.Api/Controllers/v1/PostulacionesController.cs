@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text.Json;
 using Ascenso.Postulaciones.Api.Seguridad;
@@ -8,6 +9,8 @@ using Ascenso.Postulaciones.Application.Postulaciones.Comandos.RechazarDocumento
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.RetirarPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.SubsanarDocumentoPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ListarMisPostulaciones;
+using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ListarPostulacionesEquipo;
+using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerArchivoDocumentoPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerMiPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerVerificacionElegibilidad;
 using Ascenso.Postulaciones.Application.Postulaciones.DTOs;
@@ -48,7 +51,16 @@ public sealed class PostulacionesController : ControllerBase
         "AUDITOR_EXTERNO"
     ];
 
+    private static readonly string[] _rolesAccesoGlobalLectura =
+    [
+        "DIRECCION",
+        "AUDITOR_INTERNO",
+        "AUDITOR_EXTERNO"
+    ];
+
     private readonly ListarMisPostulacionesQueryHandler _listarMiasHandler;
+    private readonly ListarPostulacionesEquipoQueryHandler _listarEquipoHandler;
+    private readonly ObtenerArchivoDocumentoPostulacionQueryHandler _obtenerArchivoDocumentoHandler;
     private readonly ObtenerMiPostulacionQueryHandler _obtenerMiaHandler;
     private readonly ObtenerVerificacionElegibilidadQueryHandler _obtenerVerificacionHandler;
     private readonly AnularElegibilidadCommandHandler _anularElegibilidadHandler;
@@ -61,6 +73,8 @@ public sealed class PostulacionesController : ControllerBase
 
     public PostulacionesController(
         ListarMisPostulacionesQueryHandler listarMiasHandler,
+        ListarPostulacionesEquipoQueryHandler listarEquipoHandler,
+        ObtenerArchivoDocumentoPostulacionQueryHandler obtenerArchivoDocumentoHandler,
         ObtenerMiPostulacionQueryHandler obtenerMiaHandler,
         ObtenerVerificacionElegibilidadQueryHandler obtenerVerificacionHandler,
         AnularElegibilidadCommandHandler anularElegibilidadHandler,
@@ -73,6 +87,10 @@ public sealed class PostulacionesController : ControllerBase
     {
         _listarMiasHandler = listarMiasHandler
             ?? throw new ArgumentNullException(nameof(listarMiasHandler));
+        _listarEquipoHandler = listarEquipoHandler
+            ?? throw new ArgumentNullException(nameof(listarEquipoHandler));
+        _obtenerArchivoDocumentoHandler = obtenerArchivoDocumentoHandler
+            ?? throw new ArgumentNullException(nameof(obtenerArchivoDocumentoHandler));
         _obtenerMiaHandler = obtenerMiaHandler
             ?? throw new ArgumentNullException(nameof(obtenerMiaHandler));
         _obtenerVerificacionHandler = obtenerVerificacionHandler
@@ -91,6 +109,34 @@ public sealed class PostulacionesController : ControllerBase
             ?? throw new ArgumentNullException(nameof(retirarPostulacionHandler));
         _opcionesSeguridad = opcionesSeguridad
             ?? throw new ArgumentNullException(nameof(opcionesSeguridad));
+    }
+
+    [HttpGet]
+    [Authorize(Policy = PoliticasAutorizacionDocumentosPostulacion.LecturaEquipo)]
+    [ProducesResponseType(typeof(ListaPaginadaPostulacionesDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<ListaPaginadaPostulacionesDto>> ListarEquipo(
+        [FromQuery] Guid? convocatoriaId = null,
+        [FromQuery] string? estado = null,
+        [FromQuery] string? busqueda = null,
+        [FromQuery] int pagina = 1,
+        [FromQuery] int tamanioPagina = 20,
+        CancellationToken cancellationToken = default)
+    {
+        var resultado = await _listarEquipoHandler.HandleAsync(
+            new ListarPostulacionesEquipoQuery(
+                convocatoriaId,
+                estado,
+                busqueda,
+                pagina,
+                tamanioPagina,
+                EsAccesoGlobalEquipo(User),
+                ExtraerProgramasAutorizados(User)),
+            cancellationToken);
+
+        return Ok(resultado);
     }
 
     [HttpGet("mias")]
@@ -116,10 +162,53 @@ public sealed class PostulacionesController : ControllerBase
         CancellationToken cancellationToken = default)
     {
         var resultado = await _obtenerMiaHandler.HandleAsync(
-            new ObtenerMiPostulacionQuery(postulacionId),
+            new ObtenerMiPostulacionQuery(
+                postulacionId,
+                TienePermisoLecturaEquipo(User),
+                EsAccesoGlobalEquipo(User),
+                ExtraerProgramasAutorizados(User)),
             cancellationToken);
 
         return Ok(resultado);
+    }
+
+    [HttpGet("{postulacionId:guid}/documentos/{documentoRequeridoId:guid}/archivo")]
+    [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> ObtenerArchivoDocumento(
+        Guid postulacionId,
+        Guid documentoRequeridoId,
+        [FromQuery] int? version = null,
+        CancellationToken cancellationToken = default)
+    {
+        var resultado = await _obtenerArchivoDocumentoHandler.HandleAsync(
+            new ObtenerArchivoDocumentoPostulacionQuery(
+                postulacionId,
+                documentoRequeridoId,
+                version,
+                TienePermisoLecturaEquipo(User),
+                EsAccesoGlobalEquipo(User),
+                ExtraerProgramasAutorizados(User)),
+            cancellationToken);
+
+        var nombreAscii = string.Concat(
+            resultado.NombreArchivo.Select(ch => ch is >= (char)32 and <= (char)126 && ch is not '"' and not '\\' ? ch : '_'));
+        if (string.IsNullOrWhiteSpace(nombreAscii))
+        {
+            nombreAscii = "documento";
+        }
+
+        var disposition = new ContentDispositionHeaderValue("inline")
+        {
+            FileName = $"\"{nombreAscii}\"",
+            FileNameStar = resultado.NombreArchivo
+        };
+        Response.Headers.ContentDisposition = disposition.ToString();
+
+        return File(resultado.Contenido, resultado.TipoMime);
     }
 
     [HttpGet("{postulacionId:guid}/verificacion-elegibilidad")]
@@ -132,7 +221,8 @@ public sealed class PostulacionesController : ControllerBase
         Guid postulacionId,
         CancellationToken cancellationToken = default)
     {
-        var esRolAdministrativoAutorizado = _rolesAdministrativosElegibilidad.Any(User.IsInRole);
+        var esRolAdministrativoAutorizado = _rolesAdministrativosElegibilidad.Any(User.IsInRole)
+            || TienePermisoLecturaEquipo(User);
         var puedeEvaluarAnulacion = User.IsInRole(PoliticasAutorizacionElegibilidad.RolCoordinadorPrograma)
             || User.IsInRole(PoliticasAutorizacionElegibilidad.RolDireccion);
 
@@ -140,7 +230,9 @@ public sealed class PostulacionesController : ControllerBase
             new ObtenerVerificacionElegibilidadQuery(
                 postulacionId,
                 esRolAdministrativoAutorizado,
-                puedeEvaluarAnulacion),
+                puedeEvaluarAnulacion,
+                EsAccesoGlobalEquipo(User),
+                ExtraerProgramasAutorizados(User)),
             cancellationToken);
 
         return Ok(resultado);
@@ -181,6 +273,15 @@ public sealed class PostulacionesController : ControllerBase
 
         return Ok(resultado);
     }
+
+    private static bool TienePermisoLecturaEquipo(ClaimsPrincipal usuario)
+        => EvaluadorPermisosPbac.TieneAlgunoDePermisos(
+            usuario,
+            PoliticasAutorizacionDocumentosPostulacion.PermisoLeerTodas,
+            PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos);
+
+    private static bool EsAccesoGlobalEquipo(ClaimsPrincipal usuario)
+        => _rolesAccesoGlobalLectura.Any(usuario.IsInRole);
 
     private static bool TieneSegundoFactorActivo(ClaimsPrincipal usuario)
     {
@@ -270,7 +371,11 @@ public sealed class PostulacionesController : ControllerBase
         CancellationToken cancellationToken = default)
     {
         var resultado = await _aprobarDocumentoHandler.HandleAsync(
-            new AprobarDocumentoPostulacionCommand(postulacionId, documentoRequeridoId),
+            new AprobarDocumentoPostulacionCommand(
+                postulacionId,
+                documentoRequeridoId,
+                EsAccesoGlobalEquipo(User),
+                ExtraerProgramasAutorizados(User)),
             cancellationToken);
 
         return Ok(resultado);
@@ -299,7 +404,9 @@ public sealed class PostulacionesController : ControllerBase
                 postulacionId,
                 documentoRequeridoId,
                 request.MotivoRechazo,
-                request.FechaLimiteCorreccion),
+                request.FechaLimiteCorreccion,
+                EsAccesoGlobalEquipo(User),
+                ExtraerProgramasAutorizados(User)),
             cancellationToken);
 
         return Ok(resultado);
@@ -358,7 +465,9 @@ public sealed class PostulacionesController : ControllerBase
             new ReabrirSubsanacionDocumentalCommand(
                 postulacionId,
                 request.Justificacion,
-                request.NuevaFechaLimiteCorreccion),
+                request.NuevaFechaLimiteCorreccion,
+                EsAccesoGlobalEquipo(User),
+                ExtraerProgramasAutorizados(User)),
             cancellationToken);
 
         return Ok(resultado);

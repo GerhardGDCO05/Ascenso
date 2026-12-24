@@ -101,7 +101,9 @@ public sealed class RetiroPostulacionTests
         // Assert
         accion.Should().Throw<ArgumentException>();
         postulacion.Estado.Should().Be(EstadoPostulacion.EnVerificacion);
-        postulacion.HistorialEstados.Should().BeEmpty();
+        postulacion.HistorialEstados.Should().ContainSingle(h =>
+            h.EstadoAnterior == EstadoPostulacion.Recibida
+            && h.EstadoNuevo == EstadoPostulacion.EnVerificacion);
     }
 
     [Fact]
@@ -182,7 +184,11 @@ public sealed class RetiroPostulacionTests
             .Throw<TransicionPostulacionInvalidaException>()
             .Where(ex => ex.EstadoHttp == 409 && ex.Codigo == "TRANSICION_INVALIDA");
         postulacion.Estado.Should().Be(EstadoPostulacion.Retirada);
-        postulacion.HistorialEstados.Should().ContainSingle();
+        postulacion.HistorialEstados.Should().HaveCount(2);
+        postulacion.HistorialEstados.Select(h => (h.EstadoAnterior, h.EstadoNuevo))
+            .Should().Equal(
+                (EstadoPostulacion.Recibida, EstadoPostulacion.EnVerificacion),
+                (EstadoPostulacion.EnVerificacion, EstadoPostulacion.Retirada));
     }
 
     [Fact]

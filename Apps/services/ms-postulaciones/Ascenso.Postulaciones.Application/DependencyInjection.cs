@@ -57,6 +57,8 @@ using Ascenso.Postulaciones.Application.Postulaciones.Comandos.RetirarPostulacio
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.SubsanarDocumentoPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Comandos.VencerSubsanacionDocumentos;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ListarMisPostulaciones;
+using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ListarPostulacionesEquipo;
+using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerArchivoDocumentoPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerMiPostulacion;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.ObtenerVerificacionElegibilidad;
 using Ascenso.Postulaciones.Application.Postulaciones.Consultas.VerificarTitularidadPostulacion;
@@ -151,6 +153,8 @@ public static class DependencyInjection
         services.AddScoped<ReabrirSubsanacionDocumentalCommandHandler>();
         services.AddScoped<VencerSubsanacionDocumentosCommandHandler>();
         services.AddScoped<ListarMisPostulacionesQueryHandler>();
+        services.AddScoped<ListarPostulacionesEquipoQueryHandler>();
+        services.AddScoped<ObtenerArchivoDocumentoPostulacionQueryHandler>();
         services.AddScoped<ObtenerMiPostulacionQueryHandler>();
         services.AddScoped<ObtenerVerificacionElegibilidadQueryHandler>();
         services.AddScoped<VerificarTitularidadPostulacionQueryHandler>();
