@@ -4,7 +4,7 @@ using MassTransit;
 namespace Ascenso.Auditoria.Infrastructure.Adapters.Mensajeria.Contratos.Becas;
 
 /// <summary>
-/// Sobre común de los hitos de pausa de MS-BEC (<c>docs/contratos/ms-bec/eventos.md</c>).
+/// Sobre común de los hitos de pausa y de seguimiento académico de MS-BEC (<c>docs/contratos/ms-bec/eventos.md</c>).
 /// </summary>
 public abstract record class SobrePausaBeca<TPayload>
 {

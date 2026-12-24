@@ -24,6 +24,16 @@ public static class NombresMensajeria
 
     public const string ColaPausasBeca = "ms-aud.pausas-beca";
 
+    /// <summary>Intercambios de MS-BEC con los hitos de seguimiento académico (BC-07).</summary>
+    public static readonly IReadOnlyList<string> IntercambiosSeguimientoAcademico =
+    [
+        "Ascenso.Becas:ReporteAcademicoEntregado",
+        "Ascenso.Becas:EvaluacionPermanenciaRegistrada",
+        "Ascenso.Becas:ConsecuenciaPermanenciaAplicada",
+    ];
+
+    public const string ColaSeguimientoAcademico = "ms-aud.seguimiento-academico";
+
     /// <summary>Intercambio donde MS-POS, MS-BEC y MS-PRG publican hechos de reportería (RF-34).</summary>
     public const string IntercambioHechoReportable = "Ascenso.Auditoria:HechoReportable";
 
