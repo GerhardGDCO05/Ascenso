@@ -89,21 +89,34 @@ public sealed class PostulacionesClient : IPostulacionesClient
                 respuesta.StatusCode);
         }
 
+        var postulacionIdResolvida = resultado.PostulacionId == Guid.Empty
+            ? postulacionId
+            : resultado.PostulacionId;
+
         return new ResultadoAdjudicabilidad(
-            resultado.PostulacionId == Guid.Empty
-                ? postulacionId
-                : resultado.PostulacionId,
-            resultado.Adjudicable,
-            resultado.ProgramaBecaId,
-            resultado.PeriodoAcademicoId,
-            resultado.PeriodoCodigo ?? string.Empty,
-            resultado.UniversidadAliadaId,
-            resultado.CarreraId,
-            resultado.PostulanteEstudianteId,
-            resultado.NombreEstudiante ?? string.Empty,
-            resultado.NumeroDocumentoEstudiante ?? string.Empty,
+            postulacionIdResolvida,
             resultado.ConvocatoriaOrigenId,
-            resultado.MotivoNoAdjudicable);
+            resultado.Adjudicable,
+            resultado.MotivoNoAdjudicable,
+            resultado.EstadoConfirmacionRanking ?? string.Empty,
+            resultado.Clasificacion,
+            resultado.PosicionRanking,
+            resultado.MontoEstimadoBeca,
+            resultado.FechaConfirmacionRanking,
+            resultado.PromovidaDeListaEspera,
+            resultado.EstadoListaEspera,
+            resultado.PosicionListaEspera,
+            resultado.FechaPromocionListaEspera,
+            resultado.ProgramaBecaId)
+        {
+            PeriodoAcademicoId = resultado.PeriodoAcademicoId,
+            PeriodoCodigo = resultado.PeriodoCodigo ?? string.Empty,
+            UniversidadAliadaId = resultado.UniversidadAliadaId,
+            CarreraId = resultado.CarreraId,
+            PostulanteEstudianteId = resultado.PostulanteEstudianteId,
+            NombreEstudiante = resultado.NombreEstudiante ?? string.Empty,
+            NumeroDocumentoEstudiante = resultado.NumeroDocumentoEstudiante ?? string.Empty
+        };
     }
 
     public async Task OtorgarAsync(
@@ -217,11 +230,44 @@ public sealed class PostulacionesClient : IPostulacionesClient
         [JsonPropertyName("postulacionId")]
         public Guid PostulacionId { get; init; }
 
+        [JsonPropertyName("convocatoriaOrigenId")]
+        public Guid ConvocatoriaOrigenId { get; init; }
+
         [JsonPropertyName("adjudicable")]
         public bool Adjudicable { get; init; }
 
+        [JsonPropertyName("motivoNoAdjudicable")]
+        public string? MotivoNoAdjudicable { get; init; }
+
+        [JsonPropertyName("estadoConfirmacionRanking")]
+        public string? EstadoConfirmacionRanking { get; init; }
+
+        [JsonPropertyName("clasificacion")]
+        public string? Clasificacion { get; init; }
+
+        [JsonPropertyName("posicionRanking")]
+        public int? PosicionRanking { get; init; }
+
+        [JsonPropertyName("montoEstimadoBeca")]
+        public decimal? MontoEstimadoBeca { get; init; }
+
+        [JsonPropertyName("fechaConfirmacionRanking")]
+        public DateTimeOffset? FechaConfirmacionRanking { get; init; }
+
+        [JsonPropertyName("promovidaDeListaEspera")]
+        public bool PromovidaDeListaEspera { get; init; }
+
+        [JsonPropertyName("estadoListaEspera")]
+        public string? EstadoListaEspera { get; init; }
+
+        [JsonPropertyName("posicionListaEspera")]
+        public int? PosicionListaEspera { get; init; }
+
+        [JsonPropertyName("fechaPromocionListaEspera")]
+        public DateTimeOffset? FechaPromocionListaEspera { get; init; }
+
         [JsonPropertyName("programaBecaId")]
-        public Guid ProgramaBecaId { get; init; }
+        public Guid? ProgramaBecaId { get; init; }
 
         [JsonPropertyName("periodoAcademicoId")]
         public Guid PeriodoAcademicoId { get; init; }
@@ -243,11 +289,5 @@ public sealed class PostulacionesClient : IPostulacionesClient
 
         [JsonPropertyName("numeroDocumentoEstudiante")]
         public string? NumeroDocumentoEstudiante { get; init; }
-
-        [JsonPropertyName("convocatoriaOrigenId")]
-        public Guid ConvocatoriaOrigenId { get; init; }
-
-        [JsonPropertyName("motivoNoAdjudicable")]
-        public string? MotivoNoAdjudicable { get; init; }
     }
 }

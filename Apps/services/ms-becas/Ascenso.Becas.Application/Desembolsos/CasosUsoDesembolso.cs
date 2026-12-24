@@ -36,6 +36,7 @@ public sealed class CasosUsoDesembolso :
     private readonly IOutboxBeca _outbox;
     private readonly IMovimientoPresupuestoPrograma _movimientos;
     private readonly ICuentaInstitucionalPrograma _cuentaInstitucional;
+    private readonly IIntencionMovimientoFinancieroStore _intencionesFinancieras;
 
     public CasosUsoDesembolso(
         ICalendarioDesembolsoRepository calendarios,
@@ -47,7 +48,8 @@ public sealed class CasosUsoDesembolso :
         ICifradorCuentaBancaria cifrador,
         IOtpClient otp,
         IOutboxBeca outbox, IMovimientoPresupuestoPrograma movimientos,
-        ICuentaInstitucionalPrograma cuentaInstitucional)
+        ICuentaInstitucionalPrograma cuentaInstitucional,
+        IIntencionMovimientoFinancieroStore intencionesFinancieras)
     {
         _calendarios = calendarios;
         _datosPago = datosPago;
@@ -60,6 +62,8 @@ public sealed class CasosUsoDesembolso :
         _outbox = outbox;
         _movimientos = movimientos ?? throw new ArgumentNullException(nameof(movimientos));
         _cuentaInstitucional = cuentaInstitucional ?? throw new ArgumentNullException(nameof(cuentaInstitucional));
+        _intencionesFinancieras = intencionesFinancieras
+            ?? throw new ArgumentNullException(nameof(intencionesFinancieras));
     }
 
     public async Task<Guid> HandleAsync(ProgramarCalendarioDesembolsoCommand command,
@@ -165,27 +169,72 @@ public sealed class CasosUsoDesembolso :
                 ?? throw new RecursoNoEncontradoException("beca", calendario.BecaId);
             ExigirHabilitacionDesembolso(beca);
             var cuota = calendario.ObtenerCuotaVigente(command.NumeroCuota);
+            var movimiento = CrearMovimientoConfirmacion(beca, cuota);
+            await ExigirSinOtraIntencionFinancieraAsync(
+                beca.Id, movimiento.ClaveIdempotencia, token);
+            var intencion = await ObtenerOCrearIntencionConfirmacionAsync(
+                movimiento, calendario.Id, command.NumeroCuota, autorizacionId, token);
+            var confirmacion = intencion.ConfirmacionDesembolso!;
             await _movimientos.AsegurarDisponibleAsync(token);
-            await ConsumirOtpAsync(autorizacionId, TipoOperacionOTP.ConfirmarDesembolso, "DESEMBOLSO", cuota.Id,
-                FormattableString.Invariant($"{cuota.Id:N}|{cuota.MontoEjecutado}|{cuota.ReferenciaBancaria}"),
-                command.CodigoOtp, token);
-            await _movimientos.RegistrarAsync(new MovimientoPresupuestoPrograma(
-                beca.ProgramaBecaId, beca.Id, beca.PeriodoVigenteActualId,
-                cuota.Id, TipoMovimientoPresupuestoPrograma.DesembolsoConfirmado,
-                cuota.MontoEjecutado ?? throw new InvalidOperationException("Falta el monto ejecutado."),
-                $"desembolso-confirmado-{cuota.Id:N}"), token);
-            calendario.Confirmar(command.NumeroCuota, autorizacionId, Contexto(autorizacionId));
-            beca.RegistrarDesembolsoConfirmado(
-                cuota.MontoEjecutado ?? throw new InvalidOperationException("Falta el monto ejecutado."),
-                Contexto(autorizacionId));
-            var contexto = Contexto(autorizacionId);
-            await _outbox.EncolarAsync(new DesembolsoConfirmadoConOtpEvento(
-                beca.Id, calendario.Id, cuota.Id, contexto.CorrelacionId, contexto.Fecha),
-                cancellationToken: token);
-            await _unidadDeTrabajo.GuardarCambiosAsync(token);
+            if (!confirmacion.OtpConsumido)
+            {
+                try
+                {
+                    await ConsumirOtpAsync(autorizacionId, TipoOperacionOTP.ConfirmarDesembolso,
+                        "DESEMBOLSO", cuota.Id,
+                        FormattableString.Invariant(
+                            $"{cuota.Id:N}|{cuota.MontoEjecutado}|{cuota.ReferenciaBancaria}"),
+                        command.CodigoOtp, token);
+                }
+                catch (OperacionNoPermitidaException)
+                {
+                    await _intencionesFinancieras.EliminarAsync(movimiento.ClaveIdempotencia, token);
+                    throw;
+                }
+
+                await _intencionesFinancieras.MarcarOtpConsumidoAsync(
+                    movimiento.ClaveIdempotencia, token);
+            }
+
+            await CompletarConfirmacionAsync(calendario, beca, cuota,
+                movimiento, confirmacion.Contexto,
+                autorizacionId, token);
+            await _intencionesFinancieras.EliminarEnTransaccionAsync(
+                movimiento.ClaveIdempotencia, token);
             resultado = Mapear(cuota);
         }, cancellationToken);
         return resultado!;
+    }
+
+    public async Task ReconciliarConfirmacionDesembolsoAsync(
+        IntencionMovimientoFinanciero intencion,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(intencion);
+        var confirmacion = intencion.ConfirmacionDesembolso
+            ?? throw new ArgumentException("La intención no representa una confirmación.", nameof(intencion));
+        if (!confirmacion.OtpConsumido)
+            return;
+
+        await _unidadDeTrabajo.EjecutarEnTransaccionAsync(async token =>
+        {
+            var calendario = await ObtenerCalendarioAsync(confirmacion.CalendarioId, token);
+            var beca = await _becas.ObtenerBecaParaActualizarAsync(calendario.BecaId, token)
+                ?? throw new RecursoNoEncontradoException("beca", calendario.BecaId);
+            ExigirHabilitacionDesembolso(beca);
+            var cuota = calendario.ObtenerCuotaVigente(confirmacion.NumeroCuota);
+            var movimiento = CrearMovimientoConfirmacion(beca, cuota);
+            if (movimiento != intencion.Movimiento
+                || confirmacion.AutorizacionOtpId != confirmacion.Contexto.AutorizacionOtpId)
+                throw new ConflictoOperacionException(
+                    "La intención financiera no coincide con la confirmación pendiente.");
+
+            await _movimientos.AsegurarDisponibleAsync(token);
+            await CompletarConfirmacionAsync(calendario, beca, cuota,
+                movimiento, confirmacion.Contexto, confirmacion.AutorizacionOtpId, token);
+            await _intencionesFinancieras.EliminarEnTransaccionAsync(
+                movimiento.ClaveIdempotencia, token);
+        }, cancellationToken);
     }
 
     public async Task<Guid> HandleAsync(RegistrarIncidenciaDesembolsoCommand command,
@@ -254,6 +303,69 @@ public sealed class CasosUsoDesembolso :
         Guid id, CancellationToken cancellationToken)
         => await _becas.ObtenerPorIdAsync(id, cancellationToken)
             ?? throw new RecursoNoEncontradoException("beca", id);
+
+    private async Task<IntencionMovimientoFinanciero> ObtenerOCrearIntencionConfirmacionAsync(
+        MovimientoPresupuestoPrograma movimiento, Guid calendarioId, int numeroCuota,
+        Guid autorizacionId, CancellationToken cancellationToken)
+    {
+        var existente = await _intencionesFinancieras.ObtenerAsync(
+            movimiento.ClaveIdempotencia, cancellationToken);
+        if (existente is not null)
+        {
+            var confirmacion = existente.ConfirmacionDesembolso;
+            if (existente.Movimiento != movimiento || confirmacion is null
+                || confirmacion.CalendarioId != calendarioId
+                || confirmacion.NumeroCuota != numeroCuota
+                || confirmacion.AutorizacionOtpId != autorizacionId
+                || confirmacion.Contexto.AutorizacionOtpId != autorizacionId
+                || confirmacion.Contexto.UsuarioAutorId != _contextoActual.UsuarioId)
+                throw new ConflictoOperacionException(
+                    "Existe una intención de desembolso distinta para esta clave.");
+            return existente;
+        }
+
+        var contexto = Contexto(autorizacionId);
+        var intencion = new IntencionMovimientoFinanciero(movimiento, null, null,
+            contexto, ConfirmacionDesembolso: new IntencionConfirmacionDesembolso(
+                calendarioId, numeroCuota, autorizacionId, contexto));
+        await _intencionesFinancieras.GuardarAsync(intencion, cancellationToken);
+        return intencion;
+    }
+
+    private async Task ExigirSinOtraIntencionFinancieraAsync(Guid becaId,
+        string claveIdempotencia, CancellationToken cancellationToken)
+    {
+        var pendientes = await _intencionesFinancieras.ObtenerPorBecaAsync(
+            becaId, cancellationToken);
+        if (pendientes.Any(intencion =>
+                intencion.Movimiento.ClaveIdempotencia != claveIdempotencia))
+            throw new ConflictoOperacionException(
+                "La beca tiene otra coordinación financiera pendiente.");
+    }
+
+    private async Task CompletarConfirmacionAsync(CalendarioDesembolso calendario,
+        Domain.Otorgamiento.Agregados.Beca beca, Desembolso cuota,
+        MovimientoPresupuestoPrograma movimiento,
+        Domain.Otorgamiento.ValueObjects.ContextoOperacion contexto,
+        Guid autorizacionId, CancellationToken cancellationToken)
+    {
+        await _movimientos.RegistrarAsync(movimiento, cancellationToken);
+        calendario.Confirmar(cuota.NumeroCuota, autorizacionId, contexto);
+        beca.RegistrarDesembolsoConfirmado(
+            cuota.MontoEjecutado ?? throw new InvalidOperationException("Falta el monto ejecutado."),
+            contexto);
+        await _outbox.EncolarAsync(new DesembolsoConfirmadoConOtpEvento(
+            beca.Id, calendario.Id, cuota.Id, contexto.CorrelacionId, contexto.Fecha),
+            cancellationToken: cancellationToken);
+        await _unidadDeTrabajo.GuardarCambiosAsync(cancellationToken);
+    }
+
+    private static MovimientoPresupuestoPrograma CrearMovimientoConfirmacion(
+        Domain.Otorgamiento.Agregados.Beca beca, Desembolso cuota)
+        => new(beca.ProgramaBecaId, beca.Id, beca.PeriodoVigenteActualId,
+            cuota.Id, TipoMovimientoPresupuestoPrograma.DesembolsoConfirmado,
+            cuota.MontoEjecutado ?? throw new InvalidOperationException("Falta el monto ejecutado."),
+            $"desembolso-confirmado-{cuota.Id:N}");
 
     private static void ExigirHabilitacionDesembolso(
         Domain.Otorgamiento.Agregados.Beca beca)

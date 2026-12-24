@@ -83,10 +83,11 @@ public sealed class OfertasBecaController : ControllerBase
         // Una postulación no adjudicable puede no traer el programa. En ese
         // caso el caso de uso responderá con el error de negocio; evaluar el
         // alcance con un programa vacío lo ocultaría con un 403.
-        if (adjudicacion.ProgramaBecaId != Guid.Empty)
+        if (adjudicacion.ProgramaBecaId is not null
+            && adjudicacion.ProgramaBecaId != Guid.Empty)
         {
             await ValidarAlcanceProgramaAsync(
-                adjudicacion.ProgramaBecaId,
+                adjudicacion.ProgramaBecaId.Value,
                 cancellationToken);
         }
 

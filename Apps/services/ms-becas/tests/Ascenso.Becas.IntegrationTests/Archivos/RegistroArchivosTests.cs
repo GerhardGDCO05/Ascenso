@@ -41,4 +41,47 @@ public sealed class RegistroArchivosTests
 
         accion.Should().Throw<FileNotFoundException>();
     }
+
+    [Fact]
+    public void Debe_UsarElEmulador_Cuando_HayHostConfiguradoSinCredenciales()
+    {
+        var configuracion = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Storage:Provider"] = "Firebase",
+                ["Storage:Firebase:Bucket"] = "bucket-pruebas",
+                ["Storage:Firebase:EmulatorHost"] = "127.0.0.1:9199"
+            })
+            .Build();
+        var servicios = new ServiceCollection();
+
+        var accion = () =>
+        {
+            servicios.AgregarArchivos(configuracion);
+            using var proveedor = servicios.BuildServiceProvider();
+            proveedor.GetRequiredService<IAlmacenamientoArchivos>()
+                .Should()
+                .BeOfType<AlmacenamientoFirebaseArchivos>();
+        };
+
+        accion.Should().NotThrow();
+    }
+
+    [Fact]
+    public void Debe_FallarExplicitamente_Cuando_HostPublicoNoTieneHostDeEmulador()
+    {
+        var configuracion = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Storage:Provider"] = "Firebase",
+                ["Storage:Firebase:Bucket"] = "bucket-pruebas",
+                ["Storage:Firebase:EmulatorPublicHost"] = "127.0.0.1:9199"
+            })
+            .Build();
+        var servicios = new ServiceCollection();
+
+        var accion = () => servicios.AgregarArchivos(configuracion);
+
+        accion.Should().Throw<InvalidOperationException>();
+    }
 }

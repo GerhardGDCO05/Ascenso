@@ -325,6 +325,8 @@ public sealed class OtorgamientoExtremoAExtremoTests
     internal void ConfigurarStubs(EscenarioE2E escenario,
         bool requiereCompromisoFirmado = false)
     {
+        var reservaId = Guid.Parse("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
+
         _fixture.WireMock
             .Given(Request.Create()
                 .WithPath(
@@ -443,7 +445,7 @@ public sealed class OtorgamientoExtremoAExtremoTests
                 .WithHeader("Content-Type", "application/json")
                 .WithBody(JsonSerializer.Serialize(new
                 {
-                    reservaId = Guid.CreateVersion7(),
+                    reservaId,
                     estado = "PENDIENTE",
                     monto = 3000m,
                     cupos = 1,
@@ -455,21 +457,51 @@ public sealed class OtorgamientoExtremoAExtremoTests
                 .WithPath(
                     $"/internal/v1/programas/{escenario.ProgramaId}/reservas/*/confirmar")
                 .UsingPost())
-            .RespondWith(Response.Create().WithStatusCode(204));
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(JsonSerializer.Serialize(new
+                {
+                    reservaId,
+                    estado = "CONFIRMADA",
+                    monto = 3000m,
+                    cupos = 1,
+                    expiraEn = DateTimeOffset.UtcNow.AddMinutes(30)
+                })));
 
         _fixture.WireMock
             .Given(Request.Create()
                 .WithPath(
                     $"/internal/v1/programas/{escenario.ProgramaId}/reservas/*/activar")
                 .UsingPost())
-            .RespondWith(Response.Create().WithStatusCode(204));
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(JsonSerializer.Serialize(new
+                {
+                    reservaId,
+                    estado = "ACTIVADA",
+                    monto = 3000m,
+                    cupos = 1,
+                    expiraEn = DateTimeOffset.UtcNow.AddMinutes(30)
+                })));
 
         _fixture.WireMock
             .Given(Request.Create()
                 .WithPath(
                     $"/internal/v1/programas/{escenario.ProgramaId}/reservas/*/liberar")
                 .UsingPost())
-            .RespondWith(Response.Create().WithStatusCode(204));
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(JsonSerializer.Serialize(new
+                {
+                    reservaId,
+                    estado = "LIBERADA",
+                    monto = 3000m,
+                    cupos = 1,
+                    expiraEn = DateTimeOffset.UtcNow.AddMinutes(30)
+                })));
     }
 
     private static HttpClient CrearCoordinador(

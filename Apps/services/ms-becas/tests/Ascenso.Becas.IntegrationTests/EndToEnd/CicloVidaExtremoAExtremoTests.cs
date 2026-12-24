@@ -6,6 +6,7 @@ using Ascenso.Becas.Domain.Desembolsos.Agregados;
 using Ascenso.Becas.Domain.Desembolsos.Datos;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.Eventos;
+using Ascenso.Becas.Domain.Otorgamiento.ValueObjects;
 using Ascenso.Becas.Domain.Ports;
 using Ascenso.Becas.Infrastructure.Seguridad;
 using Ascenso.Becas.IntegrationTests.Persistencia;
@@ -152,6 +153,65 @@ public sealed class CicloVidaExtremoAExtremoTests
             Assert.Equal(0m, (await lectura.Becas
                 .SingleAsync(item => item.Id == beca.Id)).MontoDesembolsadoPeriodoActual);
         }
+    }
+
+    [Fact]
+    public async Task TransicionesInvalidasResponden409SinDoblesDeServiciosExternos()
+    {
+        var activa = DatosPrueba.CrearBecaActiva(DatosPrueba.CrearDatosBeca(),
+            DatosPrueba.CrearContextoOperacion());
+        var suspendida = DatosPrueba.CrearBecaActiva(DatosPrueba.CrearDatosBeca(),
+            DatosPrueba.CrearContextoOperacion());
+        var contextoSuspension = DatosPrueba.CrearContextoOperacion();
+        suspendida.Suspender(TipoSuspensionBeca.Manual,
+            "Suspensión previa documentada", "Presentar constancia",
+            new DateOnly(2026, 9, 1), null, true,
+            new ContextoOperacion(contextoSuspension.UsuarioAutorId,
+                Guid.CreateVersion7(), contextoSuspension.Fecha,
+                "Suspensión previa aprobada por coordinación"));
+        var concluida = DatosPrueba.CrearBecaActiva(DatosPrueba.CrearDatosBeca(),
+            DatosPrueba.CrearContextoOperacion());
+        var contextoConclusion = DatosPrueba.CrearContextoOperacion();
+        concluida.Concluir(new ContextoOperacion(contextoConclusion.UsuarioAutorId,
+            Guid.CreateVersion7(), contextoConclusion.Fecha,
+            "Conclusión documentada antes de revocación"));
+
+        await using (var preparacion = _fixture.CrearContexto())
+        {
+            preparacion.Becas.AddRange(activa, suspendida, concluida);
+            await preparacion.SaveChangesAsync();
+        }
+
+        using var fabrica = new FabricaApiExtremoAExtremo(_fixture);
+        using var coordinador = fabrica.CreateClient();
+        coordinador.DefaultRequestHeaders.Add("X-Test-Roles", "COORDINADOR_PROGRAMA");
+        coordinador.DefaultRequestHeaders.Add("X-Test-Programas",
+            string.Join(",", activa.ProgramaBecaId.ToString(),
+                suspendida.ProgramaBecaId.ToString(), concluida.ProgramaBecaId.ToString()));
+        coordinador.DefaultRequestHeaders.Add("X-Test-Acr", "urn:ascenso:loa:2fa");
+
+        using (var respuesta = await PostAsync(coordinador,
+            $"/api/v1/becas/{suspendida.Id}/suspender", new
+            {
+                motivo = "Segunda suspensión",
+                requisitosParaReanudar = "Presentar constancia vigente",
+                fechaInicio = new DateOnly(2026, 9, 1),
+                fechaRevision = (DateOnly?)null,
+                esIndefinida = true,
+                justificacion = "Se intenta duplicar la suspensión vigente"
+            }))
+            await ExigirAsync(respuesta, HttpStatusCode.Conflict);
+
+        using (var respuesta = await PostAsync(coordinador,
+            $"/api/v1/becas/{activa.Id}/reanudar",
+            new { justificacion = "La beca no está suspendida" }))
+            await ExigirAsync(respuesta, HttpStatusCode.Conflict);
+
+        using (var respuesta = await PostAsync(coordinador,
+            $"/api/v1/becas/{concluida.Id}/revocar",
+            new { justificacion = "La beca ya está concluida", codigoOtp = "123456" },
+            Guid.CreateVersion7()))
+            await ExigirAsync(respuesta, HttpStatusCode.Conflict);
     }
 
     private static async Task<HttpResponseMessage> PostAsync(HttpClient cliente,

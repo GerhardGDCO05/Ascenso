@@ -1,3 +1,4 @@
+using Ascenso.Becas.Application.Desembolsos;
 using Ascenso.Becas.Application.Otorgamiento.Comandos.CicloVidaBeca;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Application.Pausas.Comandos;
@@ -52,6 +53,7 @@ public static class RegistroTrabajosHangfire
         servicios.AddScoped<ReconciliarEmisionesOfertaJob>();
         servicios.AddScoped<ReconciliarAceptacionesOfertaJob>();
         servicios.AddScoped<ReconciliarMovimientosFinancierosJob>();
+        servicios.AddScoped<CasosUsoDesembolso>();
         servicios.AddScoped<CasosUsoCicloVidaBeca>();
         servicios.AddScoped<CasosUsoPausa>();
         servicios.AddScoped<AplicarConsecuenciaPermanenciaHandler>();

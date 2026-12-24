@@ -125,8 +125,10 @@ public sealed class CasosUsoCicloVidaBecaTests
             NullLogger<ReconciliarMovimientosFinancierosJob>.Instance);
         await job.Ejecutar();
 
-        Assert.Equal(2, movimientos.Registrados.Count);
-        Assert.Equal(clave, movimientos.Registrados[1].ClaveIdempotencia);
+        Assert.Equal(2, movimientos.Intentos.Count);
+        Assert.All(movimientos.Intentos,
+            movimiento => Assert.Equal(clave, movimiento.ClaveIdempotencia));
+        Assert.Single(movimientos.Registrados);
         Assert.Equal(EstadoBeca.Suspendida,
             (await recuperacion.Becas.SingleAsync(item => item.Id == becaId)).Estado);
         Assert.Null(await intenciones.ObtenerAsync(clave));
@@ -157,6 +159,56 @@ public sealed class CasosUsoCicloVidaBecaTests
             .ToArrayAsync(), cuota => Assert.Equal(EstadoDesembolso.Programado, cuota.Estado));
         Assert.Null(otp.UltimaOperacion);
         Assert.Empty(movimientos.Registrados);
+    }
+
+    [Fact]
+    public async Task RecuperaRevocacionTrasAckInciertoConLaMismaClaveSinReconsumirOtp()
+    {
+        await using var db = _fixture.CrearContexto();
+        var (becaId, calendarioId) = await CrearBecaYCalendarioAsync(db);
+        var otp = new OtpPrueba();
+        var movimientos = new MovimientosPrueba { FallarDespuesDeRegistrarSiguiente = true };
+        var casos = CrearCasos(db, otp, movimientos: movimientos);
+
+        await Assert.ThrowsAsync<DependenciaNoDisponibleException>(() =>
+            casos.HandleAsync(new RevocarBecaDefinitivamenteCommand(becaId,
+                "Revocación documentada por coordinación", "123456")));
+
+        var clave = Assert.Single(movimientos.Intentos).ClaveIdempotencia;
+        var store = new IntencionMovimientoFinancieroStore(db);
+        var pendiente = await store.ObtenerAsync(clave);
+        Assert.NotNull(pendiente);
+        var revocacionPendiente = Assert.IsType<IntencionRevocacionBeca>(pendiente.Revocacion);
+        Assert.True(revocacionPendiente.OtpConsumido);
+        Assert.Equal("Revocación documentada por coordinación",
+            revocacionPendiente.Justificacion);
+        Assert.Equal(1, otp.Consumos);
+        db.ChangeTracker.Clear();
+        Assert.Equal(EstadoBeca.Activa,
+            (await db.Becas.SingleAsync(item => item.Id == becaId)).Estado);
+        Assert.All(await db.Desembolsos.Where(item =>
+                item.CalendarioDesembolsoId == calendarioId).ToArrayAsync(),
+            cuota => Assert.Equal(EstadoDesembolso.Programado, cuota.Estado));
+
+        db.ChangeTracker.Clear();
+        using var proveedor = new ServiceCollection()
+            .AddSingleton(CrearCasos(db, otp, movimientos: movimientos))
+            .BuildServiceProvider();
+        var job = new ReconciliarMovimientosFinancierosJob(store, proveedor,
+            Options.Create(new OpcionesTrabajosHangfire()),
+            NullLogger<ReconciliarMovimientosFinancierosJob>.Instance);
+        await job.Ejecutar();
+
+        Assert.Equal([clave, clave], movimientos.Intentos.Select(item => item.ClaveIdempotencia));
+        Assert.Single(movimientos.Registrados);
+        Assert.Equal(1, otp.Consumos);
+        Assert.Null(await store.ObtenerAsync(clave));
+        db.ChangeTracker.Clear();
+        Assert.Equal(EstadoBeca.Revocada,
+            (await db.Becas.SingleAsync(item => item.Id == becaId)).Estado);
+        Assert.All(await db.Desembolsos.Where(item =>
+                item.CalendarioDesembolsoId == calendarioId).ToArrayAsync(),
+            cuota => Assert.Equal(EstadoDesembolso.Cancelado, cuota.Estado));
     }
 
     [Fact]
@@ -362,8 +414,11 @@ public sealed class CasosUsoCicloVidaBecaTests
 
     private sealed class MovimientosPrueba : IMovimientoPresupuestoPrograma
     {
+        private readonly HashSet<string> _clavesPersistidas = [];
         public bool Disponible { get; set; } = true;
+        public bool FallarDespuesDeRegistrarSiguiente { get; set; }
         public List<MovimientoPresupuestoPrograma> Registrados { get; } = [];
+        public List<MovimientoPresupuestoPrograma> Intentos { get; } = [];
 
         public Task AsegurarDisponibleAsync(CancellationToken cancellationToken = default)
             => Disponible ? Task.CompletedTask
@@ -372,7 +427,14 @@ public sealed class CasosUsoCicloVidaBecaTests
         public Task RegistrarAsync(MovimientoPresupuestoPrograma movimiento,
             CancellationToken cancellationToken = default)
         {
-            Registrados.Add(movimiento);
+            Intentos.Add(movimiento);
+            if (_clavesPersistidas.Add(movimiento.ClaveIdempotencia))
+                Registrados.Add(movimiento);
+            if (FallarDespuesDeRegistrarSiguiente)
+            {
+                FallarDespuesDeRegistrarSiguiente = false;
+                throw new DependenciaNoDisponibleException("MS-PRG: ACK perdido");
+            }
             return Task.CompletedTask;
         }
     }
@@ -392,6 +454,7 @@ public sealed class CasosUsoCicloVidaBecaTests
 
     private sealed class OtpPrueba(string? codigoError = null) : IOtpClient
     {
+        public int Consumos { get; private set; }
         public TipoOperacionOTP? UltimaOperacion { get; private set; }
         public string? UltimoRecursoTipo { get; private set; }
         public Guid? UltimoRecursoId { get; private set; }
@@ -401,6 +464,7 @@ public sealed class CasosUsoCicloVidaBecaTests
             Guid recursoId, string huellaPayload, string codigo,
             CancellationToken cancellationToken = default)
         {
+            Consumos++;
             UltimaOperacion = operacion;
             UltimoRecursoTipo = recursoTipo;
             UltimoRecursoId = recursoId;

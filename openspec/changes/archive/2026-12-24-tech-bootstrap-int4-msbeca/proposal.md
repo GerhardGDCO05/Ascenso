@@ -14,7 +14,7 @@
 - Persistir en PostgreSQL `ascenso_becas` con migraciones EF Core, concurrencia optimista, bloqueo pesimista por fila e índices únicos parciales de no doble beneficio.
 - Configurar Hangfire (`critical`) para `ExpirarOfertaBecaJob`, observabilidad, health checks y un entorno local con Docker Compose.
 - Incorporar pruebas unitarias de dominio, pruebas de integración con Testcontainers y pipeline de CI.
-- Preparar el adaptador de Google Cloud Storage para el bucket Firebase existente, sin conectarlo a un proyecto real en este cambio. El desarrollo y CI usarán almacenamiento local; las credenciales cloud serán externas al repositorio.
+- Preparar el adaptador de Google Cloud Storage para el bucket Firebase existente, con soporte explícito del emulador Firebase Storage para desarrollo local. `Local` sigue siendo el proveedor predeterminado y CI no se conecta a proyectos Firebase reales; las credenciales cloud serán externas al repositorio.
 
 **Continuidad dentro de este cambio:** las secciones 15–22 de `tasks.md` documentan el plan completo de `MS-BEC`. La sección 16 incorpora `CalendarioDesembolso`, `Desembolso`, `DatosPagoBecario` e `IncidenciaDesembolso` con sus casos de uso y contratos. Los criterios que exigen aceptación de equipos propietarios de otros microservicios permanecen pendientes hasta esa validación.
 
@@ -36,7 +36,7 @@
 
 - **Código de MS-BEC:** solución `Ascenso.Becas.sln` en `Apps/services/ms-becas/` y proyectos de pruebas en `Apps/services/ms-becas/tests/`; el cambio activo incorpora las etapas posteriores sobre esa implementación.
 - **Base de datos:** base `ascenso_becas` con esquema `becas`, tablas de MassTransit Outbox y Hangfire; las tablas espejo de catálogos se retiran por DEC-08 mediante una migración nueva.
-- **Infraestructura:** RabbitMQ (exchanges de publicación saliente de `MS-BEC` hacia `MS-AUD` y `MS-PLT`), PostgreSQL, Keycloak (cliente `ms-bec`, roles y *service accounts*) y almacenamiento local para desarrollo/CI. Queda preparado el adaptador de Google Cloud Storage para cartas y compromisos, sin conectar ni aprovisionar un bucket real. Cloud Storage for Firebase exige Blaze, que puede tener uso sin cargo dentro de sus cuotas, y una identidad externa autorizada.
+- **Infraestructura:** RabbitMQ (exchanges de publicación saliente de `MS-BEC` hacia `MS-AUD` y `MS-PLT`), PostgreSQL, Keycloak (cliente `ms-bec`, roles y *service accounts*) y almacenamiento local predeterminado para desarrollo/CI. El adaptador de Google Cloud Storage admite el emulador Firebase Storage como opción local explícita; no se conecta ni aprovisiona un bucket real. El acceso cloud requiere Blaze y una identidad externa autorizada.
 - **Integraciones salientes:** `GET /internal/v1/postulaciones/{id}/adjudicable` y `POST /internal/v1/postulaciones/{id}/otorgar` (`MS-POS`); `GET /internal/v1/programas/{id}/condiciones` y rutas de reserva, activación, liberación y movimientos (`MS-PRG`); `POST /internal/v1/otp/consumir` (`MS-PLT`). Los contratos reales de otros equipos siguen pendientes de validación.
 - **Integraciones entrantes:** `MS-POS` consulta `GET /internal/v1/becas/activas`. Los eventos `OfertaBecaEmitida`, `OfertaBecaRechazada`, `OfertaBecaExpirada`, `OfertaBecaAnulada`, `BecaActivada` y los de compromiso se destinan a `MS-AUD`/`MS-PLT` para auditoría y comunicaciones; las mutaciones de `MS-POS` y `MS-PRG` se hacen por REST.
 - **Eventos consumidos de catálogos:** ninguno. `MS-BEC` no replica por mensajería programa, arancel ni convenio.
