@@ -8,7 +8,7 @@ public sealed class UsuarioNoEncontradoException : DomainException
     public const string CodigoError = "USUARIO_NO_ENCONTRADO";
 
     public UsuarioNoEncontradoException(Guid usuarioId)
-        : base(CodigoError, 404, $"No se encontró el usuario interno con identificador '{usuarioId}'.")
+        : base(CodigoError, 404, "No se encontró el usuario interno solicitado.")
     {
         UsuarioId = usuarioId;
     }

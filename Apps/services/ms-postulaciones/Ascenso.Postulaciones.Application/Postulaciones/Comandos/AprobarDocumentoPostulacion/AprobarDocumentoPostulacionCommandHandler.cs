@@ -64,8 +64,8 @@ public sealed class AprobarDocumentoPostulacionCommandHandler
             ?? throw new PostulacionNoEncontradaException();
 
         if (!command.EsAccesoGlobal
-            && command.ProgramasAutorizados is { Count: > 0 }
-            && !command.ProgramasAutorizados.Contains(postulacion.ProgramaBecaId))
+            && (command.ProgramasAutorizados is not { Count: > 0 }
+                || !command.ProgramasAutorizados.Contains(postulacion.ProgramaBecaId)))
         {
             throw new ProgramaNoAutorizadoAnulacionException();
         }

@@ -3,6 +3,7 @@ using Ascenso.Programas.Domain.Convocatorias.Agregados;
 using Ascenso.Programas.Domain.Convocatorias.Entidades;
 using Ascenso.Programas.Domain.Convocatorias.Eventos;
 using Ascenso.Programas.Domain.Convocatorias.ObjetosValor;
+using Ascenso.Programas.Domain.Convocatorias.Politicas;
 using Ascenso.Programas.Domain.Enums;
 using Ascenso.Programas.Domain.Excepciones;
 using FluentAssertions;
@@ -277,6 +278,47 @@ public sealed class ConvocatoriaTests
         accion.Should().Throw<ArgumentException>();
         convocatoria.Nombre.Should().Be(nombreOriginal);
         convocatoria.Version.Should().Be(versionOriginal);
+    }
+
+    [Fact]
+    public void Debe_PermitirMismoDiaCaracas_EntreCierreEInicioEvaluacion()
+    {
+        var cierreFinDelDia = new DateTimeOffset(2026, 12, 21, 3, 59, 59, TimeSpan.Zero); // 20 dic 23:59:59 UTC-4
+        var inicioEvaluacionMismoDia = new DateTimeOffset(2026, 12, 20, 4, 0, 0, TimeSpan.Zero); // 20 dic 00:00:00 UTC-4
+
+        var convocatoria = CrearConvocatoria(
+            fechaCierre: cierreFinDelDia,
+            fechaLimiteSubsanacion: cierreFinDelDia,
+            fechaInicioEvaluacion: inicioEvaluacionMismoDia,
+            requiereRevisionPrevia: true);
+
+        convocatoria.FechaInicioEvaluacion.Should().Be(inicioEvaluacionMismoDia);
+    }
+
+    [Fact]
+    public void Debe_ValidarMatrizCompletaDeMaquinaEstadosYCerrarManualYCancelar()
+    {
+        MaquinaEstadosConvocatoria.PuedeTransicionar(EstadoConvocatoria.Borrador, EstadoConvocatoria.Publicada).Should().BeTrue();
+        MaquinaEstadosConvocatoria.PuedeTransicionar(EstadoConvocatoria.Borrador, EstadoConvocatoria.Cancelada).Should().BeTrue();
+        MaquinaEstadosConvocatoria.PuedeTransicionar(EstadoConvocatoria.Borrador, EstadoConvocatoria.Cerrada).Should().BeFalse();
+        MaquinaEstadosConvocatoria.PuedeTransicionar(EstadoConvocatoria.Publicada, EstadoConvocatoria.Cerrada).Should().BeTrue();
+        MaquinaEstadosConvocatoria.PuedeTransicionar(EstadoConvocatoria.Publicada, EstadoConvocatoria.Cancelada).Should().BeTrue();
+        MaquinaEstadosConvocatoria.PuedeTransicionar(EstadoConvocatoria.Publicada, EstadoConvocatoria.Borrador).Should().BeFalse();
+        MaquinaEstadosConvocatoria.PuedeTransicionar(EstadoConvocatoria.Cerrada, EstadoConvocatoria.Publicada).Should().BeFalse();
+        MaquinaEstadosConvocatoria.PuedeTransicionar(EstadoConvocatoria.Cancelada, EstadoConvocatoria.Publicada).Should().BeFalse();
+
+        var c1 = CrearConvocatoria();
+        AgregarDocumento(c1);
+        c1.Publicar(_fechaCreacion, _usuarioId);
+        c1.CerrarManual(_fechaCreacion.AddMinutes(5), _usuarioId);
+        c1.Estado.Should().Be(EstadoConvocatoria.Cerrada);
+        c1.EventosDominio.OfType<ConvocatoriaCerradaDominioEvent>().Should().ContainSingle();
+
+        var c2 = CrearConvocatoria();
+        c2.Cancelar(_fechaCreacion.AddMinutes(1), _usuarioId, "Ajuste presupuestario");
+        c2.Estado.Should().Be(EstadoConvocatoria.Cancelada);
+        c2.EventosDominio.OfType<ConvocatoriaCanceladaDominioEvent>().Should().ContainSingle()
+            .Which.Motivo.Should().Be("Ajuste presupuestario");
     }
 
     private static Convocatoria CrearConvocatoria(

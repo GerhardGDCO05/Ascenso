@@ -228,10 +228,11 @@ public sealed class PeriodosAcademicosController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Eliminar(
         Guid periodoAcademicoId,
+        [FromQuery] int? versionEsperada = null,
         CancellationToken ct = default)
     {
         await _eliminarHandler.EjecutarAsync(
-            new EliminarPeriodoAcademicoCommand(periodoAcademicoId),
+            new EliminarPeriodoAcademicoCommand(periodoAcademicoId, versionEsperada),
             ct);
 
         return NoContent();

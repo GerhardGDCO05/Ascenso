@@ -281,6 +281,7 @@ public sealed class GestionUsuariosInternosApplicationTests
             ctx.UnitOfWork,
             ctx.UsuarioActual,
             ctx.AuditoriaSpy,
+            ctx.EventosSpy,
             ctx.FalloAuditoriaSpy,
             new ActivarUsuarioInternoCommandValidator(),
             ctx.Reloj);
@@ -304,7 +305,69 @@ public sealed class GestionUsuariosInternosApplicationTests
         activado.Estado.Should().Be("ACTIVO");
         activado.Version.Should().Be(4);
         ctx.KeycloakSpy.Activaciones.Should().ContainSingle(email => email == "evaluador@ascenso.org");
+        ctx.EventosSpy.UsuariosActivados.Should().ContainSingle(e =>
+            e.UsuarioId == usuario.Id && e.EstadoAnterior == EstadoUsuario.Inactivo);
         ctx.AuditoriaSpy.Eventos.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task DesactivarUsuarioInterno_CuandoKeycloakSubjectIdCoincideConActor_LanzaAutoDesactivacion()
+    {
+        // Arrange
+        var ctx = CrearContextoPruebas();
+        var usuario = SembrarUsuario(
+            ctx,
+            Guid.Parse("01950000-0000-7000-8000-000000009651"),
+            "mismo-actor@ascenso.org",
+            CatalogoRbacSistema.RolMiembroComite,
+            EstadoUsuario.Activo,
+            [_programaA]);
+        usuario.VincularKeycloakSubject(ctx.UsuarioActual.UsuarioId.ToString().ToUpperInvariant());
+
+        var desactivarHandler = CrearDesactivarHandler(ctx);
+
+        // Act
+        var accion = () => desactivarHandler.EjecutarAsync(
+            new DesactivarUsuarioInternoCommand(usuario.Id, "Auto bloqueo por sub"));
+
+        // Assert
+        await accion.Should().ThrowAsync<AutoDesactivacionNoPermitidaException>();
+        ctx.KeycloakSpy.Desactivaciones.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task RegistrarUsuarioInterno_CuandoPersistenciaFallaTrasKeycloak_EjecutaCompensacion()
+    {
+        // Arrange
+        var ctx = CrearContextoPruebas();
+        ctx.UnitOfWork.ExcepcionAlGuardar = new InvalidOperationException("Fallo simulado de commit");
+        var handler = new RegistrarUsuarioInternoCommandHandler(
+            ctx.UsuarioRepo,
+            ctx.RolRepo,
+            ctx.PermisoRepo,
+            ctx.ValidadorProgramasSpy,
+            ctx.KeycloakSpy,
+            ctx.UnitOfWork,
+            ctx.UsuarioActual,
+            ctx.AuditoriaSpy,
+            ctx.EventosSpy,
+            ctx.FalloAuditoriaSpy,
+            new RegistrarUsuarioInternoCommandValidator(),
+            ctx.Reloj);
+
+        // Act
+        var accion = () => handler.EjecutarAsync(new RegistrarUsuarioInternoCommand(
+            "Ana",
+            "Pérez",
+            "ana.compensacion@ascenso.org",
+            TipoUsuario.Interno,
+            Solicitar2FA: true,
+            Asignaciones: [new AsignacionRolSolicitudDto(CatalogoRbacSistema.RolMiembroComite, [_programaA])]));
+
+        // Assert
+        await accion.Should().ThrowAsync<InvalidOperationException>();
+        ctx.KeycloakSpy.Creaciones.Should().ContainSingle();
+        ctx.KeycloakSpy.Desactivaciones.Should().ContainSingle(e => e == "ana.compensacion@ascenso.org");
     }
 
     [Fact]
@@ -565,6 +628,9 @@ public sealed class GestionUsuariosInternosApplicationTests
             CancellationToken ct = default)
             => Task.FromResult(roles.Any(r => r.NombreNormalizado == nombreNormalizado));
 
+        public Task<bool> TieneUsuariosAsignadosAsync(Guid rolId, CancellationToken ct = default)
+            => Task.FromResult(false);
+
         public Task AgregarAsync(Rol rol, CancellationToken ct = default) => Task.CompletedTask;
 
         public void Eliminar(Rol rol)
@@ -642,7 +708,17 @@ public sealed class GestionUsuariosInternosApplicationTests
 
     private sealed class FakeUnitOfWork(FakeUsuarioRepository usuarioRepo) : IUnitOfWork
     {
-        public Task<int> GuardarCambiosAsync(CancellationToken cancellationToken = default) => Task.FromResult(1);
+        public Exception? ExcepcionAlGuardar { get; set; }
+
+        public Task<int> GuardarCambiosAsync(CancellationToken cancellationToken = default)
+        {
+            if (ExcepcionAlGuardar is not null)
+            {
+                throw ExcepcionAlGuardar;
+            }
+
+            return Task.FromResult(1);
+        }
 
         public async Task EjecutarEnTransaccionAsync(
             Func<CancellationToken, Task> operacion,
@@ -749,6 +825,8 @@ public sealed class GestionUsuariosInternosApplicationTests
 
         public List<UsuarioInternoDesactivadoEvento> UsuariosDesactivados { get; } = [];
 
+        public List<UsuarioInternoActivadoEvento> UsuariosActivados { get; } = [];
+
         public Task PublicarRolPermisosActualizadoAsync(RolPermisosActualizadoEvento evento, CancellationToken ct = default)
             => Task.CompletedTask;
 
@@ -771,6 +849,14 @@ public sealed class GestionUsuariosInternosApplicationTests
             CancellationToken ct = default)
         {
             UsuariosDesactivados.Add(evento);
+            return Task.CompletedTask;
+        }
+
+        public Task PublicarUsuarioInternoActivadoAsync(
+            UsuarioInternoActivadoEvento evento,
+            CancellationToken ct = default)
+        {
+            UsuariosActivados.Add(evento);
             return Task.CompletedTask;
         }
 

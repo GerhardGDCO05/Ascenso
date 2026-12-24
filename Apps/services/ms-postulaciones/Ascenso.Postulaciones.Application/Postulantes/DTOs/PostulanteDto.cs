@@ -24,4 +24,5 @@ public sealed record class PostulanteDto(
     string EstadoPerfil,
     bool AceptaTratamientoDatos,
     DateTimeOffset FechaRegistro,
-    DateOnly? FechaNacimiento = null);
+    DateOnly? FechaNacimiento = null,
+    int Version = 1);

@@ -64,6 +64,7 @@ public sealed class CatalogoConvocatoriaReader : ICatalogoConvocatoriaReader
         var universidadesVigentes = universidades
             .Where(universidad => universidad.Estado == EstadoUniversidad.Activa
                 && universidad.Convenios.Any(convenio => convenio.Estado == EstadoConvenio.Vigente
+                    && convenio.FechaInicio <= fechaReferencia
                     && convenio.FechaFin >= fechaReferencia))
             .ToList();
 
@@ -79,6 +80,12 @@ public sealed class CatalogoConvocatoriaReader : ICatalogoConvocatoriaReader
             .Distinct()
             .ToArray();
 
+        var cuposComprometidosEnConvocatorias = await _contexto.Convocatorias
+            .AsNoTracking()
+            .Where(convocatoria => convocatoria.ProgramaBecaId == programaBecaId
+                && convocatoria.Estado == EstadoConvocatoria.Publicada)
+            .SumAsync(convocatoria => (int?)convocatoria.CuposAsignados, cancellationToken) ?? 0;
+
         return new ProgramaParaConvocatoria(
             programa.Id,
             programa.Codigo,
@@ -87,6 +94,10 @@ public sealed class CatalogoConvocatoriaReader : ICatalogoConvocatoriaReader
             programa.CuposDisponibles,
             programa.PresupuestoTotalAsignado,
             universidadesConConvenioVigente,
-            carrerasConConvenioVigente);
+            carrerasConConvenioVigente,
+            programa.PresupuestoDisponible,
+            cuposComprometidosEnConvocatorias,
+            programa.VigenciaDesde,
+            programa.VigenciaHasta);
     }
 }

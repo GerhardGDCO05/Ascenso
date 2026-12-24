@@ -42,19 +42,21 @@ public sealed class ObtenerArchivoDocumentoPostulacionQueryHandler
             cancellationToken)
             ?? throw new PostulacionNoEncontradaException();
 
-        if (query.PermitirAccesoAdministrativo)
+        var postulantePropio = await _postulanteRepository.ObtenerPorUsuarioIdAsync(
+            usuarioId,
+            cancellationToken);
+        var esTitular = postulantePropio is not null && postulacion.PostulanteId == postulantePropio.Id;
+
+        if (!esTitular)
         {
-            if (!query.EsAccesoGlobal
-                && query.ProgramasAutorizados is { Count: > 0 }
-                && !query.ProgramasAutorizados.Contains(postulacion.ProgramaBecaId))
+            if (!query.PermitirAccesoAdministrativo)
             {
                 throw new PostulacionNoEncontradaException();
             }
-        }
-        else
-        {
-            var postulante = await _postulanteRepository.ObtenerPorUsuarioIdAsync(usuarioId, cancellationToken);
-            if (postulante is null || postulacion.PostulanteId != postulante.Id)
+
+            if (!query.EsAccesoGlobal
+                && (query.ProgramasAutorizados is not { Count: > 0 }
+                    || !query.ProgramasAutorizados.Contains(postulacion.ProgramaBecaId)))
             {
                 throw new PostulacionNoEncontradaException();
             }

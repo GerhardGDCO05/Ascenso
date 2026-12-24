@@ -40,6 +40,16 @@ public sealed class ListarPostulacionesEquipoQueryHandler
             ? null
             : CodigoEnum.DesdeCodigo<EstadoPostulacion>(query.Estado);
 
+        if (!query.EsAccesoGlobal && query.ProgramasAutorizados is not { Count: > 0 })
+        {
+            return new ListaPaginadaPostulacionesDto(
+                [],
+                0,
+                query.Pagina,
+                query.TamanioPagina,
+                0);
+        }
+
         var programasFiltro = query.EsAccesoGlobal
             ? null
             : query.ProgramasAutorizados;

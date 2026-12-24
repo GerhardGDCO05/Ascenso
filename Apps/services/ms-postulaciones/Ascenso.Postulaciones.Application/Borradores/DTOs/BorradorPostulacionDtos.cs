@@ -10,7 +10,8 @@ public sealed record BorradorPostulacionResumenDto(
     Guid PeriodoAcademicoId,
     string Estado,
     DateTimeOffset FechaCreacion,
-    DateTimeOffset FechaUltimaModificacion);
+    DateTimeOffset FechaUltimaModificacion,
+    int Version = 1);
 
 public sealed record DocumentoSoporteBorradorDto(
     Guid Id,
@@ -37,7 +38,8 @@ public sealed record BorradorPostulacionDto(
     IReadOnlyList<DocumentoRequeridoConvocatoriaDto> DocumentosRequeridos,
     IReadOnlyList<DocumentoSoporteBorradorDto> DocumentosCargados,
     int ObligatoriosCargados,
-    int TotalObligatorios);
+    int TotalObligatorios,
+    int Version = 1);
 
 public sealed record ResultadoInicioBorradorDto(
     BorradorPostulacionDto Borrador,

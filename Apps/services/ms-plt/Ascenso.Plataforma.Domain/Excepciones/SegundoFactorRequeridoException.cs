@@ -13,7 +13,7 @@ public sealed class SegundoFactorRequeridoException : DomainException
             CodigoError,
             401,
             string.IsNullOrWhiteSpace(mensaje)
-                ? "Se requiere autenticación con segundo factor (2FA) activo en Keycloak para ejecutar esta operación."
+                ? "Se requiere autenticación con verificación en dos pasos (2FA) activa para ejecutar esta operación."
                 : mensaje)
     {
     }

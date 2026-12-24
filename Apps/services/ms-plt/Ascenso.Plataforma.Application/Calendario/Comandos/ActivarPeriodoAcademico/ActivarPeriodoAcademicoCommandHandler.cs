@@ -76,8 +76,7 @@ public sealed class ActivarPeriodoAcademicoCommandHandler
         await _unitOfWork.EjecutarEnTransaccionAsync(async token =>
         {
             var objetivo = await _periodoRepository.ObtenerPorIdAsync(command.PeriodoAcademicoId, token)
-                ?? throw new PeriodoAcademicoNoEncontradoException(
-                    $"El periodo académico '{command.PeriodoAcademicoId}' no existe.");
+                ?? throw new PeriodoAcademicoNoEncontradoException();
 
             var todos = await _periodoRepository.ListarAsync(estado: null, token);
 

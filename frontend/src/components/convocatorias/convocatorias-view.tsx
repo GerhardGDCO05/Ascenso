@@ -14,6 +14,7 @@ import { AdmisionSubnav } from "@/components/admision/admision-subnav";
 import { PermissionGate } from "@/components/auth/permission-gate";
 import { ConvocatoriaModal } from "@/components/convocatorias/convocatoria-modal";
 import { DocumentosConvocatoriaDrawer } from "@/components/convocatorias/documentos-convocatoria-drawer";
+import { formatearFechaCortaCaracas } from "@/components/convocatorias/fechas-caracas";
 import { PublicarConvocatoriaModal } from "@/components/convocatorias/publicar-convocatoria-modal";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -48,24 +49,6 @@ const OPCIONES_ESTADO: readonly { valor: FiltroEstadoConvocatoria; etiqueta: str
   { valor: "CANCELADA", etiqueta: "Cancelada" },
 ];
 
-function formatearFechaCorta(iso: string): string {
-  const soloFecha = iso.slice(0, 10);
-  const [anioStr = "", mesStr = "", diaStr = ""] = soloFecha.split("-");
-  const anio = Number.parseInt(anioStr, 10);
-  const mes = Number.parseInt(mesStr, 10);
-  const dia = Number.parseInt(diaStr, 10);
-  if (!Number.isFinite(anio) || !Number.isFinite(mes) || !Number.isFinite(dia)) {
-    return soloFecha;
-  }
-  const fecha = new Date(Date.UTC(anio, mes - 1, dia));
-  return new Intl.DateTimeFormat("es-ES", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(fecha);
-}
-
 function renderBadgeEstado(estado: string) {
   switch (estado.toUpperCase()) {
     case "BORRADOR":
@@ -73,7 +56,7 @@ function renderBadgeEstado(estado: string) {
     case "PUBLICADA":
       return <Badge variant="success">Publicada</Badge>;
     case "CERRADA":
-      return <Badge variant="info">Cerrada</Badge>;
+      return <Badge variant="neutral">Cerrada</Badge>;
     case "CANCELADA":
       return <Badge variant="danger">Cancelada</Badge>;
     default:
@@ -100,6 +83,7 @@ function ConvocatoriasContenido() {
   const [periodos, setPeriodos] = useState<PeriodoAcademicoDto[]>([]);
   const [universidades, setUniversidades] = useState<UniversidadResumenDto[]>([]);
   const [cargandoCatalogos, setCargandoCatalogos] = useState(false);
+  const [errorCatalogos, setErrorCatalogos] = useState<string | null>(null);
 
   const [busqueda, setBusqueda] = useState("");
   const [busquedaDebounced, setBusquedaDebounced] = useState("");
@@ -130,6 +114,7 @@ function ConvocatoriasContenido() {
 
   const cargarCatalogos = useCallback(async () => {
     setCargandoCatalogos(true);
+    setErrorCatalogos(null);
     try {
       const [resProgramas, resPeriodos, resUniversidades] = await Promise.allSettled([
         consultarProgramas({ pagina: 1, tamanoPagina: 100 }),
@@ -137,14 +122,27 @@ function ConvocatoriasContenido() {
         consultarUniversidades({ pagina: 1, tamanoPagina: 100 }),
       ]);
 
+      const fallidos: string[] = [];
       if (resProgramas.status === "fulfilled") {
         setProgramas(resProgramas.value.items);
+      } else {
+        fallidos.push("programas de beca");
       }
       if (resPeriodos.status === "fulfilled") {
         setPeriodos(resPeriodos.value);
+      } else {
+        fallidos.push("periodos académicos");
       }
       if (resUniversidades.status === "fulfilled") {
         setUniversidades(resUniversidades.value.items);
+      } else {
+        fallidos.push("universidades aliadas");
+      }
+
+      if (fallidos.length > 0) {
+        setErrorCatalogos(
+          `No se pudieron cargar los siguientes catálogos: ${fallidos.join(", ")}. Algunos nombres o selectores pueden mostrarse incompletos.`,
+        );
       }
     } finally {
       setCargandoCatalogos(false);
@@ -320,6 +318,22 @@ function ConvocatoriasContenido() {
         ocultarMetadatosTecnicos
         onDismiss={() => setErrorCarga(null)}
       />
+
+      {errorCatalogos && (
+        <div
+          role="alert"
+          className="flex flex-col gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-xs text-[#92400E] sm:flex-row sm:items-center sm:justify-between"
+        >
+          <span>{errorCatalogos}</span>
+          <button
+            type="button"
+            onClick={() => void cargarCatalogos()}
+            className="shrink-0 font-semibold text-[#B45309] underline-offset-2 hover:underline"
+          >
+            Reintentar catálogos
+          </button>
+        </div>
+      )}
 
       {/* Barra de filtros compacta */}
       <div className="space-y-4 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
@@ -514,8 +528,8 @@ function ConvocatoriasContenido() {
                           {obtenerEtiquetaPeriodo(conv.periodoAcademicoId)}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5 text-sm text-[#0F172A] tabular-nums">
-                          {formatearFechaCorta(conv.fechaApertura)} —{" "}
-                          {formatearFechaCorta(conv.fechaCierre)}
+                          {formatearFechaCortaCaracas(conv.fechaApertura)} —{" "}
+                          {formatearFechaCortaCaracas(conv.fechaCierre)}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5 text-right text-sm font-medium text-[#0F172A] tabular-nums">
                           {conv.cuposAsignados}
@@ -534,13 +548,21 @@ function ConvocatoriasContenido() {
                                 >
                                   Documentos
                                 </button>
-                                {puedeEditar && (
+                                {puedeEditar ? (
                                   <button
                                     type="button"
                                     onClick={() => abrirEditar(conv)}
                                     className="whitespace-nowrap rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F1F5F9]"
                                   >
                                     Editar
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => abrirDetalle(conv)}
+                                    className="whitespace-nowrap rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F1F5F9]"
+                                  >
+                                    Ver detalle
                                   </button>
                                 )}
                                 {puedePublicar && (
@@ -596,6 +618,7 @@ function ConvocatoriasContenido() {
         open={modalConvocatoriaAbierto}
         convocatoriaId={convocatoriaModalId}
         soloLectura={modalSoloLectura}
+        usuarioId={session?.user?.id ?? session?.user?.email ?? undefined}
         codigosExistentes={paginaData.items.map((item) => item.codigo)}
         programasDisponibles={programas}
         periodosDisponibles={periodos}
@@ -614,6 +637,7 @@ function ConvocatoriasContenido() {
         convocatoria={convocatoriaDrawerDocs}
         puedeEditar={puedeEditar}
         onClose={() => setConvocatoriaDrawerDocs(null)}
+        onCambioDocumentos={() => void cargarConvocatorias()}
       />
 
       {/* Modal Confirmar Publicación */}

@@ -35,8 +35,9 @@ import type {
   ResumenPrevioEnvioBorradorDto,
 } from "@/lib/api/ms-pos/postulante.types";
 import { consultarProgramas } from "@/lib/api/ms-prg/programas.service";
-import { humanizarErrorServidor } from "@/lib/api/problem-details";
+import { ApiProblemError, humanizarErrorServidor } from "@/lib/api/problem-details";
 import {
+  ETIQUETAS_ESTADO_BORRADOR,
   ETIQUETAS_ESTADO_PERFIL,
   formatearFechaCorta,
   formatearTamanoArchivo,
@@ -169,6 +170,9 @@ export function BorradorPostulacionView({ borradorId }: BorradorPostulacionViewP
       setMensajeExito(`Se cargó correctamente "${requisito.nombre}".`);
     } catch (error) {
       setErrorVista(error);
+      if (error instanceof ApiProblemError && error.status === 409) {
+        await refrescarBorradorYResumen();
+      }
     } finally {
       setSubiendoDocId(null);
     }
@@ -184,6 +188,9 @@ export function BorradorPostulacionView({ borradorId }: BorradorPostulacionViewP
       setMensajeExito(`Se eliminó el archivo de "${requisito.nombre}".`);
     } catch (error) {
       setErrorVista(error);
+      if (error instanceof ApiProblemError && error.status === 409) {
+        await refrescarBorradorYResumen();
+      }
     } finally {
       setEliminandoDocId(null);
     }
@@ -212,6 +219,9 @@ export function BorradorPostulacionView({ borradorId }: BorradorPostulacionViewP
     } catch (error) {
       setModalEnvioAbierto(false);
       setErrorVista(error);
+      if (error instanceof ApiProblemError && error.status === 409) {
+        await refrescarBorradorYResumen();
+      }
     } finally {
       setEnviando(false);
     }
@@ -221,12 +231,15 @@ export function BorradorPostulacionView({ borradorId }: BorradorPostulacionViewP
     setErrorVista(null);
     setDescartando(true);
     try {
-      await descartarBorrador(borradorId);
+      await descartarBorrador(borradorId, borrador?.version);
       setModalDescarteAbierto(false);
       router.push("/mis-postulaciones");
     } catch (error) {
       setModalDescarteAbierto(false);
       setErrorVista(error);
+      if (error instanceof ApiProblemError && error.status === 409) {
+        await refrescarBorradorYResumen();
+      }
     } finally {
       setDescartando(false);
     }
@@ -273,7 +286,17 @@ export function BorradorPostulacionView({ borradorId }: BorradorPostulacionViewP
     totalObligatorios > 0
       ? Math.min(100, Math.round((obligatoriosCargados / totalObligatorios) * 100))
       : 100;
-  const puedeEnviar = resumen?.puedeEnviar ?? obligatoriosCargados >= totalObligatorios;
+  const convocatoriaCerrada = Boolean(
+    resumen?.fechaCierreConvocatoria &&
+      new Date(resumen.fechaCierreConvocatoria).getTime() <= Date.now(),
+  );
+  const esEditable = borrador.estado === "EN_PROGRESO" && !convocatoriaCerrada;
+  const metaEstadoBorrador = ETIQUETAS_ESTADO_BORRADOR[borrador.estado] ?? {
+    label: borrador.estado,
+    variant: "neutral" as const,
+  };
+  const puedeEnviar =
+    esEditable && (resumen?.puedeEnviar ?? obligatoriosCargados >= totalObligatorios);
   const estadoPerfilMeta = resumen
     ? ETIQUETAS_ESTADO_PERFIL[resumen.postulante.estadoPerfil]
     : null;
@@ -302,19 +325,35 @@ export function BorradorPostulacionView({ borradorId }: BorradorPostulacionViewP
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 self-start">
-          <Badge variant="warning" className="px-3 py-1 text-xs">
-            Borrador en progreso
+          <Badge variant={metaEstadoBorrador.variant} className="px-3 py-1 text-xs">
+            {metaEstadoBorrador.label}
           </Badge>
-          <button
-            type="button"
-            onClick={() => setModalDescarteAbierto(true)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#FECACA] bg-white px-3 text-xs font-semibold text-[#B91C1C] transition-colors hover:bg-[#FEF2F2]"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            <span>Descartar borrador</span>
-          </button>
+          {esEditable && (
+            <button
+              type="button"
+              onClick={() => setModalDescarteAbierto(true)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#FECACA] bg-white px-3 text-xs font-semibold text-[#B91C1C] transition-colors hover:bg-[#FEF2F2]"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Descartar borrador</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {!esEditable && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-4 py-3 text-xs text-[#334155]">
+          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#64748B]" />
+          <p>
+            <strong className="font-semibold">Modo solo lectura:</strong>{" "}
+            {borrador.estado === "ENVIADO"
+              ? "Este borrador ya fue enviado formalmente y sus documentos quedaron congelados."
+              : borrador.estado === "DESCARTADO"
+                ? "Este borrador fue descartado y ya no admite modificaciones."
+                : "El plazo de recepción de la convocatoria ya cerró; no se pueden cargar ni enviar documentos."}
+          </p>
+        </div>
+      )}
 
       {mensajeExito && (
         <div className="flex items-center gap-2 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-4 py-3 text-sm text-[#166534]">
@@ -416,24 +455,28 @@ export function BorradorPostulacionView({ borradorId }: BorradorPostulacionViewP
                         <Eye className="h-3.5 w-3.5" />
                         <span>{previsualizando ? "Abriendo..." : "Previsualizar"}</span>
                       </button>
-                      <button
-                        type="button"
-                        disabled={subiendo}
-                        onClick={() => inputsArchivoRef.current[requisito.id]?.click()}
-                        className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-60"
-                      >
-                        <RefreshCw className={`h-3.5 w-3.5 ${subiendo ? "animate-spin" : ""}`} />
-                        <span>{subiendo ? "Subiendo..." : "Reemplazar"}</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={eliminando}
-                        onClick={() => void manejarEliminar(requisito)}
-                        className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-[#FECACA] bg-white px-2.5 text-xs font-semibold text-[#DC2626] hover:bg-[#FEF2F2] disabled:opacity-60"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        <span>{eliminando ? "Eliminando..." : "Eliminar"}</span>
-                      </button>
+                      {esEditable && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={subiendo}
+                            onClick={() => inputsArchivoRef.current[requisito.id]?.click()}
+                            className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-60"
+                          >
+                            <RefreshCw className={`h-3.5 w-3.5 ${subiendo ? "animate-spin" : ""}`} />
+                            <span>{subiendo ? "Subiendo..." : "Reemplazar"}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={eliminando}
+                            onClick={() => void manejarEliminar(requisito)}
+                            className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-[#FECACA] bg-white px-2.5 text-xs font-semibold text-[#DC2626] hover:bg-[#FEF2F2] disabled:opacity-60"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>{eliminando ? "Eliminando..." : "Eliminar"}</span>
+                          </button>
+                        </>
+                      )}
                     </div>
                   )}
                 </div>
@@ -446,7 +489,7 @@ export function BorradorPostulacionView({ borradorId }: BorradorPostulacionViewP
                       · {formatearTamanoArchivo(cargado.tamanioBytes)}
                     </span>
                   </div>
-                ) : (
+                ) : esEditable ? (
                   <div
                     role="button"
                     tabIndex={0}
@@ -488,6 +531,10 @@ export function BorradorPostulacionView({ borradorId }: BorradorPostulacionViewP
                       Documento legible en formato {formatosTexto} (máx. {requisito.tamanioMaximoMb}{" "}
                       MB)
                     </p>
+                  </div>
+                ) : (
+                  <div className="mt-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs text-[#64748B]">
+                    Sin archivo adjunto (el borrador está en modo solo lectura).
                   </div>
                 )}
 

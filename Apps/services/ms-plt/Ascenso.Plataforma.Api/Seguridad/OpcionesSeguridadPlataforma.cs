@@ -9,7 +9,7 @@ public sealed class OpcionesSeguridadPlataforma
 
     public bool Validar2Fa { get; set; } = true;
 
-    public bool ExigirAutenticacionContratosInternos { get; set; }
+    public bool ExigirAutenticacionContratosInternos { get; set; } = true;
 
     public static OpcionesSeguridadPlataforma Leer(IConfiguration configuration)
     {

@@ -65,6 +65,19 @@ public sealed class EnvioPostulacionTests
     }
 
     [Fact]
+    public async Task ObtenerResumenPrevioEnvio_ConConvocatoriaCerrada_RetornaPuedeEnviarFalse()
+    {
+        var escenario = CrearEscenario(
+            requisitosCargados: [_reqCedulaId, _reqNotasId],
+            ahoraUtc: _fechaCierreUtc.AddSeconds(1));
+
+        var resumen = await escenario.HandlerResumen.HandleAsync(
+            new ObtenerResumenPrevioEnvioQuery(escenario.Borrador.Id));
+
+        resumen.PuedeEnviar.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task ObtenerResumenPrevioEnvio_CuandoBorradorPerteneceAOtroPostulante_LanzaBorradorNoEncontradoException()
     {
         var escenario = CrearEscenario(requisitosCargados: [_reqCedulaId, _reqNotasId]);
@@ -434,6 +447,7 @@ public sealed class EnvioPostulacionTests
             postulanteRepo,
             borradorRepo,
             convocatoriasClient,
+            reloj,
             new ObtenerResumenPrevioEnvioQueryValidator());
 
         var handlerEnviar = new EnviarPostulacionCommandHandler(

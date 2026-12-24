@@ -11,7 +11,7 @@ public sealed class OpcionesSeguridadElegibilidad
 {
     public const string Seccion = "Seguridad";
 
-    public bool Validar2FaEnAnulacion { get; set; }
+    public bool Validar2FaEnAnulacion { get; set; } = true;
 
     public static OpcionesSeguridadElegibilidad Leer(IConfiguration configuration)
     {

@@ -3,6 +3,7 @@ using Ascenso.Plataforma.Domain.Excepciones;
 using Ascenso.Plataforma.Domain.Identidad.Entidades;
 using Ascenso.Plataforma.Domain.Identidad.Enums;
 using Ascenso.Plataforma.Domain.Identidad.Eventos;
+using Ascenso.Plataforma.Domain.Identidad.Servicios;
 using Ascenso.Plataforma.Domain.Rbac.Agregados;
 using Ascenso.Plataforma.Domain.Rbac.Servicios;
 
@@ -215,29 +216,50 @@ public sealed class Usuario : AggregateRoot
         return evento;
     }
 
-    public UsuarioInternoDesactivadoEvento Desactivar(Guid actorId, string? motivo, DateTimeOffset ahoraUtc)
+    public bool EsMismoActor(Guid actorId, string? actorSujetoIdentidad = null)
+    {
+        if (actorId != Guid.Empty && actorId == Id)
+        {
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(KeycloakSubjectId))
+        {
+            return false;
+        }
+
+        var sujetoGuardado = KeycloakSubjectId.Trim();
+        if (actorId != Guid.Empty
+            && string.Equals(sujetoGuardado, actorId.ToString(), StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return !string.IsNullOrWhiteSpace(actorSujetoIdentidad)
+            && string.Equals(sujetoGuardado, actorSujetoIdentidad.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    public UsuarioInternoDesactivadoEvento Desactivar(
+        Guid actorId,
+        string? motivo,
+        DateTimeOffset ahoraUtc,
+        string? actorSujetoIdentidad = null)
     {
         if (actorId == Guid.Empty)
         {
             throw new ArgumentException("El identificador del actor es obligatorio.", nameof(actorId));
         }
 
-        if (actorId == Id)
+        if (EsMismoActor(actorId, actorSujetoIdentidad))
         {
             throw new AutoDesactivacionNoPermitidaException();
         }
 
-        if (Estado == EstadoUsuario.Inactivo)
-        {
-            throw new TransicionEstadoUsuarioInvalidaException("La cuenta de usuario ya se encuentra inactiva.");
-        }
-
         var motivoLimpio = ValidarMotivo(motivo);
 
-        Estado = EstadoUsuario.Inactivo;
+        TransicionarEstado(EstadoUsuario.Inactivo, actorId, ahoraUtc);
         FechaDesactivacionUtc = ahoraUtc.ToUniversalTime();
         MotivoDesactivacion = motivoLimpio;
-        ActualizarAuditoria(actorId, ahoraUtc);
 
         var evento = new UsuarioInternoDesactivadoEvento(
             Id,
@@ -252,16 +274,41 @@ public sealed class Usuario : AggregateRoot
         return evento;
     }
 
-    public void Activar(Guid actorId, DateTimeOffset ahoraUtc)
+    public UsuarioInternoActivadoEvento Activar(Guid actorId, DateTimeOffset ahoraUtc)
     {
-        if (Estado == EstadoUsuario.Activo)
-        {
-            throw new TransicionEstadoUsuarioInvalidaException("La cuenta de usuario ya se encuentra activa.");
-        }
-
-        Estado = EstadoUsuario.Activo;
+        var estadoAnterior = Estado;
+        TransicionarEstado(EstadoUsuario.Activo, actorId, ahoraUtc);
         FechaDesactivacionUtc = null;
         MotivoDesactivacion = null;
+
+        var evento = new UsuarioInternoActivadoEvento(
+            Id,
+            KeycloakSubjectId,
+            EmailLogin,
+            estadoAnterior,
+            Version,
+            actorId,
+            ahoraUtc);
+
+        RegistrarEventoDominio(evento);
+        return evento;
+    }
+
+    private void TransicionarEstado(EstadoUsuario destino, Guid actorId, DateTimeOffset ahoraUtc)
+    {
+        if (actorId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador del actor es obligatorio.", nameof(actorId));
+        }
+
+        if (ahoraUtc == default)
+        {
+            throw new ArgumentException("La fecha de transición es obligatoria.", nameof(ahoraUtc));
+        }
+
+        MaquinaEstadosUsuario.ValidarTransicion(Estado, destino);
+
+        Estado = destino;
         ActualizarAuditoria(actorId, ahoraUtc);
     }
 

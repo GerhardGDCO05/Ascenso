@@ -57,6 +57,7 @@ public static class ConfiguracionSeguridad
                 });
         }
 
+        services.AddSingleton(OpcionesSeguridadConvocatorias.Leer(configuration));
         services.AddSingleton<IAuthorizationPolicyProvider, ProveedorPoliticasPermiso>();
         services.AddSingleton<IAuthorizationHandler, ManejadorRequisitoPermiso>();
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, ManejadorResultadoAutorizacionConvocatorias>();

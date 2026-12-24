@@ -57,8 +57,13 @@ public sealed class EliminarPeriodoAcademicoCommandHandler
         }
 
         var periodo = await _periodoRepository.ObtenerPorIdAsync(command.PeriodoAcademicoId, ct)
-            ?? throw new PeriodoAcademicoNoEncontradoException(
-                $"El periodo académico '{command.PeriodoAcademicoId}' no existe.");
+            ?? throw new PeriodoAcademicoNoEncontradoException();
+
+        if (command.VersionEsperada.HasValue && command.VersionEsperada.Value != periodo.Version)
+        {
+            throw new ExcepcionConflictoConcurrencia(
+                $"El periodo académico '{periodo.Codigo}' fue modificado por otro usuario (versión actual: {periodo.Version}, esperada: {command.VersionEsperada.Value}).");
+        }
 
         periodo.AsegurarEliminable();
 

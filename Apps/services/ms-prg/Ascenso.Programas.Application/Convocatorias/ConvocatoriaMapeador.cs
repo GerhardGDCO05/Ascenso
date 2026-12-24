@@ -22,7 +22,8 @@ internal static class ConvocatoriaMapeador
             convocatoria.FechaApertura,
             convocatoria.FechaCierre,
             convocatoria.CuposAsignados,
-            convocatoria.FechaPublicacion);
+            convocatoria.FechaPublicacion,
+            convocatoria.Version);
 
     public static ConvocatoriaDetalleDto ADetalleDto(Convocatoria convocatoria)
         => new(
@@ -43,7 +44,8 @@ internal static class ConvocatoriaMapeador
             convocatoria.DocumentosRequeridos.Select(ADto).ToArray(),
             convocatoria.FechaPublicacion,
             convocatoria.FechaCreacion,
-            convocatoria.FechaUltimaModificacion);
+            convocatoria.FechaUltimaModificacion,
+            convocatoria.Version);
 
     public static ConvocatoriaAbiertaDto AAbiertaDto(Convocatoria convocatoria)
         => new(

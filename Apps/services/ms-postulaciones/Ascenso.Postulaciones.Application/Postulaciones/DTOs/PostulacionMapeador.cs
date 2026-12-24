@@ -163,11 +163,17 @@ public static class PostulacionMapeador
     {
         ArgumentNullException.ThrowIfNull(historial);
 
+        var motivo = historial.Motivo.StartsWith(
+            "Otorgamiento confirmado por MS-BEC [Idempotency-Key: ",
+            StringComparison.Ordinal)
+            ? "Otorgamiento de beca confirmado."
+            : historial.Motivo;
+
         return new HistorialEstadoPostulacionDto(
             historial.Id,
             historial.EstadoAnterior.ACodigo(),
             historial.EstadoNuevo.ACodigo(),
-            historial.Motivo,
+            motivo,
             historial.UsuarioAutorId,
             historial.FechaCambio);
     }
@@ -278,7 +284,8 @@ public static class PostulacionMapeador
     public static ResumenPrevioEnvioBorradorDto AResumenPrevioEnvioDto(
         BorradorPostulacion borrador,
         Postulante postulante,
-        ConvocatoriaInformacion convocatoria)
+        ConvocatoriaInformacion convocatoria,
+        DateTimeOffset? ahoraUtc = null)
     {
         ArgumentNullException.ThrowIfNull(borrador);
         ArgumentNullException.ThrowIfNull(postulante);
@@ -290,7 +297,10 @@ public static class PostulacionMapeador
         var totalObligatorios = requisitos.Count(r => r.Obligatorio);
         var obligatoriosCargados = requisitos.Count(r => r.Obligatorio && idsCargados.Contains(r.Id));
 
+        var convocatoriaAbierta = !ahoraUtc.HasValue || convocatoria.EstaAbiertaEn(ahoraUtc.Value);
+
         var puedeEnviar = borrador.EstaEnProgreso()
+            && convocatoriaAbierta
             && postulante.EstadoPerfil == EstadoPerfil.Completo
             && faltantes.Count == 0;
 

@@ -3,4 +3,7 @@ namespace Ascenso.Programas.Application.Convocatorias.Comandos.EliminarDocumento
 public sealed record EliminarDocumentoRequeridoCommand(
     Guid ConvocatoriaId,
     Guid DocumentoId,
-    Guid UsuarioModificacionId);
+    Guid UsuarioModificacionId,
+    int? VersionEsperada = null,
+    bool EsAccesoGlobal = true,
+    IReadOnlyCollection<Guid>? ProgramasAutorizados = null);

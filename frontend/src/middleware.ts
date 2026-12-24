@@ -58,6 +58,37 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/convocatorias-abiertas", request.url));
   }
 
+  const permisos = Array.isArray(token.permissions)
+    ? token.permissions.filter((p): p is string => typeof p === "string")
+    : [];
+
+  if (
+    permisos.length > 0 &&
+    (pathname === "/administracion" || pathname.startsWith("/administracion/"))
+  ) {
+    const tieneCalendario =
+      permisos.includes("calendario:gestionar") ||
+      permisos.includes("calendario:activar_periodo");
+    const tieneRoles = permisos.includes("roles:gestionar");
+    const tieneUsuarios = permisos.includes("usuarios:asignar_roles");
+
+    const primeraAutorizada = tieneCalendario
+      ? "/administracion/calendario"
+      : tieneRoles
+        ? "/administracion/roles"
+        : tieneUsuarios
+          ? "/administracion/usuarios"
+          : null;
+
+    if (
+      (pathname.startsWith("/administracion/calendario") && !tieneCalendario) ||
+      (pathname.startsWith("/administracion/roles") && !tieneRoles) ||
+      (pathname.startsWith("/administracion/usuarios") && !tieneUsuarios)
+    ) {
+      return NextResponse.redirect(new URL(primeraAutorizada ?? "/", request.url));
+    }
+  }
+
   return NextResponse.next();
 }
 

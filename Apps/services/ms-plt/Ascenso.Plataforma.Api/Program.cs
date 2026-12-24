@@ -109,6 +109,12 @@ builder.Services.AddAuthorization(options =>
         policy => policy.RequerirPermiso(PoliticasPermisosPlataforma.PermisoRolesGestionar));
 
     options.AddPolicy(
+        PoliticasPermisosPlataforma.LecturaRoles,
+        policy => policy.RequerirAlgunoDePermisos(
+            PoliticasPermisosPlataforma.PermisoRolesGestionar,
+            PoliticasPermisosPlataforma.PermisoUsuariosAsignarRoles));
+
+    options.AddPolicy(
         PoliticasPermisosPlataforma.AsignacionRoles,
         policy => policy.RequerirPermiso(PoliticasPermisosPlataforma.PermisoUsuariosAsignarRoles));
 

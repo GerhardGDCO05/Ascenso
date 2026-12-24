@@ -15,4 +15,6 @@ public sealed record CrearConvocatoriaBorradorCommand(
     bool RequiereRevisionDocumentalPrevia,
     int CuposAsignados,
     CriteriosElegibilidadCicloDto CriteriosElegibilidad,
-    Guid UsuarioCreacionId);
+    Guid UsuarioCreacionId,
+    bool EsAccesoGlobal = true,
+    IReadOnlyCollection<Guid>? ProgramasAutorizados = null);

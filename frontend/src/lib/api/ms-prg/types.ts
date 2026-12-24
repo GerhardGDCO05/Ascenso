@@ -343,6 +343,7 @@ export interface ProgramaBecaDetalleDto {
   asignacionesFondo: AsignacionFondoProgramaDto[];
   fechaCreacion: string;
   fechaUltimaModificacion: string;
+  version?: number;
 }
 
 export interface BalancePresupuestarioProgramaResponse {
@@ -483,6 +484,7 @@ export interface ConvocatoriaResumenDto {
   fechaCierre: string;
   cuposAsignados: number;
   fechaPublicacion: string | null;
+  version?: number;
 }
 
 export interface ConvocatoriaDetalleDto {
@@ -504,6 +506,7 @@ export interface ConvocatoriaDetalleDto {
   fechaPublicacion: string | null;
   fechaCreacion: string;
   fechaUltimaModificacion: string;
+  version?: number;
 }
 
 export interface ConsultarConvocatoriasParams {
@@ -542,10 +545,12 @@ export interface EditarConvocatoriaRequest {
   cuposAsignados: number;
   criteriosElegibilidad: CriteriosElegibilidadCicloDto;
   usuarioModificacionId?: string | null;
+  versionEsperada?: number | null;
 }
 
 export interface PublicarConvocatoriaRequest {
   usuarioModificacionId?: string | null;
+  versionEsperada?: number | null;
 }
 
 export interface GuardarDocumentoRequeridoRequest {
@@ -556,4 +561,5 @@ export interface GuardarDocumentoRequeridoRequest {
   tiposMimePermitidos: string[];
   tamanioMaximoMb: number;
   usuarioModificacionId?: string | null;
+  versionEsperada?: number | null;
 }

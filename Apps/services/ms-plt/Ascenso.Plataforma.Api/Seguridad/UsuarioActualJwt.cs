@@ -38,6 +38,23 @@ public sealed class UsuarioActualJwt : IUsuarioActual
         }
     }
 
+    public string? SujetoIdentidad
+    {
+        get
+        {
+            var usuario = ObtenerPrincipal();
+            if (usuario?.Identity?.IsAuthenticated != true)
+            {
+                return null;
+            }
+
+            var sub = usuario.FindFirst("sub")?.Value
+                ?? usuario.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+            return string.IsNullOrWhiteSpace(sub) ? null : sub.Trim();
+        }
+    }
+
     public IReadOnlyCollection<string> Roles
     {
         get

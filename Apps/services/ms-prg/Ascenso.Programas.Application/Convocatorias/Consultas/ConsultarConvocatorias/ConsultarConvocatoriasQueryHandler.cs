@@ -1,3 +1,4 @@
+using Ascenso.Programas.Application.Convocatorias.Servicios;
 using Ascenso.Programas.Application.Donantes.DTOs;
 using Ascenso.Programas.Domain.Enums;
 using Ascenso.Programas.Domain.Interfaces;
@@ -29,6 +30,26 @@ public sealed class ConsultarConvocatoriasQueryHandler
             throw new ArgumentOutOfRangeException(nameof(query), "El tamaño de página debe estar entre 1 y 100.");
         }
 
+        if (!query.EsAccesoGlobal)
+        {
+            if (query.ProgramasAutorizados is not { Count: > 0 })
+            {
+                return new PaginadoResponse<DTOs.ConvocatoriaResumenDto>(
+                    [],
+                    query.Pagina,
+                    query.TamanoPagina,
+                    0);
+            }
+
+            if (query.ProgramaBecaId.HasValue && query.ProgramaBecaId.Value != Guid.Empty)
+            {
+                VerificadorAlcancePrograma.AsegurarAcceso(
+                    query.ProgramaBecaId.Value,
+                    query.EsAccesoGlobal,
+                    query.ProgramasAutorizados);
+            }
+        }
+
         EstadoConvocatoria? estado = string.IsNullOrWhiteSpace(query.Estado)
             ? null
             : CodigoEnum.DesdeCodigo<EstadoConvocatoria>(query.Estado);
@@ -39,6 +60,7 @@ public sealed class ConsultarConvocatoriasQueryHandler
             estado,
             query.ProgramaBecaId,
             query.Busqueda,
+            query.EsAccesoGlobal ? null : query.ProgramasAutorizados,
             cancellationToken);
 
         return new PaginadoResponse<DTOs.ConvocatoriaResumenDto>(

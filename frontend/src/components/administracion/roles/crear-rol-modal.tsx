@@ -7,6 +7,9 @@ import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import { crearRol } from "@/lib/api/ms-plt/roles.service";
 import type { PermisoDto, RolDto } from "@/lib/api/ms-plt/types";
+import { humanizarErrorServidor } from "@/lib/api/problem-details";
+
+const MAPA_NOMBRES_VACIO = new Map<string, string>();
 
 export interface CrearRolModalProps {
   open: boolean;
@@ -136,7 +139,7 @@ export function CrearRolModal({
         </>
       }
     >
-      <form id="form-crear-rol" onSubmit={manejarEnvio} className="space-y-4">
+      <form id="form-crear-rol" noValidate onSubmit={manejarEnvio} className="space-y-4">
         {errorValidacion && (
           <div
             role="alert"
@@ -146,7 +149,11 @@ export function CrearRolModal({
           </div>
         )}
 
-        <ProblemAlert error={errorServidor} onDismiss={() => setErrorServidor(null)} />
+        <ProblemAlert
+          error={humanizarErrorServidor(errorServidor, MAPA_NOMBRES_VACIO)}
+          ocultarMetadatosTecnicos
+          onDismiss={() => setErrorServidor(null)}
+        />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -246,7 +253,6 @@ export function CrearRolModal({
                       return (
                         <label
                           key={permiso.id}
-                          title={permiso.codigo}
                           className="flex cursor-pointer items-center justify-between gap-2 rounded-md border border-[#F1F5F9] bg-white px-3 py-2 transition-colors hover:border-[#E2E8F0]"
                         >
                           <span className="flex min-w-0 flex-1 items-start gap-2.5">

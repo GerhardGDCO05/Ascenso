@@ -452,7 +452,8 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             fabrica,
             coordinadorId,
             roles: [PoliticasAutorizacionRubricas.RolCoordinadorPrograma],
-            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos]);
+            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos],
+            claimsAdicionales: [new KeyValuePair<string, string>("programa_ids", convocatoria.ProgramaBecaId.ToString())]);
 
         var respuesta = await cliente.PostAsync(
             $"/api/v1/postulaciones/{postulacion.Id}/documentos/{reqId}/aprobar",
@@ -578,7 +579,8 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             fabrica,
             operadorId,
             roles: ["ASISTENTE_DOCUMENTAL"],
-            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos]);
+            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos],
+            claimsAdicionales: [new KeyValuePair<string, string>("programa_ids", convocatoria.ProgramaBecaId.ToString())]);
 
         var respuesta = await cliente.PostAsync(
             $"/api/v1/postulaciones/{postulacion.Id}/documentos/{reqId}/aprobar",
@@ -619,7 +621,8 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             fabrica,
             operadorId,
             roles: ["ASISTENTE_DOCUMENTAL"],
-            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos]);
+            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos],
+            claimsAdicionales: [new KeyValuePair<string, string>("programa_ids", convocatoria.ProgramaBecaId.ToString())]);
 
         var respuesta = await cliente.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacion.Id}/documentos/{reqId}/rechazar",
@@ -664,7 +667,8 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             fabrica,
             operadorId,
             roles: ["ASISTENTE_DOCUMENTAL"],
-            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos]);
+            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos],
+            claimsAdicionales: [new KeyValuePair<string, string>("programa_ids", convocatoria.ProgramaBecaId.ToString())]);
 
         var respuesta = await cliente.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacion.Id}/reabrir-subsanacion",
@@ -702,7 +706,8 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             fabrica,
             coordinadorId,
             roles: [PoliticasAutorizacionRubricas.RolCoordinadorPrograma],
-            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos]);
+            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos],
+            claimsAdicionales: [new KeyValuePair<string, string>("programa_ids", convocatoria.ProgramaBecaId.ToString())]);
 
         var respuesta = await cliente.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacion.Id}/documentos/{reqId}/rechazar",
@@ -814,7 +819,8 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             fabrica,
             coordinadorId,
             roles: [PoliticasAutorizacionRubricas.RolCoordinadorPrograma],
-            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos]);
+            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos],
+            claimsAdicionales: [new KeyValuePair<string, string>("programa_ids", convocatoria.ProgramaBecaId.ToString())]);
 
         var respuesta = await cliente.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacion.Id}/reabrir-subsanacion",
@@ -1027,10 +1033,11 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         dtoPropietario.UrlCanalConsultas.Should().Be($"/postulaciones/{postulacion.Id}/consultas");
         dtoPropietario.MensajeEstadoPostulante.Should().Contain("No elegible");
 
-        using var clienteCoordinador = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+        using var clienteCoordinador = PostulacionesWebApplicationFactory.CrearClienteConClaims(
             fabrica,
             coordinadorId,
-            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+            roles: [PoliticasAutorizacionRubricas.RolCoordinadorPrograma],
+            claimsAdicionales: [new KeyValuePair<string, string>("programa_ids", convocatoria.ProgramaBecaId.ToString())]);
         var respCoordinador = await clienteCoordinador.GetAsync($"/api/v1/postulaciones/{postulacion.Id}/verificacion-elegibilidad");
         respCoordinador.StatusCode.Should().Be(HttpStatusCode.OK);
         var dtoCoordinador = await respCoordinador.Content.ReadFromJsonAsync<VerificacionElegibilidadDto>();
@@ -1165,10 +1172,11 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         postulacionRepo.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
 
         using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo);
-        using var clienteDireccion = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+        using var clienteDireccion = PostulacionesWebApplicationFactory.CrearClienteConClaims(
             fabrica,
             direccionId,
-            ["DIRECCION"]);
+            roles: ["DIRECCION"],
+            claimsAdicionales: [new KeyValuePair<string, string>("amr", "otp")]);
 
         var respuesta = await clienteDireccion.GetAsync($"/api/v1/postulaciones/{postulacion.Id}/verificacion-elegibilidad");
 
@@ -1193,10 +1201,11 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             .Returns(true);
 
         using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo, verificadorConflicto: verificadorConflicto);
-        using var clienteCoordinador = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+        using var clienteCoordinador = PostulacionesWebApplicationFactory.CrearClienteConClaims(
             fabrica,
             coordinadorId,
-            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+            roles: [PoliticasAutorizacionRubricas.RolCoordinadorPrograma],
+            claimsAdicionales: [new KeyValuePair<string, string>("programa_ids", convocatoria.ProgramaBecaId.ToString())]);
 
         var respuesta = await clienteCoordinador.GetAsync($"/api/v1/postulaciones/{postulacion.Id}/verificacion-elegibilidad");
 
@@ -1215,10 +1224,15 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
 
         using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
             fabrica,
             coordinadorId,
-            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+            roles: [PoliticasAutorizacionRubricas.RolCoordinadorPrograma],
+            claimsAdicionales:
+            [
+                new KeyValuePair<string, string>("amr", "otp"),
+                new KeyValuePair<string, string>("programa_ids", postulacion.ProgramaBecaId.ToString())
+            ]);
 
         var respuesta = await cliente.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacion.Id}/anular-elegibilidad",
@@ -1245,10 +1259,15 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             .Returns(true);
 
         using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo, verificadorConflicto: verificadorConflicto);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
             fabrica,
             coordinadorId,
-            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+            roles: [PoliticasAutorizacionRubricas.RolCoordinadorPrograma],
+            claimsAdicionales:
+            [
+                new KeyValuePair<string, string>("amr", "otp"),
+                new KeyValuePair<string, string>("programa_ids", convocatoria.ProgramaBecaId.ToString())
+            ]);
 
         var respuesta = await cliente.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacion.Id}/anular-elegibilidad",
@@ -1272,10 +1291,15 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
 
         using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
             fabrica,
             coordinadorId,
-            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+            roles: [PoliticasAutorizacionRubricas.RolCoordinadorPrograma],
+            claimsAdicionales:
+            [
+                new KeyValuePair<string, string>("amr", "otp"),
+                new KeyValuePair<string, string>("programa_ids", convocatoria.ProgramaBecaId.ToString())
+            ]);
 
         var respuesta = await cliente.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacion.Id}/anular-elegibilidad",
@@ -1295,10 +1319,15 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
 
         using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo);
-        using var cliente = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
             fabrica,
             coordinadorId,
-            [PoliticasAutorizacionRubricas.RolCoordinadorPrograma]);
+            roles: [PoliticasAutorizacionRubricas.RolCoordinadorPrograma],
+            claimsAdicionales:
+            [
+                new KeyValuePair<string, string>("amr", "otp"),
+                new KeyValuePair<string, string>("programa_ids", postulacion.ProgramaBecaId.ToString())
+            ]);
 
         var respuesta = await cliente.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacion.Id}/anular-elegibilidad",
@@ -1330,7 +1359,11 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             fabrica,
             coordinadorId,
             roles: [PoliticasAutorizacionRubricas.RolCoordinadorPrograma],
-            claimsAdicionales: [new KeyValuePair<string, string>("programa_ids", convocatoria.ProgramaBecaId.ToString())]);
+            claimsAdicionales:
+            [
+                new KeyValuePair<string, string>("amr", "otp"),
+                new KeyValuePair<string, string>("programa_ids", convocatoria.ProgramaBecaId.ToString())
+            ]);
 
         var respuesta = await cliente.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacion.Id}/anular-elegibilidad",
@@ -1366,7 +1399,11 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             fabrica,
             coordinadorId,
             roles: [PoliticasAutorizacionRubricas.RolCoordinadorPrograma],
-            claimsAdicionales: [new KeyValuePair<string, string>("programa_ids", Guid.NewGuid().ToString())]);
+            claimsAdicionales:
+            [
+                new KeyValuePair<string, string>("amr", "otp"),
+                new KeyValuePair<string, string>("programa_ids", Guid.NewGuid().ToString())
+            ]);
 
         var respuesta = await cliente.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacion.Id}/anular-elegibilidad",
@@ -1388,10 +1425,11 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
         convocatoriasClient.ObtenerPorIdAsync(convocatoria.Id, Arg.Any<CancellationToken>()).Returns(convocatoria);
 
         using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo, convocatoriasClient: convocatoriasClient);
-        using var clienteDireccion = PostulacionesWebApplicationFactory.CrearClienteAutenticado(
+        using var clienteDireccion = PostulacionesWebApplicationFactory.CrearClienteConClaims(
             fabrica,
             direccionId,
-            ["DIRECCION"]);
+            roles: ["DIRECCION"],
+            claimsAdicionales: [new KeyValuePair<string, string>("amr", "otp")]);
 
         var respuesta = await clienteDireccion.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacion.Id}/anular-elegibilidad",
@@ -1432,11 +1470,39 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             fabrica,
             coordinadorId,
             roles: [PoliticasAutorizacionRubricas.RolCoordinadorPrograma],
-            claimsAdicionales: [new KeyValuePair<string, string>("amr", "otp")]);
+            claimsAdicionales:
+            [
+                new KeyValuePair<string, string>("amr", "otp"),
+                new KeyValuePair<string, string>("programa_ids", convocatoria.ProgramaBecaId.ToString())
+            ]);
         var respCon2Fa = await clienteCon2Fa.PostAsJsonAsync(
             $"/api/v1/postulaciones/{postulacion.Id}/anular-elegibilidad",
-            new AnularElegibilidadRequest("Justificación válida con segundo factor activo en Keycloak."));
+            new AnularElegibilidadRequest("Justificación válida con segundo factor activo."));
         respCon2Fa.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task PostAnularElegibilidad_ConfiguracionPorDefectoSin2Fa_Retorna401FailClosed()
+    {
+        var coordinadorId = Guid.NewGuid();
+        var postulacion = CrearPostulacionNoElegiblePorRegla(Guid.NewGuid(), out var convocatoria);
+
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerParaActualizarPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+
+        using var fabrica = CrearFabrica(postulacionRepo: postulacionRepo);
+        using var clienteSin2Fa = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            coordinadorId,
+            roles: [PoliticasAutorizacionRubricas.RolCoordinadorPrograma],
+            claimsAdicionales: [new KeyValuePair<string, string>("programa_ids", convocatoria.ProgramaBecaId.ToString())]);
+
+        var respuesta = await clienteSin2Fa.PostAsJsonAsync(
+            $"/api/v1/postulaciones/{postulacion.Id}/anular-elegibilidad",
+            new AnularElegibilidadRequest("Justificación válida sin claim de segundo factor."));
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        await VerificarCodigoErrorAsync(respuesta, "SEGUNDO_FACTOR_REQUERIDO");
     }
 
     [Fact]
@@ -1919,7 +1985,8 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             fabrica,
             coordinadorId,
             roles: [PoliticasAutorizacionElegibilidad.RolCoordinadorPrograma],
-            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos]);
+            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos],
+            claimsAdicionales: [new KeyValuePair<string, string>("programa_ids", convocatoria.ProgramaBecaId.ToString())]);
 
         var respuesta = await cliente.GetAsync("/api/v1/postulaciones?pagina=1&tamanioPagina=20");
 
@@ -1953,7 +2020,8 @@ public sealed class PostulacionesControllerTests : IClassFixture<PostulacionesWe
             fabrica,
             coordinadorId,
             roles: [PoliticasAutorizacionElegibilidad.RolCoordinadorPrograma],
-            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos]);
+            permisos: [PoliticasAutorizacionDocumentosPostulacion.PermisoRevisarDocumentos],
+            claimsAdicionales: [new KeyValuePair<string, string>("programa_ids", convocatoria.ProgramaBecaId.ToString())]);
 
         var respuesta = await cliente.GetAsync($"/api/v1/postulaciones/{postulacion.Id}/documentos/{docReqId}/archivo?version=1");
 

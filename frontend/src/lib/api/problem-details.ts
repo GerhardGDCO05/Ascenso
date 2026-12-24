@@ -182,8 +182,12 @@ const TITULOS_LEGIBLES_POR_CODIGO: Record<string, string> = {
   PERMISO_DENEGADO: "Sin permisos para esta acción",
   POSTULANTE_NO_ENCONTRADO: "Perfil de postulante no registrado",
   POSTULANTE_DUPLICADO: "Postulante ya registrado",
+  PERFIL_YA_REGISTRADO: "Postulante ya registrado",
   DOCUMENTO_IDENTIDAD_DUPLICADO: "Documento de identidad ya registrado",
+  IDENTIDAD_DUPLICADA: "Documento de identidad ya registrado",
   PERFIL_POSTULANTE_INCOMPLETO: "Perfil de postulante incompleto",
+  PERFIL_INCOMPLETO: "Perfil de postulante incompleto",
+  DOBLE_BENEFICIO: "Incompatibilidad con beca activa",
   CONVOCATORIA_NO_ABIERTA: "Convocatoria no disponible para postulación",
   CONVOCATORIA_CERRADA: "Plazo de convocatoria cerrado",
   POSTULACION_DUPLICADA: "Ya tienes una postulación registrada",
@@ -191,6 +195,7 @@ const TITULOS_LEGIBLES_POR_CODIGO: Record<string, string> = {
   BORRADOR_NO_EDITABLE: "Este borrador ya no puede modificarse",
   DOCUMENTOS_OBLIGATORIOS_INCOMPLETOS: "Faltan documentos obligatorios",
   DOCUMENTO_INVALIDO: "Archivo no válido",
+  DOCUMENTO_SOPORTE_INVALIDO: "Archivo de soporte no válido",
   TIPO_ARCHIVO_NO_PERMITIDO: "Formato de archivo no permitido",
   ARCHIVO_DEMASIADO_GRANDE: "El archivo excede el tamaño máximo",
   SUBSANACION_NO_PERMITIDA: "Subsanación no disponible",
@@ -201,9 +206,43 @@ const TITULOS_LEGIBLES_POR_CODIGO: Record<string, string> = {
   PROGRAMA_NO_AUTORIZADO: "Fuera de tu alcance de programa",
   PROGRAMA_NO_AUTORIZADO_ANULACION: "Fuera de tu alcance de programa",
   CONFLICTO_INTERES_ANULACION_ELEGIBILIDAD: "Conflicto de interés declarado",
+  COORDINADOR_CON_CONFLICTO_INTERES: "Conflicto de interés declarado",
+  JUSTIFICACION_REQUERIDA: "Justificación obligatoria",
+  POSTULACION_NO_EN_VERIFICACION: "Expediente fuera de etapa de verificación",
+  TRANSICION_INVALIDA: "Operación no permitida en el estado actual",
   RETIRO_NO_PERMITIDO: "No es posible retirar esta postulación",
+  ACCESO_RETIRO_POSTULACION_DENEGADO: "Sin permisos para retirar esta postulación",
+  ACCESO_VERIFICACION_ELEGIBILIDAD_DENEGADO: "Sin permisos para ver esta verificación",
   POSTULACION_NO_ENCONTRADA: "Postulación no encontrada",
   VERSION_CONFLICTO: "El estado de la postulación cambió",
+  ROL_EN_USO: "Rol en uso por usuarios",
+  ROL_SISTEMA_PROTEGIDO: "Rol de sistema protegido",
+  ROL_DUPLICADO: "Rol duplicado",
+  ROL_NO_ENCONTRADO: "Rol no encontrado",
+  PERMISOS_INVALIDOS: "Permisos seleccionados no válidos",
+  PERMISOS_REQUERIDOS: "Permisos obligatorios",
+  ROLES_REQUERIDOS: "Roles obligatorios",
+  ROL_INACTIVO: "Rol inactivo",
+  ROL_NO_EXISTENTE: "Rol no disponible",
+  USUARIO_DUPLICADO: "Usuario ya registrado",
+  USUARIO_NO_ENCONTRADO: "Usuario no encontrado",
+  AUTO_DESACTIVACION_NO_PERMITIDA: "Acción no permitida sobre tu propia cuenta",
+  ULTIMO_DIRECCION_ACTIVO: "Última cuenta de Dirección activa",
+  ALCANCE_PROGRAMA_REQUERIDO: "Alcance por programa obligatorio",
+  TRANSICION_ESTADO_USUARIO_INVALIDA: "Cambio de estado no permitido",
+  CODIGO_PERIODO_DUPLICADO: "Código de periodo ya registrado",
+  ORDEN_SECUENCIA_PERIODO_DUPLICADO: "Orden de secuencia ya registrado",
+  PERIODO_ACTUAL_DUPLICADO: "Ya existe un periodo vigente",
+  PERIODO_ACADEMICO_NO_ENCONTRADO: "Periodo académico no encontrado",
+  PERIODO_INMUTABLE: "Periodo no modificable",
+  PERIODO_EN_USO: "Periodo en uso",
+  RANGO_FECHAS_PERIODO_INVALIDO: "Rango de fechas inválido",
+  MOTIVO_EXTENSION_PERIODO_REQUERIDO: "Motivo de extensión obligatorio",
+  CONFIRMACION_ACTIVACION_PERIODO_REQUERIDA: "Confirmación explícita obligatoria",
+  TRANSICION_PERIODO_INVALIDA: "Cambio de estado del periodo no permitido",
+  DEPENDENCIA_NO_DISPONIBLE: "Servicio temporalmente no disponible",
+  CONFLICTO_UNICIDAD: "Registro duplicado",
+  NO_AUTENTICADO: "Sesión no autenticada",
 };
 
 const IDENTIFICADORES_TECNICOS_LEGIBLES: Record<string, string> = {
@@ -231,6 +270,14 @@ const IDENTIFICADORES_TECNICOS_LEGIBLES: Record<string, string> = {
   CANCELADA: "Cancelada",
   EN_PROGRESO: "En progreso",
   DESCARTADO: "Descartado",
+  PROGRAMADO: "Programado",
+  VIGENTE: "Vigente",
+  FINALIZADO: "Finalizado",
+  ACTIVO: "Activo",
+  INACTIVO: "Inactivo",
+  PENDIENTE_ACTIVACION: "Pendiente de activación",
+  ENLACE_INSTITUCIONAL: "Enlace universitario",
+  INTERNO: "Interno",
 };
 
 const ENUM_TECNICO_REGEX = /\b[A-ZÁÉÍÓÚÑ]{2,}(?:_[A-Z0-9ÁÉÍÓÚÑ]+)*\b/g;
@@ -256,16 +303,27 @@ export function humanizarErrorServidor(
     texto.replace(UUID_REGEX, (match) => mapaMinusculas.get(match.toLowerCase()) ?? "el registro seleccionado");
 
   const humanizarTexto = (texto: string): string =>
-    reemplazarUuids(texto).replace(ENUM_TECNICO_REGEX, (token) => {
-      const traduccion = IDENTIFICADORES_TECNICOS_LEGIBLES[token];
-      if (traduccion) {
-        return traduccion;
-      }
-      if (token.includes("_")) {
-        return token.toLowerCase().replace(/_/g, " ");
-      }
-      return token;
-    });
+    reemplazarUuids(texto)
+      .replace(/\[Idempotency-Key:[^\]]*\]/gi, "")
+      .replace(/\(?\bRN-(?:PLT|POS|PRG|BEC|AUD)-\d+\)?/gi, "")
+      .replace(/\b(?:en|por|desde|de)\s+MS-(?:PRG|POS|BEC|PLT|AUD)\b/gi, "")
+      .replace(/\bMS-(?:PRG|POS|BEC|PLT|AUD)\b/gi, "el servicio correspondiente")
+      .replace(/\b(?:en|de)\s+Keycloak\b/gi, "")
+      .replace(/\bKeycloak\b/gi, "el sistema de autenticación")
+      .replace(/\bTOTP\b/gi, "verificación en dos pasos")
+      .replace(ENUM_TECNICO_REGEX, (token) => {
+        const traduccion = IDENTIFICADORES_TECNICOS_LEGIBLES[token];
+        if (traduccion) {
+          return traduccion;
+        }
+        if (token.includes("_")) {
+          return token.toLowerCase().replace(/_/g, " ");
+        }
+        return token;
+      })
+      .replace(/\s{2,}/g, " ")
+      .replace(/\s+([.,;:])/g, "$1")
+      .trim();
 
   if (error instanceof ApiProblemError) {
     const errorsHumanizados = error.errors

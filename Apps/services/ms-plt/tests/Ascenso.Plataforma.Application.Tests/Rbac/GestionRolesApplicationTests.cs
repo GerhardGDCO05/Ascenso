@@ -330,7 +330,10 @@ public sealed class GestionRolesApplicationTests
 
         // Assert
         await accion.Should().ThrowAsync<ExcepcionConflictoConcurrencia>();
-        contexto.KeycloakSpy.RolesSincronizados.Should().BeEmpty();
+        contexto.KeycloakSpy.RolesSincronizados.Should().HaveCount(2);
+        contexto.KeycloakSpy.RolesSincronizados[^1].NombreRol.Should().Be("Operador Concurrente");
+        contexto.KeycloakSpy.RolesSincronizados[^1].PermisosCodigos
+            .Should().Equal(CatalogoRbacSistema.PermisoCalendarioGestionar);
         contexto.AuditoriaSpy.Eventos.Should().BeEmpty();
         contexto.EventosSpy.EventosRol.Should().BeEmpty();
     }
@@ -433,6 +436,112 @@ public sealed class GestionRolesApplicationTests
         (await contexto.RolRepo.ObtenerPorCodigoAsync("ROL_FAIL_CLOSED")).Should().BeNull();
         contexto.AuditoriaSpy.Eventos.Should().BeEmpty();
         contexto.EventosSpy.EventosRol.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task EliminarRol_ConUsuariosAsignados_LanzaRolEnUsoSinInvocarKeycloak()
+    {
+        // Arrange
+        var contexto = CrearContextoPruebas();
+        var rol = CrearRolPersonalizadoEnRepo(
+            contexto,
+            "ROL_ASIGNADO",
+            "Rol Asignado",
+            [CatalogoRbacSistema.PermisoConvocatoriasLeer]);
+        contexto.RolRepo.RolesConUsuarios.Add(rol.Id);
+
+        var handler = new EliminarRolCommandHandler(
+            contexto.RolRepo,
+            contexto.KeycloakSpy,
+            contexto.UnitOfWork,
+            contexto.UsuarioActual,
+            contexto.AuditoriaSpy,
+            contexto.EventosSpy,
+            contexto.FalloAuditoriaSpy,
+            new EliminarRolCommandValidator(),
+            contexto.Reloj);
+
+        // Act
+        var accion = () => handler.EjecutarAsync(new EliminarRolCommand(rol.Id));
+
+        // Assert
+        await accion.Should().ThrowAsync<RolEnUsoException>();
+        contexto.KeycloakSpy.CodigosEliminados.Should().BeEmpty();
+        (await contexto.RolRepo.ObtenerPorIdAsync(rol.Id)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task CrearRol_CuandoPersistenciaFallaTrasKeycloak_CompensaEliminandoRol()
+    {
+        // Arrange
+        var contexto = CrearContextoPruebas();
+        contexto.UnitOfWork.ExcepcionAlGuardar = new InvalidOperationException("Fallo simulado de BD");
+
+        var handler = new CrearRolCommandHandler(
+            contexto.RolRepo,
+            contexto.PermisoRepo,
+            contexto.KeycloakSpy,
+            contexto.UnitOfWork,
+            contexto.UsuarioActual,
+            contexto.AuditoriaSpy,
+            contexto.EventosSpy,
+            contexto.FalloAuditoriaSpy,
+            new CrearRolCommandValidator(),
+            contexto.Reloj);
+
+        // Act
+        var accion = () => handler.EjecutarAsync(new CrearRolCommand(
+            Codigo: "ROL_COMPENSAR",
+            Nombre: "Rol Compensar",
+            Descripcion: "Debe compensarse en Keycloak si BD falla",
+            Exige2FA: true,
+            PermisosCodigos: [CatalogoRbacSistema.PermisoConvocatoriasLeer]));
+
+        // Assert
+        await accion.Should().ThrowAsync<InvalidOperationException>();
+        contexto.KeycloakSpy.RolesSincronizados.Should().ContainSingle(r => r.CodigoRol == "ROL_COMPENSAR");
+        contexto.KeycloakSpy.CodigosEliminados.Should().ContainSingle(c => c == "ROL_COMPENSAR");
+    }
+
+    [Fact]
+    public async Task ActualizarRol_CuandoPersistenciaFallaTrasKeycloak_CompensaConSnapshotAnterior()
+    {
+        // Arrange
+        var contexto = CrearContextoPruebas();
+        var rol = CrearRolPersonalizadoEnRepo(
+            contexto,
+            "ROL_COMPENSAR_UPD",
+            "Rol Original",
+            [CatalogoRbacSistema.PermisoConvocatoriasLeer]);
+        contexto.UnitOfWork.ExcepcionAlGuardar = new InvalidOperationException("Fallo simulado de BD");
+
+        var handler = new ActualizarRolCommandHandler(
+            contexto.RolRepo,
+            contexto.PermisoRepo,
+            contexto.KeycloakSpy,
+            contexto.UnitOfWork,
+            contexto.UsuarioActual,
+            contexto.AuditoriaSpy,
+            contexto.EventosSpy,
+            contexto.FalloAuditoriaSpy,
+            new ActualizarRolCommandValidator(),
+            contexto.Reloj);
+
+        // Act
+        var accion = () => handler.EjecutarAsync(new ActualizarRolCommand(
+            rol.Id,
+            "Rol Editado",
+            "Nueva desc",
+            true,
+            [CatalogoRbacSistema.PermisoConvocatoriasLeer, CatalogoRbacSistema.PermisoProgramasLeer],
+            rol.Version));
+
+        // Assert
+        await accion.Should().ThrowAsync<InvalidOperationException>();
+        contexto.KeycloakSpy.RolesSincronizados.Should().HaveCount(2);
+        contexto.KeycloakSpy.RolesSincronizados[^1].NombreRol.Should().Be("Rol Original");
+        contexto.KeycloakSpy.RolesSincronizados[^1].PermisosCodigos
+            .Should().Equal(CatalogoRbacSistema.PermisoConvocatoriasLeer);
     }
 
     [Fact]
@@ -615,6 +724,8 @@ public sealed class GestionRolesApplicationTests
     {
         private Dictionary<Guid, Rol> _roles = iniciales.ToDictionary(r => r.Id);
 
+        public HashSet<Guid> RolesConUsuarios { get; } = [];
+
         public void SembrarDirecto(Rol rol) => _roles[rol.Id] = rol;
 
         public Dictionary<Guid, Rol> CrearSnapshot() => new(_roles);
@@ -643,6 +754,9 @@ public sealed class GestionRolesApplicationTests
             => Task.FromResult(_roles.Values.Any(r =>
                 r.Id != excluirRolId
                 && string.Equals(r.NombreNormalizado, nombreNormalizado, StringComparison.Ordinal)));
+
+        public Task<bool> TieneUsuariosAsignadosAsync(Guid rolId, CancellationToken ct = default)
+            => Task.FromResult(RolesConUsuarios.Contains(rolId));
 
         public Task AgregarAsync(Rol rol, CancellationToken ct = default)
         {
@@ -741,6 +855,11 @@ public sealed class GestionRolesApplicationTests
 
         public Task PublicarUsuarioInternoDesactivadoAsync(
             UsuarioInternoDesactivadoEvento evento,
+            CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task PublicarUsuarioInternoActivadoAsync(
+            UsuarioInternoActivadoEvento evento,
             CancellationToken ct = default)
             => Task.CompletedTask;
 

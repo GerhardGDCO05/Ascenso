@@ -185,10 +185,11 @@ public sealed class BorradoresPostulacionController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Descartar(
         Guid borradorId,
+        [FromQuery] int? versionEsperada = null,
         CancellationToken cancellationToken = default)
     {
         await _descartarHandler.HandleAsync(
-            new DescartarBorradorCommand(borradorId),
+            new DescartarBorradorCommand(borradorId, versionEsperada),
             cancellationToken);
 
         return NoContent();

@@ -12,7 +12,7 @@ namespace Ascenso.Plataforma.Api.Controllers.v1;
 
 [ApiController]
 [Route("api/v1/roles")]
-[Authorize(Policy = PoliticasPermisosPlataforma.GestionRoles)]
+[Authorize]
 [TypeFilter(typeof(FiltroSegundoFactorRequerido))]
 public sealed class RolesController : ControllerBase
 {
@@ -46,6 +46,7 @@ public sealed class RolesController : ControllerBase
     /// Lista todos los roles base del sistema y roles personalizados registrados.
     /// </summary>
     [HttpGet]
+    [Authorize(Policy = PoliticasPermisosPlataforma.LecturaRoles)]
     [ProducesResponseType<IReadOnlyList<RolResumenDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
@@ -59,6 +60,7 @@ public sealed class RolesController : ControllerBase
     /// Obtiene el detalle completo de un rol junto con sus permisos atómicos asignados.
     /// </summary>
     [HttpGet("{rolId:guid}")]
+    [Authorize(Policy = PoliticasPermisosPlataforma.GestionRoles)]
     [ProducesResponseType<RolDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
@@ -73,6 +75,7 @@ public sealed class RolesController : ControllerBase
     /// Crea un nuevo rol interno personalizado con permisos atómicos del catálogo oficial.
     /// </summary>
     [HttpPost]
+    [Authorize(Policy = PoliticasPermisosPlataforma.GestionRoles)]
     [ProducesResponseType<RolDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
@@ -100,6 +103,7 @@ public sealed class RolesController : ControllerBase
     /// Actualiza la configuración y matriz de permisos atómicos de un rol existente.
     /// </summary>
     [HttpPut("{rolId:guid}")]
+    [Authorize(Policy = PoliticasPermisosPlataforma.GestionRoles)]
     [ProducesResponseType<RolDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
@@ -130,15 +134,19 @@ public sealed class RolesController : ControllerBase
     /// Elimina un rol personalizado (los roles base del sistema están protegidos).
     /// </summary>
     [HttpDelete("{rolId:guid}")]
+    [Authorize(Policy = PoliticasPermisosPlataforma.GestionRoles)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
-    public async Task<IActionResult> Eliminar(Guid rolId, CancellationToken ct)
+    public async Task<IActionResult> Eliminar(
+        Guid rolId,
+        [FromQuery] int? versionEsperada = null,
+        CancellationToken ct = default)
     {
-        await _eliminarRolHandler.EjecutarAsync(new EliminarRolCommand(rolId), ct);
+        await _eliminarRolHandler.EjecutarAsync(new EliminarRolCommand(rolId, versionEsperada), ct);
         return NoContent();
     }
 }

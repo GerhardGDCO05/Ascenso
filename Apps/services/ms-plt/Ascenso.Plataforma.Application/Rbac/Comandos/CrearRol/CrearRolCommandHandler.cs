@@ -103,21 +103,40 @@ public sealed class CrearRolCommandHandler
             .OrderBy(c => c, StringComparer.Ordinal)
             .ToArray();
 
-        await _unitOfWork.EjecutarEnTransaccionAsync(async token =>
-        {
-            await _rolRepository.AgregarAsync(rol, token);
-            await _unitOfWork.GuardarCambiosAsync(token);
+        await _sincronizadorKeycloak.SincronizarRolAsync(
+            new SolicitudSincronizacionRolKeycloak(
+                rol.Codigo,
+                rol.Nombre,
+                rol.Descripcion,
+                rol.Exige2FA,
+                codigosPermisosOrdenados,
+                RequiereRevocacionSesiones: false),
+            ct);
 
-            await _sincronizadorKeycloak.SincronizarRolAsync(
-                new SolicitudSincronizacionRolKeycloak(
-                    rol.Codigo,
-                    rol.Nombre,
-                    rol.Descripcion,
-                    rol.Exige2FA,
-                    codigosPermisosOrdenados,
-                    RequiereRevocacionSesiones: false),
-                token);
-        }, ct);
+        try
+        {
+            await _unitOfWork.EjecutarEnTransaccionAsync(async token =>
+            {
+                await _rolRepository.AgregarAsync(rol, token);
+                await _unitOfWork.GuardarCambiosAsync(token);
+            }, ct);
+        }
+        catch
+        {
+            try
+            {
+                await _sincronizadorKeycloak.EliminarRolAsync(rol.Codigo, CancellationToken.None);
+            }
+            catch (Exception compensacionEx)
+            {
+                _registradorFalloAuditoria.RegistrarErrorPublicacion(
+                    "COMPENSACION_CREACION_ROL",
+                    rol.Id,
+                    compensacionEx);
+            }
+
+            throw;
+        }
 
         var eventoCreado = rol.EventosDominio
             .OfType<RolPermisosActualizadoEvento>()

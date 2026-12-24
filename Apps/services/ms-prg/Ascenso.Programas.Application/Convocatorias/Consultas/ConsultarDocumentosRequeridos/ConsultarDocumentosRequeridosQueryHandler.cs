@@ -1,4 +1,5 @@
 using Ascenso.Programas.Application.Convocatorias.DTOs;
+using Ascenso.Programas.Application.Convocatorias.Servicios;
 using Ascenso.Programas.Domain.Excepciones;
 using Ascenso.Programas.Domain.Interfaces;
 
@@ -26,6 +27,11 @@ public sealed class ConsultarDocumentosRequeridosQueryHandler
 
         var convocatoria = await _convocatoriaRepository.ObtenerPorIdAsync(query.ConvocatoriaId, cancellationToken)
             ?? throw new ConvocatoriaNoEncontradaException(query.ConvocatoriaId);
+
+        VerificadorAlcancePrograma.AsegurarAcceso(
+            convocatoria.ProgramaBecaId,
+            query.EsAccesoGlobal,
+            query.ProgramasAutorizados);
 
         return convocatoria.DocumentosRequeridos
             .OrderBy(documento => documento.Nombre, StringComparer.OrdinalIgnoreCase)

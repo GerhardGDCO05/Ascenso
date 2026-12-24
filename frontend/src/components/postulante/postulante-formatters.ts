@@ -311,12 +311,15 @@ export function obtenerEtiquetaReglaElegibilidad(codigo: string): string {
 const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const REF_INTERNA_PATTERN = /\s*\((?:DEC-\d+|RF-[\d.]+)\)/gi;
 
+const OTORGAMIENTO_INTERNO_PATTERN = /Otorgamiento confirmado por MS-BEC\s*\[Idempotency-Key:[^\]]*\]/gi;
+
 export function sanitizarTextoSinUuids(
   texto: string | null | undefined,
   mapaNombres?: ReadonlyMap<string, string>,
 ): string {
   if (!texto) return "";
   return texto
+    .replace(OTORGAMIENTO_INTERNO_PATTERN, "Otorgamiento de beca confirmado.")
     .replace(REF_INTERNA_PATTERN, "")
     .replace(UUID_PATTERN, (match) => {
       if (mapaNombres) {
@@ -341,6 +344,10 @@ export function humanizarValorReglaElegibilidad(
 
   const esIngreso = codigo.trim().toUpperCase().includes("INGRESO");
   let resultado = limpio
+    .replace(/\bSIN_REGISTRO\b/g, "Sin registro")
+    .replace(/\bNO_REQUERIDA\b/g, "No requerida")
+    .replace(/\bINACTIVA\b/g, "inactiva")
+    .replace(/\bSUSPENDIDA\b/g, "suspendida")
     .replace(/\bMATRICULADO\b/g, "Matriculado")
     .replace(/\bADMITIDO\b/g, "Admitido")
     .replace(/\bACTIVA\b/g, "activa")

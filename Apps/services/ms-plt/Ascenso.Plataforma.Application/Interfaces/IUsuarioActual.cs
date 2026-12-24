@@ -9,6 +9,8 @@ public interface IUsuarioActual
 
     Guid UsuarioId { get; }
 
+    string? SujetoIdentidad => UsuarioId != Guid.Empty ? UsuarioId.ToString() : null;
+
     IReadOnlyCollection<string> Roles { get; }
 
     IReadOnlyCollection<string> Permisos { get; }

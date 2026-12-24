@@ -41,7 +41,9 @@ public sealed class RevisionSubsanacionApplicationTests
             new RechazarDocumentoPostulacionCommand(
                 esc.Postulacion.Id,
                 _reqCedulaId,
-                "Falta reverso de la cédula."));
+                "Falta reverso de la cédula.",
+                EsAccesoGlobal: false,
+                ProgramasAutorizados: [esc.Postulacion.ProgramaBecaId]));
 
         dto.Estado.Should().Be("RECHAZADO");
         dto.MotivoRechazo.Should().Be("Falta reverso de la cédula.");
@@ -71,7 +73,9 @@ public sealed class RevisionSubsanacionApplicationTests
                 esc.Postulacion.Id,
                 _reqCedulaId,
                 "Falta sello institucional.",
-                fechaExcedida));
+                fechaExcedida,
+                EsAccesoGlobal: false,
+                ProgramasAutorizados: [esc.Postulacion.ProgramaBecaId]));
 
         await accion.Should()
             .ThrowAsync<MotivoRechazoInvalidoException>()
@@ -84,7 +88,12 @@ public sealed class RevisionSubsanacionApplicationTests
         var esc = CrearEscenario(usuarioActualId: _coordinadorId, coordinadorConConflicto: true);
 
         var accion = () => esc.HandlerRechazar.HandleAsync(
-            new RechazarDocumentoPostulacionCommand(esc.Postulacion.Id, _reqCedulaId, "Motivo válido."));
+            new RechazarDocumentoPostulacionCommand(
+                esc.Postulacion.Id,
+                _reqCedulaId,
+                "Motivo válido.",
+                EsAccesoGlobal: false,
+                ProgramasAutorizados: [esc.Postulacion.ProgramaBecaId]));
 
         await accion.Should()
             .ThrowAsync<CoordinadorConConflictoInteresException>()
@@ -291,7 +300,9 @@ public sealed class RevisionSubsanacionApplicationTests
             new ReabrirSubsanacionDocumentalCommand(
                 esc.Postulacion.Id,
                 "Incidencia técnica verificada durante la ventana de carga.",
-                nuevaFechaExcedida));
+                nuevaFechaExcedida,
+                EsAccesoGlobal: false,
+                ProgramasAutorizados: [esc.Postulacion.ProgramaBecaId]));
 
         await accion.Should()
             .ThrowAsync<ReaperturaSubsanacionInvalidaException>()
@@ -316,7 +327,9 @@ public sealed class RevisionSubsanacionApplicationTests
             new ReabrirSubsanacionDocumentalCommand(
                 esc.Postulacion.Id,
                 "Incidencia técnica verificada durante la ventana de carga.",
-                nuevaFecha));
+                nuevaFecha,
+                EsAccesoGlobal: false,
+                ProgramasAutorizados: [esc.Postulacion.ProgramaBecaId]));
 
         dto.Estado.Should().Be("EN_VERIFICACION");
         dto.CausaNoElegibilidad.Should().BeNull();
@@ -346,7 +359,9 @@ public sealed class RevisionSubsanacionApplicationTests
             new ReabrirSubsanacionDocumentalCommand(
                 esc.Postulacion.Id,
                 "Justificación suficiente de al menos diez caracteres.",
-                _fechaLimiteSubsanacion.AddDays(2)));
+                _fechaLimiteSubsanacion.AddDays(2),
+                EsAccesoGlobal: false,
+                ProgramasAutorizados: [esc.Postulacion.ProgramaBecaId]));
 
         await accion.Should().ThrowAsync<CoordinadorConConflictoInteresException>();
     }
@@ -357,14 +372,22 @@ public sealed class RevisionSubsanacionApplicationTests
         var esc = CrearEscenario(usuarioActualId: _coordinadorId);
 
         var trasPrimero = await esc.HandlerAprobar.HandleAsync(
-            new AprobarDocumentoPostulacionCommand(esc.Postulacion.Id, _reqCedulaId));
+            new AprobarDocumentoPostulacionCommand(
+                esc.Postulacion.Id,
+                _reqCedulaId,
+                EsAccesoGlobal: false,
+                ProgramasAutorizados: [esc.Postulacion.ProgramaBecaId]));
         trasPrimero.Estado.Should().Be("EN_VERIFICACION");
         await esc.Eventos.DidNotReceive().PublicarPostulacionElegibleParaEvaluacionAsync(
             Arg.Any<PostulacionElegibleParaEvaluacionEvento>(),
             Arg.Any<CancellationToken>());
 
         var trasSegundo = await esc.HandlerAprobar.HandleAsync(
-            new AprobarDocumentoPostulacionCommand(esc.Postulacion.Id, _reqNotasId));
+            new AprobarDocumentoPostulacionCommand(
+                esc.Postulacion.Id,
+                _reqNotasId,
+                EsAccesoGlobal: false,
+                ProgramasAutorizados: [esc.Postulacion.ProgramaBecaId]));
         trasSegundo.Estado.Should().Be("EN_EVALUACION");
         trasSegundo.HistorialEstados.Should().Contain(h =>
             h.EstadoAnterior == "EN_VERIFICACION"
@@ -429,7 +452,11 @@ public sealed class RevisionSubsanacionApplicationTests
         var esc = CrearEscenario(usuarioActualId: _coordinadorId, coordinadorConConflicto: true);
 
         var accion = () => esc.HandlerAprobar.HandleAsync(
-            new AprobarDocumentoPostulacionCommand(esc.Postulacion.Id, _reqCedulaId));
+            new AprobarDocumentoPostulacionCommand(
+                esc.Postulacion.Id,
+                _reqCedulaId,
+                EsAccesoGlobal: false,
+                ProgramasAutorizados: [esc.Postulacion.ProgramaBecaId]));
 
         await accion.Should().ThrowAsync<CoordinadorConConflictoInteresException>();
     }
