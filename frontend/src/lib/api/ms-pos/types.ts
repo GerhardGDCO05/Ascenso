@@ -16,6 +16,13 @@ export type EstadoEvaluacion =
   | "BORRADOR"
   | "ENVIADA_DEFINITIVA"
   | "INVALIDADA_POR_CONFLICTO";
+export type RolConflicto = "EVALUADOR" | "COORDINADOR";
+export type EstadoSeguimientoConflictoInteres =
+  | "REEMPLAZADO"
+  | "REEMPLAZO_PENDIENTE"
+  | "DELEGACION_PENDIENTE"
+  | "DELEGADO";
+export type TipoDelegado = "COORDINADOR" | "DIRECCION";
 
 // --------------------------- Paginación MS-POS ---------------------------
 
@@ -267,6 +274,36 @@ export interface CalificacionCriterioRequest {
 export interface GuardarBorradorEvaluacionRequest {
   calificaciones: CalificacionCriterioRequest[];
   comentariosGenerales?: string | null;
+}
+
+// --------------------------- RF-39: Conflictos de Interés ---------------------------
+
+export interface ConflictoInteresDto {
+  id: string;
+  postulacionId: string;
+  convocatoriaId: string;
+  usuarioDeclaranteId: string;
+  rolDeclarante: RolConflicto | string;
+  motivoJustificado: string;
+  fechaDeclaracion: string;
+  estadoSeguimiento: EstadoSeguimientoConflictoInteres | string;
+  asignacionReasignadaId: string | null;
+  asignacionReemplazoId: string | null;
+  usuarioReemplazoDelegadoId: string | null;
+  tipoDelegado: TipoDelegado | string | null;
+  fechaDelegacion: string | null;
+  irreversible: boolean;
+  version: number;
+}
+
+export interface RegistrarConflictoInteresRequest {
+  motivoJustificado: string;
+  rolDeclarante: RolConflicto;
+}
+
+export interface AsignarDelegadoConflictoInteresRequest {
+  usuarioDelegadoId: string;
+  tipoDelegado: TipoDelegado;
 }
 
 // --------------------------- Auxiliares de selectores ---------------------------
