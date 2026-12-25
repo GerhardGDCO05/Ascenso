@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { ExternalLink, Loader2, Search } from "lucide-react";
 import { configuracionesBecas } from "@/components/becas/beca-section-configs";
 import {
@@ -482,7 +483,15 @@ export function OfertasView() {
 
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <DatoResumenBeca label="Beca">
-                    <span className="font-mono">{truncarGuid(oferta.becaId)}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono">{truncarGuid(oferta.becaId)}</span>
+                      <Link
+                        href={`/becas/otorgadas?becaId=${encodeURIComponent(oferta.becaId)}`}
+                        className="text-xs font-semibold text-[#EA580C] hover:underline"
+                      >
+                        Ver beca
+                      </Link>
+                    </div>
                   </DatoResumenBeca>
                   <DatoResumenBeca label="Postulación">
                     <span className="font-mono">{truncarGuid(oferta.postulacionId)}</span>

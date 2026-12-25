@@ -309,13 +309,13 @@
 
 ### RF-17: Firma de compromiso del becario · **Responsable:** Integrante 3 · **Microservicio(s):** `MS-BEC` · **Estado en roadmap:** `Implementado`
 
-- [ ] **HU 17.1: Carga de compromiso firmado en PDF por el becario**
+- [x] **HU 17.1: Carga de compromiso firmado en PDF por el becario**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/becas/otorgadas` (sección *Compromiso del becario*) · API `POST /api/v1/becas/{becaId}/compromisos` (`MS-BEC`)
   - **Rol / Precondición:** `BECARIO` propietario (sin 2FA). Beca activa de un programa que exige compromiso; Firebase Storage/Emulator disponible.
   - **Qué verificar (criterio de paso):** Persiste PDF en almacenamiento privado con hash SHA-256, IP y fecha; estado del compromiso pasa a `EN_REVISION`.
 
-- [ ] **HU 17.2: Revisión (aprobación o rechazo) del compromiso por coordinación**
+- [x] **HU 17.2: Revisión (aprobación o rechazo) del compromiso por coordinación**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/becas/otorgadas` (acción *Revisar compromiso*) · API `POST /api/v1/becas/compromisos/{compromisoId}/revision` (`MS-BEC`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` o `DIRECCION` (2FA). Compromiso en `EN_REVISION`.
