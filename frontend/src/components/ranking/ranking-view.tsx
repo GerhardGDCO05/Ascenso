@@ -27,6 +27,7 @@ import { RankingCorteTab } from "@/components/ranking/ranking-corte-tab";
 import { normalizarTabRanking, type TabRanking } from "@/components/ranking/ranking-utils";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   cargarConvocatoriasAuxiliares,
   cargarProgramasAuxiliares,
@@ -64,17 +65,17 @@ interface SubtabDefinicion {
 const SUBTABS_RANKING: readonly SubtabDefinicion[] = [
   {
     id: "consolidacion",
-    label: "Consolidación y Discrepancias",
+    label: "1. Consolidación y Discrepancias",
     icon: ClipboardCheck,
   },
   {
     id: "ranking",
-    label: "Ranking, Corte y Empates",
+    label: "2. Ranking, Corte y Empates",
     icon: Trophy,
   },
   {
     id: "lista-espera",
-    label: "Lista de Espera",
+    label: "3. Lista de Espera",
     icon: ListOrdered,
   },
 ];
@@ -104,6 +105,7 @@ export function RankingView({
 
   const [programas, setProgramas] = useState<ProgramaAuxiliarOption[]>([]);
   const [convocatorias, setConvocatorias] = useState<ConvocatoriaAuxiliarOption[]>([]);
+  const [cargandoCatalogos, setCargandoCatalogos] = useState(true);
   const [codigosPostulacion, setCodigosPostulacion] = useState<ReadonlyMap<string, string>>(
     () => new Map(),
   );
@@ -167,11 +169,17 @@ export function RankingView({
   }, [programaId, convocatoriaId, tabActiva]);
 
   useEffect(() => {
-    if (status === "loading" || !puedeAcceder) {
+    if (status === "loading") {
+      return;
+    }
+
+    if (!puedeAcceder) {
+      setCargandoCatalogos(false);
       return;
     }
 
     let cancelado = false;
+    setCargandoCatalogos(true);
     Promise.all([cargarProgramasAuxiliares(), cargarConvocatoriasAuxiliares()])
       .then(([listaProgramas, listaConvocatorias]) => {
         if (!cancelado) {
@@ -181,6 +189,11 @@ export function RankingView({
       })
       .catch(() => {
         // Degradación limpia: los selectores habilitan referencia manual.
+      })
+      .finally(() => {
+        if (!cancelado) {
+          setCargandoCatalogos(false);
+        }
       });
 
     return () => {
@@ -356,49 +369,35 @@ export function RankingView({
           )}
 
           <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <SelectorPrograma
-                programas={programas}
-                valorId={programaId}
-                textoOpcional="Opcional para filtrar convocatorias"
-                onCambiar={(nuevoId) => manejarCambioPrograma(nuevoId)}
-              />
-              <SelectorConvocatoria
-                convocatorias={convocatorias}
-                programaBecaId={programaId || undefined}
-                valorId={convocatoriaId}
-                obligatorio
-                onCambiar={manejarCambioConvocatoria}
-              />
-            </div>
+            {cargandoCatalogos ? (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="space-y-2">
+                  <Skeleton className="h-4 w-40" />
+                  <Skeleton className="h-10 w-full rounded-lg" />
+                </div>
+                <div className="space-y-2">
+                  <Skeleton className="h-4 w-44" />
+                  <Skeleton className="h-10 w-full rounded-lg" />
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <SelectorPrograma
+                  programas={programas}
+                  valorId={programaId}
+                  textoOpcional="Opcional para filtrar convocatorias"
+                  onCambiar={(nuevoId) => manejarCambioPrograma(nuevoId)}
+                />
+                <SelectorConvocatoria
+                  convocatorias={convocatorias}
+                  programaBecaId={programaId || undefined}
+                  valorId={convocatoriaId}
+                  obligatorio
+                  onCambiar={manejarCambioConvocatoria}
+                />
+              </div>
+            )}
           </section>
-
-          <div
-            role="tablist"
-            aria-label="Secciones de Ranking y Selección"
-            className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E2E8F0] bg-white p-1.5 shadow-xs"
-          >
-            {SUBTABS_RANKING.map(({ id, label, icon: Icon }) => {
-              const activa = tabActiva === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={activa}
-                  onClick={() => setTabActiva(id)}
-                  className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs transition-colors sm:text-sm ${
-                    activa
-                      ? "border border-[#FED7AA] bg-[#FFF7ED] font-semibold text-[#EA580C] shadow-2xs"
-                      : "border border-transparent font-medium text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span>{label}</span>
-                </button>
-              );
-            })}
-          </div>
 
           {!convocatoriaValida ? (
             <EmptyState
@@ -406,34 +405,67 @@ export function RankingView({
               title="Selecciona una Convocatoria para comenzar"
               description="Elige un Programa de Beca y una Convocatoria en el selector superior para consultar la consolidación, el ranking y la lista de espera."
             />
-          ) : tabActiva === "consolidacion" ? (
-            <ConsolidacionTab
-              key={convocatoriaId}
-              convocatoriaId={convocatoriaId}
-              codigosPostulacion={codigosPostulacion}
-              resolverNombreActor={resolverNombreActor}
-              onNotificarExito={(mensaje) => setAvisoGlobal(mensaje)}
-              versionRefrescoExterno={versionPostConfirmacion}
-            />
-          ) : tabActiva === "ranking" ? (
-            <RankingCorteTab
-              key={convocatoriaId}
-              convocatoriaId={convocatoriaId}
-              codigosPostulacion={codigosPostulacion}
-              resolverNombreActor={resolverNombreActor}
-              onNotificarExito={(mensaje) => setAvisoGlobal(mensaje)}
-              onRankingConfirmado={() => setVersionPostConfirmacion((prev) => prev + 1)}
-            />
           ) : (
-            <ListaEsperaTab
-              key={convocatoriaId}
-              convocatoriaId={convocatoriaId}
-              puedeConsolidar={puedeConsolidar}
-              codigosPostulacion={codigosPostulacion}
-              resolverNombreActor={resolverNombreActor}
-              onNotificarExito={(mensaje) => setAvisoGlobal(mensaje)}
-              versionRefrescoExterno={versionPostConfirmacion}
-            />
+            <>
+              <div
+                role="tablist"
+                aria-label="Secciones de Ranking y Selección"
+                className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E2E8F0] bg-white p-1.5 shadow-xs"
+              >
+                {SUBTABS_RANKING.map(({ id, label, icon: Icon }) => {
+                  const activa = tabActiva === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={activa}
+                      onClick={() => setTabActiva(id)}
+                      className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs transition-colors sm:text-sm ${
+                        activa
+                          ? "border border-[#FED7AA] bg-[#FFF7ED] font-semibold text-[#EA580C] shadow-2xs"
+                          : "border border-transparent font-medium text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {tabActiva === "consolidacion" ? (
+                <ConsolidacionTab
+                  key={convocatoriaId}
+                  convocatoriaId={convocatoriaId}
+                  codigosPostulacion={codigosPostulacion}
+                  resolverNombreActor={resolverNombreActor}
+                  onNotificarExito={(mensaje) => setAvisoGlobal(mensaje)}
+                  versionRefrescoExterno={versionPostConfirmacion}
+                />
+              ) : tabActiva === "ranking" ? (
+                <RankingCorteTab
+                  key={convocatoriaId}
+                  convocatoriaId={convocatoriaId}
+                  codigosPostulacion={codigosPostulacion}
+                  resolverNombreActor={resolverNombreActor}
+                  onNotificarExito={(mensaje) => setAvisoGlobal(mensaje)}
+                  onRankingConfirmado={() => setVersionPostConfirmacion((prev) => prev + 1)}
+                  onIrAConsolidacion={() => setTabActiva("consolidacion")}
+                />
+              ) : (
+                <ListaEsperaTab
+                  key={convocatoriaId}
+                  convocatoriaId={convocatoriaId}
+                  puedeConsolidar={puedeConsolidar}
+                  codigosPostulacion={codigosPostulacion}
+                  resolverNombreActor={resolverNombreActor}
+                  onNotificarExito={(mensaje) => setAvisoGlobal(mensaje)}
+                  onLimpiarAvisoGlobal={() => setAvisoGlobal(null)}
+                  versionRefrescoExterno={versionPostConfirmacion}
+                />
+              )}
+            </>
           )}
         </div>
       </PermissionGate>

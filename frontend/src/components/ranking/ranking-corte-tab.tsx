@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
   Award,
   CheckCircle2,
   Filter,
@@ -21,7 +22,9 @@ import {
 } from "@/components/evaluacion/etiquetas-dominio";
 import { ConfirmarRankingModal } from "@/components/ranking/confirmar-ranking-modal";
 import {
+  formatearFechaCaracas,
   formatearFechaHoraCaracas,
+  formatearHoraCaracas,
   formatearMonedaUsd,
   formatearPuntaje,
   humanizarErrorRanking,
@@ -49,6 +52,7 @@ export interface RankingCorteTabProps {
   resolverNombreActor: (id?: string | null) => string | null;
   onNotificarExito: (mensaje: string) => void;
   onRankingConfirmado: () => void;
+  onIrAConsolidacion?: () => void;
 }
 
 export function RankingCorteTab({
@@ -57,6 +61,7 @@ export function RankingCorteTab({
   resolverNombreActor,
   onNotificarExito,
   onRankingConfirmado,
+  onIrAConsolidacion,
 }: RankingCorteTabProps) {
   const [filtroClasificacion, setFiltroClasificacion] = useState<FiltroClasificacion>("");
   const [pagina, setPagina] = useState(1);
@@ -151,6 +156,13 @@ export function RankingCorteTab({
   const mostrarPanelCasoLimite = Boolean(
     ranking && !esConfirmado && ranking.tieneCasoLimiteActivo,
   );
+  const bloqueoConfirmacionCasoLimite = Boolean(
+    ranking &&
+      (ranking.tieneCasoLimiteActivo ||
+        ranking.tieneDecisionCasoLimiteInvalidaPorDisponibilidad),
+  );
+  const confirmarDeshabilitado =
+    !ranking || ranking.totalPostulantes === 0 || bloqueoConfirmacionCasoLimite;
   const estadoRankingMeta = ranking ? badgeEstadoRanking(ranking.estadoRanking) : null;
   const tipoCasoActivoMeta = ranking?.tipoCasoLimiteActivo
     ? badgeTipoCasoLimite(ranking.tipoCasoLimiteActivo)
@@ -229,12 +241,14 @@ export function RankingCorteTab({
               />
               <KpiCard
                 label="Confirmación definitiva"
-                value={formatearFechaHoraCaracas(ranking.fechaConfirmacionRanking)}
+                value={formatearFechaCaracas(ranking.fechaConfirmacionRanking)}
                 accentColor="slate"
                 icon={<Lock className="h-4 w-4 text-[#0F172A]" />}
                 footer={
                   <span className="text-[#475569]">
-                    Por{" "}
+                    {ranking.fechaConfirmacionRanking
+                      ? `${formatearHoraCaracas(ranking.fechaConfirmacionRanking)} · `
+                      : ""}
                     <strong className="font-semibold text-[#0F172A]">
                       {resolverEtiquetaActorInterno(
                         ranking.confirmadoPorUsuarioId,
@@ -379,16 +393,28 @@ export function RankingCorteTab({
           )}
 
           {!esConfirmado && ranking.tieneAdvertenciaDiscrepanciasEnCorte && (
-            <div className="flex items-start gap-2.5 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-4 py-3 text-xs text-[#92400E]">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
-              <span>
-                Hay <strong>{ranking.cantidadDiscrepanciasSinRevisarEnCorte}</strong>{" "}
-                {ranking.cantidadDiscrepanciasSinRevisarEnCorte === 1
-                  ? "alerta de discrepancia sin revisar"
-                  : "alertas de discrepancia sin revisar"}{" "}
-                en o adyacentes a la línea de corte. Revísalas en la pestaña de Consolidación o
-                confírmalas expresamente al cerrar el ranking.
-              </span>
+            <div className="flex flex-col gap-3 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-4 py-3 text-xs text-[#92400E] sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
+                <span>
+                  Hay <strong>{ranking.cantidadDiscrepanciasSinRevisarEnCorte}</strong>{" "}
+                  {ranking.cantidadDiscrepanciasSinRevisarEnCorte === 1
+                    ? "alerta de discrepancia sin revisar"
+                    : "alertas de discrepancia sin revisar"}{" "}
+                  en o adyacentes a la línea de corte. Revísalas en la pestaña de Consolidación o
+                  confírmalas expresamente al cerrar el ranking.
+                </span>
+              </div>
+              {onIrAConsolidacion && (
+                <button
+                  type="button"
+                  onClick={onIrAConsolidacion}
+                  className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-[#F59E0B] bg-white px-3 py-1.5 text-xs font-semibold text-[#92400E] transition-colors hover:bg-[#FFFBEB] sm:self-center"
+                >
+                  Ir a Consolidación
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           )}
 
@@ -417,30 +443,49 @@ export function RankingCorteTab({
                 </select>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void cargarRanking()}
-                  disabled={cargando}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-[#F8FAFC] disabled:opacity-60"
-                >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 text-[#F97316] ${cargando ? "animate-spin" : ""}`}
-                  />
-                  Actualizar
-                </button>
+              <div className="flex flex-col items-start gap-1.5 sm:items-end">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void cargarRanking()}
+                    disabled={cargando}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-[#F8FAFC] disabled:opacity-60"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 text-[#F97316] ${cargando ? "animate-spin" : ""}`}
+                    />
+                    Actualizar
+                  </button>
 
-                {!esConfirmado && (
+                  {!esConfirmado && (
+                    <PermissionGate permission="evaluaciones:consolidar">
+                      <button
+                        type="button"
+                        onClick={() => setModalConfirmarAbierto(true)}
+                        disabled={confirmarDeshabilitado}
+                        title={
+                          bloqueoConfirmacionCasoLimite
+                            ? "Resuelve primero el caso límite en la línea de corte"
+                            : undefined
+                        }
+                        className={
+                          bloqueoConfirmacionCasoLimite
+                            ? "inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F1F5F9] px-4 py-2 text-xs font-semibold text-[#64748B] disabled:cursor-not-allowed"
+                            : "inline-flex items-center gap-1.5 rounded-lg bg-[#F97316] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C] disabled:cursor-not-allowed disabled:opacity-55"
+                        }
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Confirmar ranking
+                      </button>
+                    </PermissionGate>
+                  )}
+                </div>
+
+                {!esConfirmado && bloqueoConfirmacionCasoLimite && (
                   <PermissionGate permission="evaluaciones:consolidar">
-                    <button
-                      type="button"
-                      onClick={() => setModalConfirmarAbierto(true)}
-                      disabled={ranking.totalPostulantes === 0}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#F97316] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C] disabled:cursor-not-allowed disabled:opacity-55"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Confirmar ranking
-                    </button>
+                    <p className="text-[11px] font-medium text-[#9A3412]">
+                      Resuelve primero el caso límite en la línea de corte
+                    </p>
                   </PermissionGate>
                 )}
               </div>

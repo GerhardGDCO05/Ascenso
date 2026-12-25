@@ -421,34 +421,36 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <PermissionGate permission={PERMISO_CONFIGURAR_RECORDATORIOS}>
-            <Link
-              href={
-                esGuidValido(programaConsultaId.trim())
-                  ? `/administracion/recordatorios?programaId=${encodeURIComponent(programaConsultaId.trim())}`
-                  : comite?.programaBecaId
-                    ? `/administracion/recordatorios?programaId=${encodeURIComponent(comite.programaBecaId)}`
-                    : "/administracion/recordatorios"
-              }
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-4 py-2.5 text-sm font-semibold text-[#0F172A] shadow-xs transition-colors hover:bg-[#F8FAFC]"
-            >
-              <BellRing className="h-4 w-4 text-[#475569]" />
-              Configurar recordatorios
-            </Link>
-          </PermissionGate>
+        {puedeConsultarExcepcion && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <PermissionGate permission={PERMISO_CONFIGURAR_RECORDATORIOS}>
+              <Link
+                href={
+                  esGuidValido(programaConsultaId.trim())
+                    ? `/administracion/recordatorios?programaId=${encodeURIComponent(programaConsultaId.trim())}`
+                    : comite?.programaBecaId
+                      ? `/administracion/recordatorios?programaId=${encodeURIComponent(comite.programaBecaId)}`
+                      : "/administracion/recordatorios"
+                }
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-4 py-2.5 text-sm font-semibold text-[#0F172A] shadow-xs transition-colors hover:bg-[#F8FAFC]"
+              >
+                <BellRing className="h-4 w-4 text-[#475569]" />
+                Configurar recordatorios
+              </Link>
+            </PermissionGate>
 
-          <PermissionGate permission={PERMISO_GESTIONAR_COMITES}>
-            <button
-              type="button"
-              onClick={() => setModalCrearAbierto(true)}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#F97316] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C]"
-            >
-              <Plus className="h-4 w-4" />
-              Conformar Comité
-            </button>
-          </PermissionGate>
-        </div>
+            <PermissionGate permission={PERMISO_GESTIONAR_COMITES}>
+              <button
+                type="button"
+                onClick={() => setModalCrearAbierto(true)}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#F97316] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C]"
+              >
+                <Plus className="h-4 w-4" />
+                Conformar Comité
+              </button>
+            </PermissionGate>
+          </div>
+        )}
       </div>
 
       <EvaluacionSubnav />

@@ -53,6 +53,7 @@ export interface ListaEsperaTabProps {
   codigosPostulacion: ReadonlyMap<string, string>;
   resolverNombreActor: (id?: string | null) => string | null;
   onNotificarExito: (mensaje: string) => void;
+  onLimpiarAvisoGlobal?: () => void;
   versionRefrescoExterno?: number;
 }
 
@@ -62,6 +63,7 @@ export function ListaEsperaTab({
   codigosPostulacion,
   resolverNombreActor,
   onNotificarExito,
+  onLimpiarAvisoGlobal,
   versionRefrescoExterno = 0,
 }: ListaEsperaTabProps) {
   const [filtroEstado, setFiltroEstado] = useState<FiltroEstadoListaEspera>("");
@@ -168,6 +170,7 @@ export function ListaEsperaTab({
       entradaActualizada.postulacionId,
       codigosPostulacion,
     );
+    setUltimaPromocion(null);
     onNotificarExito(
       `Vacante liberada registrada. La postulación ${etiqueta} (#${entradaActualizada.posicionOrden}) pasó a Elegible por vacante.`,
     );
@@ -175,19 +178,14 @@ export function ListaEsperaTab({
   }
 
   function manejarPromocionExitosa(promocion: PromocionListaEsperaDto) {
-    const etiqueta = resolverEtiquetaPostulacion(
-      promocion.entrada.postulacionId,
-      codigosPostulacion,
-    );
+    onLimpiarAvisoGlobal?.();
     setUltimaPromocion(promocion);
-    onNotificarExito(
-      `Postulación ${etiqueta} promovida correctamente y habilitada para adjudicación.`,
-    );
     void cargarDatos();
   }
 
   const entradas = listaEspera?.entradas.items ?? [];
   const totalEntradasFiltradas = listaEspera?.entradas.total ?? 0;
+  const sinCandidatosEnEspera = (listaEspera?.totalEnEspera ?? 0) === 0;
   const siguienteEstadoMeta = siguienteCandidato
     ? badgeEstadoListaEspera(siguienteCandidato.estado)
     : null;
@@ -306,8 +304,14 @@ export function ListaEsperaTab({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
+                  disabled={sinCandidatosEnEspera}
+                  title={
+                    sinCandidatosEnEspera
+                      ? "No hay postulaciones en estado En espera para marcar como elegibles por vacante."
+                      : undefined
+                  }
                   onClick={() => setModalVacanteAbierto(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#FED7AA] bg-[#FFF7ED] px-3.5 py-2 text-xs font-semibold text-[#EA580C] transition-colors hover:bg-[#FFEDD5]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#FED7AA] bg-[#FFF7ED] px-3.5 py-2 text-xs font-semibold text-[#EA580C] transition-colors hover:bg-[#FFEDD5] disabled:cursor-not-allowed disabled:opacity-55"
                 >
                   <UserPlus className="h-3.5 w-3.5" />
                   Registrar vacante liberada
@@ -464,6 +468,10 @@ export function ListaEsperaTab({
                       const esPromovible =
                         entrada.estado === "EN_ESPERA" ||
                         entrada.estado === "ELEGIBLE_POR_VACANTE";
+                      const esSiguienteEnTurno =
+                        esPromovible &&
+                        siguienteCandidato !== null &&
+                        entrada.id === siguienteCandidato.id;
 
                       return (
                         <tr key={entrada.id} className="transition-colors hover:bg-[#F8FAFC]/80">
@@ -528,7 +536,7 @@ export function ListaEsperaTab({
 
                           {puedeConsolidar && (
                             <td className="px-4 py-3.5 text-right align-top">
-                              {esPromovible ? (
+                              {esSiguienteEnTurno ? (
                                 <PermissionGate permission="evaluaciones:consolidar">
                                   <button
                                     type="button"
@@ -545,6 +553,13 @@ export function ListaEsperaTab({
                                     Promover
                                   </button>
                                 </PermissionGate>
+                              ) : esPromovible ? (
+                                <span
+                                  title="La promoción respeta el orden estricto de la lista de espera."
+                                  className="inline-flex items-center rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-medium text-[#64748B]"
+                                >
+                                  En turno #{entrada.posicionOrden}
+                                </span>
                               ) : (
                                 <span className="text-[11px] font-medium text-[#166534]">
                                   Promovida
