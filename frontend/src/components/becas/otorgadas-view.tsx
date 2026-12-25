@@ -172,6 +172,15 @@ export function OtorgadasView() {
     }
   }, []);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const becaIdParam = new URLSearchParams(window.location.search).get("becaId")?.trim();
+    if (becaIdParam && esGuidValido(becaIdParam)) {
+      setBecaIdInput(becaIdParam);
+      void cargarBeca(becaIdParam);
+    }
+  }, [cargarBeca]);
+
   const consultaPendiente = esErrorConsultaPendiente(errorLista);
   const servicioNoDisponible = esErrorServicioNoDisponible(errorLista);
   const becas = useMemo(() => datos?.items ?? [], [datos]);
@@ -656,10 +665,10 @@ export function OtorgadasView() {
                             href={compromiso.urlPlantillaGenerada}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 font-semibold text-[#EA580C] hover:underline"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] shadow-xs transition-colors hover:bg-[#F8FAFC]"
                           >
-                            <ExternalLink className="h-3.5 w-3.5" />
-                            Plantilla
+                            <ExternalLink className="h-3.5 w-3.5 text-[#64748B]" />
+                            Ver plantilla
                           </a>
                         )}
                         {compromiso.urlPdfFirmado && (
@@ -667,10 +676,10 @@ export function OtorgadasView() {
                             href={compromiso.urlPdfFirmado}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 font-semibold text-[#EA580C] hover:underline"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#FDBA74] bg-[#FFF7ED] px-3 text-xs font-semibold text-[#C2410C] shadow-xs transition-colors hover:bg-[#FFEDD5]"
                           >
                             <ExternalLink className="h-3.5 w-3.5" />
-                            PDF firmado
+                            Ver PDF firmado
                           </a>
                         )}
                       </div>
@@ -862,37 +871,48 @@ export function OtorgadasView() {
         eyebrow="Ciclo de vida de la beca"
         maxWidthClass="max-w-xl"
         footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setAccionModal(null)}
-              disabled={procesandoAccion}
-              className={CLASE_BOTON_SECUNDARIO}
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              form="form-accion-beca"
-              disabled={procesandoAccion}
-              className={
-                accionModal === "revocar"
-                  ? "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#DC2626] px-4 text-sm font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-60"
-                  : CLASE_BOTON_PRIMARIO
-              }
-            >
-              {procesandoAccion && <Loader2 className="h-4 w-4 animate-spin" />}
-              {accionModal === "suspender"
-                ? "Confirmar suspensión"
-                : accionModal === "reanudar"
-                  ? "Confirmar reanudación"
-                  : accionModal === "revocar"
-                    ? "Confirmar revocación"
-                    : accionModal === "cargar-compromiso"
-                      ? "Cargar compromiso"
-                      : "Registrar revisión"}
-            </button>
-          </>
+          <div className="flex w-full flex-col gap-3">
+            {Boolean(errorAccion) && (
+              <ProblemAlert error={errorAccion} onDismiss={() => setErrorAccion(null)} />
+            )}
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setAccionModal(null)}
+                disabled={procesandoAccion}
+                className={CLASE_BOTON_SECUNDARIO}
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                form="form-accion-beca"
+                disabled={
+                  procesandoAccion ||
+                  (accionModal === "cargar-compromiso" && !archivoCompromiso) ||
+                  (accionModal === "revisar-compromiso" &&
+                    !aprobarCompromiso &&
+                    observacionesCompromiso.trim().length === 0)
+                }
+                className={
+                  accionModal === "revocar"
+                    ? "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#DC2626] px-4 text-sm font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-60"
+                    : CLASE_BOTON_PRIMARIO
+                }
+              >
+                {procesandoAccion && <Loader2 className="h-4 w-4 animate-spin" />}
+                {accionModal === "suspender"
+                  ? "Confirmar suspensión"
+                  : accionModal === "reanudar"
+                    ? "Confirmar reanudación"
+                    : accionModal === "revocar"
+                      ? "Confirmar revocación"
+                      : accionModal === "cargar-compromiso"
+                        ? "Cargar compromiso"
+                        : "Registrar revisión"}
+              </button>
+            </div>
+          </div>
         }
       >
         <form
@@ -900,9 +920,6 @@ export function OtorgadasView() {
           onSubmit={(event) => void manejarAccion(event)}
           className="space-y-4"
         >
-          {Boolean(errorAccion) && (
-            <ProblemAlert error={errorAccion} onDismiss={() => setErrorAccion(null)} />
-          )}
 
           {accionModal === "suspender" && (
             <>
@@ -1079,6 +1096,28 @@ export function OtorgadasView() {
 
           {accionModal === "revisar-compromiso" && (
             <>
+              {compromiso?.urlPdfFirmado && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#FDBA74] bg-[#FFF7ED] p-3.5">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#9A3412]">
+                      Documento cargado por el becario
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[#C2410C]">
+                      Intento {compromiso.numeroIntentoCarga} · Cargado{" "}
+                      {formatearFechaHora(compromiso.fechaCargaFirma)}
+                    </p>
+                  </div>
+                  <a
+                    href={compromiso.urlPdfFirmado}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#EA580C] px-3.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#C2410C]"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Abrir PDF firmado
+                  </a>
+                </div>
+              )}
               <div>
                 <span className={CLASE_ETIQUETA_BECA}>Decisión</span>
                 <div className="mt-2 flex gap-2">
@@ -1113,7 +1152,10 @@ export function OtorgadasView() {
                 <textarea
                   id="revisar-observaciones"
                   value={observacionesCompromiso}
-                  onChange={(event) => setObservacionesCompromiso(event.target.value)}
+                  onChange={(event) => {
+                    setObservacionesCompromiso(event.target.value);
+                    if (errorAccion) setErrorAccion(null);
+                  }}
                   maxLength={1000}
                   placeholder={
                     aprobarCompromiso
@@ -1122,10 +1164,12 @@ export function OtorgadasView() {
                   }
                   className={CLASE_AREA_BECA}
                 />
+                {!aprobarCompromiso && observacionesCompromiso.trim().length === 0 && (
+                  <p className="mt-1 text-xs text-[#DC2626]">
+                    Indica el motivo del rechazo para que el becario sepa qué corregir.
+                  </p>
+                )}
               </div>
-              <p className="text-[11px] leading-relaxed text-[#64748B]">
-                La revisión requiere coordinación o dirección con segundo factor activo.
-              </p>
             </>
           )}
         </form>
