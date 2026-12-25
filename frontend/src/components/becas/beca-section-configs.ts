@@ -90,7 +90,7 @@ export const configuracionesBecas: {
       { label: "Aceptadas", accentColor: "emerald", icon: ClipboardCheck, footer: "Confirmación del beneficiario" },
       { label: "Con error", accentColor: "amber", icon: FileCog, footer: "Revisión de integración" },
     ],
-    actionLabel: "Emitir oferta",
+    actionLabel: "Otorgar beca",
   },
   otorgadas: {
     label: "Becas otorgadas",
