@@ -55,6 +55,22 @@ public static class ConfiguracionSeguridad
                         RoleClaimType = "roles",
                         NameClaimType = "preferred_username"
                     };
+                    options.Events = new JwtBearerEvents
+                    {
+                        OnMessageReceived = context =>
+                        {
+                            var accessToken = context.Request.Query["access_token"];
+                            var ruta = context.HttpContext.Request.Path;
+
+                            if (!string.IsNullOrEmpty(accessToken)
+                                && ruta.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase))
+                            {
+                                context.Token = accessToken;
+                            }
+
+                            return Task.CompletedTask;
+                        },
+                    };
                 });
         }
 
@@ -91,7 +107,11 @@ public static class ConfiguracionSeguridad
                 .RequireAuthenticatedUser()
                 .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosReportes.GestionarConsentimientoPropio)
                 .RequireClaim(PoliticasHistorial.ClaimPostulante)
-                .RequireClaim(PoliticasHistorial.ClaimUsuario));
+                .RequireClaim(PoliticasHistorial.ClaimUsuario))
+            .AddPolicy(PoliticasIndicadoresDireccion.PoliticaIndicadoresDireccion, politica => politica
+                .RequireAuthenticatedUser()
+                .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosReportes.LeerInstitucional)
+                .AddRequirements(new Requiere2FARequirement()));
 
         return services;
     }

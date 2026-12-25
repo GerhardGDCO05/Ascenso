@@ -1,5 +1,7 @@
 using Ascenso.Auditoria.Api.Errores;
+using Ascenso.Auditoria.Api.Hubs;
 using Ascenso.Auditoria.Api.Seguridad;
+using Ascenso.Auditoria.Application.Indicadores.Puertos;
 using Ascenso.Auditoria.Infrastructure;
 using Ascenso.Auditoria.Infrastructure.Adapters.Mensajeria;
 using Ascenso.Auditoria.Infrastructure.Adapters.Persistence;
@@ -10,9 +12,37 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
 builder.Services.AddControllers();
+builder.Services.AddSignalR();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ManejadorExcepciones>();
 builder.Services.AgregarSeguridadAuditoria(builder.Configuration);
+builder.Services.AddSingleton<INotificadorIndicadoresDireccion, NotificadorIndicadoresDireccionSignalR>();
+
+var allowedOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>()?
+    .Where(origen => !string.IsNullOrWhiteSpace(origen))
+    .Select(origen => origen.Trim())
+    .ToArray() ?? [];
+if (allowedOrigins.Length == 0 && builder.Environment.IsDevelopment())
+{
+    allowedOrigins = ["http://localhost:3000"];
+}
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("Frontend", policy =>
+    {
+        policy.WithOrigins(allowedOrigins)
+            .AllowAnyHeader()
+            .AllowAnyMethod();
+
+        if (allowedOrigins.Length > 0)
+        {
+            policy.AllowCredentials();
+        }
+    });
+});
 
 var cadenaConexion = builder.Configuration.GetConnectionString("Auditoria")
     ?? AuditoriaDbContextFactory.CadenaConexionPorDefecto;
@@ -45,11 +75,13 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { servicio = "ms-aud", estado = "ok" }));
 app.MapControllers();
+app.MapHub<IndicadoresDireccionHub>(IndicadoresDireccionHub.Ruta);
 
 await app.RunAsync();
 

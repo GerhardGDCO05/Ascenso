@@ -38,4 +38,17 @@ public static class NombresMensajeria
     public const string IntercambioHechoReportable = "Ascenso.Auditoria:HechoReportable";
 
     public const string ColaReporteInstitucional = "ms-aud.reporte-institucional";
+
+    /// <summary>Cola dedicada para las proyecciones en tiempo real de indicadores de Dirección (RF-40).</summary>
+    public const string ColaIndicadoresDireccion = "ms-aud.indicadores-direccion";
+
+    /// <summary>Los cinco intercambios existentes en MS-AUD que alimentan RF-40.</summary>
+    public static readonly IReadOnlyList<string> IntercambiosIndicadoresDireccion =
+    [
+        IntercambioHechoReportable,
+        IntercambioHechoHistorialBecario,
+        "Ascenso.Becas:ReporteAcademicoEntregado",
+        "Ascenso.Becas:EvaluacionPermanenciaRegistrada",
+        "Ascenso.Becas:ConsecuenciaPermanenciaAplicada",
+    ];
 }

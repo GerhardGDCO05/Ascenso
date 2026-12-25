@@ -582,6 +582,296 @@ namespace Ascenso.Auditoria.Infrastructure.Adapters.Persistence.Migrations
                     b.ToTable("registro_acceso_consulta", "audit");
                 });
 
+            modelBuilder.Entity("Ascenso.Auditoria.Domain.Indicadores.Agregados.IndicadorDireccion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("BecariosEnRiesgoIncumplimiento")
+                        .HasColumnType("integer")
+                        .HasColumnName("becarios_en_riesgo_incumplimiento");
+
+                    b.Property<int>("BecasActivadas")
+                        .HasColumnType("integer")
+                        .HasColumnName("becas_activadas");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<Guid>("PeriodoAcademicoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("periodo_academico_id");
+
+                    b.Property<int>("PostulantesActivosCiclo")
+                        .HasColumnType("integer")
+                        .HasColumnName("postulantes_activos_ciclo");
+
+                    b.Property<int>("PostulantesRecibidos")
+                        .HasColumnType("integer")
+                        .HasColumnName("postulantes_recibidos");
+
+                    b.Property<Guid>("ProgramaBecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("programa_beca_id");
+
+                    b.Property<decimal>("TasaAprobacionPorcentaje")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("tasa_aprobacion_porcentaje");
+
+                    b.Property<DateTimeOffset>("UltimaActualizacionTiempoReal")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ultima_actualizacion_tiempo_real");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PeriodoAcademicoId", "ProgramaBecaId")
+                        .HasDatabaseName("ix_indicador_direccion_periodo_programa");
+
+                    b.HasIndex("ProgramaBecaId", "PeriodoAcademicoId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_indicador_direccion_programa_periodo");
+
+                    b.ToTable("indicador_direccion", "audit", t =>
+                        {
+                            t.HasCheckConstraint("ck_indicador_direccion_becarios_riesgo_no_negativo", "becarios_en_riesgo_incumplimiento >= 0");
+
+                            t.HasCheckConstraint("ck_indicador_direccion_becas_activadas_no_negativo", "becas_activadas >= 0");
+
+                            t.HasCheckConstraint("ck_indicador_direccion_postulantes_activos_no_negativo", "postulantes_activos_ciclo >= 0");
+
+                            t.HasCheckConstraint("ck_indicador_direccion_postulantes_recibidos_no_negativo", "postulantes_recibidos >= 0");
+
+                            t.HasCheckConstraint("ck_indicador_direccion_tasa_rango", "tasa_aprobacion_porcentaje BETWEEN 0 AND 100");
+                        });
+                });
+
+            modelBuilder.Entity("Ascenso.Auditoria.Domain.Indicadores.Entidades.EstadoBecaIndicador", b =>
+                {
+                    b.Property<Guid>("BecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("beca_id");
+
+                    b.Property<bool>("EnRiesgoIncumplimiento")
+                        .HasColumnType("boolean")
+                        .HasColumnName("en_riesgo_incumplimiento");
+
+                    b.Property<string>("EstadoBeca")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("estado_beca");
+
+                    b.Property<DateTimeOffset?>("FechaUltimaSenialRiesgoUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_ultima_senial_riesgo_utc");
+
+                    b.Property<DateTimeOffset?>("FechaUltimoEstadoBecaUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_ultimo_estado_beca_utc");
+
+                    b.Property<bool>("FueActivada")
+                        .HasColumnType("boolean")
+                        .HasColumnName("fue_activada");
+
+                    b.Property<Guid>("PeriodoAcademicoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("periodo_academico_id");
+
+                    b.Property<Guid?>("PostulanteEstudianteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("postulante_estudiante_id");
+
+                    b.Property<Guid>("ProgramaBecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("programa_beca_id");
+
+                    b.Property<string>("UltimoMotivoRiesgo")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("ultimo_motivo_riesgo");
+
+                    b.HasKey("BecaId");
+
+                    b.HasIndex("ProgramaBecaId", "PeriodoAcademicoId")
+                        .HasDatabaseName("ix_estado_beca_indicador_programa_periodo");
+
+                    b.ToTable("estado_beca_indicador", "audit");
+                });
+
+            modelBuilder.Entity("Ascenso.Auditoria.Domain.Indicadores.Entidades.EstadoPostulacionIndicador", b =>
+                {
+                    b.Property<Guid>("ClavePostulacion")
+                        .HasColumnType("uuid")
+                        .HasColumnName("clave_postulacion");
+
+                    b.Property<bool>("Activa")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activa");
+
+                    b.Property<string>("EstadoActual")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("estado_actual");
+
+                    b.Property<DateTimeOffset>("FechaUltimoEventoUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_ultimo_evento_utc");
+
+                    b.Property<Guid>("PeriodoAcademicoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("periodo_academico_id");
+
+                    b.Property<Guid>("PostulanteEstudianteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("postulante_estudiante_id");
+
+                    b.Property<Guid>("ProgramaBecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("programa_beca_id");
+
+                    b.HasKey("ClavePostulacion");
+
+                    b.HasIndex("ProgramaBecaId", "PeriodoAcademicoId", "PostulanteEstudianteId")
+                        .HasDatabaseName("ix_estado_postulacion_indicador_programa_periodo_postulante");
+
+                    b.ToTable("estado_postulacion_indicador", "audit");
+                });
+
+            modelBuilder.Entity("Ascenso.Auditoria.Domain.Indicadores.Entidades.EventoProcesadoIndicador", b =>
+                {
+                    b.Property<Guid>("EventoOrigenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("evento_origen_id");
+
+                    b.Property<DateTimeOffset>("FechaProcesamientoUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_procesamiento_utc");
+
+                    b.Property<string>("TipoEvento")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("tipo_evento");
+
+                    b.HasKey("EventoOrigenId");
+
+                    b.ToTable("evento_procesado_indicador", "audit");
+                });
+
+            modelBuilder.Entity("Ascenso.Auditoria.Domain.Indicadores.Entidades.IndicadorDireccionPresupuesto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<Guid>("IndicadorDireccionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("indicador_direccion_id");
+
+                    b.Property<string>("Moneda")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasColumnName("moneda")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("PeriodoAcademicoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("periodo_academico_id");
+
+                    b.Property<decimal>("PresupuestoComprometido")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("presupuesto_comprometido");
+
+                    b.Property<decimal>("PresupuestoDisponible")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("presupuesto_disponible");
+
+                    b.Property<decimal>("PresupuestoEjecutado")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("presupuesto_ejecutado");
+
+                    b.Property<decimal>("PresupuestoGestionado")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("presupuesto_gestionado");
+
+                    b.Property<Guid>("ProgramaBecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("programa_beca_id");
+
+                    b.Property<DateTimeOffset>("UltimaActualizacionTiempoReal")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ultima_actualizacion_tiempo_real");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IndicadorDireccionId", "Moneda")
+                        .HasDatabaseName("ix_indicador_direccion_presupuesto_indicador_moneda");
+
+                    b.HasIndex("ProgramaBecaId", "PeriodoAcademicoId", "Moneda")
+                        .IsUnique()
+                        .HasDatabaseName("ux_indicador_direccion_presupuesto_programa_periodo_moneda");
+
+                    b.ToTable("indicador_direccion_presupuesto", "audit", t =>
+                        {
+                            t.HasCheckConstraint("ck_indicador_presupuesto_comprometido_no_negativo", "presupuesto_comprometido >= 0");
+
+                            t.HasCheckConstraint("ck_indicador_presupuesto_disponible_no_negativo", "presupuesto_disponible >= 0");
+
+                            t.HasCheckConstraint("ck_indicador_presupuesto_ejecutado_no_negativo", "presupuesto_ejecutado >= 0");
+
+                            t.HasCheckConstraint("ck_indicador_presupuesto_gestionado_no_negativo", "presupuesto_gestionado >= 0");
+
+                            t.HasCheckConstraint("ck_indicador_presupuesto_moneda_iso", "moneda ~ '^[A-Z]{3}$'");
+                        });
+                });
+
             modelBuilder.Entity("Ascenso.Auditoria.Domain.Reportes.Agregados.ExportacionReporteImpacto", b =>
                 {
                     b.Property<Guid>("Id")
@@ -777,6 +1067,16 @@ namespace Ascenso.Auditoria.Infrastructure.Adapters.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_exportacion_auditoria_plantilla");
+                });
+
+            modelBuilder.Entity("Ascenso.Auditoria.Domain.Indicadores.Entidades.IndicadorDireccionPresupuesto", b =>
+                {
+                    b.HasOne("Ascenso.Auditoria.Domain.Indicadores.Agregados.IndicadorDireccion", null)
+                        .WithMany()
+                        .HasForeignKey("IndicadorDireccionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_indicador_direccion_presupuesto_indicador");
                 });
 #pragma warning restore 612, 618
         }
