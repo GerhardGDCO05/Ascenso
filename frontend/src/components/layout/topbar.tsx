@@ -208,6 +208,18 @@ const NAV_ITEMS_POSTULANTE: NavItem[] = [
     matchPrefixes: ["/mis-postulaciones"],
   },
   {
+    href: "/becas/ofertas",
+    label: "Mis Ofertas",
+    icon: ClipboardList,
+    matchPrefixes: ["/becas/ofertas"],
+  },
+  {
+    href: "/becas/otorgadas",
+    label: "Mis Becas",
+    icon: GraduationCap,
+    matchPrefixes: ["/becas/otorgadas"],
+  },
+  {
     href: "/consultas",
     label: "Consultas",
     icon: MessageSquare,
@@ -219,6 +231,8 @@ const NAV_ITEMS_POSTULANTE: NavItem[] = [
 const RUTAS_PORTAL_POSTULANTE = [
   "/convocatorias-abiertas",
   "/mis-postulaciones",
+  "/becas/ofertas",
+  "/becas/otorgadas",
   "/mi-perfil",
 ];
 
