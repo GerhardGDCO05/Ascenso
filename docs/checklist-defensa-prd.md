@@ -277,13 +277,13 @@
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` o `DIRECCION` (2FA). Postulación adjudicable en `MS-POS`, convenio vigente y presupuesto/cupo disponible en `MS-PRG`, RabbitMQ activo.
   - **Qué verificar (criterio de paso):** Crea beca en `OTORGADA` y oferta en `PENDIENTE_RESPUESTA` con vencimiento a 15 días, fotografía inmutable de cobertura/condiciones/arancel, reserva confirmada en `MS-PRG` y postulación marcada `OTORGADA` en `MS-POS`.
 
-- [ ] **HU 15.2: Expiración automática de ofertas vencidas**
+- [x] **HU 15.2: Expiración automática de ofertas vencidas**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/becas/ofertas` (verificar estado `EXPIRADA`) · Job de expiración en `MS-BEC` + consulta `GET /api/v1/becas/ofertas/{ofertaId}`
   - **Rol / Precondición:** Oferta en `PENDIENTE_RESPUESTA` que supera `fechaVencimientoAceptacion` (15 días).
   - **Qué verificar (criterio de paso):** El job idempotente marca oferta `EXPIRADA`, cierra la beca (`OFERTA_EXPIRADA`), libera reserva en `MS-PRG` y notifica vacante liberada hacia lista de espera (`MS-POS`).
 
-- [ ] **HU 15.3: Anulación administrativa de oferta pendiente**
+- [x] **HU 15.3: Anulación administrativa de oferta pendiente**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/becas/ofertas` (acción *Anular oferta*) · API `POST /api/v1/becas/ofertas/{ofertaId}/anular` (`MS-BEC`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` o `DIRECCION` (2FA; sin OTP adicional según `DEC-07`). Oferta en `PENDIENTE_RESPUESTA`.
