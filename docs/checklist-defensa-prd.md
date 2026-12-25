@@ -271,7 +271,7 @@
 
 ### RF-15: Emisión de carta de otorgamiento · **Responsable:** Integrante 3 · **Microservicio(s):** `MS-BEC` (integra `MS-POS`, `MS-PRG`, `MS-AUD`) · **Estado en roadmap:** `Implementado`
 
-- [ ] **HU 15.1: Emisión de carta de otorgamiento y oferta formal de beca**
+- [x] **HU 15.1: Emisión de carta de otorgamiento y oferta formal de beca**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/becas/otorgamiento` y `/becas/ofertas` · API `POST /api/v1/becas/ofertas`, `GET /api/v1/becas/ofertas/{ofertaId}` (`MS-BEC`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` o `DIRECCION` (2FA). Postulación adjudicable en `MS-POS`, convenio vigente y presupuesto/cupo disponible en `MS-PRG`, RabbitMQ activo.
