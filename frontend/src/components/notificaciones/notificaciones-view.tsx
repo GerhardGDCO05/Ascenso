@@ -15,6 +15,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import {
+  debeMostrarBadgeEntidad,
   esErrorSegundoFactorRequerido,
   formatearFechaHoraCaracas,
   limpiarMensajeNotificacion,
@@ -208,7 +209,22 @@ export function NotificacionesView({
 
   function manejarRecargar() {
     setErrorAccion(null);
+    notificarActualizacionNotificaciones();
     void cargarBandeja(soloNoLeidas, pagina);
+  }
+
+  function manejarAbrirDestino(notificacion: NotificacionDto) {
+    if (notificacion.leida || marcandoIds[notificacion.id]) {
+      return;
+    }
+
+    void marcarNotificacionLeida(notificacion.id)
+      .then(() => {
+        notificarActualizacionNotificaciones();
+      })
+      .catch(() => {
+        // No bloquear la navegación si falla el marcado en segundo plano.
+      });
   }
 
   async function manejarMarcarComoLeida(notificacion: NotificacionDto) {
@@ -473,10 +489,20 @@ export function NotificacionesView({
               </div>
 
               {datos !== null && (
-                <p className="text-xs text-[#64748B]">
-                  {soloNoLeidas
-                    ? "Mostrando únicamente notificaciones sin leer"
-                    : "Ordenadas desde la más reciente"}
+                <p
+                  className="inline-flex items-center gap-1.5 text-xs text-[#64748B]"
+                  aria-live="polite"
+                >
+                  {cargando ? (
+                    <>
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin text-[#EA580C]" />
+                      <span className="font-medium text-[#EA580C]">Actualizando...</span>
+                    </>
+                  ) : soloNoLeidas ? (
+                    "Mostrando únicamente notificaciones sin leer"
+                  ) : (
+                    "Ordenadas desde la más reciente"
+                  )}
                 </p>
               )}
             </div>
@@ -488,7 +514,12 @@ export function NotificacionesView({
                 <Skeleton className="h-28 rounded-xl" />
               </div>
             ) : datos !== null && datos.elementos.length === 0 ? (
-              <div className="p-6">
+              <div
+                aria-busy={cargando}
+                className={`p-6 transition-opacity ${
+                  cargando ? "pointer-events-none opacity-60" : ""
+                }`}
+              >
                 <EmptyState
                   icon={
                     soloNoLeidas ? (
@@ -521,17 +552,30 @@ export function NotificacionesView({
                 />
               </div>
             ) : datos !== null ? (
-              <>
+              <div
+                aria-busy={cargando}
+                className={`transition-opacity ${
+                  cargando ? "pointer-events-none opacity-60" : ""
+                }`}
+              >
                 <ul className="divide-y divide-[#E2E8F0]" aria-label="Listado de notificaciones">
                   {datos.elementos.map((notificacion) => {
                     const metaHito = obtenerMetaTipoHito(notificacion.tipoHito);
                     const metaPrioridad = obtenerMetaPrioridad(notificacion.prioridad);
                     const metaCorreo = obtenerMetaEstadoEnvio(notificacion.estadoEnvio);
                     const etiquetaEntidad = obtenerEtiquetaEntidadTipo(notificacion.entidadTipo);
+                    const mostrarBadgeEntidad = debeMostrarBadgeEntidad(
+                      notificacion.tipoHito,
+                      notificacion.entidadTipo,
+                    );
+                    const estadoEnvioNormalizado = notificacion.estadoEnvio.trim().toUpperCase();
+                    const mostrarBadgeCorreo =
+                      estadoEnvioNormalizado === "PENDIENTE" ||
+                      estadoEnvioNormalizado === "FALLIDA";
                     const mensajeLimpio = limpiarMensajeNotificacion(notificacion.mensaje);
                     const destino = resolverDestinoNotificacion(notificacion);
                     const marcando = Boolean(marcandoIds[notificacion.id]);
-                    const esPrioridadAlta = notificacion.prioridad === "ALTA";
+                    const esPrioridadAlta = notificacion.prioridad.trim().toUpperCase() === "ALTA";
 
                     return (
                       <li
@@ -553,22 +597,24 @@ export function NotificacionesView({
                                 <Badge variant="neutral">Leída</Badge>
                               )}
 
-                              {esPrioridadAlta ? (
+                              {esPrioridadAlta && (
                                 <Badge variant={metaPrioridad.variant} dot>
                                   {metaPrioridad.label}
-                                </Badge>
-                              ) : (
-                                <Badge variant={metaPrioridad.variant}>
-                                  Prioridad {metaPrioridad.label.toLowerCase()}
                                 </Badge>
                               )}
 
                               <Badge variant={metaHito.variant}>{metaHito.label}</Badge>
-                              <Badge variant="neutral">{etiquetaEntidad}</Badge>
-                              <Badge variant={metaCorreo.variant}>
-                                <Mail className="h-3 w-3" />
-                                {metaCorreo.label}
-                              </Badge>
+
+                              {mostrarBadgeEntidad && (
+                                <Badge variant="neutral">{etiquetaEntidad}</Badge>
+                              )}
+
+                              {mostrarBadgeCorreo && (
+                                <Badge variant={metaCorreo.variant}>
+                                  <Mail className="h-3 w-3" />
+                                  {metaCorreo.label}
+                                </Badge>
+                              )}
                             </div>
 
                             <div>
@@ -603,30 +649,41 @@ export function NotificacionesView({
                                   Leída: {formatearFechaHoraCaracas(notificacion.fechaLectura)}
                                 </span>
                               )}
+                              {!mostrarBadgeCorreo && (
+                                <span className="inline-flex items-center gap-1.5">
+                                  <Mail className="h-3.5 w-3.5 text-[#94A3B8]" />
+                                  {metaCorreo.label}
+                                </span>
+                              )}
                             </div>
                           </div>
 
                           <div className="flex shrink-0 flex-wrap items-center gap-2 lg:flex-col lg:items-end">
+                            {destino && (
+                              <Link
+                                href={destino.href}
+                                onClick={() => manejarAbrirDestino(notificacion)}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-[#F97316] px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-[#EA580C]"
+                              >
+                                <span>{destino.etiqueta}</span>
+                                <ArrowRight className="h-3.5 w-3.5" />
+                              </Link>
+                            )}
+
                             {!notificacion.leida && (
                               <button
                                 type="button"
                                 onClick={() => void manejarMarcarComoLeida(notificacion)}
                                 disabled={marcando}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-[#F97316] px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-[#EA580C] disabled:cursor-not-allowed disabled:opacity-60"
+                                className={
+                                  destino
+                                    ? "inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-60"
+                                    : "inline-flex items-center gap-1.5 rounded-lg bg-[#F97316] px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-[#EA580C] disabled:cursor-not-allowed disabled:opacity-60"
+                                }
                               >
-                                <Check className="h-3.5 w-3.5" />
+                                <Check className={`h-3.5 w-3.5 ${destino ? "text-[#475569]" : ""}`} />
                                 {marcando ? "Marcando..." : "Marcar como leída"}
                               </button>
-                            )}
-
-                            {destino && (
-                              <Link
-                                href={destino.href}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-[#F8FAFC]"
-                              >
-                                <span>{destino.etiqueta}</span>
-                                <ArrowRight className="h-3.5 w-3.5 text-[#64748B]" />
-                              </Link>
                             )}
                           </div>
                         </div>
@@ -642,7 +699,7 @@ export function NotificacionesView({
                   onChangePagina={manejarCambioPagina}
                   etiquetaEntidad="notificaciones"
                 />
-              </>
+              </div>
             ) : null}
           </div>
         </>

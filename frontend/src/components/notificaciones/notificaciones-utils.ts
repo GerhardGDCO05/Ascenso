@@ -53,6 +53,18 @@ const ETIQUETAS_ENTIDAD_TIPO: Record<EntidadTipoNotificacion, string> = {
   EVALUACION_PERMANENCIA: "Evaluación de permanencia",
 };
 
+const ENTIDADES_CUBIERTAS_POR_HITO: Record<
+  TipoHitoNotificacionCodigo,
+  readonly EntidadTipoNotificacion[]
+> = {
+  ASIGNACION_COMITE: ["CONVOCATORIA"],
+  RECORDATORIO_EVALUACION_COMITE: ["CONVOCATORIA"],
+  REPORTE_ACADEMICO_ENTREGADO: ["REPORTE_ACADEMICO"],
+  ALERTA_REPORTE_ACADEMICO_TARDIO: ["REPORTE_ACADEMICO"],
+  EVALUACION_PERMANENCIA_INCUMPLIMIENTO: ["EVALUACION_PERMANENCIA", "BECA"],
+  CONSECUENCIA_PERMANENCIA_APLICADA: ["EVALUACION_PERMANENCIA", "BECA"],
+};
+
 const REEMPLAZOS_CONSECUENCIAS_MENSAJE: Record<string, string> = {
   LLAMADO_ATENCION: "llamado de atención",
   SUSPENSION: "suspensión",
@@ -61,10 +73,44 @@ const REEMPLAZOS_CONSECUENCIAS_MENSAJE: Record<string, string> = {
 };
 
 const UUID_REGEX = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
-const ENLACE_EXTERNO_FINAL_REGEX =
-  /\s*(?:Rúbrica de evaluación|Formulario de calificación):\s*https?:\/\/\S+/gi;
+const ENLACE_FINAL_REGEX =
+  /\s*(?:Rúbrica de evaluación|Formulario de calificación):\s*(?:https?:\/\/|\/)\S+/gi;
 const URL_EXTERNA_REGEX = /https?:\/\/\S+/gi;
+const FECHA_ISO_EMBEBIDA_REGEX = /\b(\d{4})-(\d{2})-(\d{2})\b/g;
 const TOKEN_CONSECUENCIA_REGEX = /\b(?:LLAMADO_ATENCION|SUSPENSION|REVOCACION|SIN_DEFINIR)\b/g;
+
+const FORMATO_FECHA_CORTA_ES_VE = new Intl.DateTimeFormat("es-VE", {
+  timeZone: "UTC",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+
+function formatearFechaIsoEmbebida(
+  coincidencia: string,
+  anioStr: string,
+  mesStr: string,
+  diaStr: string,
+): string {
+  const anio = Number.parseInt(anioStr, 10);
+  const mes = Number.parseInt(mesStr, 10);
+  const dia = Number.parseInt(diaStr, 10);
+  if (mes < 1 || mes > 12 || dia < 1 || dia > 31) {
+    return coincidencia;
+  }
+
+  const fecha = new Date(Date.UTC(anio, mes - 1, dia));
+  if (
+    Number.isNaN(fecha.getTime()) ||
+    fecha.getUTCFullYear() !== anio ||
+    fecha.getUTCMonth() !== mes - 1 ||
+    fecha.getUTCDate() !== dia
+  ) {
+    return coincidencia;
+  }
+
+  return FORMATO_FECHA_CORTA_ES_VE.format(fecha);
+}
 
 export function notificarActualizacionNotificaciones(): void {
   if (typeof window === "undefined") {
@@ -110,6 +156,19 @@ export function obtenerEtiquetaEntidadTipo(
   return ETIQUETAS_ENTIDAD_TIPO[clave] ?? "Seguimiento";
 }
 
+export function debeMostrarBadgeEntidad(
+  tipoHito: TipoHitoNotificacionCodigo | string,
+  entidadTipo: EntidadTipoNotificacion | string,
+): boolean {
+  const claveHito = tipoHito.trim().toUpperCase() as TipoHitoNotificacionCodigo;
+  const claveEntidad = entidadTipo.trim().toUpperCase() as EntidadTipoNotificacion;
+  const cubiertas = ENTIDADES_CUBIERTAS_POR_HITO[claveHito];
+  if (!cubiertas) {
+    return true;
+  }
+  return !cubiertas.includes(claveEntidad);
+}
+
 export function formatearFechaHoraCaracas(fechaIso?: string | null): string {
   if (!fechaIso) {
     return "—";
@@ -131,20 +190,22 @@ export function formatearFechaHoraCaracas(fechaIso?: string | null): string {
 }
 
 /**
- * Limpia enlaces externos inexistentes, identificadores internos y tokens técnicos en el cuerpo
- * del mensaje para preservar lenguaje ubicuo legible en la bandeja.
+ * Limpia enlaces externos/relativos inexistentes, identificadores internos y tokens técnicos en el
+ * cuerpo del mensaje y formatea fechas ISO embebidas para preservar lenguaje ubicuo legible.
  */
 export function limpiarMensajeNotificacion(mensaje: string): string {
   return mensaje
-    .replace(ENLACE_EXTERNO_FINAL_REGEX, "")
+    .replace(ENLACE_FINAL_REGEX, "")
     .replace(URL_EXTERNA_REGEX, "")
-    .replace(UUID_REGEX, "correspondiente")
+    .replace(UUID_REGEX, "")
+    .replace(FECHA_ISO_EMBEBIDA_REGEX, formatearFechaIsoEmbebida)
     .replace(
       TOKEN_CONSECUENCIA_REGEX,
       (token) => REEMPLAZOS_CONSECUENCIAS_MENSAJE[token] ?? token.toLowerCase(),
     )
     .replace(/\s{2,}/g, " ")
-    .replace(/\s+([.,;:])/g, "$1")
+    .replace(/\(\s+/g, "(")
+    .replace(/\s+([.,;:)])/g, "$1")
     .trim();
 }
 

@@ -155,11 +155,8 @@ export function AdministracionSubnav() {
 
       {tabsVisibles.map(({ href, label, icon: Icon }) => {
         const activo = href === tabActivo;
-        if (tabsVisibles.length <= 1) {
-    return null;
-  }
 
-  return (
+        return (
           <Link
             key={href}
             ref={(el) => {

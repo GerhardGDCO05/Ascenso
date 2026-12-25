@@ -86,6 +86,36 @@ function traducirErrorRecordatorios(
   return humanizarErrorServidor(error, mapaNombres);
 }
 
+function validarNuevoDiaInput(
+  textoCrudo: string,
+  diasActuales: readonly number[],
+): { ok: true; valor: number } | { ok: false; error: string } {
+  const texto = textoCrudo.trim();
+  if (!texto || !/^\d+$/.test(texto)) {
+    return {
+      ok: false,
+      error: `Ingresa un número entero entre ${DIA_MINIMO} y ${DIA_MAXIMO}.`,
+    };
+  }
+
+  const numero = Number.parseInt(texto, 10);
+  if (!Number.isInteger(numero) || numero < DIA_MINIMO || numero > DIA_MAXIMO) {
+    return {
+      ok: false,
+      error: `Los días de anticipación deben estar entre ${DIA_MINIMO} y ${DIA_MAXIMO}.`,
+    };
+  }
+
+  if (diasActuales.includes(numero)) {
+    return {
+      ok: false,
+      error: `Ya agregaste ${numero} ${numero === 1 ? "día" : "días"} de anticipación.`,
+    };
+  }
+
+  return { ok: true, valor: numero };
+}
+
 function validarDiasAnticipacion(dias: readonly number[]): string | null {
   if (dias.length === 0) {
     return "Debes definir al menos un día de anticipación entre 1 y 30.";
@@ -230,26 +260,13 @@ function FormularioRecordatoriosPrograma({
     setErrorGuardar(null);
     setMensajeExito(null);
 
-    const texto = nuevoDiaInput.trim();
-    if (!texto || !/^\d+$/.test(texto)) {
-      setErrorCampoDia(`Ingresa un número entero entre ${DIA_MINIMO} y ${DIA_MAXIMO}.`);
+    const resultado = validarNuevoDiaInput(nuevoDiaInput, diasEditados);
+    if (!resultado.ok) {
+      setErrorCampoDia(resultado.error);
       return;
     }
 
-    const numero = Number.parseInt(texto, 10);
-    if (!Number.isInteger(numero) || numero < DIA_MINIMO || numero > DIA_MAXIMO) {
-      setErrorCampoDia(
-        `Los días de anticipación deben estar entre ${DIA_MINIMO} y ${DIA_MAXIMO}.`,
-      );
-      return;
-    }
-
-    if (diasEditados.includes(numero)) {
-      setErrorCampoDia(`Ya agregaste ${numero} ${numero === 1 ? "día" : "días"} de anticipación.`);
-      return;
-    }
-
-    setDiasEditados((prev) => ordenarDiasDescendente([...prev, numero]));
+    setDiasEditados((prev) => ordenarDiasDescendente([...prev, resultado.valor]));
     setNuevoDiaInput("");
   }
 
@@ -275,13 +292,37 @@ function FormularioRecordatoriosPrograma({
     setNuevoDiaInput("");
   }
 
+  function manejarDescartar() {
+    if (!configuracion) {
+      return;
+    }
+    setDiasEditados(ordenarDiasDescendente(configuracion.diasAnticipacion));
+    setActivoEditado(configuracion.activo);
+    setNuevoDiaInput("");
+    setErrorCampoDia(null);
+    setErrorGuardar(null);
+    setMensajeExito(null);
+  }
+
   async function manejarGuardar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorCampoDia(null);
     setErrorGuardar(null);
     setMensajeExito(null);
 
-    const diasOrdenados = ordenarDiasDescendente(diasEditados);
+    let diasBase = diasEditados;
+    if (nuevoDiaInput.trim().length > 0) {
+      const resultadoNuevoDia = validarNuevoDiaInput(nuevoDiaInput, diasEditados);
+      if (!resultadoNuevoDia.ok) {
+        setErrorCampoDia(resultadoNuevoDia.error);
+        return;
+      }
+      diasBase = ordenarDiasDescendente([...diasEditados, resultadoNuevoDia.valor]);
+      setDiasEditados(diasBase);
+      setNuevoDiaInput("");
+    }
+
+    const diasOrdenados = ordenarDiasDescendente(diasBase);
     const errorValidacion = validarDiasAnticipacion(diasOrdenados);
     if (errorValidacion) {
       setErrorCampoDia(errorValidacion);
@@ -311,6 +352,8 @@ function FormularioRecordatoriosPrograma({
     }
   }
 
+  const tieneInputPendiente = nuevoDiaInput.trim().length > 0;
+
   const hayCambiosSinGuardar = useMemo(() => {
     if (!configuracion) {
       return false;
@@ -319,8 +362,16 @@ function FormularioRecordatoriosPrograma({
     const actuales = ordenarDiasDescendente(diasEditados);
     const mismosDias =
       base.length === actuales.length && base.every((valor, idx) => valor === actuales[idx]);
-    return !mismosDias || configuracion.activo !== activoEditado;
-  }, [configuracion, diasEditados, activoEditado]);
+    return !mismosDias || configuracion.activo !== activoEditado || tieneInputPendiente;
+  }, [configuracion, diasEditados, activoEditado, tieneInputPendiente]);
+
+  const diasSonPredeterminados = useMemo(() => {
+    const actuales = ordenarDiasDescendente(diasEditados);
+    return (
+      actuales.length === DIAS_PREDETERMINADOS.length &&
+      DIAS_PREDETERMINADOS.every((valor, idx) => actuales[idx] === valor)
+    );
+  }, [diasEditados]);
 
   if (cargando && configuracion === null) {
     return (
@@ -380,7 +431,11 @@ function FormularioRecordatoriosPrograma({
     return null;
   }
 
-  const errorValidacionActual = validarDiasAnticipacion(diasEditados);
+  const errorValidacionActual = tieneInputPendiente ? null : validarDiasAnticipacion(diasEditados);
+  const guardarDeshabilitado =
+    guardando ||
+    errorValidacionActual !== null ||
+    (!configuracion.esPorDefecto && !hayCambiosSinGuardar);
 
   return (
     <form
@@ -399,9 +454,14 @@ function FormularioRecordatoriosPrograma({
             ) : (
               <Badge variant="primary">Personalizada</Badge>
             )}
-            <Badge variant={activoEditado ? "success" : "neutral"} dot>
-              {activoEditado ? "Envío activo" : "Envío pausado"}
+            <Badge variant={configuracion.activo ? "success" : "neutral"} dot>
+              {configuracion.activo ? "Envío activo" : "Envío pausado"}
             </Badge>
+            {hayCambiosSinGuardar && (
+              <Badge variant="warning" dot>
+                Borrador sin guardar
+              </Badge>
+            )}
           </div>
           <p className="mt-1 text-sm text-[#475569]">
             {programaEtiqueta
@@ -489,11 +549,16 @@ function FormularioRecordatoriosPrograma({
             <button
               type="button"
               onClick={manejarRestablecerPredeterminados}
-              disabled={guardando}
+              disabled={guardando || diasSonPredeterminados}
+              title={
+                diasSonPredeterminados
+                  ? "Los días de anticipación ya corresponden a los valores predeterminados (5 y 2 días)."
+                  : "Restablece únicamente los días de anticipación a 5 y 2 días sin modificar el estado de envío."
+              }
               className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#475569] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A] disabled:cursor-not-allowed disabled:opacity-60"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Restablecer predeterminados (5 y 2 días)
+              Restablecer días predeterminados (5 y 2 días)
             </button>
           </div>
 
@@ -565,12 +630,19 @@ function FormularioRecordatoriosPrograma({
 
         <div className="flex flex-col gap-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p
-              id="etiqueta-activo-recordatorios"
-              className="text-sm font-semibold text-[#0F172A]"
-            >
-              Envío de recordatorios activo
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p
+                id="etiqueta-activo-recordatorios"
+                className="text-sm font-semibold text-[#0F172A]"
+              >
+                Envío de recordatorios activo
+              </p>
+              {activoEditado !== configuracion.activo && (
+                <Badge variant="warning">
+                  Borrador: {activoEditado ? "activar envío" : "pausar envío"}
+                </Badge>
+              )}
+            </div>
             <p className="mt-0.5 text-xs text-[#64748B]">
               Cuando está desactivado, se conserva la programación de días pero se pausa el envío
               automático de recordatorios preventivos para este programa.
@@ -616,11 +688,21 @@ function FormularioRecordatoriosPrograma({
 
           <div className="flex flex-wrap items-center gap-2.5">
             {hayCambiosSinGuardar && (
-              <span className="text-xs font-medium text-[#EA580C]">Cambios sin guardar</span>
+              <>
+                <span className="text-xs font-medium text-[#EA580C]">Cambios sin guardar</span>
+                <button
+                  type="button"
+                  onClick={manejarDescartar}
+                  disabled={guardando}
+                  className="inline-flex items-center justify-center rounded-lg border border-[#E2E8F0] bg-white px-4 py-2.5 text-sm font-semibold text-[#0F172A] transition-colors hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  Descartar
+                </button>
+              </>
             )}
             <button
               type="submit"
-              disabled={guardando || errorValidacionActual !== null}
+              disabled={guardarDeshabilitado}
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#F97316] px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C] disabled:cursor-not-allowed disabled:opacity-55"
             >
               <Save className="h-4 w-4" />
@@ -732,12 +814,13 @@ export function RecordatoriosView({ initialProgramaId = "" }: RecordatoriosViewP
 
   return (
     <div className="space-y-6">
-      <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <AdministracionSubnav />
+      </div>
+
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#EA580C]">
-            Administración de Plataforma
-          </span>
-          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[#0F172A] sm:text-[28px]">
             Recordatorios de Evaluación del Comité
           </h1>
           <p className="mt-1 text-sm text-[#475569]">
@@ -745,8 +828,6 @@ export function RecordatoriosView({ initialProgramaId = "" }: RecordatoriosViewP
             Programa de Beca antes del vencimiento del plazo de evaluación.
           </p>
         </div>
-
-        <AdministracionSubnav />
       </div>
 
       {status === "loading" ? (

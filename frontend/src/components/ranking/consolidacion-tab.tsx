@@ -113,7 +113,8 @@ export function ConsolidacionTab({
         convocatoriaId,
         {
           alertaDiscrepancia: convertirFiltroBooleano(filtroAlerta),
-          discrepanciaRevisada: convertirFiltroBooleano(filtroRevisada),
+          discrepanciaRevisada:
+            filtroAlerta === "false" ? undefined : convertirFiltroBooleano(filtroRevisada),
           pagina,
           tamano: TAMANO_PAGINA,
         },
@@ -212,6 +213,7 @@ export function ConsolidacionTab({
   }
 
   const hayErrorSinResultados = Boolean(errorListado) && resultados.length === 0;
+  const sinAlertaSeleccionada = filtroAlerta === "false";
 
   return (
     <div className="space-y-5">
@@ -230,7 +232,11 @@ export function ConsolidacionTab({
                 id="filtro-alerta-discrepancia"
                 value={filtroAlerta}
                 onChange={(event) => {
-                  setFiltroAlerta(event.target.value as FiltroBooleano);
+                  const nuevoValor = event.target.value as FiltroBooleano;
+                  setFiltroAlerta(nuevoValor);
+                  if (nuevoValor === "false") {
+                    setFiltroRevisada("");
+                  }
                   setPagina(1);
                 }}
                 className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs font-medium text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none"
@@ -250,12 +256,18 @@ export function ConsolidacionTab({
               </label>
               <select
                 id="filtro-discrepancia-revisada"
-                value={filtroRevisada}
+                value={sinAlertaSeleccionada ? "" : filtroRevisada}
+                disabled={sinAlertaSeleccionada}
+                title={
+                  sinAlertaSeleccionada
+                    ? "No aplica cuando se filtran postulaciones sin alerta de discrepancia"
+                    : undefined
+                }
                 onChange={(event) => {
                   setFiltroRevisada(event.target.value as FiltroBooleano);
                   setPagina(1);
                 }}
-                className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs font-medium text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none"
+                className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs font-medium text-[#0F172A] focus:border-[#F97316] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:bg-[#F1F5F9] disabled:text-[#94A3B8]"
               >
                 <option value="">Todos los estados</option>
                 <option value="false">Pendientes de revisión</option>
@@ -489,7 +501,7 @@ export function ConsolidacionTab({
           <form
             id="form-consolidar-postulacion"
             onSubmit={manejarConsolidar}
-            className="min-h-[260px] space-y-4"
+            className="space-y-4"
           >
             <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3.5 text-xs leading-relaxed text-[#1E40AF]">
               La consolidación promedia las evaluaciones definitivas vigentes de la postulación,
@@ -528,7 +540,12 @@ export function ConsolidacionTab({
       <DetalleConsolidacionDrawer
         open={Boolean(detallePostulacionId)}
         postulacionId={detallePostulacionId}
-        onClose={() => setDetallePostulacionId(null)}
+        onClose={() => {
+          if (resultadoARevisar !== null) {
+            return;
+          }
+          setDetallePostulacionId(null);
+        }}
         codigosPostulacion={codigosPostulacion}
         resolverNombreActor={resolverNombreActor}
         onSolicitarRevisarDiscrepancia={(res) => setResultadoARevisar(res)}

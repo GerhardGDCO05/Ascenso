@@ -35,6 +35,12 @@ const FORMATO_FECHA_CARACAS = new Intl.DateTimeFormat("es-VE", {
   year: "numeric",
 });
 
+const FORMATO_HORA_CARACAS = new Intl.DateTimeFormat("es-VE", {
+  timeZone: "America/Caracas",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
 export function normalizarTabRanking(valor?: string | null): TabRanking {
   const limpio = valor?.trim().toLowerCase() ?? "";
   if (limpio === "ranking" || limpio === "lista-espera" || limpio === "consolidacion") {
@@ -77,6 +83,17 @@ export function formatearFechaCaracas(iso?: string | null): string {
     return "—";
   }
   return FORMATO_FECHA_CARACAS.format(fecha);
+}
+
+export function formatearHoraCaracas(iso?: string | null): string {
+  if (!iso) {
+    return "—";
+  }
+  const fecha = new Date(iso);
+  if (Number.isNaN(fecha.getTime())) {
+    return "—";
+  }
+  return FORMATO_HORA_CARACAS.format(fecha);
 }
 
 export function validarComentarioDiscrepancia(comentario: string): string | null {
@@ -128,7 +145,7 @@ export function resolverEtiquetaPostulacion(
   if (codigo && codigo.trim().length > 0) {
     return codigo;
   }
-  return `Ref. ${truncarGuid(postulacionId)}`;
+  return `Referencia ${truncarGuid(postulacionId)}`;
 }
 
 export function resolverEtiquetaActorInterno(
@@ -142,7 +159,7 @@ export function resolverEtiquetaActorInterno(
   if (nombre && nombre.trim().length > 0) {
     return nombre;
   }
-  return `Ref. ${truncarGuid(usuarioId)}`;
+  return `Referencia ${truncarGuid(usuarioId)}`;
 }
 
 export function esErrorListaEsperaSinCandidatos(error: unknown): boolean {
