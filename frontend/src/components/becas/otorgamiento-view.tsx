@@ -42,7 +42,6 @@ import {
 } from "@/lib/api/ms-becas/ofertas.service";
 import type {
   OfertaBecaDto,
-  OfertaEmitidaDto,
   PaginaAdjudicablesDto,
 } from "@/lib/api/ms-becas/types";
 
@@ -73,9 +72,9 @@ export function OtorgamientoView() {
 
   const [modalEmitirAbierto, setModalEmitirAbierto] = useState(false);
   const [postulacionId, setPostulacionId] = useState("");
+  const [postulacionTocada, setPostulacionTocada] = useState(false);
   const [emitiendo, setEmitiendo] = useState(false);
   const [errorEmitir, setErrorEmitir] = useState<unknown>(null);
-  const [ultimaOferta, setUltimaOferta] = useState<OfertaEmitidaDto | null>(null);
 
   const [ofertaSeleccionada, setOfertaSeleccionada] = useState<OfertaBecaDto | null>(null);
   const [cargandoOferta, setCargandoOferta] = useState(false);
@@ -154,26 +153,38 @@ export function OtorgamientoView() {
 
   function abrirModalEmitir(postulacionPreseleccionada = "") {
     setPostulacionId(postulacionPreseleccionada);
+    setPostulacionTocada(false);
     setErrorEmitir(null);
     setModalEmitirAbierto(true);
   }
 
+  const errorPostulacionEnVivo = useMemo(() => {
+    const limpio = postulacionId.trim();
+    if (!limpio) {
+      return postulacionTocada ? "Ingresa el identificador de la postulación." : null;
+    }
+    return esGuidValido(limpio)
+      ? null
+      : "El identificador debe tener formato válido de postulación (36 caracteres con guiones).";
+  }, [postulacionId, postulacionTocada]);
+
+  const puedeEnviarOtorgamiento = esGuidValido(postulacionId.trim()) && !emitiendo;
+
   async function manejarEmitir(event: FormEvent) {
     event.preventDefault();
+    setPostulacionTocada(true);
     setErrorEmitir(null);
 
     const limpio = postulacionId.trim();
     if (!esGuidValido(limpio)) {
-      setErrorEmitir(new Error("Ingresa un identificador de postulación válido (UUID)."));
       return;
     }
 
     setEmitiendo(true);
     try {
       const resultado = await emitirOferta({ postulacionId: limpio });
-      setUltimaOferta(resultado);
       setMensajeExito(
-        `Oferta ${truncarGuid(resultado.ofertaId)} emitida para la beca ${truncarGuid(resultado.becaId)}.`,
+        `Beca otorgada correctamente. Oferta ${resultado.ofertaId} · Vence ${formatearFechaHora(resultado.fechaVencimientoAceptacion)}.`,
       );
       setModalEmitirAbierto(false);
       void cargarOferta(resultado.ofertaId);
@@ -234,7 +245,7 @@ export function OtorgamientoView() {
         accionPrimariaDeshabilitada={!esAdminBeca}
         accionPrimariaTitulo={
           esAdminBeca
-            ? "Emitir una oferta de beca"
+            ? "Otorgar una beca a una postulación adjudicable"
             : !cargandoSesion
               ? "Requiere rol de coordinación o dirección"
               : undefined
@@ -244,14 +255,8 @@ export function OtorgamientoView() {
             {mensajeExito && (
               <AvisoExitoBeca mensaje={mensajeExito} onCerrar={() => setMensajeExito(null)} />
             )}
-            {ultimaOferta && (
-              <AvisoExitoBeca
-                mensaje={`Última oferta emitida: ${ultimaOferta.ofertaId} · Vence ${formatearFechaHora(ultimaOferta.fechaVencimientoAceptacion)}`}
-                onCerrar={() => setUltimaOferta(null)}
-              />
-            )}
             {!cargandoSesion && !esAdminBeca && (
-              <AvisoRolBeca mensaje="La emisión de ofertas requiere rol de coordinación o dirección con segundo factor activo." />
+              <AvisoRolBeca mensaje="El otorgamiento de becas requiere rol de coordinación o dirección con segundo factor activo." />
             )}
           </>
         }
@@ -434,12 +439,12 @@ export function OtorgamientoView() {
                   disabled={!esAdminBeca}
                   title={
                     esAdminBeca
-                      ? "Emitir oferta para esta postulación"
+                      ? "Otorgar beca para esta postulación"
                       : "Requiere rol de coordinación o dirección"
                   }
                   className={CLASE_BOTON_SECUNDARIO}
                 >
-                  Emitir oferta
+                  Otorgar beca
                 </button>
               ) : (
                 <span className="text-[#94A3B8]">—</span>
@@ -454,30 +459,35 @@ export function OtorgamientoView() {
         onClose={() => {
           if (!emitiendo) setModalEmitirAbierto(false);
         }}
-        title="Emitir oferta de beca"
-        subtitle="Ingresa la postulación adjudicable para generar la oferta."
+        title="Otorgar beca"
+        subtitle="Ingresa la postulación adjudicable para emitir la carta de otorgamiento."
         eyebrow="Otorgamiento"
         maxWidthClass="max-w-lg"
         footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setModalEmitirAbierto(false)}
-              disabled={emitiendo}
-              className={CLASE_BOTON_SECUNDARIO}
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              form="form-otorgamiento-emitir"
-              disabled={emitiendo}
-              className={CLASE_BOTON_PRIMARIO}
-            >
-              {emitiendo && <Loader2 className="h-4 w-4 animate-spin" />}
-              Emitir oferta
-            </button>
-          </>
+          <div className="flex w-full flex-col gap-3">
+            {Boolean(errorEmitir) && (
+              <ProblemAlert error={errorEmitir} onDismiss={() => setErrorEmitir(null)} />
+            )}
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setModalEmitirAbierto(false)}
+                disabled={emitiendo}
+                className={CLASE_BOTON_SECUNDARIO}
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                form="form-otorgamiento-emitir"
+                disabled={!puedeEnviarOtorgamiento}
+                className={CLASE_BOTON_PRIMARIO}
+              >
+                {emitiendo && <Loader2 className="h-4 w-4 animate-spin" />}
+                Otorgar beca
+              </button>
+            </div>
+          </div>
         }
       >
         <form
@@ -485,7 +495,6 @@ export function OtorgamientoView() {
           onSubmit={(event) => void manejarEmitir(event)}
           className="space-y-4"
         >
-          {Boolean(errorEmitir) && <ProblemAlert error={errorEmitir} onDismiss={() => setErrorEmitir(null)} />}
           <div>
             <label className={CLASE_ETIQUETA_BECA} htmlFor="otorgamiento-postulacion-id">
               Identificador de la postulación <span className="text-[#EF4444]">*</span>
@@ -494,15 +503,25 @@ export function OtorgamientoView() {
               id="otorgamiento-postulacion-id"
               type="text"
               value={postulacionId}
-              onChange={(event) => setPostulacionId(event.target.value)}
-              placeholder="UUID de la postulación adjudicable"
-              className={`${CLASE_CAMPO_BECA} font-mono`}
+              onChange={(event) => {
+                setPostulacionId(event.target.value);
+                setPostulacionTocada(true);
+                if (errorEmitir) setErrorEmitir(null);
+              }}
+              onBlur={() => setPostulacionTocada(true)}
+              placeholder="Ej. 77777777-7777-4777-8777-777777777777"
+              aria-invalid={Boolean(errorPostulacionEnVivo)}
+              className={`${CLASE_CAMPO_BECA} font-mono ${errorPostulacionEnVivo ? "border-[#EF4444] focus:border-[#EF4444] focus:ring-[#EF4444]/15" : ""}`}
               required
             />
-            <p className="mt-1 text-[11px] text-[#64748B]">
-              La emisión requiere coordinación o dirección con segundo factor activo y una
-              postulación adjudicable.
-            </p>
+            {errorPostulacionEnVivo ? (
+              <p className="mt-1 text-xs text-[#DC2626]">{errorPostulacionEnVivo}</p>
+            ) : (
+              <p className="mt-1 text-[11px] text-[#64748B]">
+                El otorgamiento requiere coordinación o dirección con segundo factor activo y una
+                postulación adjudicable.
+              </p>
+            )}
           </div>
         </form>
       </Modal>

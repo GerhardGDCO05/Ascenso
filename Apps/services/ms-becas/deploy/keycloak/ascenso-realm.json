@@ -9,28 +9,28 @@
       "alias": "local-password-amr",
       "config": {
         "default.reference.value": "password",
-        "default.reference.maxAge": "120"
+        "default.reference.maxAge": "900"
       }
     },
     {
       "alias": "local-totp-amr",
       "config": {
         "default.reference.value": "totp",
-        "default.reference.maxAge": "120"
+        "default.reference.maxAge": "900"
       }
     },
     {
       "alias": "local-direct-password-amr",
       "config": {
         "default.reference.value": "password",
-        "default.reference.maxAge": "120"
+        "default.reference.maxAge": "900"
       }
     },
     {
       "alias": "local-direct-totp-amr",
       "config": {
         "default.reference.value": "totp",
-        "default.reference.maxAge": "120"
+        "default.reference.maxAge": "900"
       }
     },
     {

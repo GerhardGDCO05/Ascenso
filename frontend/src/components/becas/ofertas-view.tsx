@@ -80,6 +80,7 @@ export function OfertasView() {
 
   const [modalEmitirAbierto, setModalEmitirAbierto] = useState(false);
   const [postulacionId, setPostulacionId] = useState("");
+  const [postulacionTocada, setPostulacionTocada] = useState(false);
   const [emitiendo, setEmitiendo] = useState(false);
   const [errorEmitir, setErrorEmitir] = useState<unknown>(null);
   const [ultimaOfertaEmitida, setUltimaOfertaEmitida] = useState<OfertaEmitidaDto | null>(null);
@@ -87,6 +88,7 @@ export function OfertasView() {
   const [accionModal, setAccionModal] = useState<AccionOferta | null>(null);
   const [motivoRechazo, setMotivoRechazo] = useState("");
   const [justificacionAnulacion, setJustificacionAnulacion] = useState("");
+  const [justificacionTocada, setJustificacionTocada] = useState(false);
   const [procesandoAccion, setProcesandoAccion] = useState(false);
   const [errorAccion, setErrorAccion] = useState<unknown>(null);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
@@ -186,19 +188,66 @@ export function OfertasView() {
 
   function abrirModalEmitir() {
     setPostulacionId("");
+    setPostulacionTocada(false);
     setErrorEmitir(null);
     setUltimaOfertaEmitida(null);
     setModalEmitirAbierto(true);
   }
 
+  const errorPostulacionEnVivo = useMemo(() => {
+    const limpio = postulacionId.trim();
+    if (!limpio) {
+      return postulacionTocada ? "Ingresa el identificador de la postulación." : null;
+    }
+    return esGuidValido(limpio)
+      ? null
+      : "El identificador debe tener formato válido de postulación (36 caracteres con guiones).";
+  }, [postulacionId, postulacionTocada]);
+
+  const errorJustificacionEnVivo = useMemo(() => {
+    if (accionModal !== "anular") return null;
+    const limpio = justificacionAnulacion.trim();
+    if (!limpio) {
+      return justificacionTocada ? "La justificación es obligatoria." : null;
+    }
+    if (limpio.length < 10) {
+      return `Faltan ${10 - limpio.length} caracteres para completar el mínimo de 10.`;
+    }
+    if (limpio.length > 1000) {
+      return "La justificación no puede superar 1000 caracteres.";
+    }
+    return null;
+  }, [accionModal, justificacionAnulacion, justificacionTocada]);
+
+  const errorMotivoRechazoEnVivo = useMemo(() => {
+    if (accionModal !== "rechazar") return null;
+    return motivoRechazo.trim().length > 1000
+      ? "El motivo del rechazo no puede superar 1000 caracteres."
+      : null;
+  }, [accionModal, motivoRechazo]);
+
+  const puedeEnviarOferta = esGuidValido(postulacionId.trim()) && !emitiendo;
+
+  const puedeEnviarAccion = useMemo(() => {
+    if (procesandoAccion) return false;
+    if (accionModal === "anular") {
+      const len = justificacionAnulacion.trim().length;
+      return len >= 10 && len <= 1000;
+    }
+    if (accionModal === "rechazar") {
+      return motivoRechazo.trim().length <= 1000;
+    }
+    return true;
+  }, [accionModal, justificacionAnulacion, motivoRechazo, procesandoAccion]);
+
   async function manejarEmitir(event: FormEvent) {
     event.preventDefault();
+    setPostulacionTocada(true);
     setErrorEmitir(null);
     setUltimaOfertaEmitida(null);
 
     const limpio = postulacionId.trim();
     if (!esGuidValido(limpio)) {
-      setErrorEmitir(new Error("Ingresa un identificador de postulación válido (UUID)."));
       return;
     }
 
@@ -225,6 +274,7 @@ export function OfertasView() {
     setAccionModal(tipo);
     setMotivoRechazo("");
     setJustificacionAnulacion("");
+    setJustificacionTocada(false);
     setErrorAccion(null);
   }
 
@@ -577,31 +627,35 @@ export function OfertasView() {
         }}
         title="Nueva oferta de beca"
         subtitle="Emite una oferta para una postulación adjudicable."
-        eyebrow="Otorgamiento"
+        eyebrow="Ofertas de beca"
         footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setModalEmitirAbierto(false)}
-              disabled={emitiendo}
-              className={CLASE_BOTON_SECUNDARIO}
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              form="form-emitir-oferta"
-              disabled={emitiendo}
-              className={CLASE_BOTON_PRIMARIO}
-            >
-              {emitiendo && <Loader2 className="h-4 w-4 animate-spin" />}
-              Emitir oferta
-            </button>
-          </>
+          <div className="flex w-full flex-col gap-3">
+            {Boolean(errorEmitir) && (
+              <ProblemAlert error={errorEmitir} onDismiss={() => setErrorEmitir(null)} />
+            )}
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setModalEmitirAbierto(false)}
+                disabled={emitiendo}
+                className={CLASE_BOTON_SECUNDARIO}
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                form="form-emitir-oferta"
+                disabled={!puedeEnviarOferta}
+                className={CLASE_BOTON_PRIMARIO}
+              >
+                {emitiendo && <Loader2 className="h-4 w-4 animate-spin" />}
+                Emitir oferta
+              </button>
+            </div>
+          </div>
         }
       >
         <form id="form-emitir-oferta" onSubmit={(event) => void manejarEmitir(event)} className="space-y-4">
-          {Boolean(errorEmitir) && <ProblemAlert error={errorEmitir} onDismiss={() => setErrorEmitir(null)} />}
           <div>
             <label className={CLASE_ETIQUETA_BECA} htmlFor="emitir-postulacion-id">
               Identificador de la postulación <span className="text-[#EF4444]">*</span>
@@ -610,15 +664,25 @@ export function OfertasView() {
               id="emitir-postulacion-id"
               type="text"
               value={postulacionId}
-              onChange={(event) => setPostulacionId(event.target.value)}
-              placeholder="UUID de la postulación adjudicable"
-              className={`${CLASE_CAMPO_BECA} font-mono`}
+              onChange={(event) => {
+                setPostulacionId(event.target.value);
+                setPostulacionTocada(true);
+                if (errorEmitir) setErrorEmitir(null);
+              }}
+              onBlur={() => setPostulacionTocada(true)}
+              placeholder="Ej. 77777777-7777-4777-8777-777777777777"
+              aria-invalid={Boolean(errorPostulacionEnVivo)}
+              className={`${CLASE_CAMPO_BECA} font-mono ${errorPostulacionEnVivo ? "border-[#EF4444] focus:border-[#EF4444] focus:ring-[#EF4444]/15" : ""}`}
               required
             />
-            <p className="mt-1 text-[11px] text-[#64748B]">
-              El servicio valida la adjudicabilidad y el alcance sobre el programa antes de emitir la
-              oferta. La operación requiere segundo factor activo.
-            </p>
+            {errorPostulacionEnVivo ? (
+              <p className="mt-1 text-xs text-[#DC2626]">{errorPostulacionEnVivo}</p>
+            ) : (
+              <p className="mt-1 text-[11px] text-[#64748B]">
+                El servicio valida la adjudicabilidad y el alcance sobre el programa antes de emitir la
+                oferta. La operación requiere segundo factor activo.
+              </p>
+            )}
           </div>
         </form>
       </Modal>
@@ -643,38 +707,41 @@ export function OfertasView() {
         eyebrow="Respuesta de oferta"
         maxWidthClass="max-w-lg"
         footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setAccionModal(null)}
-              disabled={procesandoAccion}
-              className={CLASE_BOTON_SECUNDARIO}
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              form="form-accion-oferta"
-              disabled={procesandoAccion}
-              className={
-                accionModal === "anular"
-                  ? "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#DC2626] px-4 text-sm font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-60"
-                  : CLASE_BOTON_PRIMARIO
-              }
-            >
-              {procesandoAccion && <Loader2 className="h-4 w-4 animate-spin" />}
-              {accionModal === "aceptar"
-                ? "Confirmar aceptación"
-                : accionModal === "rechazar"
-                  ? "Confirmar rechazo"
-                  : "Confirmar anulación"}
-            </button>
-          </>
+          <div className="flex w-full flex-col gap-3">
+            {Boolean(errorAccion) && (
+              <ProblemAlert error={errorAccion} onDismiss={() => setErrorAccion(null)} />
+            )}
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setAccionModal(null)}
+                disabled={procesandoAccion}
+                className={CLASE_BOTON_SECUNDARIO}
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                form="form-accion-oferta"
+                disabled={!puedeEnviarAccion}
+                className={
+                  accionModal === "anular"
+                    ? "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#DC2626] px-4 text-sm font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-60"
+                    : CLASE_BOTON_PRIMARIO
+                }
+              >
+                {procesandoAccion && <Loader2 className="h-4 w-4 animate-spin" />}
+                {accionModal === "aceptar"
+                  ? "Confirmar aceptación"
+                  : accionModal === "rechazar"
+                    ? "Confirmar rechazo"
+                    : "Confirmar anulación"}
+              </button>
+            </div>
+          </div>
         }
       >
         <form id="form-accion-oferta" onSubmit={(event) => void manejarAccionOferta(event)} className="space-y-4">
-          {Boolean(errorAccion) && <ProblemAlert error={errorAccion} onDismiss={() => setErrorAccion(null)} />}
-
           {accionModal === "aceptar" && (
             <p className="text-sm leading-6 text-[#475569]">
               Al aceptar la oferta se activará la beca y se iniciará su ciclo de seguimiento. Esta
@@ -690,14 +757,22 @@ export function OfertasView() {
               <textarea
                 id="motivo-rechazo"
                 value={motivoRechazo}
-                onChange={(event) => setMotivoRechazo(event.target.value)}
+                onChange={(event) => {
+                  setMotivoRechazo(event.target.value);
+                  if (errorAccion) setErrorAccion(null);
+                }}
                 maxLength={1000}
                 placeholder="Opcional. Explica brevemente el motivo del rechazo."
-                className={CLASE_AREA_BECA}
+                aria-invalid={Boolean(errorMotivoRechazoEnVivo)}
+                className={`${CLASE_AREA_BECA} ${errorMotivoRechazoEnVivo ? "border-[#EF4444] focus:border-[#EF4444] focus:ring-[#EF4444]/15" : ""}`}
               />
-              <p className="mt-1 text-[11px] text-[#64748B]">
-                El motivo es opcional y no puede superar 1000 caracteres.
-              </p>
+              {errorMotivoRechazoEnVivo ? (
+                <p className="mt-1 text-xs text-[#DC2626]">{errorMotivoRechazoEnVivo}</p>
+              ) : (
+                <p className="mt-1 text-[11px] text-[#64748B]">
+                  El motivo es opcional y no puede superar 1000 caracteres.
+                </p>
+              )}
             </div>
           )}
 
@@ -709,16 +784,26 @@ export function OfertasView() {
               <textarea
                 id="justificacion-anulacion"
                 value={justificacionAnulacion}
-                onChange={(event) => setJustificacionAnulacion(event.target.value)}
+                onChange={(event) => {
+                  setJustificacionAnulacion(event.target.value);
+                  setJustificacionTocada(true);
+                  if (errorAccion) setErrorAccion(null);
+                }}
+                onBlur={() => setJustificacionTocada(true)}
                 minLength={10}
                 maxLength={1000}
                 required
                 placeholder="Describe la razón institucional de la anulación (mínimo 10 caracteres)."
-                className={CLASE_AREA_BECA}
+                aria-invalid={Boolean(errorJustificacionEnVivo)}
+                className={`${CLASE_AREA_BECA} ${errorJustificacionEnVivo ? "border-[#EF4444] focus:border-[#EF4444] focus:ring-[#EF4444]/15" : ""}`}
               />
-              <p className="mt-1 text-[11px] text-[#64748B]">
-                Debe tener entre 10 y 1000 caracteres. La operación requiere segundo factor activo.
-              </p>
+              {errorJustificacionEnVivo ? (
+                <p className="mt-1 text-xs text-[#DC2626]">{errorJustificacionEnVivo}</p>
+              ) : (
+                <p className="mt-1 text-[11px] text-[#64748B]">
+                  Debe tener entre 10 y 1000 caracteres. La operación requiere segundo factor activo.
+                </p>
+              )}
             </div>
           )}
         </form>
