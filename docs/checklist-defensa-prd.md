@@ -293,13 +293,13 @@
 
 ### RF-16: Aceptación o rechazo formal de la beca · **Responsable:** Integrante 3 · **Microservicio(s):** `MS-BEC` (integra `MS-PRG`, `MS-POS`, `MS-AUD`) · **Estado en roadmap:** `Implementado`
 
-- [ ] **HU 16.1: Aceptación formal de la oferta y activación de la beca (con regla de no doble beneficio)**
+- [x] **HU 16.1: Aceptación formal de la oferta y activación de la beca (con regla de no doble beneficio)**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/becas/ofertas` (botón *Aceptar oferta*) · API `POST /api/v1/becas/ofertas/{ofertaId}/aceptar` (`MS-BEC`)
   - **Rol / Precondición:** `POSTULANTE` propietario de la oferta (sin 2FA). Oferta vigente en `PENDIENTE_RESPUESTA`. Funciona desacoplado de `RF-19` si aún no existe plan oficial de desembolsos.
   - **Qué verificar (criterio de paso):** Valida no doble beneficio (`RN-BEC-01`); pasa oferta a `ACEPTADA` y beca a `ACTIVA`, activa reserva en `MS-PRG` y proyecta `HechoHistorialBecario`, `DecisionAuditable` y `HechoReportable` (`BECA_ACTIVADA`) en `MS-AUD`.
 
-- [ ] **HU 16.2: Rechazo formal de la oferta y liberación de cupo/presupuesto**
+- [x] **HU 16.2: Rechazo formal de la oferta y liberación de cupo/presupuesto**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/becas/ofertas` (botón *Rechazar oferta*) · API `POST /api/v1/becas/ofertas/{ofertaId}/rechazar` (`MS-BEC`)
   - **Rol / Precondición:** `POSTULANTE` propietario de la oferta vigente.

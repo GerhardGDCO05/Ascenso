@@ -241,14 +241,9 @@ export function OtorgamientoView() {
         )}
         onAplicarFiltros={manejarAplicarFiltros}
         aplicandoFiltros={cargandoLista}
-        onAccionPrimaria={() => abrirModalEmitir()}
-        accionPrimariaDeshabilitada={!esAdminBeca}
+        onAccionPrimaria={esAdminBeca ? () => abrirModalEmitir() : undefined}
         accionPrimariaTitulo={
-          esAdminBeca
-            ? "Otorgar una beca a una postulación adjudicable"
-            : !cargandoSesion
-              ? "Requiere rol de coordinación o dirección"
-              : undefined
+          esAdminBeca ? "Otorgar una beca a una postulación adjudicable" : undefined
         }
         avisoSuperior={
           <>
@@ -256,7 +251,7 @@ export function OtorgamientoView() {
               <AvisoExitoBeca mensaje={mensajeExito} onCerrar={() => setMensajeExito(null)} />
             )}
             {!cargandoSesion && !esAdminBeca && (
-              <AvisoRolBeca mensaje="El otorgamiento de becas requiere rol de coordinación o dirección con segundo factor activo." />
+              <AvisoRolBeca mensaje="No cuentas con permisos para realizar acciones de otorgamiento en esta sección." />
             )}
           </>
         }
@@ -432,16 +427,11 @@ export function OtorgamientoView() {
                 >
                   Ver oferta
                 </button>
-              ) : item.adjudicable ? (
+              ) : item.adjudicable && esAdminBeca ? (
                 <button
                   type="button"
                   onClick={() => abrirModalEmitir(item.postulacionId)}
-                  disabled={!esAdminBeca}
-                  title={
-                    esAdminBeca
-                      ? "Otorgar beca para esta postulación"
-                      : "Requiere rol de coordinación o dirección"
-                  }
+                  title="Otorgar beca para esta postulación"
                   className={CLASE_BOTON_SECUNDARIO}
                 >
                   Otorgar beca
@@ -518,8 +508,7 @@ export function OtorgamientoView() {
               <p className="mt-1 text-xs text-[#DC2626]">{errorPostulacionEnVivo}</p>
             ) : (
               <p className="mt-1 text-[11px] text-[#64748B]">
-                El otorgamiento requiere coordinación o dirección con segundo factor activo y una
-                postulación adjudicable.
+                Verifica que la postulación sea adjudicable antes de emitir la carta de otorgamiento.
               </p>
             )}
           </div>

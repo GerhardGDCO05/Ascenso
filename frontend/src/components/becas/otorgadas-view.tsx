@@ -416,7 +416,7 @@ export function OtorgadasView() {
               <AvisoExitoBeca mensaje={mensajeExito} onCerrar={() => setMensajeExito(null)} />
             )}
             {!cargandoSesion && !esAdminBeca && !esBecario && (
-              <AvisoRolBeca mensaje="Tu rol actual permite consultar becas por identificador. El ciclo de vida requiere coordinación o dirección; la carga del compromiso requiere rol de becario." />
+              <AvisoRolBeca mensaje="Esta sección es de solo lectura para tu cuenta." />
             )}
           </>
         }
@@ -697,79 +697,75 @@ export function OtorgadasView() {
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center gap-2 border-t border-[#F1F5F9] pt-4">
-                  <button
-                    type="button"
-                    onClick={() => abrirAccion("suspender")}
-                    disabled={!puedeSuspender}
-                    title={
-                      !esAdminBeca
-                        ? "Requiere rol de coordinación o dirección"
-                        : beca.estado !== "ACTIVA"
-                          ? "Solo disponible para becas activas"
-                          : "Suspender la beca con justificación"
-                    }
-                    className={CLASE_BOTON_SECUNDARIO}
-                  >
-                    Suspender
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => abrirAccion("reanudar")}
-                    disabled={!puedeReanudar}
-                    title={
-                      !esAdminBeca
-                        ? "Requiere rol de coordinación o dirección"
-                        : beca.estado !== "SUSPENDIDA"
-                          ? "Solo disponible para becas suspendidas"
-                          : "Reanudar la beca con justificación"
-                    }
-                    className={CLASE_BOTON_SECUNDARIO}
-                  >
-                    Reanudar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => abrirAccion("revocar")}
-                    disabled={!puedeRevocar}
-                    title={
-                      !esAdminBeca
-                        ? "Requiere rol de coordinación o dirección"
-                        : "Revocar definitivamente la beca con OTP"
-                    }
-                    className={`${CLASE_BOTON_PELIGRO} h-10 px-4 text-sm`}
-                  >
-                    Revocar definitivamente
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => abrirAccion("cargar-compromiso")}
-                    disabled={!puedeCargarCompromiso}
-                    title={
-                      !esBecario
-                        ? "Requiere rol de becario propietario"
-                        : "Cargar el compromiso firmado en PDF"
-                    }
-                    className={CLASE_BOTON_SECUNDARIO}
-                  >
-                    Cargar compromiso
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => abrirAccion("revisar-compromiso")}
-                    disabled={!puedeRevisarCompromiso}
-                    title={
-                      !esAdminBeca
-                        ? "Requiere rol de coordinación o dirección"
-                        : compromiso?.estado !== "EN_REVISION"
-                          ? "Solo disponible para compromisos en revisión"
-                          : "Aprobar o rechazar el compromiso"
-                    }
-                    className={CLASE_BOTON_SECUNDARIO}
-                  >
-                    Revisar compromiso
-                  </button>
-                </div>
+                {(esAdminBeca || esBecario) && (
+                  <div className="flex flex-wrap items-center gap-2 border-t border-[#F1F5F9] pt-4">
+                    {esAdminBeca && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => abrirAccion("suspender")}
+                          disabled={!puedeSuspender}
+                          title={
+                            beca.estado !== "ACTIVA"
+                              ? "Solo disponible para becas activas"
+                              : "Suspender la beca con justificación"
+                          }
+                          className={CLASE_BOTON_SECUNDARIO}
+                        >
+                          Suspender
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => abrirAccion("reanudar")}
+                          disabled={!puedeReanudar}
+                          title={
+                            beca.estado !== "SUSPENDIDA"
+                              ? "Solo disponible para becas suspendidas"
+                              : "Reanudar la beca con justificación"
+                          }
+                          className={CLASE_BOTON_SECUNDARIO}
+                        >
+                          Reanudar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => abrirAccion("revocar")}
+                          disabled={!puedeRevocar}
+                          title="Revocar definitivamente la beca con OTP"
+                          className={`${CLASE_BOTON_PELIGRO} h-10 px-4 text-sm`}
+                        >
+                          Revocar definitivamente
+                        </button>
+                      </>
+                    )}
+                    {esBecario && (
+                      <button
+                        type="button"
+                        onClick={() => abrirAccion("cargar-compromiso")}
+                        disabled={!puedeCargarCompromiso}
+                        title="Cargar el compromiso firmado en PDF"
+                        className={CLASE_BOTON_SECUNDARIO}
+                      >
+                        Cargar compromiso
+                      </button>
+                    )}
+                    {esAdminBeca && (
+                      <button
+                        type="button"
+                        onClick={() => abrirAccion("revisar-compromiso")}
+                        disabled={!puedeRevisarCompromiso}
+                        title={
+                          compromiso?.estado !== "EN_REVISION"
+                            ? "Solo disponible para compromisos en revisión"
+                            : "Aprobar o rechazar el compromiso"
+                        }
+                        className={CLASE_BOTON_SECUNDARIO}
+                      >
+                        Revisar compromiso
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {beca.historial.length > 0 && (
                   <div className="rounded-lg border border-[#E2E8F0] p-4 text-xs">
