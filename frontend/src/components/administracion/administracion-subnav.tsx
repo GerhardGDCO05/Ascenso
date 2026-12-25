@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, ShieldCheck, Users, type LucideIcon } from "lucide-react";
+import { BellRing, CalendarDays, ShieldCheck, Users, type LucideIcon } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { tieneAlgunPermiso } from "@/lib/auth/permissions";
 
@@ -39,6 +39,12 @@ const ADMINISTRACION_TABS: readonly AdministracionTabItem[] = [
     label: "Usuarios Internos",
     icon: Users,
     permisos: ["usuarios:asignar_roles"],
+  },
+  {
+    href: "/administracion/recordatorios",
+    label: "Recordatorios",
+    icon: BellRing,
+    permisos: ["mensajeria:atender_postulaciones"],
   },
 ];
 

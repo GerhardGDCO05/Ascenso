@@ -11,6 +11,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Bell,
   Building2,
   ChevronDown,
   ClipboardList,
@@ -32,6 +33,11 @@ import {
 } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
 import { limpiarBorradoresConvocatoriaLocal } from "@/components/convocatorias/convocatoria-modal";
+import {
+  EVENTO_NOTIFICACIONES_ACTUALIZADAS,
+  esErrorSegundoFactorRequerido,
+} from "@/components/notificaciones/notificaciones-utils";
+import { contarMisNotificacionesNoLeidas } from "@/lib/api/ms-plt/notificaciones.service";
 import { tieneAlgunPermiso, tienePermiso } from "@/lib/auth/permissions";
 import {
   formatearNombreRol,
@@ -96,6 +102,7 @@ const PERMISOS_ADMINISTRACION = [
   "calendario:activar_periodo",
   "roles:gestionar",
   "usuarios:asignar_roles",
+  "mensajeria:atender_postulaciones",
 ] as const;
 
 function resolverHrefAdministracion(permissions: readonly string[]): string {
@@ -109,6 +116,9 @@ function resolverHrefAdministracion(permissions: readonly string[]): string {
   }
   if (tienePermiso(permissions, "usuarios:asignar_roles")) {
     return "/administracion/usuarios";
+  }
+  if (tienePermiso(permissions, "mensajeria:atender_postulaciones")) {
+    return "/administracion/recordatorios";
   }
   return "/administracion/calendario";
 }
@@ -249,14 +259,16 @@ function esNavItemActivo(pathname: string, item: NavItem): boolean {
 }
 
 const GAP_NAV_PX = 4;
+const COOLDOWN_FOCO_NOTIFICACIONES_MS = 20_000;
 
 export function Topbar() {
   const pathname = usePathname();
-  const { data: session } = useSession();
+  const { data: session, status: sessionStatus } = useSession();
   const [menuMovilAbierto, setMenuMovilAbierto] = useState(false);
   const [menuMasAbierto, setMenuMasAbierto] = useState(false);
   const [indicesVisibles, setIndicesVisibles] = useState<number[] | null>(null);
   const [cerrandoSesion, setCerrandoSesion] = useState(false);
+  const [conteoNoLeidas, setConteoNoLeidas] = useState<number | null>(null);
   const menuContenedorRef = useRef<HTMLDivElement>(null);
   const navDesktopRef = useRef<HTMLElement>(null);
   const medicionNavRef = useRef<HTMLDivElement>(null);
@@ -264,6 +276,9 @@ export function Topbar() {
   const botonMasRef = useRef<HTMLButtonElement>(null);
   const itemsMenuMasRef = useRef<Array<HTMLAnchorElement | null>>([]);
   const focoPendienteMasRef = useRef<"first" | "last" | null>(null);
+  const bloqueadoPor2FaRef = useRef(false);
+  const ultimaConsultaFocoRef = useRef(0);
+  const peticionConteoActivaRef = useRef(false);
 
   useEffect(() => {
     setMenuMasAbierto(false);
@@ -346,6 +361,86 @@ export function Topbar() {
     (ruta) => pathname === ruta || pathname.startsWith(`${ruta}/`),
   );
   const mostrarPortalPostulante = soloPostulante;
+  const mostrarCampanaNotificaciones =
+    sessionStatus === "authenticated" && !mostrarPortalPostulante && !soloExterno;
+  const enNotificaciones =
+    pathname === "/notificaciones" || pathname.startsWith("/notificaciones/");
+
+  useEffect(() => {
+    bloqueadoPor2FaRef.current = false;
+  }, [session?.user?.id]);
+
+  const cargarConteoNoLeidas = useCallback(
+    async (origen: "navegacion" | "evento" | "foco") => {
+      if (
+        !mostrarCampanaNotificaciones ||
+        bloqueadoPor2FaRef.current ||
+        peticionConteoActivaRef.current
+      ) {
+        return;
+      }
+
+      const ahora = Date.now();
+      if (origen === "foco" && ahora - ultimaConsultaFocoRef.current < COOLDOWN_FOCO_NOTIFICACIONES_MS) {
+        return;
+      }
+
+      peticionConteoActivaRef.current = true;
+      ultimaConsultaFocoRef.current = ahora;
+
+      try {
+        const total = await contarMisNotificacionesNoLeidas();
+        setConteoNoLeidas(Math.max(0, total));
+      } catch (error) {
+        if (esErrorSegundoFactorRequerido(error)) {
+          bloqueadoPor2FaRef.current = true;
+          setConteoNoLeidas(null);
+        }
+      } finally {
+        peticionConteoActivaRef.current = false;
+      }
+    },
+    [mostrarCampanaNotificaciones],
+  );
+
+  useEffect(() => {
+    if (!mostrarCampanaNotificaciones) {
+      setConteoNoLeidas(null);
+      return;
+    }
+
+    void cargarConteoNoLeidas("navegacion");
+  }, [mostrarCampanaNotificaciones, pathname, cargarConteoNoLeidas]);
+
+  useEffect(() => {
+    if (!mostrarCampanaNotificaciones) {
+      return;
+    }
+
+    function manejarEventoActualizacion() {
+      void cargarConteoNoLeidas("evento");
+    }
+
+    function manejarFocoVentana() {
+      void cargarConteoNoLeidas("foco");
+    }
+
+    function manejarCambioVisibilidad() {
+      if (document.visibilityState === "visible") {
+        void cargarConteoNoLeidas("foco");
+      }
+    }
+
+    window.addEventListener(EVENTO_NOTIFICACIONES_ACTUALIZADAS, manejarEventoActualizacion);
+    window.addEventListener("focus", manejarFocoVentana);
+    document.addEventListener("visibilitychange", manejarCambioVisibilidad);
+
+    return () => {
+      window.removeEventListener(EVENTO_NOTIFICACIONES_ACTUALIZADAS, manejarEventoActualizacion);
+      window.removeEventListener("focus", manejarFocoVentana);
+      document.removeEventListener("visibilitychange", manejarCambioVisibilidad);
+    };
+  }, [mostrarCampanaNotificaciones, cargarConteoNoLeidas]);
   const hrefAdmision = resolverHrefAdmision(permissions);
   const hrefEvaluacionComite = resolverHrefEvaluacionComite(permissions);
   const hrefAdministracion = resolverHrefAdministracion(permissions);
@@ -771,6 +866,31 @@ export function Topbar() {
         )}
 
         <div className="flex shrink-0 items-center gap-3">
+          {mostrarCampanaNotificaciones && (
+            <Link
+              href="/notificaciones"
+              aria-current={enNotificaciones ? "page" : undefined}
+              aria-label={
+                conteoNoLeidas !== null && conteoNoLeidas > 0
+                  ? `Notificaciones (${conteoNoLeidas > 99 ? "más de 99" : conteoNoLeidas} sin leer)`
+                  : "Notificaciones"
+              }
+              title="Bandeja de notificaciones"
+              className={`relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+                enNotificaciones
+                  ? "border-[#FED7AA] bg-[#FFF7ED] text-[#EA580C]"
+                  : "border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+              }`}
+            >
+              <Bell className="h-4 w-4" />
+              {conteoNoLeidas !== null && conteoNoLeidas > 0 && (
+                <span className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#F97316] px-1 text-[10px] font-bold leading-none text-white shadow-xs tabular-nums">
+                  {conteoNoLeidas > 99 ? "99+" : conteoNoLeidas}
+                </span>
+              )}
+            </Link>
+          )}
+
           <div className="hidden items-center gap-2.5 xl:flex">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F97316] text-xs font-bold text-white">
               {iniciales}

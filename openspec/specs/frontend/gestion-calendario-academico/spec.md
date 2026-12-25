@@ -35,7 +35,7 @@ El portal SHALL mostrar a los usuarios con permiso `calendario:activar_periodo` 
 - **THEN** el portal envía `POST /api/v1/periodos-academicos/{id}/activar` con `confirmacionExplicita: true`, `versionEntrante` y `versionSaliente`, y refresca el calendario confirmando que solo el nuevo periodo queda en estado `VIGENTE` sin opción de reversión desde `FINALIZADO`.
 
 ### Requirement: Mutabilidad restringida en periodo vigente, respeto estricto a elegibilidad de activación, PBAC en Administración y errores humanizados
-La sección `/administracion/calendario` SHALL deshabilitar `fechaInicio` al editar un periodo `VIGENTE` (alineando `maxLength` `120`/`32`, límites `min`/`max` y `noValidate`), respetar literalmente `estadoActivacion.siguientePeriodoProgramado === null`, mostrar banner superior de solo lectura cuando corresponda, aplicar PBAC real en `AdministracionSubnav`, `Topbar`, `/administracion/page.tsx` y `middleware.ts`, y humanizar las 12 alertas `ProblemAlert` del módulo sin UUIDs ni enums crudos.
+La sección `/administracion/calendario` SHALL deshabilitar `fechaInicio` al editar un periodo `VIGENTE` (`maxLength` `120`/`32`, `noValidate`), respetar `estadoActivacion.siguientePeriodoProgramado === null`, mostrar banner de solo lectura cuando corresponda, aplicar PBAC en `Administración` incorporando **Recordatorios** (`/administracion/recordatorios`, `mensajeria:atender_postulaciones`), y humanizar alertas sin códigos ni enums crudos.
 
 #### Scenario: Edición de periodo vigente protege la fecha de inicio
 - **WHEN** el administrador edita un periodo académico en estado `VIGENTE`
@@ -46,5 +46,10 @@ La sección `/administracion/calendario` SHALL deshabilitar `fechaInicio` al edi
 - **THEN** ningún periodo `PROGRAMADO` se marca ni se habilita para activación manual
 
 #### Scenario: Navegación PBAC real dentro del módulo Administración
-- **WHEN** un usuario autenticado posee únicamente uno de los permisos administrativos (`calendario:gestionar`, `roles:gestionar` o `usuarios:asignar_roles`)
-- **THEN** solo visualiza y accede a las pestañas autorizadas (ocultando `AdministracionSubnav` si queda una sola pestaña y ocultando el ítem en `Topbar` si no tiene ninguno)
+- **WHEN** un usuario autenticado posee uno o más de los permisos administrativos (`calendario:gestionar`, `calendario:activar_periodo`, `roles:gestionar`, `usuarios:asignar_roles` o `mensajeria:atender_postulaciones`)
+- **THEN** solo visualiza y accede a las pestañas autorizadas en `AdministracionSubnav`, `Topbar`, `/administracion/page.tsx` y `middleware.ts` (ocultando `AdministracionSubnav` si queda una sola pestaña y ocultando el ítem **Administración** en `Topbar` si carece de todos ellos)
+
+#### Scenario: Perfil con únicamente `mensajeria:atender_postulaciones` accede a Recordatorios desde Administración
+- **WHEN** un usuario interno autenticado posee `mensajeria:atender_postulaciones` y carece de permisos de calendario, roles y usuarios internos
+- **THEN** el ítem **Administración** del `Topbar` y la redirección inicial de `/administracion` resuelven directamente a `/administracion/recordatorios`
+- **AND** `middleware.ts` permite el acceso a `/administracion/recordatorios` y redirige hacia esa ruta si intenta abrir `/administracion/calendario`, `/administracion/roles` o `/administracion/usuarios`.
