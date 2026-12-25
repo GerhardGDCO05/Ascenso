@@ -293,6 +293,11 @@ const TITULOS_LEGIBLES_POR_CODIGO: Record<string, string> = {
   SIN_CUPO_DISPONIBLE_PROMOCION: "Sin cupo disponible para promover",
   PRESUPUESTO_INSUFICIENTE_PROMOCION: "Presupuesto insuficiente para promover",
   MOTIVO_PROMOCION_INVALIDO: "Motivo de promoción inválido",
+  NOTIFICACION_NO_ENCONTRADA: "Notificación no encontrada",
+  DIAS_ANTICIPACION_INVALIDOS: "Días de anticipación inválidos",
+  PROGRAMA_NO_ENCONTRADO: "Programa de beca no encontrado",
+  PROGRAMA_INVALIDO: "Programa de beca inválido",
+  NOTIFICACION_COMITE_INVALIDA: "Datos de notificación inválidos",
 };
 
 const IDENTIFICADORES_TECNICOS_LEGIBLES: Record<string, string> = {
@@ -342,6 +347,19 @@ const IDENTIFICADORES_TECNICOS_LEGIBLES: Record<string, string> = {
   EN_ESPERA: "En espera",
   ELEGIBLE_POR_VACANTE: "Elegible por vacante",
   PROMOVIDA: "Promovida",
+  ASIGNACION_COMITE: "Asignación de comité",
+  RECORDATORIO_EVALUACION_COMITE: "Recordatorio de evaluación",
+  REPORTE_ACADEMICO_ENTREGADO: "Reporte académico entregado",
+  ALERTA_REPORTE_ACADEMICO_TARDIO: "Alerta de reporte tardío",
+  EVALUACION_PERMANENCIA_INCUMPLIMIENTO: "Incumplimiento de permanencia",
+  CONSECUENCIA_PERMANENCIA_APLICADA: "Consecuencia de permanencia",
+  CORREO_E_INTERNA: "Correo y bandeja interna",
+  EVALUACION_COMITE: "Evaluación del comité",
+  PENDIENTE: "Pendiente",
+  ENVIADA: "Enviada",
+  FALLIDA: "Fallida",
+  NORMAL: "Normal",
+  ALTA: "Alta",
 };
 
 const ENUM_TECNICO_REGEX = /\b[A-ZÁÉÍÓÚÑ]{2,}(?:_[A-Z0-9ÁÉÍÓÚÑ]+)*\b/g;

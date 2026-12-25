@@ -323,3 +323,57 @@ export interface CerrarConsultaEquipoRequest {
   versionEsperada?: number | null;
   notaInterna?: string | null;
 }
+
+// ============================================================================
+// Comunicaciones, Bandeja de Notificaciones y Recordatorios del Comité (MS-PLT)
+// ============================================================================
+
+export type TipoHitoNotificacionCodigo =
+  | "ASIGNACION_COMITE"
+  | "RECORDATORIO_EVALUACION_COMITE"
+  | "REPORTE_ACADEMICO_ENTREGADO"
+  | "ALERTA_REPORTE_ACADEMICO_TARDIO"
+  | "EVALUACION_PERMANENCIA_INCUMPLIMIENTO"
+  | "CONSECUENCIA_PERMANENCIA_APLICADA";
+
+export type CanalNotificacionCodigo = "CORREO_E_INTERNA";
+export type PrioridadNotificacionCodigo = "NORMAL" | "ALTA";
+export type EstadoEnvioNotificacionCodigo = "PENDIENTE" | "ENVIADA" | "FALLIDA";
+export type TipoPlazoVencimientoCodigo = "EVALUACION_COMITE";
+export type EntidadTipoNotificacion =
+  | "CONVOCATORIA"
+  | "BECA"
+  | "REPORTE_ACADEMICO"
+  | "EVALUACION_PERMANENCIA";
+
+export interface NotificacionDto {
+  id: string;
+  tipoHito: TipoHitoNotificacionCodigo;
+  canal: CanalNotificacionCodigo;
+  prioridad: PrioridadNotificacionCodigo;
+  estadoEnvio: EstadoEnvioNotificacionCodigo;
+  titulo: string;
+  mensaje: string;
+  accionEsperada: string | null;
+  urlAccion: string | null;
+  entidadTipo: EntidadTipoNotificacion | string;
+  entidadId: string;
+  leida: boolean;
+  fechaEnvio: string | null;
+  fechaLectura: string | null;
+  fechaCreacion: string;
+}
+
+export interface ConfiguracionRecordatorioDto {
+  programaBecaId: string;
+  tipoPlazo: TipoPlazoVencimientoCodigo;
+  diasAnticipacion: number[];
+  activo: boolean;
+  esPorDefecto: boolean;
+  fechaUltimaModificacion: string | null;
+}
+
+export interface ConfigurarRecordatoriosComiteRequest {
+  diasAnticipacion: number[];
+  activo: boolean;
+}

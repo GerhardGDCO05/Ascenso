@@ -15,6 +15,9 @@ export default async function AdministracionIndexPage() {
   if (tienePermiso(permisos, "usuarios:asignar_roles")) {
     redirect("/administracion/usuarios");
   }
+  if (tienePermiso(permisos, "mensajeria:atender_postulaciones")) {
+    redirect("/administracion/recordatorios");
+  }
 
   redirect("/donantes");
 }

@@ -15,6 +15,7 @@ const RUTAS_SOLO_EQUIPO_INTERNO = [
   "/convocatorias",
   "/postulaciones",
   "/administracion",
+  "/notificaciones",
 ];
 
 const RUTAS_PORTAL_POSTULANTE = [
@@ -77,6 +78,7 @@ export async function middleware(request: NextRequest) {
       permisos.includes("calendario:activar_periodo");
     const tieneRoles = permisos.includes("roles:gestionar");
     const tieneUsuarios = permisos.includes("usuarios:asignar_roles");
+    const tieneRecordatorios = permisos.includes("mensajeria:atender_postulaciones");
 
     const primeraAutorizada = tieneCalendario
       ? "/administracion/calendario"
@@ -84,12 +86,15 @@ export async function middleware(request: NextRequest) {
         ? "/administracion/roles"
         : tieneUsuarios
           ? "/administracion/usuarios"
-          : null;
+          : tieneRecordatorios
+            ? "/administracion/recordatorios"
+            : null;
 
     if (
       (pathname.startsWith("/administracion/calendario") && !tieneCalendario) ||
       (pathname.startsWith("/administracion/roles") && !tieneRoles) ||
-      (pathname.startsWith("/administracion/usuarios") && !tieneUsuarios)
+      (pathname.startsWith("/administracion/usuarios") && !tieneUsuarios) ||
+      (pathname.startsWith("/administracion/recordatorios") && !tieneRecordatorios)
     ) {
       return NextResponse.redirect(new URL(primeraAutorizada ?? "/", request.url));
     }
@@ -112,6 +117,7 @@ export const config = {
     "/convocatorias/:path*",
     "/postulaciones/:path*",
     "/administracion/:path*",
+    "/notificaciones/:path*",
     "/mi-perfil/:path*",
     "/convocatorias-abiertas/:path*",
     "/mis-postulaciones/:path*",
