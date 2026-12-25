@@ -2,6 +2,8 @@ using Ascenso.Auditoria.Domain.Auditoria.Agregados;
 using Ascenso.Auditoria.Domain.AuditoriaExterna.Agregados;
 using Ascenso.Auditoria.Domain.Consentimientos.Agregados;
 using Ascenso.Auditoria.Domain.Historial.Agregados;
+using Ascenso.Auditoria.Domain.Indicadores.Agregados;
+using Ascenso.Auditoria.Domain.Indicadores.Entidades;
 using Ascenso.Auditoria.Domain.Reportes.Agregados;
 using Microsoft.EntityFrameworkCore;
 
@@ -34,6 +36,16 @@ public sealed class AuditoriaDbContext : DbContext
     public DbSet<PlantillaExportacionAuditoria> PlantillasExportacion => Set<PlantillaExportacionAuditoria>();
 
     public DbSet<ExportacionAuditoriaExterna> ExportacionesAuditoriaExterna => Set<ExportacionAuditoriaExterna>();
+
+    public DbSet<EventoProcesadoIndicador> EventosProcesadosIndicador => Set<EventoProcesadoIndicador>();
+
+    public DbSet<IndicadorDireccion> IndicadoresDireccion => Set<IndicadorDireccion>();
+
+    public DbSet<IndicadorDireccionPresupuesto> IndicadoresDireccionPresupuesto => Set<IndicadorDireccionPresupuesto>();
+
+    public DbSet<EstadoBecaIndicador> EstadosBecaIndicador => Set<EstadoBecaIndicador>();
+
+    public DbSet<EstadoPostulacionIndicador> EstadosPostulacionIndicador => Set<EstadoPostulacionIndicador>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

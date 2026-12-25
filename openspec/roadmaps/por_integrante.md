@@ -48,7 +48,7 @@
 - [x] **RF-39**: Registro de conflictos de interés (Microservicio POS)
   - [x] HU 39.1: Declaración de conflicto de interés por parte del evaluador (2026-11-29)
   - [x] HU 39.2: Declaración de conflicto de interés por parte del coordinador de programa (2026-11-29)
-- [ ] **RF-40**: Panel de indicadores para dirección en tiempo real (Microservicio AUD)
+- [ ] **RF-40**: Panel de indicadores para dirección en tiempo real (Microservicio AUD; Backend completado en `rf40-int2-msaud`, 2026-12-25; pendiente Frontend `/indicadores`)
 
 ---
 

@@ -15,6 +15,9 @@ using Ascenso.Auditoria.Application.Historial.Consultas.BuscarBecarios;
 using Ascenso.Auditoria.Application.Historial.Consultas.ObtenerHistorialIntegral;
 using Ascenso.Auditoria.Application.Historial.Consultas.ObtenerMiHistorial;
 using Ascenso.Auditoria.Application.Historial.Puertos;
+using Ascenso.Auditoria.Application.Indicadores.Comandos.ProyectarEventoIndicadorDireccion;
+using Ascenso.Auditoria.Application.Indicadores.Consultas.ObtenerIndicadoresDireccion;
+using Ascenso.Auditoria.Application.Indicadores.Puertos;
 using Ascenso.Auditoria.Application.Reportes.Comandos.ExportarReporteImpacto;
 using Ascenso.Auditoria.Application.Reportes.Comandos.RegistrarHechoReporte;
 using Ascenso.Auditoria.Application.Reportes.Consultas.ObtenerExportacion;
@@ -23,6 +26,7 @@ using Ascenso.Auditoria.Application.Reportes.Consultas.ObtenerReporteImpactoDona
 using Ascenso.Auditoria.Application.Reportes.Puertos;
 using Ascenso.Auditoria.Domain.Excepciones;
 using Ascenso.Auditoria.Domain.Interfaces;
+using Ascenso.Auditoria.Infrastructure.Adapters.Indicadores;
 using Ascenso.Auditoria.Infrastructure.Adapters.Mensajeria;
 using Ascenso.Auditoria.Infrastructure.Adapters.Persistence;
 using Ascenso.Auditoria.Infrastructure.Adapters.Persistence.Lecturas;
@@ -32,6 +36,7 @@ using Ascenso.Contratos.Auditoria;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Ascenso.Auditoria.Infrastructure;
 
@@ -88,6 +93,11 @@ public static class DependencyInjection
         services.AddSingleton<IGeneradorPaqueteAuditoria, GeneradorPaqueteAuditoria>();
         services.AddScoped<GenerarPaqueteAuditoriaCommandHandler>();
         services.AddScoped<ObtenerPaqueteAuditoriaQueryHandler>();
+        services.AddScoped<IIndicadoresDireccionRepository, IndicadoresDireccionRepository>();
+        services.AddScoped<IIndicadoresDireccionLectura, IndicadoresDireccionLectura>();
+        services.TryAddSingleton<INotificadorIndicadoresDireccion, NotificadorIndicadoresDireccionNoOp>();
+        services.AddScoped<ProyectarEventoIndicadorDireccionCommandHandler>();
+        services.AddScoped<ObtenerIndicadoresDireccionQueryHandler>();
         services.AddSingleton(TimeProvider.System);
         services.AgregarReporteriaAislada(cadenaConexion, opcionesReporteria ?? new OpcionesReporteria());
 
@@ -146,6 +156,7 @@ public static class DependencyInjection
             bus.AddConsumer<PausaBecaConsumidor>();
             bus.AddConsumer<SeguimientoAcademicoConsumidor>();
             bus.AddConsumer<HechoReportableConsumidor>();
+            bus.AddConsumer<IndicadoresDireccionConsumidor>();
 
             bus.UsingRabbitMq((contexto, transporte) =>
             {
@@ -228,6 +239,27 @@ public static class DependencyInjection
                         reintentos.Exponential(5, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5));
                     });
                     endpoint.ConfigureConsumer<HechoReportableConsumidor>(contexto);
+                });
+
+                // Cola dedicada de RF-40: enlaza los 5 intercambios existentes con concurrencia acotada
+                // y reintentos exponenciales (incluyendo ContextoBecaNoDisponibleException).
+                transporte.ReceiveEndpoint(NombresMensajeria.ColaIndicadoresDireccion, endpoint =>
+                {
+                    endpoint.ConfigureConsumeTopology = false;
+                    endpoint.ConcurrentMessageLimit = 1;
+                    foreach (var intercambio in NombresMensajeria.IntercambiosIndicadoresDireccion)
+                    {
+                        endpoint.Bind(intercambio);
+                    }
+
+                    endpoint.UseMessageRetry(reintentos =>
+                    {
+                        reintentos.Ignore<HechoReporteInvalidoException>();
+                        reintentos.Ignore<HechoHistorialInvalidoException>();
+                        reintentos.Ignore<IndicadorDireccionInvalidoException>();
+                        reintentos.Exponential(8, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(2), TimeSpan.FromSeconds(5));
+                    });
+                    endpoint.ConfigureConsumer<IndicadoresDireccionConsumidor>(contexto);
                 });
             });
         });

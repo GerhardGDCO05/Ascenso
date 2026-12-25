@@ -105,7 +105,7 @@
 - [x] **RF-36**: Exportación de paquetes para auditorías externas
   - [x] HU-36A: Parámetros de exportación para auditorías externas (2026-12-21)
   - [x] HU-36B: Paquete descargable para auditorías externas con sumas verificadas (2026-12-21)
-- [ ] **RF-40**: Panel de indicadores para dirección en tiempo real
+- [ ] **RF-40**: Panel de indicadores para dirección en tiempo real (Backend completado en `rf40-int2-msaud`, 2026-12-25; pendiente Frontend `/indicadores`)
 
 ## 🖥️ Frontend (Portal Web Next.js)
 
