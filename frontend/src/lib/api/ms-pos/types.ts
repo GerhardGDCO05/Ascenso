@@ -323,3 +323,167 @@ export interface ConvocatoriaAuxiliarOption {
   estado: string;
   origen: "ms-prg" | "ms-pos";
 }
+
+// --------------------------- RF-09 y RF-10: Consolidación, Ranking y Lista de Espera ---------------------------
+
+export type EstadoRanking = "PROVISIONAL" | "CONFIRMADO";
+export type ClasificacionRanking = "DENTRO_DE_CUPO" | "LISTA_DE_ESPERA";
+export type TipoCasoLimite =
+  | "EMPATE_POR_CUPO"
+  | "EMPATE_POR_PRESUPUESTO"
+  | "CASO_LIMITE_PRESUPUESTARIO";
+export type EstadoListaEspera = "EN_ESPERA" | "ELEGIBLE_POR_VACANTE" | "PROMOVIDA";
+
+export interface ResultadoConsolidadoDto {
+  id: string;
+  convocatoriaId: string;
+  postulacionId: string;
+  excepcionEvaluadorUnico: boolean;
+  justificacionEvaluadorUnico: string | null;
+  autorizadorExcepcionId: string | null;
+  cantidadEvaluacionesValidas: number;
+  puntajeConsolidado: number;
+  diferenciaEntreEvaluadores: number;
+  umbralDiscrepanciaAplicado: number;
+  alertaDiscrepancia: boolean;
+  discrepanciaRevisada: boolean;
+  comentarioRevisionDiscrepancia: string | null;
+  revisadoPorUsuarioId: string | null;
+  fechaRevisionDiscrepancia: string | null;
+  estadoConfirmacionRanking: EstadoRanking | string;
+  fechaConsolidacion: string;
+  version: number;
+  posicionRanking: number | null;
+  montoEstimadoBeca: number | null;
+  clasificacion: ClasificacionRanking | string | null;
+  fechaConfirmacionRanking: string | null;
+  confirmadoPorUsuarioId: string | null;
+  tipoCasoLimite: TipoCasoLimite | string | null;
+  seleccionadoEnCasoLimite: boolean | null;
+  justificacionDesempateCasoLimite: string | null;
+  decididoPorUsuarioId: string | null;
+  fechaDecisionCasoLimite: string | null;
+}
+
+export interface NotaEvaluacionIndividualDto {
+  evaluacionId: string;
+  asignacionEvaluacionId: string;
+  evaluadorId: string;
+  puntajeTotalPonderado: number;
+  fechaEnvio: string;
+  comentariosGenerales: string | null;
+}
+
+export interface DetalleResultadoConsolidadoDto extends ResultadoConsolidadoDto {
+  evaluaciones: NotaEvaluacionIndividualDto[];
+}
+
+export interface DisponibilidadRankingDto {
+  programaBecaId: string;
+  cuposAsignadosConvocatoria: number;
+  cuposDisponiblesPrograma: number;
+  cuposDisponiblesEfectivos: number;
+  presupuestoDisponibleBruto: number;
+  presupuestoComprometidoRenovaciones: number;
+  presupuestoDisponibleEfectivo: number;
+  moneda: string;
+}
+
+export interface ElementoRankingDto {
+  resultadoConsolidadoId: string;
+  postulacionId: string;
+  posicionRanking: number;
+  puntajeConsolidado: number;
+  montoEstimadoBeca: number;
+  clasificacion: ClasificacionRanking | string;
+  empatadoEnLineaDeCorte: boolean;
+  alertaDiscrepancia: boolean;
+  discrepanciaRevisada: boolean;
+  afectaAdvertenciaDiscrepanciaEnCorte: boolean;
+  excepcionEvaluadorUnico: boolean;
+  fechaConsolidacion: string;
+  tipoCasoLimite: TipoCasoLimite | string | null;
+  seleccionadoEnCasoLimite: boolean | null;
+  justificacionDesempateCasoLimite: string | null;
+  decididoPorUsuarioId: string | null;
+  fechaDecisionCasoLimite: string | null;
+  casoLimiteResuelto: boolean;
+}
+
+export interface RankingConvocatoriaDto {
+  convocatoriaId: string;
+  estadoRanking: EstadoRanking | string;
+  fechaConfirmacionRanking: string | null;
+  confirmadoPorUsuarioId: string | null;
+  disponibilidad: DisponibilidadRankingDto | null;
+  totalPostulantes: number;
+  totalDentroDeCupo: number;
+  totalListaDeEspera: number;
+  montoTotalDentroDeCupo: number;
+  tieneEmpateEnLineaDeCorte: boolean;
+  puntajeEmpateEnLineaDeCorte: number | null;
+  postulacionesEmpatadasEnCorte: string[];
+  tieneAdvertenciaDiscrepanciasEnCorte: boolean;
+  cantidadDiscrepanciasSinRevisarEnCorte: number;
+  postulacionesConDiscrepanciaSinRevisarEnCorte: string[];
+  elementos: PaginaPosDto<ElementoRankingDto>;
+  tieneCasoLimiteActivo: boolean;
+  tipoCasoLimiteActivo: TipoCasoLimite | string | null;
+  postulacionesEnCasoLimiteActivo: string[] | null;
+  cuposDisponiblesEnCasoLimite: number | null;
+  presupuestoDisponibleEnCasoLimite: number | null;
+  tieneCasoLimiteResuelto: boolean;
+  tieneDecisionCasoLimiteInvalidaPorDisponibilidad: boolean;
+}
+
+export interface EntradaListaEsperaDto {
+  id: string;
+  convocatoriaId: string;
+  programaBecaId: string;
+  postulacionId: string;
+  posicionOrden: number;
+  montoEstimadoBecaSnapshot: number;
+  estado: EstadoListaEspera | string;
+  fechaIngreso: string;
+  fechaElegibilidad: string | null;
+  fechaPromocion: string | null;
+  promovidoPorUsuarioId: string | null;
+  motivoPromocion: string | null;
+  version: number;
+}
+
+export interface ListaEsperaConvocatoriaDto {
+  convocatoriaId: string;
+  totalEnListaEspera: number;
+  totalEnEspera: number;
+  totalElegiblesPorVacante: number;
+  totalPromovidas: number;
+  entradas: PaginaPosDto<EntradaListaEsperaDto>;
+}
+
+export interface PromocionListaEsperaDto {
+  entrada: EntradaListaEsperaDto;
+  disponibilidadVerificada: DisponibilidadRankingDto;
+  habilitadaParaAdjudicacion: boolean;
+}
+
+export interface RevisarDiscrepanciaConsolidacionRequest {
+  comentario: string;
+}
+
+export interface ResolverCasoLimiteRankingRequest {
+  postulacionesSeleccionadasIds: string[];
+  justificacion: string;
+}
+
+export interface ConfirmarRankingConvocatoriaRequest {
+  confirmarConAdvertenciaDiscrepancias: boolean;
+}
+
+export interface RegistrarVacanteLiberadaRequest {
+  motivoVacante?: string | null;
+}
+
+export interface PromoverCandidatoListaEsperaRequest {
+  motivoPromocion?: string | null;
+}

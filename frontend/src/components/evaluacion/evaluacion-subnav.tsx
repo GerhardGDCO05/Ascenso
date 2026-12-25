@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ClipboardCheck, FileCheck2, ShieldAlert, Users, type LucideIcon } from "lucide-react";
+import {
+  ClipboardCheck,
+  FileCheck2,
+  ShieldAlert,
+  Trophy,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import { useSession } from "next-auth/react";
 import { tieneAlgunPermiso } from "@/lib/auth/permissions";
 
@@ -42,6 +49,13 @@ const EVALUACION_TABS: readonly EvaluacionTabItem[] = [
     description: "Declaración irreversible, alertas operativas y autoridad delegada",
     icon: ShieldAlert,
     permisos: ["conflictos_interes:gestionar", "comites:gestionar"],
+  },
+  {
+    href: "/ranking",
+    label: "Ranking y Selección",
+    description: "Consolidación de puntuaciones, corte por cupo y lista de espera",
+    icon: Trophy,
+    permisos: ["evaluaciones:leer_resultados", "evaluaciones:consolidar"],
   },
 ];
 
