@@ -61,6 +61,8 @@ const PERMISOS_SOLO_EXTERNOS = new Set([
   "programas:leer",
   "postulaciones:crear",
   "postulaciones:leer_propias",
+  "historial:leer_propio",
+  "consentimientos:gestionar_propio",
 ]);
 
 const PERMISOS_EVALUACION_COMITE = [
@@ -217,6 +219,18 @@ const NAV_ITEMS_POSTULANTE: NavItem[] = [
     matchPrefixes: ["/mis-postulaciones"],
   },
   {
+    href: "/becas/ofertas",
+    label: "Mis Ofertas",
+    icon: ClipboardList,
+    matchPrefixes: ["/becas/ofertas"],
+  },
+  {
+    href: "/becas/otorgadas",
+    label: "Mis Becas",
+    icon: GraduationCap,
+    matchPrefixes: ["/becas/otorgadas"],
+  },
+  {
     href: "/consultas",
     label: "Consultas",
     icon: MessageSquare,
@@ -228,6 +242,8 @@ const NAV_ITEMS_POSTULANTE: NavItem[] = [
 const RUTAS_PORTAL_POSTULANTE = [
   "/convocatorias-abiertas",
   "/mis-postulaciones",
+  "/becas/ofertas",
+  "/becas/otorgadas",
   "/mi-perfil",
 ];
 
@@ -362,6 +378,10 @@ export function Topbar() {
     () => esSesionSoloPostulante(rolesFuncionales, permissions),
     [rolesFuncionales, permissions],
   );
+  const esPostulante = useMemo(
+    () => rolesFuncionales.some((rol) => rol.trim().toUpperCase() === "POSTULANTE"),
+    [rolesFuncionales],
+  );
   const esBecario = useMemo(
     () => rolesFuncionales.some((rol) => rol.trim().toUpperCase() === "BECARIO"),
     [rolesFuncionales],
@@ -369,7 +389,7 @@ export function Topbar() {
   const enRutaPortalPostulante = RUTAS_PORTAL_POSTULANTE.some(
     (ruta) => pathname === ruta || pathname.startsWith(`${ruta}/`),
   );
-  const mostrarPortalPostulante = soloPostulante;
+  const mostrarPortalPostulante = soloPostulante || (soloExterno && esPostulante);
   const mostrarCampanaNotificaciones =
     sessionStatus === "authenticated" && !mostrarPortalPostulante && !soloExterno;
   const enNotificaciones =

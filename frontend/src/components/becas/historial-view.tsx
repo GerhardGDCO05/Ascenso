@@ -165,14 +165,21 @@ export function HistorialView() {
         const programaId = idFiltro(filtrosAplicados["Programa"]);
         const periodoId = idFiltro(filtrosAplicados["Periodo académico"]);
 
+        if (!programaId && !periodoId) {
+          setBecarios(null);
+          setMiHistorial(null);
+          setCargandoLista(false);
+          return;
+        }
+
         if (programaId && !esGuidValido(programaId)) {
-          setErrorFiltro("El filtro de programa debe ser un identificador válido (UUID).");
+          setErrorFiltro("El filtro de programa debe ser un identificador válido.");
           setCargandoLista(false);
           return;
         }
 
         if (periodoId && !esGuidValido(periodoId)) {
-          setErrorFiltro("El filtro de periodo académico debe ser un identificador válido (UUID).");
+          setErrorFiltro("El filtro de periodo académico debe ser un identificador válido.");
           setCargandoLista(false);
           return;
         }
@@ -265,6 +272,11 @@ export function HistorialView() {
     }
   }, []);
 
+  const faltaFiltroInicial =
+    esAdminHistorial &&
+    !idFiltro(filtrosAplicados["Programa"]) &&
+    !idFiltro(filtrosAplicados["Periodo académico"]);
+
   const configActiva = useMemo(
     () =>
       modoBecarioPropio
@@ -273,8 +285,15 @@ export function HistorialView() {
             filters: [],
             columns: COLUMNAS_HECHOS,
           }
-        : configBase,
-    [modoBecarioPropio],
+        : faltaFiltroInicial
+          ? {
+              ...configBase,
+              emptyTitle: "Ingresa un programa o periodo académico",
+              emptyDescription:
+                "Indica el identificador del programa de becas o del periodo académico y presiona Aplicar filtros para consultar el historial institucional.",
+            }
+          : configBase,
+    [modoBecarioPropio, faltaFiltroInicial],
   );
 
   const elementosBecarios = useMemo(() => becarios?.elementos ?? [], [becarios]);
@@ -348,6 +367,18 @@ export function HistorialView() {
   ]);
 
   function manejarAplicarFiltros() {
+    const programa = idFiltro(filtros["Programa"]);
+    const periodo = idFiltro(filtros["Periodo académico"]);
+
+    if (esAdminHistorial && !programa && !periodo) {
+      setErrorLista(null);
+      setErrorFiltro(
+        "Ingresa al menos un identificador de programa o de periodo académico para consultar el historial.",
+      );
+      return;
+    }
+
+    setErrorFiltro(null);
     setPagina(1);
     setFiltrosAplicados({ ...filtros });
   }
@@ -560,22 +591,25 @@ export function HistorialView() {
                 label: modoBecarioPropio ? "Mi historial conectado" : "Historial conectado",
                 variant: "success",
               }
-            : errorLista
-              ? { label: "Error de consulta", variant: "danger" }
-              : { label: configBase.status, variant: configBase.statusVariant }
+            : faltaFiltroInicial
+              ? { label: "Esperando filtro", variant: "neutral" }
+              : errorLista
+                ? { label: "Error de consulta", variant: "danger" }
+                : { label: configBase.status, variant: configBase.statusVariant }
       }
       filtros={
         modoBecarioPropio
           ? []
-          : crearFiltrosDesdeConfig(configActiva, filtros, (label, valor) =>
-              setFiltros((prev) => ({ ...prev, [label]: valor })),
-            )
+          : crearFiltrosDesdeConfig(configActiva, filtros, (label, valor) => {
+              setFiltros((prev) => ({ ...prev, [label]: valor }));
+              if (errorFiltro) setErrorFiltro(null);
+            })
       }
       onAplicarFiltros={modoBecarioPropio ? undefined : manejarAplicarFiltros}
       aplicandoFiltros={cargandoLista}
       avisoSuperior={
         !cargandoSesion && !esBecario && !esAdminHistorial ? (
-          <AvisoRolBeca mensaje="La consulta del historial requiere rol de becario propietario, coordinación de programa, administración financiera o dirección." />
+          <AvisoRolBeca mensaje="No cuentas con permisos para consultar este historial." />
         ) : undefined
       }
       avisoLista={avisoLista}

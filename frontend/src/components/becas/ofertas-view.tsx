@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { ExternalLink, Loader2, Search } from "lucide-react";
 import { configuracionesBecas } from "@/components/becas/beca-section-configs";
 import {
@@ -359,14 +360,9 @@ export function OfertasView() {
         )}
         onAplicarFiltros={manejarAplicarFiltros}
         aplicandoFiltros={cargandoLista}
-        onAccionPrimaria={abrirModalEmitir}
-        accionPrimariaDeshabilitada={!esAdminBeca}
+        onAccionPrimaria={esAdminBeca ? abrirModalEmitir : undefined}
         accionPrimariaTitulo={
-          esAdminBeca
-            ? "Emitir una oferta para una postulación adjudicable"
-            : !cargandoSesion
-              ? "Requiere rol de coordinación o dirección"
-              : undefined
+          esAdminBeca ? "Emitir una oferta para una postulación adjudicable" : undefined
         }
         avisoSuperior={
           <>
@@ -380,7 +376,7 @@ export function OfertasView() {
               />
             )}
             {!cargandoSesion && !esAdminBeca && !esPostulante && (
-              <AvisoRolBeca mensaje="Tu rol actual permite consultar ofertas. La emisión y anulación requieren coordinación o dirección; la respuesta requiere rol de postulante." />
+              <AvisoRolBeca mensaje="Esta sección es de solo lectura para tu cuenta." />
             )}
           </>
         }
@@ -487,7 +483,15 @@ export function OfertasView() {
 
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <DatoResumenBeca label="Beca">
-                    <span className="font-mono">{truncarGuid(oferta.becaId)}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono">{truncarGuid(oferta.becaId)}</span>
+                      <Link
+                        href={`/becas/otorgadas?becaId=${encodeURIComponent(oferta.becaId)}`}
+                        className="text-xs font-semibold text-[#EA580C] hover:underline"
+                      >
+                        Ver beca
+                      </Link>
+                    </div>
                   </DatoResumenBeca>
                   <DatoResumenBeca label="Postulación">
                     <span className="font-mono">{truncarGuid(oferta.postulacionId)}</span>
@@ -529,47 +533,40 @@ export function OfertasView() {
                 </div>
 
                 {oferta.estado === "PENDIENTE_RESPUESTA" ? (
-                  <div className="flex flex-wrap items-center gap-2 border-t border-[#F1F5F9] pt-4">
-                    <button
-                      type="button"
-                      onClick={() => abrirAccion("aceptar")}
-                      disabled={!esPostulante}
-                      title={
-                        esPostulante
-                          ? "Aceptar la oferta y activar la beca"
-                          : "Requiere rol de postulante"
-                      }
-                      className={CLASE_BOTON_PRIMARIO}
-                    >
-                      Aceptar oferta
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => abrirAccion("rechazar")}
-                      disabled={!esPostulante}
-                      title={
-                        esPostulante
-                          ? "Rechazar formalmente la oferta"
-                          : "Requiere rol de postulante"
-                      }
-                      className={CLASE_BOTON_SECUNDARIO}
-                    >
-                      Rechazar oferta
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => abrirAccion("anular")}
-                      disabled={!esAdminBeca}
-                      title={
-                        esAdminBeca
-                          ? "Anular la oferta con justificación"
-                          : "Requiere rol de coordinación o dirección"
-                      }
-                      className={`${CLASE_BOTON_PELIGRO} h-10 px-4 text-sm`}
-                    >
-                      Anular oferta
-                    </button>
-                  </div>
+                  (esPostulante || esAdminBeca) && (
+                    <div className="flex flex-wrap items-center gap-2 border-t border-[#F1F5F9] pt-4">
+                      {esPostulante && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => abrirAccion("aceptar")}
+                            title="Aceptar la oferta y activar la beca"
+                            className={CLASE_BOTON_PRIMARIO}
+                          >
+                            Aceptar oferta
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => abrirAccion("rechazar")}
+                            title="Rechazar formalmente la oferta"
+                            className={CLASE_BOTON_SECUNDARIO}
+                          >
+                            Rechazar oferta
+                          </button>
+                        </>
+                      )}
+                      {esAdminBeca && (
+                        <button
+                          type="button"
+                          onClick={() => abrirAccion("anular")}
+                          title="Anular la oferta con justificación"
+                          className={`${CLASE_BOTON_PELIGRO} h-10 px-4 text-sm`}
+                        >
+                          Anular oferta
+                        </button>
+                      )}
+                    </div>
+                  )
                 ) : (
                   <p className="border-t border-[#F1F5F9] pt-4 text-xs text-[#64748B]">
                     Esta oferta ya no admite respuesta del postulante ni anulación.

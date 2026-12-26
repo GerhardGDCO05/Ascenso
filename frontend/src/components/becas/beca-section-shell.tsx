@@ -145,7 +145,7 @@ export function BecaSectionShell({
           <p className="mt-1 max-w-3xl text-sm leading-6 text-[#475569]">{config.description}</p>
         </div>
 
-        {(etiquetaAccion || accionesExtra.length > 0) && (
+        {((etiquetaAccion && onAccionPrimaria) || accionesExtra.length > 0) && (
           <div className="flex flex-wrap items-center gap-2">
             {accionesExtra.map((accion) => (
               <button
@@ -159,7 +159,7 @@ export function BecaSectionShell({
                 {accion.label}
               </button>
             ))}
-            {etiquetaAccion && (
+            {etiquetaAccion && onAccionPrimaria && (
               <button
                 type="button"
                 onClick={onAccionPrimaria}

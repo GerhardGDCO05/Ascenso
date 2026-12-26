@@ -293,13 +293,13 @@
 
 ### RF-16: Aceptación o rechazo formal de la beca · **Responsable:** Integrante 3 · **Microservicio(s):** `MS-BEC` (integra `MS-PRG`, `MS-POS`, `MS-AUD`) · **Estado en roadmap:** `Implementado`
 
-- [ ] **HU 16.1: Aceptación formal de la oferta y activación de la beca (con regla de no doble beneficio)**
+- [x] **HU 16.1: Aceptación formal de la oferta y activación de la beca (con regla de no doble beneficio)**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/becas/ofertas` (botón *Aceptar oferta*) · API `POST /api/v1/becas/ofertas/{ofertaId}/aceptar` (`MS-BEC`)
   - **Rol / Precondición:** `POSTULANTE` propietario de la oferta (sin 2FA). Oferta vigente en `PENDIENTE_RESPUESTA`. Funciona desacoplado de `RF-19` si aún no existe plan oficial de desembolsos.
   - **Qué verificar (criterio de paso):** Valida no doble beneficio (`RN-BEC-01`); pasa oferta a `ACEPTADA` y beca a `ACTIVA`, activa reserva en `MS-PRG` y proyecta `HechoHistorialBecario`, `DecisionAuditable` y `HechoReportable` (`BECA_ACTIVADA`) en `MS-AUD`.
 
-- [ ] **HU 16.2: Rechazo formal de la oferta y liberación de cupo/presupuesto**
+- [x] **HU 16.2: Rechazo formal de la oferta y liberación de cupo/presupuesto**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/becas/ofertas` (botón *Rechazar oferta*) · API `POST /api/v1/becas/ofertas/{ofertaId}/rechazar` (`MS-BEC`)
   - **Rol / Precondición:** `POSTULANTE` propietario de la oferta vigente.
@@ -309,13 +309,13 @@
 
 ### RF-17: Firma de compromiso del becario · **Responsable:** Integrante 3 · **Microservicio(s):** `MS-BEC` · **Estado en roadmap:** `Implementado`
 
-- [ ] **HU 17.1: Carga de compromiso firmado en PDF por el becario**
+- [x] **HU 17.1: Carga de compromiso firmado en PDF por el becario**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/becas/otorgadas` (sección *Compromiso del becario*) · API `POST /api/v1/becas/{becaId}/compromisos` (`MS-BEC`)
   - **Rol / Precondición:** `BECARIO` propietario (sin 2FA). Beca activa de un programa que exige compromiso; Firebase Storage/Emulator disponible.
   - **Qué verificar (criterio de paso):** Persiste PDF en almacenamiento privado con hash SHA-256, IP y fecha; estado del compromiso pasa a `EN_REVISION`.
 
-- [ ] **HU 17.2: Revisión (aprobación o rechazo) del compromiso por coordinación**
+- [x] **HU 17.2: Revisión (aprobación o rechazo) del compromiso por coordinación**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/becas/otorgadas` (acción *Revisar compromiso*) · API `POST /api/v1/becas/compromisos/{compromisoId}/revision` (`MS-BEC`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` o `DIRECCION` (2FA). Compromiso en `EN_REVISION`.
@@ -325,7 +325,7 @@
 
 ### RF-18: Historial de becas por postulante o becario · **Responsable:** Integrante 3 · **Microservicio(s):** `MS-AUD`, `MS-BEC` · **Estado en roadmap:** `Implementado`
 
-- [ ] **HU 18.1: Proyección E2E `MS-BEC → RabbitMQ → MS-AUD` y consulta del historial por persona, programa o periodo**
+- [x] **HU 18.1: Proyección E2E `MS-BEC → RabbitMQ → MS-AUD` y consulta del historial por persona, programa o periodo**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/becas/historial` · API `GET /api/v1/historial/becarios`, `GET /api/v1/historial/becarios/{postulanteId}` (`MS-AUD`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA`, `ADMIN_FINANCIERO` o `DIRECCION` (2FA + `historial:leer`). RabbitMQ activo entre `MS-BEC` y `MS-AUD`.
