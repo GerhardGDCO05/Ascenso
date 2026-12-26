@@ -325,7 +325,7 @@
 
 ### RF-18: Historial de becas por postulante o becario · **Responsable:** Integrante 3 · **Microservicio(s):** `MS-AUD`, `MS-BEC` · **Estado en roadmap:** `Implementado`
 
-- [ ] **HU 18.1: Proyección E2E `MS-BEC → RabbitMQ → MS-AUD` y consulta del historial por persona, programa o periodo**
+- [x] **HU 18.1: Proyección E2E `MS-BEC → RabbitMQ → MS-AUD` y consulta del historial por persona, programa o periodo**
   - **Responsable:** Integrante 3
   - **Dónde probar:** UI `/becas/historial` · API `GET /api/v1/historial/becarios`, `GET /api/v1/historial/becarios/{postulanteId}` (`MS-AUD`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA`, `ADMIN_FINANCIERO` o `DIRECCION` (2FA + `historial:leer`). RabbitMQ activo entre `MS-BEC` y `MS-AUD`.
