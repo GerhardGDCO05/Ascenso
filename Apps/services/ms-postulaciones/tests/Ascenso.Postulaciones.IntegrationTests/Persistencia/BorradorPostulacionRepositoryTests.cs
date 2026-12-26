@@ -31,7 +31,7 @@ public sealed class BorradorPostulacionRepositoryTests
         var postulante = Postulante.Crear(
             personaId: null,
             usuarioId,
-            $"DOC-{Guid.NewGuid():N}"[..15],
+            $"V-{(uint)usuarioId.GetHashCode() % 900_000_000u + 100_000_000u}",
             "Carlos",
             "Ramírez",
             new DatosContacto($"carlos.{Guid.NewGuid():N}@example.com", "+59170000001"),
@@ -101,7 +101,7 @@ public sealed class BorradorPostulacionRepositoryTests
         var postulante = Postulante.Crear(
             personaId: null,
             usuarioId,
-            $"DOC-{Guid.NewGuid():N}"[..15],
+            $"V-{(uint)usuarioId.GetHashCode() % 900_000_000u + 100_000_000u}",
             "Lucía",
             "Gómez",
             new DatosContacto($"lucia.{Guid.NewGuid():N}@example.com", "+59170000002"),

@@ -240,7 +240,8 @@ public sealed class VerificacionElegibilidadPostgreSqlTests
         decimal promedioActual,
         DateOnly fechaNacimiento)
     {
-        var numeroDoc = usuarioId.ToString("N")[..12];
+        var numeroDoc = ((uint)usuarioId.GetHashCode() % 900_000_000u + 100_000_000u)
+            .ToString(System.Globalization.CultureInfo.InvariantCulture);
         var postulante = Postulante.Crear(
             personaId: null,
             usuarioId,

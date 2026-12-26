@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Ascenso.Postulaciones.Domain.Comun;
 using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Excepciones;
@@ -11,7 +12,7 @@ namespace Ascenso.Postulaciones.Domain.Postulantes.Agregados;
 /// Raíz de agregado que representa el perfil base de un postulante dentro del
 /// proceso de admisión de la Fundación.
 /// </summary>
-public sealed class Postulante : AggregateRoot
+public sealed partial class Postulante : AggregateRoot
 {
     private const int LongitudMinimaDocumento = 5;
     private const int LongitudMaximaDocumento = 30;
@@ -21,6 +22,9 @@ public sealed class Postulante : AggregateRoot
     private const decimal PromedioMaximo = 20m;
     private const int DecimalesMaximos = 2;
     private static readonly TimeSpan _desfaseUtcMenosCuatro = TimeSpan.FromHours(-4);
+
+    [GeneratedRegex(@"^(?:[VEJGP]-?\d{1,3}(?:\.?\d{3}){1,3}|\d{5,12}|[A-Z]{1,3}-?\d{5,12})$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ExpresionDocumentoValido();
 
     private readonly List<MiembroFamiliar> _miembrosFamiliares = [];
 
@@ -344,6 +348,12 @@ public sealed class Postulante : AggregateRoot
         {
             throw new DatosPersonalesInvalidosException(
                 $"El número de documento de identidad debe tener entre {LongitudMinimaDocumento} y {LongitudMaximaDocumento} caracteres.");
+        }
+
+        if (!ExpresionDocumentoValido().IsMatch(documentoNormalizado))
+        {
+            throw new DatosPersonalesInvalidosException(
+                "El número de documento de identidad no tiene un formato válido (ej. V-28451920 o 28451920).");
         }
 
         return documentoNormalizado;

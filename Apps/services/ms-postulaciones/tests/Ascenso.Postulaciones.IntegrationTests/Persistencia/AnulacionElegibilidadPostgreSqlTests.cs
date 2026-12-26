@@ -105,7 +105,8 @@ public sealed class AnulacionElegibilidadPostgreSqlTests
         var convocatoriaId = Guid.CreateVersion7();
         var programaId = Guid.CreateVersion7();
         var reqId = Guid.CreateVersion7();
-        var numeroDoc = usuarioId.ToString("N")[..12];
+        var numeroDoc = ((uint)usuarioId.GetHashCode() % 900_000_000u + 100_000_000u)
+            .ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         var postulante = Postulante.Crear(
             personaId: null,

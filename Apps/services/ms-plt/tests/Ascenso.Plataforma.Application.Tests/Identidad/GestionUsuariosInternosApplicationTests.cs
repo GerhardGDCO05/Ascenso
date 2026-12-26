@@ -443,6 +443,132 @@ public sealed class GestionUsuariosInternosApplicationTests
         json.Should().NotContain("contrasena");
     }
 
+    [Theory]
+    [InlineData("Ana123", "Pérez")]
+    [InlineData("Ana", "Pérez$")]
+    public void RegistrarUsuarioInternoValidator_ConNombresOApellidosInvalidos_Rechaza(string nombres, string apellidos)
+    {
+        // Arrange
+        var validator = new RegistrarUsuarioInternoCommandValidator();
+        var comando = new RegistrarUsuarioInternoCommand(
+            Nombres: nombres,
+            Apellidos: apellidos,
+            Email: "ana.perez@ascenso.org",
+            TipoUsuario: TipoUsuario.Interno,
+            Solicitar2FA: false,
+            Asignaciones: [new AsignacionRolSolicitudDto(CatalogoRbacSistema.RolAdminFinanciero)]);
+
+        // Act
+        var resultado = validator.Validate(comando);
+
+        // Assert
+        resultado.IsValid.Should().BeFalse();
+        resultado.Errors.Should().Contain(e => e.PropertyName == nameof(comando.Nombres) || e.PropertyName == nameof(comando.Apellidos));
+    }
+
+    [Theory]
+    [InlineData("usuario@ascenso.c")]
+    [InlineData("pppppp")]
+    public void RegistrarUsuarioInternoValidator_ConEmailInvalido_Rechaza(string email)
+    {
+        // Arrange
+        var validator = new RegistrarUsuarioInternoCommandValidator();
+        var comando = new RegistrarUsuarioInternoCommand(
+            Nombres: "Ana",
+            Apellidos: "Pérez",
+            Email: email,
+            TipoUsuario: TipoUsuario.Interno,
+            Solicitar2FA: false,
+            Asignaciones: [new AsignacionRolSolicitudDto(CatalogoRbacSistema.RolAdminFinanciero)]);
+
+        // Act
+        var resultado = validator.Validate(comando);
+
+        // Assert
+        resultado.IsValid.Should().BeFalse();
+        resultado.Errors.Should().Contain(e => e.PropertyName == nameof(comando.Email));
+    }
+
+    [Theory]
+    [InlineData("pppppp")]
+    [InlineData("12345")]
+    [InlineData("412+5551234")]
+    public void RegistrarUsuarioInternoValidator_ConTelefonoOpcionalInvalido_Rechaza(string telefono)
+    {
+        // Arrange
+        var validator = new RegistrarUsuarioInternoCommandValidator();
+        var comando = new RegistrarUsuarioInternoCommand(
+            Nombres: "Ana",
+            Apellidos: "Pérez",
+            Email: "ana.perez@ascenso.org",
+            TipoUsuario: TipoUsuario.Interno,
+            Solicitar2FA: false,
+            Asignaciones: [new AsignacionRolSolicitudDto(CatalogoRbacSistema.RolAdminFinanciero)],
+            Telefono: telefono);
+
+        // Act
+        var resultado = validator.Validate(comando);
+
+        // Assert
+        resultado.IsValid.Should().BeFalse();
+        resultado.Errors.Should().Contain(e => e.PropertyName == nameof(comando.Telefono));
+    }
+
+    [Theory]
+    [InlineData("AAAAAAA")]
+    [InlineData("---")]
+    [InlineData("123")]
+    public void RegistrarUsuarioInternoValidator_ConNumeroDocumentoOpcionalInvalido_Rechaza(string numeroDocumento)
+    {
+        // Arrange
+        var validator = new RegistrarUsuarioInternoCommandValidator();
+        var comando = new RegistrarUsuarioInternoCommand(
+            Nombres: "Ana",
+            Apellidos: "Pérez",
+            Email: "ana.perez@ascenso.org",
+            TipoUsuario: TipoUsuario.Interno,
+            Solicitar2FA: false,
+            Asignaciones: [new AsignacionRolSolicitudDto(CatalogoRbacSistema.RolAdminFinanciero)],
+            TipoDocumento: "CEDULA",
+            NumeroDocumento: numeroDocumento);
+
+        // Act
+        var resultado = validator.Validate(comando);
+
+        // Assert
+        resultado.IsValid.Should().BeFalse();
+        resultado.Errors.Should().Contain(e => e.PropertyName == nameof(comando.NumeroDocumento));
+    }
+
+    [Theory]
+    [InlineData("+58 412 5550194", "CEDULA", "V-28451920")]
+    [InlineData("+58 412 5550194", "CEDULA", "28451920")]
+    [InlineData("+58 412 5550194", "PASAPORTE", "AB123456")]
+    public void RegistrarUsuarioInternoValidator_ConTelefonoYDocumentoOpcionalesValidos_Acepta(
+        string telefono,
+        string tipoDocumento,
+        string numeroDocumento)
+    {
+        // Arrange
+        var validator = new RegistrarUsuarioInternoCommandValidator();
+        var comando = new RegistrarUsuarioInternoCommand(
+            Nombres: "Ana María",
+            Apellidos: "Pérez-López",
+            Email: "ana.perez@ascenso.org",
+            TipoUsuario: TipoUsuario.Interno,
+            Solicitar2FA: false,
+            Asignaciones: [new AsignacionRolSolicitudDto(CatalogoRbacSistema.RolAdminFinanciero)],
+            Telefono: telefono,
+            TipoDocumento: tipoDocumento,
+            NumeroDocumento: numeroDocumento);
+
+        // Act
+        var resultado = validator.Validate(comando);
+
+        // Assert
+        resultado.IsValid.Should().BeTrue();
+    }
+
     private static RegistrarUsuarioInternoCommandHandler CrearRegistrarHandler(ContextoPruebas ctx)
         => new(
             ctx.UsuarioRepo,

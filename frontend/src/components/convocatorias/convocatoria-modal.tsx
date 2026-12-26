@@ -23,6 +23,7 @@ import type {
 } from "@/lib/api/ms-prg/types";
 import { obtenerUniversidadPorId } from "@/lib/api/ms-prg/universidades.service";
 import { humanizarErrorServidor } from "@/lib/api/problem-details";
+import { sanitizarMontoDecimal } from "@/lib/validation/donantes-form";
 
 export interface ConvocatoriaModalProps {
   open: boolean;
@@ -975,7 +976,7 @@ export function ConvocatoriaModal({
                   value={codigo}
                   onChange={(e) => {
                     setCodigoEditadoManualmente(true);
-                    setCodigo(e.target.value.toUpperCase());
+                    setCodigo(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 40));
                   }}
                   disabled={bloqueado || guardando}
                   maxLength={40}
@@ -1045,15 +1046,16 @@ export function ConvocatoriaModal({
               </label>
               <input
                 id="conv-cupos"
-                type="number"
-                min={1}
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
                 placeholder={
                   cuposDisponiblesPrograma !== null && cuposDisponiblesPrograma > 0
                     ? `Hasta ${cuposDisponiblesPrograma}`
                     : "Ej. 20"
                 }
                 value={cuposAsignados}
-                onChange={(e) => setCuposAsignados(e.target.value)}
+                onChange={(e) => setCuposAsignados(e.target.value.replace(/\D/g, "").slice(0, 6))}
                 disabled={bloqueado || guardando}
                 className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#94A3B8] tabular-nums focus:border-[#F97316] focus:bg-white focus:outline-none disabled:opacity-65"
               />
@@ -1228,12 +1230,10 @@ export function ConvocatoriaModal({
                 </label>
                 <input
                   id="conv-promedio"
-                  type="number"
-                  step="0.1"
-                  min={0}
-                  max={20}
+                  type="text"
+                  inputMode="decimal"
                   value={promedioMinimo}
-                  onChange={(e) => setPromedioMinimo(e.target.value)}
+                  onChange={(e) => setPromedioMinimo(sanitizarMontoDecimal(e.target.value))}
                   disabled={bloqueado || guardando}
                   className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] tabular-nums focus:border-[#F97316] focus:outline-none disabled:opacity-65"
                 />
@@ -1248,11 +1248,11 @@ export function ConvocatoriaModal({
                 </label>
                 <input
                   id="conv-edad-min"
-                  type="number"
-                  min={0}
-                  max={120}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={3}
                   value={edadMinima}
-                  onChange={(e) => setEdadMinima(e.target.value)}
+                  onChange={(e) => setEdadMinima(e.target.value.replace(/\D/g, "").slice(0, 3))}
                   disabled={bloqueado || guardando}
                   className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] tabular-nums focus:border-[#F97316] focus:outline-none disabled:opacity-65"
                 />
@@ -1267,11 +1267,11 @@ export function ConvocatoriaModal({
                 </label>
                 <input
                   id="conv-edad-max"
-                  type="number"
-                  min={0}
-                  max={120}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={3}
                   value={edadMaxima}
-                  onChange={(e) => setEdadMaxima(e.target.value)}
+                  onChange={(e) => setEdadMaxima(e.target.value.replace(/\D/g, "").slice(0, 3))}
                   disabled={bloqueado || guardando}
                   className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] tabular-nums focus:border-[#F97316] focus:outline-none disabled:opacity-65"
                 />
@@ -1286,11 +1286,10 @@ export function ConvocatoriaModal({
                 </label>
                 <input
                   id="conv-tope-ingreso"
-                  type="number"
-                  step="0.01"
-                  min={0}
+                  type="text"
+                  inputMode="decimal"
                   value={topeIngresoFamiliar}
-                  onChange={(e) => setTopeIngresoFamiliar(e.target.value)}
+                  onChange={(e) => setTopeIngresoFamiliar(sanitizarMontoDecimal(e.target.value))}
                   disabled={bloqueado || guardando}
                   className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] tabular-nums focus:border-[#F97316] focus:outline-none disabled:opacity-65"
                 />

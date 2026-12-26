@@ -269,11 +269,17 @@ public sealed class RegistrarPostulanteCommandHandlerTests
     }
 
     [Theory]
-    [InlineData("A", "ana@example.com", "999888777", "ADMITIDO")]
-    [InlineData("Ana", "correo-invalido", "999888777", "ADMITIDO")]
-    [InlineData("Ana", "ana@example.com", "", "ADMITIDO")]
-    [InlineData("Ana", "ana@example.com", "999888777", "GRADUADO")]
+    [InlineData("12345678", "A", "ana@example.com", "999888777", "ADMITIDO")]
+    [InlineData("AAAAAAA", "Ana", "ana@example.com", "999888777", "ADMITIDO")]
+    [InlineData("12345678", "Maria 123", "ana@example.com", "999888777", "ADMITIDO")]
+    [InlineData("12345678", "Ana", "correo-invalido", "999888777", "ADMITIDO")]
+    [InlineData("12345678", "Ana", "ppppppooppp", "999888777", "ADMITIDO")]
+    [InlineData("12345678", "Ana", "ana@dominio.c", "999888777", "ADMITIDO")]
+    [InlineData("12345678", "Ana", "ana@example.com", "", "ADMITIDO")]
+    [InlineData("12345678", "Ana", "ana@example.com", "pppppp", "ADMITIDO")]
+    [InlineData("12345678", "Ana", "ana@example.com", "999888777", "GRADUADO")]
     public async Task Debe_RechazarConValidacion_Cuando_ElComandoEsInvalido(
+        string documento,
         string nombres,
         string correo,
         string telefono,
@@ -281,6 +287,7 @@ public sealed class RegistrarPostulanteCommandHandlerTests
     {
         var comando = CrearComandoValido() with
         {
+            NumeroDocumentoIdentidad = documento,
             Nombres = nombres,
             DatosContacto = new DatosContactoDto(correo, telefono),
             CondicionAcademica = condicion

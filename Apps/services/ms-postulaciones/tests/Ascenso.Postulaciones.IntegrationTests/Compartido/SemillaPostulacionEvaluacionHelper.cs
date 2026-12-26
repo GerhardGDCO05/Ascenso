@@ -71,11 +71,13 @@ public static class SemillaPostulacionEvaluacionHelper
         var periodoAcademicoId = UuidV7.Nuevo();
         var documentoRequeridoId = UuidV7.Nuevo();
         var sufijo = usuarioPostulanteId.ToString("N")[..12].ToUpperInvariant();
+        var numeroDocumentoNumerico = ((uint)usuarioPostulanteId.GetHashCode() % 900_000_000u + 100_000_000u)
+            .ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         var postulante = Postulante.Crear(
             personaId: null,
             usuarioId: usuarioPostulanteId,
-            numeroDocumentoIdentidad: $"V-{sufijo}",
+            numeroDocumentoIdentidad: $"V-{numeroDocumentoNumerico}",
             nombres: "Postulante",
             apellidos: "Evaluacion",
             datosContacto: new DatosContacto(

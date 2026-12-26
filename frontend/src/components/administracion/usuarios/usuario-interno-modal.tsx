@@ -13,6 +13,11 @@ import type { ProgramaAuxiliarOption } from "@/lib/api/ms-pos/types";
 import type { TipoUsuarioCodigo, UsuarioInternoDto } from "@/lib/api/ms-plt/types";
 import { registrarUsuarioInterno } from "@/lib/api/ms-plt/usuarios-internos.service";
 import { humanizarErrorServidor } from "@/lib/api/problem-details";
+import { formatearTelefono, validarEmail } from "@/lib/validation/donantes-form";
+import {
+  sanitizarCedulaIdentidad,
+  sanitizarNombrePersona,
+} from "@/lib/validation/postulante-form";
 
 export interface UsuarioInternoModalProps {
   open: boolean;
@@ -24,7 +29,63 @@ export interface UsuarioInternoModalProps {
   onRegistrado: (usuario: UsuarioInternoDto) => void;
 }
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+type CampoValidado = "nombres" | "apellidos" | "email" | "telefono" | "numeroDocumento";
+
+const NOMBRE_PERSONA_REGEX = /^[A-Za-zÁÉÍÓÚáéíóúÑñÜü\s'-]+$/;
+const CEDULA_VALIDA_REGEX = /^(?:[VE]-?)?\d{6,10}$/i;
+const PASAPORTE_VALIDO_REGEX = /^(?:[A-Z]{1,3}-?\d{5,12}|\d{5,12})$/i;
+
+function sanitizarNumeroDocumento(valor: string, tipoDocumento: string): string {
+  if (tipoDocumento === "PASAPORTE") {
+    const limpio = valor.toUpperCase().replace(/[^A-Z0-9-]/g, "");
+    if (!limpio) return "";
+    if (/^[A-Z]/.test(limpio)) {
+      const match = limpio.match(/^([A-Z]{1,3})/);
+      const prefijo = match?.[1] ?? "";
+      const resto = limpio.slice(prefijo.length);
+      const tieneGuion = resto.startsWith("-");
+      const digitos = resto.replace(/\D/g, "").slice(0, 12);
+      return `${prefijo}${tieneGuion ? "-" : ""}${digitos}`;
+    }
+    return limpio.replace(/\D/g, "").slice(0, 12);
+  }
+  return sanitizarCedulaIdentidad(valor);
+}
+
+function validarNombreCampo(valor: string, etiqueta: string): string | null {
+  const limpio = valor.trim();
+  if (!limpio) return `Los ${etiqueta.toLowerCase()} son obligatorios.`;
+  if (limpio.length < 2) return `Ingresa al menos 2 caracteres en ${etiqueta.toLowerCase()}.`;
+  if (limpio.length > 100) return "No puede superar los 100 caracteres.";
+  if (!NOMBRE_PERSONA_REGEX.test(limpio)) {
+    return "Usa únicamente letras, espacios, apóstrofes o guiones.";
+  }
+  return null;
+}
+
+function validarTelefonoOpcional(valor: string): string | null {
+  const digitos = valor.replace(/\D/g, "");
+  if (digitos.length === 0) return null;
+  if (digitos.length < 7 || digitos.length > 15) {
+    return "Ingresa un teléfono válido entre 7 y 15 dígitos (ej. +58 412 5550194).";
+  }
+  return null;
+}
+
+function validarNumeroDocumentoOpcional(valor: string, tipoDocumento: string): string | null {
+  const limpio = valor.trim().toUpperCase();
+  if (!limpio) return null;
+  if (tipoDocumento === "PASAPORTE") {
+    if (!PASAPORTE_VALIDO_REGEX.test(limpio)) {
+      return "Formato inválido. Usa 1 a 3 letras y 5 a 12 dígitos, o solo dígitos (ej. AB123456).";
+    }
+    return null;
+  }
+  if (!CEDULA_VALIDA_REGEX.test(limpio)) {
+    return "Formato inválido. Usa solo dígitos (6 a 10) con prefijo V- o E- opcional (ej. V-28451920).";
+  }
+  return null;
+}
 
 export function UsuarioInternoModal({
   open,
@@ -51,6 +112,8 @@ export function UsuarioInternoModal({
   const [programaSelector, setProgramaSelector] = useState("");
 
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
+  const [erroresCampos, setErroresCampos] = useState<Partial<Record<CampoValidado, string>>>({});
+  const [camposTocados, setCamposTocados] = useState<Partial<Record<CampoValidado, boolean>>>({});
   const [errorServidor, setErrorServidor] = useState<unknown>(null);
   const [guardando, setGuardando] = useState(false);
 
@@ -69,8 +132,50 @@ export function UsuarioInternoModal({
     setProgramaIds([]);
     setProgramaSelector("");
     setErrorValidacion(null);
+    setErroresCampos({});
+    setCamposTocados({});
     setErrorServidor(null);
   }, [open]);
+
+  function validarCampo(
+    campo: CampoValidado,
+    valor: string,
+    tipoDocActual = tipoDocumento,
+  ): string | null {
+    switch (campo) {
+      case "nombres":
+        return validarNombreCampo(valor, "nombres");
+      case "apellidos":
+        return validarNombreCampo(valor, "apellidos");
+      case "email":
+        return validarEmail(valor);
+      case "telefono":
+        return validarTelefonoOpcional(valor);
+      case "numeroDocumento":
+        return validarNumeroDocumentoOpcional(valor, tipoDocActual);
+    }
+  }
+
+  function actualizarErrorCampo(
+    campo: CampoValidado,
+    valor: string,
+    forzarValidacion = false,
+    tipoDocActual = tipoDocumento,
+  ) {
+    if (!forzarValidacion && !camposTocados[campo] && !erroresCampos[campo]) return;
+    const mensaje = validarCampo(campo, valor, tipoDocActual);
+    setErroresCampos((prev) => {
+      if (mensaje) return { ...prev, [campo]: mensaje };
+      const copia = { ...prev };
+      delete copia[campo];
+      return copia;
+    });
+  }
+
+  function marcarCampoTocado(campo: CampoValidado, valor: string) {
+    setCamposTocados((prev) => ({ ...prev, [campo]: true }));
+    actualizarErrorCampo(campo, valor, true);
+  }
 
   const requiereAlcancePrograma = useMemo(
     () => rolesSeleccionados.some((codigo) => rolRequiereAlcancePrograma(codigo)),
@@ -123,17 +228,34 @@ export function UsuarioInternoModal({
     const nombresLimpios = nombres.trim();
     const apellidosLimpios = apellidos.trim();
     const emailLimpio = email.trim();
+    const telefonoLimpio = telefono.trim();
+    const numeroDocumentoLimpio = numeroDocumento.trim();
 
-    if (nombresLimpios.length < 2) {
-      setErrorValidacion("Los nombres son obligatorios.");
-      return;
-    }
-    if (apellidosLimpios.length < 2) {
-      setErrorValidacion("Los apellidos son obligatorios.");
-      return;
-    }
-    if (!EMAIL_REGEX.test(emailLimpio)) {
-      setErrorValidacion("Ingresa un correo electrónico institucional válido.");
+    const nuevosErrores: Partial<Record<CampoValidado, string>> = {};
+    const errNombres = validarNombreCampo(nombresLimpios, "nombres");
+    if (errNombres) nuevosErrores.nombres = errNombres;
+    const errApellidos = validarNombreCampo(apellidosLimpios, "apellidos");
+    if (errApellidos) nuevosErrores.apellidos = errApellidos;
+    const errEmail = validarEmail(emailLimpio);
+    if (errEmail) nuevosErrores.email = errEmail;
+    const errTelefono = validarTelefonoOpcional(telefonoLimpio);
+    if (errTelefono) nuevosErrores.telefono = errTelefono;
+    const errDocumento = validarNumeroDocumentoOpcional(numeroDocumentoLimpio, tipoDocumento);
+    if (errDocumento) nuevosErrores.numeroDocumento = errDocumento;
+
+    if (Object.keys(nuevosErrores).length > 0) {
+      setCamposTocados({
+        nombres: true,
+        apellidos: true,
+        email: true,
+        telefono: true,
+        numeroDocumento: true,
+      });
+      setErroresCampos(nuevosErrores);
+      if (nuevosErrores.telefono || nuevosErrores.numeroDocumento) {
+        setMostrarOpcionales(true);
+      }
+      setErrorValidacion("Revisa los campos marcados en rojo antes de registrar al usuario.");
       return;
     }
     if (rolesSeleccionados.length === 0) {
@@ -156,9 +278,9 @@ export function UsuarioInternoModal({
         tipoUsuario,
         solicitar2FA: exige2FAPorRol || solicitar2FA,
         asignaciones: construirAsignacionesSolicitud(rolesSeleccionados, programaIds),
-        telefono: telefono.trim() || null,
-        tipoDocumento: numeroDocumento.trim() ? tipoDocumento : null,
-        numeroDocumento: numeroDocumento.trim() || null,
+        telefono: telefonoLimpio || null,
+        tipoDocumento: numeroDocumentoLimpio ? tipoDocumento : null,
+        numeroDocumento: numeroDocumentoLimpio || null,
       });
       onRegistrado(creado);
       onClose();
@@ -227,12 +349,24 @@ export function UsuarioInternoModal({
               id="reg-nombres"
               type="text"
               value={nombres}
-              onChange={(e) => setNombres(e.target.value)}
+              onChange={(e) => {
+                const sanitizado = sanitizarNombrePersona(e.target.value);
+                setNombres(sanitizado);
+                actualizarErrorCampo("nombres", sanitizado);
+              }}
+              onBlur={() => marcarCampoTocado("nombres", nombres)}
               disabled={guardando}
               placeholder="Ej. Valeria Sofía"
               maxLength={100}
-              className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#F97316] focus:bg-white focus:outline-none disabled:opacity-60"
+              className={`w-full rounded-lg border bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:bg-white focus:outline-none disabled:opacity-60 ${
+                erroresCampos.nombres
+                  ? "border-[#FCA5A5] focus:border-[#DC2626]"
+                  : "border-[#E2E8F0] focus:border-[#F97316]"
+              }`}
             />
+            {erroresCampos.nombres && (
+              <p className="mt-1 text-xs font-medium text-[#B91C1C]">{erroresCampos.nombres}</p>
+            )}
           </div>
 
           <div>
@@ -246,12 +380,24 @@ export function UsuarioInternoModal({
               id="reg-apellidos"
               type="text"
               value={apellidos}
-              onChange={(e) => setApellidos(e.target.value)}
+              onChange={(e) => {
+                const sanitizado = sanitizarNombrePersona(e.target.value);
+                setApellidos(sanitizado);
+                actualizarErrorCampo("apellidos", sanitizado);
+              }}
+              onBlur={() => marcarCampoTocado("apellidos", apellidos)}
               disabled={guardando}
               placeholder="Ej. Mendoza Paredes"
               maxLength={100}
-              className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#F97316] focus:bg-white focus:outline-none disabled:opacity-60"
+              className={`w-full rounded-lg border bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:bg-white focus:outline-none disabled:opacity-60 ${
+                erroresCampos.apellidos
+                  ? "border-[#FCA5A5] focus:border-[#DC2626]"
+                  : "border-[#E2E8F0] focus:border-[#F97316]"
+              }`}
             />
+            {erroresCampos.apellidos && (
+              <p className="mt-1 text-xs font-medium text-[#B91C1C]">{erroresCampos.apellidos}</p>
+            )}
           </div>
 
           <div>
@@ -265,12 +411,24 @@ export function UsuarioInternoModal({
               id="reg-email"
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                const valor = e.target.value;
+                setEmail(valor);
+                actualizarErrorCampo("email", valor);
+              }}
+              onBlur={() => marcarCampoTocado("email", email)}
               disabled={guardando}
               placeholder="usuario@ascenso.edu"
               maxLength={180}
-              className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#F97316] focus:bg-white focus:outline-none disabled:opacity-60"
+              className={`w-full rounded-lg border bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:bg-white focus:outline-none disabled:opacity-60 ${
+                erroresCampos.email
+                  ? "border-[#FCA5A5] focus:border-[#DC2626]"
+                  : "border-[#E2E8F0] focus:border-[#F97316]"
+              }`}
             />
+            {erroresCampos.email && (
+              <p className="mt-1 text-xs font-medium text-[#B91C1C]">{erroresCampos.email}</p>
+            )}
           </div>
 
           <div>
@@ -321,13 +479,28 @@ export function UsuarioInternoModal({
                 <input
                   id="reg-telefono"
                   type="tel"
+                  inputMode="tel"
                   value={telefono}
-                  onChange={(e) => setTelefono(e.target.value)}
+                  onChange={(e) => {
+                    const formateado = formatearTelefono(e.target.value);
+                    setTelefono(formateado);
+                    actualizarErrorCampo("telefono", formateado);
+                  }}
+                  onBlur={() => marcarCampoTocado("telefono", telefono)}
                   disabled={guardando}
-                  placeholder="+58 412 000 0000"
-                  maxLength={30}
-                  className="w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#F97316] focus:outline-none"
+                  placeholder="+58 412 0000000"
+                  maxLength={20}
+                  className={`w-full rounded-lg border bg-white px-2.5 py-1.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none ${
+                    erroresCampos.telefono
+                      ? "border-[#FCA5A5] focus:border-[#DC2626]"
+                      : "border-[#E2E8F0] focus:border-[#F97316]"
+                  }`}
                 />
+                {erroresCampos.telefono && (
+                  <p className="mt-1 text-xs font-medium text-[#B91C1C]">
+                    {erroresCampos.telefono}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -340,7 +513,13 @@ export function UsuarioInternoModal({
                 <select
                   id="reg-tipo-doc"
                   value={tipoDocumento}
-                  onChange={(e) => setTipoDocumento(e.target.value)}
+                  onChange={(e) => {
+                    const nuevoTipo = e.target.value;
+                    setTipoDocumento(nuevoTipo);
+                    const resanitizado = sanitizarNumeroDocumento(numeroDocumento, nuevoTipo);
+                    setNumeroDocumento(resanitizado);
+                    actualizarErrorCampo("numeroDocumento", resanitizado, false, nuevoTipo);
+                  }}
                   disabled={guardando}
                   className="w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none"
                 >
@@ -361,12 +540,26 @@ export function UsuarioInternoModal({
                   id="reg-num-doc"
                   type="text"
                   value={numeroDocumento}
-                  onChange={(e) => setNumeroDocumento(e.target.value)}
+                  onChange={(e) => {
+                    const sanitizado = sanitizarNumeroDocumento(e.target.value, tipoDocumento);
+                    setNumeroDocumento(sanitizado);
+                    actualizarErrorCampo("numeroDocumento", sanitizado);
+                  }}
+                  onBlur={() => marcarCampoTocado("numeroDocumento", numeroDocumento)}
                   disabled={guardando}
-                  placeholder="45812930"
-                  maxLength={40}
-                  className="w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8] tabular-nums focus:border-[#F97316] focus:outline-none"
+                  placeholder={tipoDocumento === "PASAPORTE" ? "AB123456" : "V-28451920"}
+                  maxLength={20}
+                  className={`w-full rounded-lg border bg-white px-2.5 py-1.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8] tabular-nums focus:outline-none ${
+                    erroresCampos.numeroDocumento
+                      ? "border-[#FCA5A5] focus:border-[#DC2626]"
+                      : "border-[#E2E8F0] focus:border-[#F97316]"
+                  }`}
                 />
+                {erroresCampos.numeroDocumento && (
+                  <p className="mt-1 text-xs font-medium text-[#B91C1C]">
+                    {erroresCampos.numeroDocumento}
+                  </p>
+                )}
               </div>
             </div>
           )}
