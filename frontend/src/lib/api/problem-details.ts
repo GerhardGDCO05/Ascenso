@@ -298,6 +298,10 @@ const TITULOS_LEGIBLES_POR_CODIGO: Record<string, string> = {
   PROGRAMA_NO_ENCONTRADO: "Programa de beca no encontrado",
   PROGRAMA_INVALIDO: "Programa de beca inválido",
   NOTIFICACION_COMITE_INVALIDA: "Datos de notificación inválidos",
+  CONSULTA_INVALIDA: "Filtros de consulta inválidos",
+  INDICADOR_DIRECCION_INVALIDO: "Parámetros de indicadores inválidos",
+  UPSTREAM_NO_DISPONIBLE: "Servicio temporalmente no disponible",
+  SERVICIO_NO_CONFIGURADO: "Servicio temporalmente no disponible",
 };
 
 const IDENTIFICADORES_TECNICOS_LEGIBLES: Record<string, string> = {

@@ -11,6 +11,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BarChart3,
   Bell,
   Building2,
   ChevronDown,
@@ -191,6 +192,14 @@ const NAV_ITEMS: NavItem[] = [
     icon: MessageSquare,
     matchPrefixes: ["/consultas"],
     permisosVisibilidad: PERMISOS_MENSAJERIA,
+  },
+  {
+    href: "/indicadores",
+    label: "Indicadores",
+    icon: BarChart3,
+    matchPrefixes: ["/indicadores"],
+    soloEquipoInterno: true,
+    permisosVisibilidad: ["reportes:leer_institucional"],
   },
   {
     href: "/administracion/calendario",
@@ -483,6 +492,9 @@ export function Topbar() {
                 return tieneAlgunPermiso(permissions, PERMISOS_MENSAJERIA);
               }
               return !soloExterno;
+            }
+            if (item.label === "Indicadores") {
+              return tienePermiso(permissions, "reportes:leer_institucional");
             }
             if (item.label === "Administración" && permissions.length > 0) {
               return tieneAlgunPermiso(permissions, PERMISOS_ADMINISTRACION);
