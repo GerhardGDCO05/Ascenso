@@ -181,7 +181,7 @@ public sealed class DocumentoSoporteBorradorPostgreSqlTests
         => Postulante.Crear(
             null,
             usuarioId,
-            $"DOC-{Guid.NewGuid():N}"[..15],
+            $"V-{(uint)usuarioId.GetHashCode() % 900_000_000u + 100_000_000u}",
             "Elena",
             "Rojas",
             new DatosContacto($"elena.{Guid.NewGuid():N}@example.com", "+59170000010"),

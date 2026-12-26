@@ -42,6 +42,22 @@ import {
 } from "@/lib/api/ms-prg/universidades.service";
 import { ApiProblemError, humanizarErrorServidor } from "@/lib/api/problem-details";
 import {
+  formatearTelefono,
+  obtenerFechaLocalIso,
+  sanitizarCedulaIdentidad,
+  sanitizarEdadEntera,
+  sanitizarMontoDecimal,
+  sanitizarNombrePersona,
+  validarCedulaPostulante,
+  validarCorreoPostulante,
+  validarEdadFamiliar,
+  validarFechaNacimientoPostulante,
+  validarMontoNoNegativo,
+  validarNombrePostulante,
+  validarPromedioPostulante,
+  validarTelefonoPostulante,
+} from "@/lib/validation/postulante-form";
+import {
   ETIQUETAS_CONDICION_ACADEMICA,
   ETIQUETAS_ESTADO_CIVIL,
   ETIQUETAS_ESTADO_PERFIL,
@@ -224,6 +240,8 @@ export function MiPerfilView() {
   const [errorVista, setErrorVista] = useState<unknown>(null);
   const [erroresCampoDatos, setErroresCampoDatos] = useState<Record<string, string>>({});
   const [erroresCampoSocio, setErroresCampoSocio] = useState<Record<string, string>>({});
+  const [camposDatosTocados, setCamposDatosTocados] = useState<Record<string, boolean>>({});
+  const [camposSocioTocados, setCamposSocioTocados] = useState<Record<string, boolean>>({});
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
 
   const hidratadoDatosRef = useRef(false);
@@ -412,6 +430,82 @@ export function MiPerfilView() {
     setEditandoSocio(false);
   }
 
+  function validarCampoDatos(campo: keyof BorradorDatosForm, valor: string): string {
+    switch (campo) {
+      case "nombres":
+        return validarNombrePostulante(valor, "nombres") ?? "";
+      case "apellidos":
+        return validarNombrePostulante(valor, "apellidos") ?? "";
+      case "numeroDocumentoIdentidad":
+        return validarCedulaPostulante(valor) ?? "";
+      case "fechaNacimiento":
+        return validarFechaNacimientoPostulante(valor) ?? "";
+      case "correoElectronico":
+        return validarCorreoPostulante(valor) ?? "";
+      case "telefono":
+        return validarTelefonoPostulante(valor) ?? "";
+      case "universidadAliadaId":
+        return valor ? "" : "Selecciona tu universidad aliada.";
+      case "carreraId":
+        return valor ? "" : "Selecciona tu carrera.";
+      case "periodoAcademicoId":
+        return valor ? "" : "Selecciona el periodo académico actual.";
+      default:
+        return "";
+    }
+  }
+
+  function actualizarCampoDatos<K extends keyof BorradorDatosForm>(
+    campo: K,
+    valor: BorradorDatosForm[K],
+  ) {
+    setDatosForm((prev) => ({ ...prev, [campo]: valor }));
+    if (camposDatosTocados[campo] || erroresCampoDatos[campo]) {
+      const error =
+        campo === "aceptaTratamientoDatos"
+          ? valor
+            ? ""
+            : "Debes aceptar el tratamiento de datos para continuar con tu perfil."
+          : validarCampoDatos(campo, String(valor));
+      setErroresCampoDatos((prev) => ({ ...prev, [campo]: error }));
+    }
+  }
+
+  function marcarCampoDatosTocado(campo: keyof BorradorDatosForm) {
+    setCamposDatosTocados((prev) => ({ ...prev, [campo]: true }));
+    const valor = datosForm[campo];
+    const error =
+      campo === "aceptaTratamientoDatos"
+        ? valor
+          ? ""
+          : "Debes aceptar el tratamiento de datos para continuar con tu perfil."
+        : validarCampoDatos(campo, String(valor));
+    setErroresCampoDatos((prev) => ({ ...prev, [campo]: error }));
+  }
+
+  function validarCampoSocio(campo: "promedioActual" | "ingresoMensualPostulante", valor: string): string {
+    if (campo === "promedioActual") {
+      return validarPromedioPostulante(valor) ?? "";
+    }
+    return validarMontoNoNegativo(valor, "Ingresa un monto válido (0 o mayor).") ?? "";
+  }
+
+  function actualizarCampoSocio(campo: "promedioActual" | "ingresoMensualPostulante", valor: string) {
+    const limpio = sanitizarMontoDecimal(valor);
+    setSocioForm((prev) => ({ ...prev, [campo]: limpio }));
+    if (camposSocioTocados[campo] || erroresCampoSocio[campo]) {
+      setErroresCampoSocio((prev) => ({ ...prev, [campo]: validarCampoSocio(campo, limpio) }));
+    }
+  }
+
+  function marcarCampoSocioTocado(campo: "promedioActual" | "ingresoMensualPostulante") {
+    setCamposSocioTocados((prev) => ({ ...prev, [campo]: true }));
+    setErroresCampoSocio((prev) => ({
+      ...prev,
+      [campo]: validarCampoSocio(campo, socioForm[campo]),
+    }));
+  }
+
   async function manejarGuardarDatos(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMensajeExito(null);
@@ -423,30 +517,18 @@ export function MiPerfilView() {
     }
 
     const errores: Record<string, string> = {};
-    if (datosForm.nombres.trim().length < 2) {
-      errores.nombres = "Ingresa tus nombres (mínimo 2 caracteres).";
-    }
-    if (datosForm.apellidos.trim().length < 2) {
-      errores.apellidos = "Ingresa tus apellidos (mínimo 2 caracteres).";
-    }
-    if (datosForm.numeroDocumentoIdentidad.trim().length < 5) {
-      errores.numeroDocumentoIdentidad = "Ingresa tu documento de identidad (mínimo 5 caracteres).";
-    }
-    const ahoraLocal = new Date();
-    const hoyIsoLocal = `${ahoraLocal.getFullYear()}-${String(ahoraLocal.getMonth() + 1).padStart(2, "0")}-${String(ahoraLocal.getDate()).padStart(2, "0")}`;
-    if (!datosForm.fechaNacimiento) {
-      errores.fechaNacimiento = "Selecciona tu fecha de nacimiento para verificar el rango de edad.";
-    } else if (datosForm.fechaNacimiento < "1900-01-01" || datosForm.fechaNacimiento > hoyIsoLocal) {
-      errores.fechaNacimiento =
-        "Ingresa una fecha de nacimiento válida entre el año 1900 y la fecha actual.";
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(datosForm.correoElectronico.trim())) {
-      errores.correoElectronico = "Ingresa un correo electrónico válido.";
-    }
-    const digitosTelefono = datosForm.telefono.replace(/\D/g, "");
-    if (digitosTelefono.length < 7 || digitosTelefono.length > 15) {
-      errores.telefono = "Ingresa un teléfono de contacto válido (entre 7 y 15 dígitos).";
-    }
+    const errorNombres = validarNombrePostulante(datosForm.nombres, "nombres");
+    if (errorNombres) errores.nombres = errorNombres;
+    const errorApellidos = validarNombrePostulante(datosForm.apellidos, "apellidos");
+    if (errorApellidos) errores.apellidos = errorApellidos;
+    const errorCedula = validarCedulaPostulante(datosForm.numeroDocumentoIdentidad);
+    if (errorCedula) errores.numeroDocumentoIdentidad = errorCedula;
+    const errorFecha = validarFechaNacimientoPostulante(datosForm.fechaNacimiento);
+    if (errorFecha) errores.fechaNacimiento = errorFecha;
+    const errorCorreo = validarCorreoPostulante(datosForm.correoElectronico);
+    if (errorCorreo) errores.correoElectronico = errorCorreo;
+    const errorTelefono = validarTelefonoPostulante(datosForm.telefono);
+    if (errorTelefono) errores.telefono = errorTelefono;
     if (!datosForm.universidadAliadaId) {
       errores.universidadAliadaId = "Selecciona tu universidad aliada.";
     }
@@ -461,6 +543,18 @@ export function MiPerfilView() {
         "Debes aceptar el tratamiento de datos para continuar con tu perfil.";
     }
 
+    setCamposDatosTocados({
+      nombres: true,
+      apellidos: true,
+      numeroDocumentoIdentidad: true,
+      fechaNacimiento: true,
+      correoElectronico: true,
+      telefono: true,
+      universidadAliadaId: true,
+      carreraId: true,
+      periodoAcademicoId: true,
+      aceptaTratamientoDatos: true,
+    });
     setErroresCampoDatos(errores);
     if (Object.keys(errores).length > 0) {
       return;
@@ -534,13 +628,35 @@ export function MiPerfilView() {
     idLocal: string,
     campo: keyof Omit<MiembroFamiliarForm, "idLocal">,
     valor: string,
+    indice?: number,
   ) {
+    const valorSanitizado =
+      campo === "edad"
+        ? sanitizarEdadEntera(valor)
+        : campo === "ingresoMensual"
+          ? sanitizarMontoDecimal(valor)
+          : valor;
+
     setSocioForm((prev) => ({
       ...prev,
       miembrosFamiliares: prev.miembrosFamiliares.map((m) =>
-        m.idLocal === idLocal ? { ...m, [campo]: valor } : m,
+        m.idLocal === idLocal ? { ...m, [campo]: valorSanitizado } : m,
       ),
     }));
+
+    if (indice !== undefined && (campo === "edad" || campo === "ingresoMensual")) {
+      const claveError = campo === "edad" ? `miembro_edad_${indice}` : `miembro_ingreso_${indice}`;
+      if (erroresCampoSocio[claveError]) {
+        const error =
+          campo === "edad"
+            ? (validarEdadFamiliar(valorSanitizado, indice) ?? "")
+            : (validarMontoNoNegativo(
+                valorSanitizado,
+                `Revisa el ingreso del integrante #${indice + 1}.`,
+              ) ?? "");
+        setErroresCampoSocio((prev) => ({ ...prev, [claveError]: error }));
+      }
+    }
   }
 
   function eliminarIntegrante(idLocal: string) {
@@ -558,42 +674,44 @@ export function MiPerfilView() {
     setErrorVista(null);
 
     const errores: Record<string, string> = {};
+    const errorPromedio = validarPromedioPostulante(socioForm.promedioActual);
+    if (errorPromedio) {
+      errores.promedioActual = errorPromedio;
+    }
     const promedio = Number(socioForm.promedioActual.replace(",", "."));
-    if (
-      socioForm.promedioActual.trim() === "" ||
-      Number.isNaN(promedio) ||
-      promedio < 0 ||
-      promedio > 20
-    ) {
-      errores.promedioActual = "Ingresa tu promedio en una escala de 0 a 20.";
-    }
 
-    const ingresoPropio = Number(socioForm.ingresoMensualPostulante.replace(",", "."));
-    if (
-      socioForm.ingresoMensualPostulante.trim() === "" ||
-      Number.isNaN(ingresoPropio) ||
-      ingresoPropio < 0
-    ) {
-      errores.ingresoMensualPostulante = "Ingresa un monto válido (0 o mayor).";
+    const errorIngresoPropio = validarMontoNoNegativo(
+      socioForm.ingresoMensualPostulante,
+      "Ingresa un monto válido (0 o mayor).",
+    );
+    if (errorIngresoPropio) {
+      errores.ingresoMensualPostulante = errorIngresoPropio;
     }
+    const ingresoPropio = Number(socioForm.ingresoMensualPostulante.replace(",", "."));
 
     const miembrosPayload = socioForm.miembrosFamiliares.map((m, indice) => {
-      const edadNum = Number(m.edad);
+      const errorEdad = validarEdadFamiliar(m.edad, indice);
+      if (errorEdad) {
+        errores[`miembro_edad_${indice}`] = errorEdad;
+      }
+      const errorIngreso = validarMontoNoNegativo(
+        m.ingresoMensual,
+        `Revisa el ingreso del integrante #${indice + 1}.`,
+      );
+      if (errorIngreso) {
+        errores[`miembro_ingreso_${indice}`] = errorIngreso;
+      }
+      const edadNum = Number.parseInt(m.edad, 10);
       const ingresoNum = Number(m.ingresoMensual.replace(",", "."));
-      if (m.edad.trim() === "" || Number.isNaN(edadNum) || edadNum < 0 || edadNum > 120) {
-        errores[`miembro_edad_${indice}`] = `Revisa la edad del integrante #${indice + 1} (0 a 120 años).`;
-      }
-      if (m.ingresoMensual.trim() === "" || Number.isNaN(ingresoNum) || ingresoNum < 0) {
-        errores[`miembro_ingreso_${indice}`] = `Revisa el ingreso del integrante #${indice + 1}.`;
-      }
       return {
         parentesco: m.parentesco,
-        edad: Number.isNaN(edadNum) ? null : Math.trunc(edadNum),
+        edad: Number.isNaN(edadNum) ? null : edadNum,
         ocupacion: m.ocupacion,
         ingresoMensual: Number.isNaN(ingresoNum) ? null : Number(ingresoNum.toFixed(2)),
       };
     });
 
+    setCamposSocioTocados({ promedioActual: true, ingresoMensualPostulante: true });
     setErroresCampoSocio(errores);
     if (Object.keys(errores).length > 0) {
       return;
@@ -819,7 +937,9 @@ export function MiPerfilView() {
                 label="Nombres"
                 id="perfil-nombres"
                 value={perfil ? perfil.nombres : datosForm.nombres}
-                onChange={(v) => setDatosForm((prev) => ({ ...prev, nombres: v }))}
+                onChange={(v) => actualizarCampoDatos("nombres", sanitizarNombrePersona(v))}
+                onBlur={() => marcarCampoDatosTocado("nombres")}
+                maxLength={100}
                 placeholder="Ej. María Valentina"
                 disabled={perfil !== null}
                 error={erroresCampoDatos.nombres}
@@ -828,7 +948,9 @@ export function MiPerfilView() {
                 label="Apellidos"
                 id="perfil-apellidos"
                 value={perfil ? perfil.apellidos : datosForm.apellidos}
-                onChange={(v) => setDatosForm((prev) => ({ ...prev, apellidos: v }))}
+                onChange={(v) => actualizarCampoDatos("apellidos", sanitizarNombrePersona(v))}
+                onBlur={() => marcarCampoDatosTocado("apellidos")}
+                maxLength={100}
                 placeholder="Ej. López Herrera"
                 disabled={perfil !== null}
                 error={erroresCampoDatos.apellidos}
@@ -840,9 +962,12 @@ export function MiPerfilView() {
                   perfil ? perfil.numeroDocumentoIdentidad : datosForm.numeroDocumentoIdentidad
                 }
                 onChange={(v) =>
-                  setDatosForm((prev) => ({ ...prev, numeroDocumentoIdentidad: v }))
+                  actualizarCampoDatos("numeroDocumentoIdentidad", sanitizarCedulaIdentidad(v))
                 }
-                placeholder="Ej. V-28.451.920"
+                onBlur={() => marcarCampoDatosTocado("numeroDocumentoIdentidad")}
+                maxLength={12}
+                placeholder="Ej. V-28451920"
+                helperText="Solo dígitos (6 a 10) con prefijo V- o E- opcional."
                 disabled={perfil !== null}
                 error={erroresCampoDatos.numeroDocumentoIdentidad}
               />
@@ -857,12 +982,11 @@ export function MiPerfilView() {
                   id="perfil-fecha-nacimiento"
                   type="date"
                   min="1900-01-01"
-                  max={new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10)}
+                  max={obtenerFechaLocalIso()}
                   disabled={perfil !== null}
                   value={perfil ? perfil.fechaNacimiento ?? "" : datosForm.fechaNacimiento}
-                  onChange={(e) =>
-                    setDatosForm((prev) => ({ ...prev, fechaNacimiento: e.target.value }))
-                  }
+                  onChange={(e) => actualizarCampoDatos("fechaNacimiento", e.target.value)}
+                  onBlur={() => marcarCampoDatosTocado("fechaNacimiento")}
                   className={`h-10 w-full rounded-lg border bg-white px-3 text-sm text-[#0F172A] outline-none transition-colors focus:border-[#F97316] disabled:bg-[#F8FAFC] disabled:text-[#475569] ${
                     erroresCampoDatos.fechaNacimiento ? "border-[#FCA5A5]" : "border-[#E2E8F0]"
                   }`}
@@ -877,10 +1001,13 @@ export function MiPerfilView() {
                 label="Correo electrónico"
                 id="perfil-correo"
                 type="email"
+                inputMode="email"
                 value={
                   perfil ? perfil.datosContacto.correoElectronico : datosForm.correoElectronico
                 }
-                onChange={(v) => setDatosForm((prev) => ({ ...prev, correoElectronico: v }))}
+                onChange={(v) => actualizarCampoDatos("correoElectronico", v.trimStart())}
+                onBlur={() => marcarCampoDatosTocado("correoElectronico")}
+                maxLength={254}
                 placeholder="maria.lopez@correo.com"
                 disabled={perfil !== null}
                 error={erroresCampoDatos.correoElectronico}
@@ -889,9 +1016,13 @@ export function MiPerfilView() {
                 label="Teléfono de contacto"
                 id="perfil-telefono"
                 type="tel"
+                inputMode="tel"
                 value={perfil ? perfil.datosContacto.telefono : datosForm.telefono}
-                onChange={(v) => setDatosForm((prev) => ({ ...prev, telefono: v }))}
-                placeholder="+58 412-555-0194"
+                onChange={(v) => actualizarCampoDatos("telefono", formatearTelefono(v))}
+                onBlur={() => marcarCampoDatosTocado("telefono")}
+                maxLength={19}
+                placeholder="+58 412 5550194"
+                helperText="Solo dígitos (entre 7 y 15). Se formatea automáticamente."
                 disabled={perfil !== null}
                 error={erroresCampoDatos.telefono}
               />
@@ -1236,9 +1367,8 @@ export function MiPerfilView() {
                       inputMode="decimal"
                       disabled={socioSoloLectura}
                       value={socioForm.promedioActual}
-                      onChange={(e) =>
-                        setSocioForm((prev) => ({ ...prev, promedioActual: e.target.value }))
-                      }
+                      onChange={(e) => actualizarCampoSocio("promedioActual", e.target.value)}
+                      onBlur={() => marcarCampoSocioTocado("promedioActual")}
                       placeholder="Ej. 17.40"
                       className={`h-10 w-full rounded-lg border bg-white px-3 text-sm text-[#0F172A] outline-none focus:border-[#F97316] disabled:bg-[#F8FAFC] disabled:text-[#475569] ${
                         erroresCampoSocio.promedioActual ? "border-[#FCA5A5]" : "border-[#E2E8F0]"
@@ -1332,11 +1462,9 @@ export function MiPerfilView() {
                         disabled={socioSoloLectura}
                         value={socioForm.ingresoMensualPostulante}
                         onChange={(e) =>
-                          setSocioForm((prev) => ({
-                            ...prev,
-                            ingresoMensualPostulante: e.target.value,
-                          }))
+                          actualizarCampoSocio("ingresoMensualPostulante", e.target.value)
                         }
+                        onBlur={() => marcarCampoSocioTocado("ingresoMensualPostulante")}
                         placeholder="0.00"
                         className={`h-10 w-full rounded-lg border bg-white pl-7 pr-3 text-sm text-[#0F172A] outline-none focus:border-[#F97316] disabled:bg-[#F8FAFC] disabled:text-[#475569] ${
                           erroresCampoSocio.ingresoMensualPostulante
@@ -1418,14 +1546,27 @@ export function MiPerfilView() {
                             Edad
                           </label>
                           <input
-                            type="number"
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={3}
                             disabled={socioSoloLectura}
                             value={miembro.edad}
                             onChange={(e) =>
-                              actualizarIntegrante(miembro.idLocal, "edad", e.target.value)
+                              actualizarIntegrante(miembro.idLocal, "edad", e.target.value, indice)
+                            }
+                            onBlur={() =>
+                              setErroresCampoSocio((prev) => ({
+                                ...prev,
+                                [`miembro_edad_${indice}`]:
+                                  validarEdadFamiliar(miembro.edad, indice) ?? "",
+                              }))
                             }
                             placeholder="Ej. 48"
-                            className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-sm text-[#0F172A] outline-none focus:border-[#F97316] disabled:bg-[#F1F5F9]/70 disabled:text-[#475569]"
+                            className={`h-9 w-full rounded-lg border bg-white px-2.5 text-sm text-[#0F172A] outline-none focus:border-[#F97316] disabled:bg-[#F1F5F9]/70 disabled:text-[#475569] ${
+                              erroresCampoSocio[`miembro_edad_${indice}`]
+                                ? "border-[#FCA5A5]"
+                                : "border-[#E2E8F0]"
+                            }`}
                           />
                         </div>
 
@@ -1467,10 +1608,25 @@ export function MiPerfilView() {
                                   miembro.idLocal,
                                   "ingresoMensual",
                                   e.target.value,
+                                  indice,
                                 )
                               }
+                              onBlur={() =>
+                                setErroresCampoSocio((prev) => ({
+                                  ...prev,
+                                  [`miembro_ingreso_${indice}`]:
+                                    validarMontoNoNegativo(
+                                      miembro.ingresoMensual,
+                                      `Revisa el ingreso del integrante #${indice + 1}.`,
+                                    ) ?? "",
+                                }))
+                              }
                               placeholder="0.00"
-                              className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-white pl-6 pr-2.5 text-sm text-[#0F172A] outline-none focus:border-[#F97316] disabled:bg-[#F1F5F9]/70 disabled:text-[#475569]"
+                              className={`h-9 w-full rounded-lg border bg-white pl-6 pr-2.5 text-sm text-[#0F172A] outline-none focus:border-[#F97316] disabled:bg-[#F1F5F9]/70 disabled:text-[#475569] ${
+                                erroresCampoSocio[`miembro_ingreso_${indice}`]
+                                  ? "border-[#FCA5A5]"
+                                  : "border-[#E2E8F0]"
+                              }`}
                             />
                           </div>
                         </div>
@@ -1492,7 +1648,7 @@ export function MiPerfilView() {
                 )}
 
                 {Object.entries(erroresCampoSocio)
-                  .filter(([clave]) => clave.startsWith("miembro_"))
+                  .filter(([clave, mensaje]) => clave.startsWith("miembro_") && Boolean(mensaje))
                   .map(([clave, mensaje]) => (
                     <p key={clave} className="mt-2 text-xs text-[#B91C1C]">
                       {mensaje}
@@ -1591,8 +1747,12 @@ interface CampoTextoProps {
   label: string;
   value: string;
   onChange: (valor: string) => void;
+  onBlur?: () => void;
   placeholder?: string;
+  helperText?: string;
   type?: "text" | "email" | "tel";
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
+  maxLength?: number;
   disabled?: boolean;
   error?: string;
 }
@@ -1602,8 +1762,12 @@ function CampoTexto({
   label,
   value,
   onChange,
+  onBlur,
   placeholder,
+  helperText,
   type = "text",
+  inputMode,
+  maxLength,
   disabled = false,
   error,
 }: CampoTextoProps) {
@@ -1618,15 +1782,22 @@ function CampoTexto({
       <input
         id={id}
         type={type}
+        inputMode={inputMode}
+        maxLength={maxLength}
         disabled={disabled}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onBlur={onBlur}
         placeholder={placeholder}
         className={`h-10 w-full rounded-lg border bg-white px-3 text-sm text-[#0F172A] outline-none transition-colors placeholder:text-[#94A3B8] focus:border-[#F97316] disabled:bg-[#F8FAFC] disabled:text-[#475569] ${
           error ? "border-[#FCA5A5]" : "border-[#E2E8F0]"
         }`}
       />
-      {error && <p className="mt-1 text-xs text-[#B91C1C]">{error}</p>}
+      {error ? (
+        <p className="mt-1 text-xs text-[#B91C1C]">{error}</p>
+      ) : (
+        helperText && !disabled && <p className="mt-1 text-[11px] text-[#64748B]">{helperText}</p>
+      )}
     </div>
   );
 }

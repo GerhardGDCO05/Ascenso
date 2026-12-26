@@ -962,7 +962,9 @@ public sealed class ConflictoInteresPostgreSqlTests
         var programaId = UuidV7.Nuevo();
         var periodoId = UuidV7.Nuevo();
         var documentoRequeridoId = UuidV7.Nuevo();
-        var documentoIdentidad = $"CI{usuarioPostulanteId:N}"[..16];
+        var documentoNumerico = ((uint)usuarioPostulanteId.GetHashCode() % 900_000_000u + 100_000_000u)
+            .ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var documentoIdentidad = $"V-{documentoNumerico}";
 
         var postulante = Postulante.Crear(
             personaId: null,

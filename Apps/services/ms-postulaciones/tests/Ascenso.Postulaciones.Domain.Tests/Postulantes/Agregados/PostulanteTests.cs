@@ -73,10 +73,22 @@ public sealed class PostulanteTests
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("1234")]
+    [InlineData("AAAAAAA")]
+    [InlineData("12@34567")]
     public void Debe_RechazarElNumeroDeDocumento_Cuando_NoEsValido(string documento)
     {
         Assert.Throws<DatosPersonalesInvalidosException>(
             () => CrearValido(numeroDocumentoIdentidad: documento));
+    }
+
+    [Theory]
+    [InlineData("ppppppooppp")]
+    [InlineData("usuario@dominio")]
+    [InlineData("usuario@dominio.c")]
+    public void Debe_RechazarElCorreoElectronico_Cuando_ElDominioNoEsValido(string correo)
+    {
+        Assert.Throws<DatosPersonalesInvalidosException>(
+            () => new DatosContacto(correo, "999888777"));
     }
 
     [Theory]

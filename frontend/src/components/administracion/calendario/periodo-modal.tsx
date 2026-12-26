@@ -211,7 +211,9 @@ export function PeriodoModal({
               id="periodo-codigo"
               type="text"
               value={codigo}
-              onChange={(e) => setCodigo(e.target.value)}
+              onChange={(e) =>
+                setCodigo(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 32))
+              }
               disabled={esVigente || guardando}
               placeholder="Ej. 2026-2"
               maxLength={32}

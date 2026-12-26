@@ -1,4 +1,5 @@
 using System.Net.Mail;
+using System.Text.RegularExpressions;
 using Ascenso.Postulaciones.Domain.Comun;
 using Ascenso.Postulaciones.Domain.Excepciones;
 
@@ -8,11 +9,14 @@ namespace Ascenso.Postulaciones.Domain.Postulantes.ObjetosValor;
 /// Datos de contacto declarados por el postulante para las comunicaciones
 /// oficiales de la Fundación.
 /// </summary>
-public sealed record class DatosContacto : ValueObject
+public sealed partial record class DatosContacto : ValueObject
 {
     private const int LongitudMaximaCorreo = 254;
     private const int LongitudMinimaTelefono = 7;
     private const int LongitudMaximaTelefono = 15;
+
+    [GeneratedRegex(@"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$", RegexOptions.CultureInvariant)]
+    private static partial Regex ExpresionCorreoValido();
 
     public DatosContacto(string correoElectronico, string telefono)
     {
@@ -34,6 +38,7 @@ public sealed record class DatosContacto : ValueObject
         var correoNormalizado = correoElectronico.Trim();
 
         if (correoNormalizado.Length > LongitudMaximaCorreo
+            || !ExpresionCorreoValido().IsMatch(correoNormalizado)
             || !MailAddress.TryCreate(correoNormalizado, out var direccion)
             || direccion is null
             || !string.Equals(direccion.Address, correoNormalizado, StringComparison.Ordinal))
