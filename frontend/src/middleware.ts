@@ -16,6 +16,7 @@ const RUTAS_SOLO_EQUIPO_INTERNO = [
   "/postulaciones",
   "/administracion",
   "/notificaciones",
+  "/indicadores",
 ];
 
 const RUTAS_PORTAL_POSTULANTE = [
@@ -100,6 +101,14 @@ export async function middleware(request: NextRequest) {
     }
   }
 
+  if (
+    permisos.length > 0 &&
+    (pathname === "/indicadores" || pathname.startsWith("/indicadores/")) &&
+    !permisos.includes("reportes:leer_institucional")
+  ) {
+    return NextResponse.redirect(new URL("/", request.url));
+  }
+
   return NextResponse.next();
 }
 
@@ -118,6 +127,7 @@ export const config = {
     "/postulaciones/:path*",
     "/administracion/:path*",
     "/notificaciones/:path*",
+    "/indicadores/:path*",
     "/mi-perfil/:path*",
     "/convocatorias-abiertas/:path*",
     "/mis-postulaciones/:path*",
