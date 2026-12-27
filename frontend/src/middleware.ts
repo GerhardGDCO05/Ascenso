@@ -56,7 +56,6 @@ const RUTAS_SOLO_EQUIPO_INTERNO = [
   "/convocatorias",
   "/postulaciones",
   "/administracion",
-  "/notificaciones",
   "/indicadores",
   "/auditoria",
 ];
@@ -73,6 +72,8 @@ const RUTAS_PROTEGIDAS = [
   ...RUTAS_SOLO_EQUIPO_INTERNO,
   ...RUTAS_PORTAL_POSTULANTE,
   "/consultas",
+  // RF-29 / RF-30: bandeja compartida por el equipo interno y por postulantes y becarios.
+  "/notificaciones",
 ];
 
 function coincidePrefijo(pathname: string, ruta: string): boolean {
