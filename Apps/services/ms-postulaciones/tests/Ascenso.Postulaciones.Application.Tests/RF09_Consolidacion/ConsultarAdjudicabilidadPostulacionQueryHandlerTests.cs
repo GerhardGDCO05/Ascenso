@@ -43,18 +43,21 @@ public sealed class ConsultarAdjudicabilidadPostulacionQueryHandlerTests
         Guid universidadAliadaId,
         Guid carreraId,
         bool otorgada = false,
-        bool retirada = false)
+        bool retirada = false,
+        string nombres = "Elena",
+        string apellidos = "Martínez",
+        string numeroDocumento = "V-24555111")
     {
-        var usuarioId = UuidV7.Nuevo();
-        var actorId = UuidV7.Nuevo();
-        var documentoId = UuidV7.Nuevo();
+        var usuarioId = UuidV7.Nuevo(_fechaBase);
+        var actorId = UuidV7.Nuevo(_fechaBase);
+        var documentoId = UuidV7.Nuevo(_fechaBase);
         var postulante = Postulante.Crear(
             personaId: null,
             usuarioId,
-            "V-24555111",
-            "Elena",
-            "Martínez",
-            new DatosContacto("elena.martinez@ascenso.local", "+584125550111"),
+            numeroDocumento,
+            nombres,
+            apellidos,
+            new DatosContacto("postulante.adjudicable@ascenso.local", "+584125550111"),
             universidadAliadaId,
             carreraId,
             periodoAcademicoId,
@@ -111,7 +114,7 @@ public sealed class ConsultarAdjudicabilidadPostulacionQueryHandlerTests
 
         if (otorgada)
         {
-            postulacion.Otorgar(actorId, UuidV7.Nuevo(), "otorgar-oferta-1", _fechaBase.AddHours(-1));
+            postulacion.Otorgar(actorId, UuidV7.Nuevo(_fechaBase), "otorgar-oferta-1", _fechaBase.AddHours(-1));
         }
 
         return (postulante, postulacion);
@@ -124,7 +127,9 @@ public sealed class ConsultarAdjudicabilidadPostulacionQueryHandlerTests
         // Arrange (Dummies de repositorios)
         var resultadoRepo = Substitute.For<IResultadoConsolidadoRepository>();
         var listaEsperaRepo = Substitute.For<IEntradaListaEsperaRepository>();
-        var sut = CrearSut(resultadoRepo, listaEsperaRepo);
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        var sut = CrearSut(resultadoRepo, listaEsperaRepo, postulacionRepo, postulanteRepo);
 
         // Act
         var accion = () => sut.HandleAsync(new ConsultarAdjudicabilidadPostulacionQuery(Guid.Empty));
@@ -134,20 +139,34 @@ public sealed class ConsultarAdjudicabilidadPostulacionQueryHandlerTests
         ex.Which.Errors.Should().OnlyContain(e => e.ErrorCode == RankingInvalidoException.CodigoError);
         resultadoRepo.ReceivedCalls().Should().BeEmpty();
         listaEsperaRepo.ReceivedCalls().Should().BeEmpty();
+        postulacionRepo.ReceivedCalls().Should().BeEmpty();
+        postulanteRepo.ReceivedCalls().Should().BeEmpty();
     }
 
-    // HU 9.2 (RF-09): Resultado CONFIRMADO y DENTRO_DE_CUPO retorna Adjudicable=true sin consultar lista de espera.
+    // HU 9.2 (RF-09 / INT-2): Resultado CONFIRMADO y DENTRO_DE_CUPO en EN_EVALUACION retorna Adjudicable=true y los 7 campos requeridos por MS-BEC.
     [Fact]
-    public async Task ConsultarAdjudicabilidad_ConfirmadoDentroDeCupo_RetornaAdjudicableTrueSinConsultarListaEspera()
+    public async Task ConsultarAdjudicabilidad_ConfirmadoDentroDeCupo_RetornaAdjudicableTrueYCamposCompletosParaMsBecas()
     {
-        // Arrange (Stub resultadoRepo + Dummy listaEsperaRepo)
+        // Arrange (Stubs resultadoRepo, postulacionRepo y postulanteRepo + Dummy listaEsperaRepo)
         using var cts = new CancellationTokenSource();
-        var convocatoriaId = UuidV7.Nuevo();
-        var postulacionId = UuidV7.Nuevo();
+        var convocatoriaId = UuidV7.Nuevo(_fechaBase);
+        var programaBecaId = UuidV7.Nuevo(_fechaBase);
+        var periodoAcademicoId = UuidV7.Nuevo(_fechaBase);
+        var universidadAliadaId = UuidV7.Nuevo(_fechaBase);
+        var carreraId = UuidV7.Nuevo(_fechaBase);
+        var (postulante, postulacion) = CrearPostulanteYPostulacion(
+            convocatoriaId,
+            programaBecaId,
+            periodoAcademicoId,
+            universidadAliadaId,
+            carreraId,
+            nombres: "Mariana",
+            apellidos: "Salazar",
+            numeroDocumento: "V-28456123");
         var fechaConf = _fechaBase.AddHours(2);
         var resultado = ResultadoConsolidadoMother.ConfirmadoConDetalle(
             convocatoriaId,
-            postulacionId,
+            postulacion.Id,
             puntajeConsolidado: 94.00m,
             posicionRanking: 1,
             montoEstimadoBeca: 1500.00m,
@@ -155,16 +174,20 @@ public sealed class ConsultarAdjudicabilidadPostulacionQueryHandlerTests
             fechaConfirmacion: fechaConf);
 
         var resultadoRepo = Substitute.For<IResultadoConsolidadoRepository>();
-        resultadoRepo.ObtenerPorPostulacionAsync(postulacionId, cts.Token).Returns(resultado);
+        resultadoRepo.ObtenerPorPostulacionAsync(postulacion.Id, cts.Token).Returns(resultado);
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerPorIdAsync(postulacion.Id, cts.Token).Returns(postulacion);
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        postulanteRepo.ObtenerPorIdAsync(postulante.Id, cts.Token).Returns(postulante);
         var listaEsperaRepo = Substitute.For<IEntradaListaEsperaRepository>();
 
-        var sut = CrearSut(resultadoRepo, listaEsperaRepo);
+        var sut = CrearSut(resultadoRepo, listaEsperaRepo, postulacionRepo, postulanteRepo);
 
         // Act
-        var dto = await sut.HandleAsync(new ConsultarAdjudicabilidadPostulacionQuery(postulacionId), cts.Token);
+        var dto = await sut.HandleAsync(new ConsultarAdjudicabilidadPostulacionQuery(postulacion.Id), cts.Token);
 
         // Assert
-        dto.PostulacionId.Should().Be(postulacionId);
+        dto.PostulacionId.Should().Be(postulacion.Id);
         dto.ConvocatoriaOrigenId.Should().Be(convocatoriaId);
         dto.Adjudicable.Should().BeTrue();
         dto.MotivoNoAdjudicable.Should().BeNull();
@@ -173,24 +196,51 @@ public sealed class ConsultarAdjudicabilidadPostulacionQueryHandlerTests
         dto.PosicionRanking.Should().Be(1);
         dto.MontoEstimadoBeca.Should().Be(1500.00m);
         dto.FechaConfirmacionRanking.Should().Be(fechaConf);
+        dto.ProgramaBecaId.Should().Be(programaBecaId);
+        dto.PeriodoAcademicoId.Should().Be(periodoAcademicoId);
+        dto.UniversidadAliadaId.Should().Be(universidadAliadaId);
+        dto.CarreraId.Should().Be(carreraId);
+        dto.PostulanteEstudianteId.Should().Be(postulante.Id);
+        dto.NombreEstudiante.Should().Be("Mariana Salazar");
+        dto.NumeroDocumentoEstudiante.Should().Be("V-28456123");
         listaEsperaRepo.ReceivedCalls().Should().BeEmpty();
     }
 
-    // HU 9.2 (RF-09): Resultado PROVISIONAL retorna Adjudicable=false con motivo RANKING_NO_CONFIRMADO.
+    // HU 9.2 (RF-09): Resultado PROVISIONAL retorna Adjudicable=false con motivo RANKING_NO_CONFIRMADO y conserva los datos de postulación/estudiante.
     [Fact]
     public async Task ConsultarAdjudicabilidad_EnEstadoProvisional_RetornaNoAdjudicableConMotivoRankingNoConfirmado()
     {
-        // Arrange (Stub resultado provisional + Dummy listaEsperaRepo)
-        var postulacionId = UuidV7.Nuevo();
-        var resultado = ResultadoConsolidadoMother.Provisional(postulacionId: postulacionId, puntajeConsolidado: 92.00m);
+        // Arrange (Stubs resultado provisional, postulación y postulante + Dummy listaEsperaRepo)
+        var convocatoriaId = UuidV7.Nuevo(_fechaBase);
+        var programaBecaId = UuidV7.Nuevo(_fechaBase);
+        var periodoAcademicoId = UuidV7.Nuevo(_fechaBase);
+        var universidadAliadaId = UuidV7.Nuevo(_fechaBase);
+        var carreraId = UuidV7.Nuevo(_fechaBase);
+        var (postulante, postulacion) = CrearPostulanteYPostulacion(
+            convocatoriaId,
+            programaBecaId,
+            periodoAcademicoId,
+            universidadAliadaId,
+            carreraId,
+            nombres: "Carlos",
+            apellidos: "Mendoza",
+            numeroDocumento: "V-29111222");
+        var resultado = ResultadoConsolidadoMother.Provisional(
+            convocatoriaId: convocatoriaId,
+            postulacionId: postulacion.Id,
+            puntajeConsolidado: 92.00m);
         var resultadoRepo = Substitute.For<IResultadoConsolidadoRepository>();
-        resultadoRepo.ObtenerPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>()).Returns(resultado);
+        resultadoRepo.ObtenerPorPostulacionAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(resultado);
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        postulanteRepo.ObtenerPorIdAsync(postulante.Id, Arg.Any<CancellationToken>()).Returns(postulante);
         var listaEsperaRepo = Substitute.For<IEntradaListaEsperaRepository>();
 
-        var sut = CrearSut(resultadoRepo, listaEsperaRepo);
+        var sut = CrearSut(resultadoRepo, listaEsperaRepo, postulacionRepo, postulanteRepo);
 
         // Act
-        var dto = await sut.HandleAsync(new ConsultarAdjudicabilidadPostulacionQuery(postulacionId));
+        var dto = await sut.HandleAsync(new ConsultarAdjudicabilidadPostulacionQuery(postulacion.Id));
 
         // Assert
         dto.Adjudicable.Should().BeFalse();
@@ -200,18 +250,39 @@ public sealed class ConsultarAdjudicabilidadPostulacionQueryHandlerTests
         dto.PosicionRanking.Should().BeNull();
         dto.MontoEstimadoBeca.Should().BeNull();
         dto.FechaConfirmacionRanking.Should().BeNull();
+        dto.ProgramaBecaId.Should().Be(programaBecaId);
+        dto.PeriodoAcademicoId.Should().Be(periodoAcademicoId);
+        dto.UniversidadAliadaId.Should().Be(universidadAliadaId);
+        dto.CarreraId.Should().Be(carreraId);
+        dto.PostulanteEstudianteId.Should().Be(postulante.Id);
+        dto.NombreEstudiante.Should().Be("Carlos Mendoza");
+        dto.NumeroDocumentoEstudiante.Should().Be("V-29111222");
         listaEsperaRepo.ReceivedCalls().Should().BeEmpty();
     }
 
-    // HU 9.2 (RF-09): Resultado CONFIRMADO en LISTA_DE_ESPERA sin promoción retorna Adjudicable=false con FUERA_DE_CUPO_EN_LISTA_DE_ESPERA.
+    // HU 9.2 (RF-09): Resultado CONFIRMADO en LISTA_DE_ESPERA sin promoción retorna Adjudicable=false con FUERA_DE_CUPO_EN_LISTA_DE_ESPERA y datos completos.
     [Fact]
     public async Task ConsultarAdjudicabilidad_ConfirmadoEnListaDeEsperaSinPromocion_RetornaNoAdjudicableFueraDeCupo()
     {
-        // Arrange (Stubs resultado confirmado en lista de espera y sin entrada promovida)
-        var postulacionId = UuidV7.Nuevo();
+        // Arrange (Stubs resultado confirmado en lista de espera, postulación, postulante y sin entrada promovida)
+        var convocatoriaId = UuidV7.Nuevo(_fechaBase);
+        var programaBecaId = UuidV7.Nuevo(_fechaBase);
+        var periodoAcademicoId = UuidV7.Nuevo(_fechaBase);
+        var universidadAliadaId = UuidV7.Nuevo(_fechaBase);
+        var carreraId = UuidV7.Nuevo(_fechaBase);
+        var (postulante, postulacion) = CrearPostulanteYPostulacion(
+            convocatoriaId,
+            programaBecaId,
+            periodoAcademicoId,
+            universidadAliadaId,
+            carreraId,
+            nombres: "Sofía",
+            apellidos: "Paredes",
+            numeroDocumento: "V-30444555");
         var fechaConf = _fechaBase.AddHours(2);
         var resultado = ResultadoConsolidadoMother.ConfirmadoConDetalle(
-            postulacionId: postulacionId,
+            convocatoriaId: convocatoriaId,
+            postulacionId: postulacion.Id,
             puntajeConsolidado: 78.00m,
             posicionRanking: 5,
             montoEstimadoBeca: 1200.00m,
@@ -219,15 +290,19 @@ public sealed class ConsultarAdjudicabilidadPostulacionQueryHandlerTests
             fechaConfirmacion: fechaConf);
 
         var resultadoRepo = Substitute.For<IResultadoConsolidadoRepository>();
-        resultadoRepo.ObtenerPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>()).Returns(resultado);
+        resultadoRepo.ObtenerPorPostulacionAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(resultado);
         var listaEsperaRepo = Substitute.For<IEntradaListaEsperaRepository>();
-        listaEsperaRepo.ObtenerPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
+        listaEsperaRepo.ObtenerPorPostulacionAsync(postulacion.Id, Arg.Any<CancellationToken>())
             .Returns((EntradaListaEspera?)null);
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        postulanteRepo.ObtenerPorIdAsync(postulante.Id, Arg.Any<CancellationToken>()).Returns(postulante);
 
-        var sut = CrearSut(resultadoRepo, listaEsperaRepo);
+        var sut = CrearSut(resultadoRepo, listaEsperaRepo, postulacionRepo, postulanteRepo);
 
         // Act
-        var dto = await sut.HandleAsync(new ConsultarAdjudicabilidadPostulacionQuery(postulacionId));
+        var dto = await sut.HandleAsync(new ConsultarAdjudicabilidadPostulacionQuery(postulacion.Id));
 
         // Assert
         dto.Adjudicable.Should().BeFalse();
@@ -237,19 +312,31 @@ public sealed class ConsultarAdjudicabilidadPostulacionQueryHandlerTests
         dto.PosicionRanking.Should().Be(5);
         dto.MontoEstimadoBeca.Should().Be(1200.00m);
         dto.FechaConfirmacionRanking.Should().Be(fechaConf);
+        dto.ProgramaBecaId.Should().Be(programaBecaId);
+        dto.PeriodoAcademicoId.Should().Be(periodoAcademicoId);
+        dto.UniversidadAliadaId.Should().Be(universidadAliadaId);
+        dto.CarreraId.Should().Be(carreraId);
+        dto.PostulanteEstudianteId.Should().Be(postulante.Id);
+        dto.NombreEstudiante.Should().Be("Sofía Paredes");
+        dto.NumeroDocumentoEstudiante.Should().Be("V-30444555");
     }
 
-    // HU 9.2 (RF-09): Si no existe resultado consolidado para la postulación lanza ResultadoConsolidadoNoEncontradoException (404).
+    // HU 9.2 (RF-09): Si no existe resultado consolidado para la postulación lanza ResultadoConsolidadoNoEncontradoException (404) sin consultar repositorios adicionales.
     [Fact]
     public async Task ConsultarAdjudicabilidad_CuandoNoExisteResultado_LanzaNoEncontrado()
     {
-        // Arrange (Stub devuelve null)
-        var postulacionId = UuidV7.Nuevo();
+        // Arrange (Stub resultado devuelve null + Dummies de repositorios posteriores)
+        var postulacionId = UuidV7.Nuevo(_fechaBase);
         var resultadoRepo = Substitute.For<IResultadoConsolidadoRepository>();
         resultadoRepo.ObtenerPorPostulacionAsync(postulacionId, Arg.Any<CancellationToken>())
             .Returns((ResultadoConsolidadoRanking?)null);
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
 
-        var sut = CrearSut(resultadoRepo: resultadoRepo);
+        var sut = CrearSut(
+            resultadoRepo: resultadoRepo,
+            postulacionRepo: postulacionRepo,
+            postulanteRepo: postulanteRepo);
 
         // Act
         var accion = () => sut.HandleAsync(new ConsultarAdjudicabilidadPostulacionQuery(postulacionId));
@@ -258,64 +345,25 @@ public sealed class ConsultarAdjudicabilidadPostulacionQueryHandlerTests
         await accion.Should()
             .ThrowAsync<ResultadoConsolidadoNoEncontradoException>()
             .Where(ex => ex.Codigo == "RESULTADO_CONSOLIDADO_NO_ENCONTRADO" && ex.EstadoHttp == 404);
-    }
-
-    // Contrato MS-POS <-> MS-BEC: Ganador directo DENTRO_DE_CUPO en EN_EVALUACION incluye los 7 campos requeridos por MS-BEC.
-    [Fact]
-    public async Task ConsultarAdjudicabilidad_GanadorDirectoEnEvaluacion_RetornaDatosCompletosParaMsBec()
-    {
-        // Arrange
-        var convocatoriaId = UuidV7.Nuevo();
-        var programaBecaId = UuidV7.Nuevo();
-        var periodoAcademicoId = UuidV7.Nuevo();
-        var universidadAliadaId = UuidV7.Nuevo();
-        var carreraId = UuidV7.Nuevo();
-        var (postulante, postulacion) = CrearPostulanteYPostulacion(
-            convocatoriaId, programaBecaId, periodoAcademicoId, universidadAliadaId, carreraId);
-
-        var resultado = ResultadoConsolidadoMother.ConfirmadoConDetalle(
-            convocatoriaId,
-            postulacion.Id,
-            puntajeConsolidado: 95.00m,
-            posicionRanking: 1,
-            montoEstimadoBeca: 1500.00m,
-            clasificacion: ClasificacionRanking.DentroDeCupo,
-            fechaConfirmacion: _fechaBase.AddHours(2));
-
-        var resultadoRepo = Substitute.For<IResultadoConsolidadoRepository>();
-        resultadoRepo.ObtenerPorPostulacionAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(resultado);
-        var postulacionRepo = Substitute.For<IPostulacionRepository>();
-        postulacionRepo.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
-        var postulanteRepo = Substitute.For<IPostulanteRepository>();
-        postulanteRepo.ObtenerPorIdAsync(postulante.Id, Arg.Any<CancellationToken>()).Returns(postulante);
-
-        var sut = CrearSut(resultadoRepo, postulacionRepo: postulacionRepo, postulanteRepo: postulanteRepo);
-
-        // Act
-        var dto = await sut.HandleAsync(new ConsultarAdjudicabilidadPostulacionQuery(postulacion.Id));
-
-        // Assert
-        dto.Adjudicable.Should().BeTrue();
-        dto.MotivoNoAdjudicable.Should().BeNull();
-        dto.ProgramaBecaId.Should().Be(programaBecaId);
-        dto.PeriodoAcademicoId.Should().Be(periodoAcademicoId);
-        dto.UniversidadAliadaId.Should().Be(universidadAliadaId);
-        dto.CarreraId.Should().Be(carreraId);
-        dto.PostulanteEstudianteId.Should().Be(postulante.Id);
-        dto.NombreEstudiante.Should().Be("Elena Martínez");
-        dto.NumeroDocumentoEstudiante.Should().Be("V-24555111");
+        postulacionRepo.ReceivedCalls().Should().BeEmpty();
+        postulanteRepo.ReceivedCalls().Should().BeEmpty();
     }
 
     // Contrato MS-POS <-> MS-BEC: Postulación ya OTORGADA no es adjudicable aunque el ranking esté CONFIRMADO dentro de cupo.
     [Fact]
     public async Task ConsultarAdjudicabilidad_CuandoPostulacionYaEstaOtorgada_RetornaNoAdjudicableYaOtorgada()
     {
-        // Arrange
-        var convocatoriaId = UuidV7.Nuevo();
-        var programaBecaId = UuidV7.Nuevo();
-        var periodoAcademicoId = UuidV7.Nuevo();
+        // Arrange (Stubs resultado confirmado, postulación otorgada y postulante + Dummy listaEsperaRepo)
+        var convocatoriaId = UuidV7.Nuevo(_fechaBase);
+        var programaBecaId = UuidV7.Nuevo(_fechaBase);
+        var periodoAcademicoId = UuidV7.Nuevo(_fechaBase);
         var (postulante, postulacion) = CrearPostulanteYPostulacion(
-            convocatoriaId, programaBecaId, periodoAcademicoId, UuidV7.Nuevo(), UuidV7.Nuevo(), otorgada: true);
+            convocatoriaId,
+            programaBecaId,
+            periodoAcademicoId,
+            UuidV7.Nuevo(_fechaBase),
+            UuidV7.Nuevo(_fechaBase),
+            otorgada: true);
 
         var resultado = ResultadoConsolidadoMother.ConfirmadoConDetalle(
             convocatoriaId,
@@ -327,12 +375,13 @@ public sealed class ConsultarAdjudicabilidadPostulacionQueryHandlerTests
 
         var resultadoRepo = Substitute.For<IResultadoConsolidadoRepository>();
         resultadoRepo.ObtenerPorPostulacionAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(resultado);
+        var listaEsperaRepo = Substitute.For<IEntradaListaEsperaRepository>();
         var postulacionRepo = Substitute.For<IPostulacionRepository>();
         postulacionRepo.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
         var postulanteRepo = Substitute.For<IPostulanteRepository>();
         postulanteRepo.ObtenerPorIdAsync(postulante.Id, Arg.Any<CancellationToken>()).Returns(postulante);
 
-        var sut = CrearSut(resultadoRepo, postulacionRepo: postulacionRepo, postulanteRepo: postulanteRepo);
+        var sut = CrearSut(resultadoRepo, listaEsperaRepo, postulacionRepo, postulanteRepo);
 
         // Act
         var dto = await sut.HandleAsync(new ConsultarAdjudicabilidadPostulacionQuery(postulacion.Id));
@@ -342,16 +391,22 @@ public sealed class ConsultarAdjudicabilidadPostulacionQueryHandlerTests
         dto.MotivoNoAdjudicable.Should().Be(RankingMapeador.MotivoPostulacionYaOtorgada);
         dto.ProgramaBecaId.Should().Be(programaBecaId);
         dto.PeriodoAcademicoId.Should().Be(periodoAcademicoId);
+        listaEsperaRepo.ReceivedCalls().Should().BeEmpty();
     }
 
     // Contrato MS-POS <-> MS-BEC: Postulación fuera de EN_EVALUACION (ej. RETIRADA) no es adjudicable.
     [Fact]
     public async Task ConsultarAdjudicabilidad_CuandoPostulacionEstaRetirada_RetornaNoAdjudicableNoTransicionable()
     {
-        // Arrange
-        var convocatoriaId = UuidV7.Nuevo();
+        // Arrange (Stubs resultado confirmado, postulación retirada y postulante + Dummy listaEsperaRepo)
+        var convocatoriaId = UuidV7.Nuevo(_fechaBase);
         var (postulante, postulacion) = CrearPostulanteYPostulacion(
-            convocatoriaId, UuidV7.Nuevo(), UuidV7.Nuevo(), UuidV7.Nuevo(), UuidV7.Nuevo(), retirada: true);
+            convocatoriaId,
+            UuidV7.Nuevo(_fechaBase),
+            UuidV7.Nuevo(_fechaBase),
+            UuidV7.Nuevo(_fechaBase),
+            UuidV7.Nuevo(_fechaBase),
+            retirada: true);
 
         var resultado = ResultadoConsolidadoMother.ConfirmadoConDetalle(
             convocatoriaId,
@@ -363,12 +418,13 @@ public sealed class ConsultarAdjudicabilidadPostulacionQueryHandlerTests
 
         var resultadoRepo = Substitute.For<IResultadoConsolidadoRepository>();
         resultadoRepo.ObtenerPorPostulacionAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(resultado);
+        var listaEsperaRepo = Substitute.For<IEntradaListaEsperaRepository>();
         var postulacionRepo = Substitute.For<IPostulacionRepository>();
         postulacionRepo.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
         var postulanteRepo = Substitute.For<IPostulanteRepository>();
         postulanteRepo.ObtenerPorIdAsync(postulante.Id, Arg.Any<CancellationToken>()).Returns(postulante);
 
-        var sut = CrearSut(resultadoRepo, postulacionRepo: postulacionRepo, postulanteRepo: postulanteRepo);
+        var sut = CrearSut(resultadoRepo, listaEsperaRepo, postulacionRepo, postulanteRepo);
 
         // Act
         var dto = await sut.HandleAsync(new ConsultarAdjudicabilidadPostulacionQuery(postulacion.Id));
@@ -376,5 +432,6 @@ public sealed class ConsultarAdjudicabilidadPostulacionQueryHandlerTests
         // Assert
         dto.Adjudicable.Should().BeFalse();
         dto.MotivoNoAdjudicable.Should().Be(RankingMapeador.MotivoPostulacionNoTransicionable);
+        listaEsperaRepo.ReceivedCalls().Should().BeEmpty();
     }
 }

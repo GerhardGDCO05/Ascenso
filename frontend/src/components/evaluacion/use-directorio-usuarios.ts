@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSession } from "next-auth/react";
 import type { UsuarioInternoDto, UsuarioInternoResumenDto } from "@/lib/api/ms-plt/types";
 import {
   listarUsuariosInternos,
   obtenerUsuarioInternoPorId,
 } from "@/lib/api/ms-plt/usuarios-internos.service";
 import { esGuidValido } from "@/lib/api/ms-prg/formatters";
+import { tienePermiso } from "@/lib/auth/permissions";
 
 const cacheDetalleUsuarioMemoria = new Map<string, UsuarioInternoDto>();
 const cacheNombrePorSubjectMemoria = new Map<string, string>();
@@ -105,6 +107,11 @@ export function useDirectorioUsuarios(
   opciones: UseDirectorioUsuariosOptions = {},
 ): UseDirectorioUsuariosResult {
   const { habilitado = true, codigoRol, programaId, excluirSubjectIds } = opciones;
+  const { data: session, status } = useSession();
+  const puedeListarUsuariosInternos = tienePermiso(
+    session?.user?.permissions,
+    "usuarios:asignar_roles",
+  );
 
   const [usuarios, setUsuarios] = useState<UsuarioInternoResumenDto[]>([]);
   const [cargando, setCargando] = useState(false);
@@ -134,8 +141,18 @@ export function useDirectorioUsuarios(
   }, []);
 
   useEffect(() => {
-    if (!habilitado) {
+    if (!habilitado || status === "loading") {
       solicitudCatalogoRef.current += 1;
+      setCargando(false);
+      return;
+    }
+
+    if (!puedeListarUsuariosInternos) {
+      solicitudCatalogoRef.current += 1;
+      setUsuarios([]);
+      setTotalRegistros(0);
+      setParcial(false);
+      setDegradado(true);
       setCargando(false);
       return;
     }
@@ -191,7 +208,7 @@ export function useDirectorioUsuarios(
     return () => {
       controller.abort();
     };
-  }, [habilitado, codigoRol, programaId, contadorRecarga]);
+  }, [habilitado, status, puedeListarUsuariosInternos, codigoRol, programaId, contadorRecarga]);
 
   const excluidosNormalizados = useMemo(() => {
     const conjunto = new Set<string>();
@@ -233,51 +250,58 @@ export function useDirectorioUsuarios(
     [usuariosVisibles],
   );
 
-  const resolverSubjectId = useCallback(async (usuarioId: string): Promise<string | null> => {
-    const limpio = usuarioId.trim();
-    if (!limpio) {
-      return null;
-    }
-
-    const clave = limpio.toLowerCase();
-    const enCache = cacheDetalleUsuarioMemoria.get(clave);
-    if (enCache) {
-      const subject = enCache.keycloakSubjectId?.trim() ?? "";
-      if (esGuidValido(subject)) {
-        registrarNombreEnDirectorioMemoria(subject, formatearNombreUsuarioInterno(enCache));
-        return subject;
-      }
-      return null;
-    }
-
-    abortDetalleRef.current?.abort();
-    const controller = new AbortController();
-    abortDetalleRef.current = controller;
-    const solicitudId = ++solicitudDetalleRef.current;
-
-    setResolviendoSubjectId(true);
-    try {
-      const detalle = await obtenerUsuarioInternoPorId(limpio, controller.signal);
-      cacheDetalleUsuarioMemoria.set(clave, detalle);
-
-      const subject = detalle.keycloakSubjectId?.trim() ?? "";
-      if (esGuidValido(subject)) {
-        registrarNombreEnDirectorioMemoria(subject, formatearNombreUsuarioInterno(detalle));
-      }
-
-      if (controller.signal.aborted || solicitudDetalleRef.current !== solicitudId) {
+  const resolverSubjectId = useCallback(
+    async (usuarioId: string): Promise<string | null> => {
+      const limpio = usuarioId.trim();
+      if (!limpio) {
         return null;
       }
 
-      return esGuidValido(subject) ? subject : null;
-    } catch {
-      return null;
-    } finally {
-      if (!controller.signal.aborted && solicitudDetalleRef.current === solicitudId) {
-        setResolviendoSubjectId(false);
+      const clave = limpio.toLowerCase();
+      const enCache = cacheDetalleUsuarioMemoria.get(clave);
+      if (enCache) {
+        const subject = enCache.keycloakSubjectId?.trim() ?? "";
+        if (esGuidValido(subject)) {
+          registrarNombreEnDirectorioMemoria(subject, formatearNombreUsuarioInterno(enCache));
+          return subject;
+        }
+        return null;
       }
-    }
-  }, []);
+
+      if (!puedeListarUsuariosInternos) {
+        return null;
+      }
+
+      abortDetalleRef.current?.abort();
+      const controller = new AbortController();
+      abortDetalleRef.current = controller;
+      const solicitudId = ++solicitudDetalleRef.current;
+
+      setResolviendoSubjectId(true);
+      try {
+        const detalle = await obtenerUsuarioInternoPorId(limpio, controller.signal);
+        cacheDetalleUsuarioMemoria.set(clave, detalle);
+
+        const subject = detalle.keycloakSubjectId?.trim() ?? "";
+        if (esGuidValido(subject)) {
+          registrarNombreEnDirectorioMemoria(subject, formatearNombreUsuarioInterno(detalle));
+        }
+
+        if (controller.signal.aborted || solicitudDetalleRef.current !== solicitudId) {
+          return null;
+        }
+
+        return esGuidValido(subject) ? subject : null;
+      } catch {
+        return null;
+      } finally {
+        if (!controller.signal.aborted && solicitudDetalleRef.current === solicitudId) {
+          setResolviendoSubjectId(false);
+        }
+      }
+    },
+    [puedeListarUsuariosInternos],
+  );
 
   const nombrePorSubjectId = useMemo<ReadonlyMap<string, string>>(() => {
     void versionNombres;
