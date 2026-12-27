@@ -187,12 +187,19 @@ export async function middleware(request: NextRequest) {
 
   // Auditoría (MS-AUD): fallo cerrado por pestaña.
   if (coincidePrefijo(pathname, "/auditoria")) {
-    const tieneBitacora = permisos.includes("auditoria:leer");
-    const tieneImpacto = permisos.includes("reportes:leer_impacto_donante");
-    const enImpacto = coincidePrefijo(pathname, "/auditoria/impacto-donantes");
-    if (enImpacto ? !tieneImpacto : !tieneBitacora) {
-      const destino = !enImpacto && tieneImpacto ? "/auditoria/impacto-donantes" : resolverRutaFallbackInterna(permisos);
-      return NextResponse.redirect(new URL(destino, request.url));
+    const pestanas = [
+      { ruta: "/auditoria/impacto-donantes", permiso: "reportes:leer_impacto_donante" },
+      { ruta: "/auditoria/externa", permiso: "auditoria:exportar_externa" },
+    ];
+    const pestana = pestanas.find((p) => coincidePrefijo(pathname, p.ruta));
+    const permisoRequerido = pestana?.permiso ?? "auditoria:leer";
+    if (!permisos.includes(permisoRequerido)) {
+      const alternativa = [{ ruta: "/auditoria", permiso: "auditoria:leer" }, ...pestanas].find((p) =>
+        permisos.includes(p.permiso),
+      );
+      return NextResponse.redirect(
+        new URL(alternativa?.ruta ?? resolverRutaFallbackInterna(permisos), request.url),
+      );
     }
   }
 

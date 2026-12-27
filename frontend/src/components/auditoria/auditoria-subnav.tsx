@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { HeartHandshake, ScrollText, type LucideIcon } from "lucide-react";
+import { FileArchive, HeartHandshake, ScrollText, type LucideIcon } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { tieneAlgunPermiso } from "@/lib/auth/permissions";
 
@@ -26,6 +26,12 @@ export const AUDITORIA_TABS: readonly AuditoriaTabItem[] = [
     label: "Impacto a donantes",
     icon: HeartHandshake,
     permisos: ["reportes:leer_impacto_donante"],
+  },
+  {
+    href: "/auditoria/externa",
+    label: "Auditoría externa",
+    icon: FileArchive,
+    permisos: ["auditoria:exportar_externa"],
   },
 ];
 

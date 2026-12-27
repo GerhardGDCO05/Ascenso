@@ -19,7 +19,14 @@ import {
 } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { AuditoriaSubnav } from "@/components/auditoria/auditoria-subnav";
-import { abreviar, formatearFechaHora, humanizarCodigo } from "@/components/auditoria/auditoria-utils";
+import {
+  abreviar,
+  descargarBlob,
+  formatearFechaHora,
+  formatearMonto,
+  humanizarCodigo,
+  PATRON_CODIGO_VERIFICACION,
+} from "@/components/auditoria/auditoria-utils";
 import { Badge } from "@/components/ui/badge";
 import { ComboboxBuscable, type OpcionCombobox } from "@/components/ui/combobox-buscable";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -52,28 +59,6 @@ const CATEGORIAS_ESPECIALES: Record<string, string> = {
   OTROS: "Otros (grupos pequeños)",
   SIN_DATO: "Sin dato",
 };
-
-const FORMATO_MONEDA = (moneda: string) =>
-  new Intl.NumberFormat("es-VE", { style: "currency", currency: moneda, maximumFractionDigits: 2 });
-
-function formatearMonto(monto: number, moneda: string): string {
-  try {
-    return FORMATO_MONEDA(moneda).format(monto);
-  } catch {
-    return `${monto.toLocaleString("es-VE")} ${moneda}`;
-  }
-}
-
-function descargarBlob(archivo: Blob, nombre: string) {
-  const url = URL.createObjectURL(archivo);
-  const enlace = document.createElement("a");
-  enlace.href = url;
-  enlace.download = nombre;
-  document.body.appendChild(enlace);
-  enlace.click();
-  enlace.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 interface ResultadoExportacion {
   formato: FormatoExportacionImpacto;
@@ -624,7 +609,7 @@ function VerificarConstancia({ nombreDonante }: { nombreDonante: (id: string) =>
   const [verificando, setVerificando] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
-  const codigoValido = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(codigo.trim());
+  const codigoValido = PATRON_CODIGO_VERIFICACION.test(codigo.trim());
 
   async function verificar(evento: FormEvent) {
     evento.preventDefault();
