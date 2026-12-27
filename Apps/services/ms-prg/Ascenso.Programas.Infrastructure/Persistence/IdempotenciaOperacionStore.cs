@@ -95,6 +95,35 @@ public sealed class IdempotenciaOperacionStore : IIdempotenciaOperacionStore
         }
     }
 
+    public async Task<RegistroIdempotenciaLectura<TResponse>?> ObtenerAsync<TResponse>(
+        string claveIdempotencia,
+        string operacion,
+        CancellationToken cancellationToken = default)
+        where TResponse : class
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(claveIdempotencia);
+        ArgumentException.ThrowIfNullOrWhiteSpace(operacion);
+
+        var claveNormalizada = claveIdempotencia.Trim();
+        var operacionNormalizada = operacion.Trim();
+
+        var existente = await BuscarRegistroAsync(claveNormalizada, operacionNormalizada, cancellationToken);
+        if (existente is null)
+        {
+            return null;
+        }
+
+        var respuesta = JsonSerializer.Deserialize<TResponse>(existente.RespuestaJson, _opcionesJson)
+            ?? throw new InvalidOperationException(
+                $"No fue posible deserializar la respuesta idempotente para '{operacionNormalizada}'.");
+
+        return new RegistroIdempotenciaLectura<TResponse>(
+            respuesta,
+            existente.HuellaPayload,
+            existente.EstadoHttp,
+            existente.FechaCreacion);
+    }
+
     private Task<RegistroIdempotencia?> BuscarRegistroAsync(
         string clave,
         string operacion,

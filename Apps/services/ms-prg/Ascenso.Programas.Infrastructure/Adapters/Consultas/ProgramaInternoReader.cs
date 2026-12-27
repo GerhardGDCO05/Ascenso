@@ -256,4 +256,15 @@ public sealed class ProgramaInternoReader : IProgramaInternoReader
 
         return new DatosVinculoProgramaUniversidadInterno(programa, universidad);
     }
+
+    public Task<bool> ExisteMovimientoEnProgramaAsync(
+        Guid programaBecaId,
+        Guid movimientoId,
+        CancellationToken cancellationToken = default)
+        => _contexto.MovimientosPresupuestarios
+            .AsNoTracking()
+            .AnyAsync(
+                movimiento => movimiento.Id == movimientoId
+                    && movimiento.ProgramaBecaId == programaBecaId,
+                cancellationToken);
 }

@@ -995,5 +995,24 @@ public sealed class ContratosInternosApplicationTests
             _registros[(claveIdempotencia, operacion)] = (huellaPayload, respuesta);
             return new ResultadoIdempotente<TResponse>(respuesta, estadoHttpExito, EsReintento: false);
         }
+
+        public Task<RegistroIdempotenciaLectura<TResponse>?> ObtenerAsync<TResponse>(
+            string claveIdempotencia,
+            string operacion,
+            CancellationToken cancellationToken = default)
+            where TResponse : class
+        {
+            if (!_registros.TryGetValue((claveIdempotencia, operacion), out var existente))
+            {
+                return Task.FromResult<RegistroIdempotenciaLectura<TResponse>?>(null);
+            }
+
+            return Task.FromResult<RegistroIdempotenciaLectura<TResponse>?>(
+                new RegistroIdempotenciaLectura<TResponse>(
+                    (TResponse)existente.Respuesta,
+                    existente.Huella,
+                    200,
+                    _ahoraFijo));
+        }
     }
 }
