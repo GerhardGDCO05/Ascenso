@@ -66,3 +66,26 @@ export function abreviar(valor: string | null | undefined, inicio = 8, fin = 6):
   if (!valor) return "—";
   return valor.length <= inicio + fin + 1 ? valor : `${valor.slice(0, inicio)}…${valor.slice(-fin)}`;
 }
+
+/** Dispara la descarga de un archivo recibido del proxy BFF. */
+export function descargarBlob(archivo: Blob, nombre: string): void {
+  const url = URL.createObjectURL(archivo);
+  const enlace = document.createElement("a");
+  enlace.href = url;
+  enlace.download = nombre;
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Formatea un monto con su código ISO 4217; si el código no es válido, lo muestra al final. */
+export function formatearMonto(monto: number, moneda: string): string {
+  try {
+    return new Intl.NumberFormat("es-VE", { style: "currency", currency: moneda, maximumFractionDigits: 2 }).format(monto);
+  } catch {
+    return `${monto.toLocaleString("es-VE")} ${moneda}`;
+  }
+}
+
+export const PATRON_CODIGO_VERIFICACION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

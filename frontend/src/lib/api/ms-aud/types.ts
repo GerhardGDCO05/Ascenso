@@ -230,3 +230,73 @@ export interface OtorgarConsentimientoRequest {
   donanteId: string;
   alcanceConsentimiento: string;
 }
+
+// ============================================================================
+// RF-36 — Exportación para auditorías externas
+// ============================================================================
+
+export type FormatoResumenAuditoria = "PDF" | "XLSX";
+
+/** Plantilla de parámetros de exportación para entes externos (`HU-36A`). */
+export interface PlantillaExportacionDto {
+  id: string;
+  nombrePlantilla: string;
+  periodosAcademicosIds: string[];
+  programasIds: string[];
+  donantesIds: string[];
+  universidadesIds: string[];
+  incluirResumenFondosDesembolsados: boolean;
+  incluirNominasBecarios: boolean;
+  incluirRespaldosContables: boolean;
+  formatoPreferido: FormatoResumenAuditoria | string;
+  activa: boolean;
+  creadoPorUsuarioId: string;
+  fechaCreacion: string;
+  fechaUltimaModificacion: string;
+  version: number;
+}
+
+export interface PlantillaExportacionRequest {
+  nombrePlantilla: string;
+  periodosAcademicosIds: string[];
+  programasIds: string[];
+  donantesIds: string[];
+  universidadesIds: string[];
+  incluirResumenFondosDesembolsados: boolean;
+  incluirNominasBecarios: boolean;
+  incluirRespaldosContables: boolean;
+  formatoPreferido: FormatoResumenAuditoria;
+}
+
+/** Neto desembolsado de una moneda dentro de un paquete. */
+export interface NetoMoneda {
+  moneda: string;
+  neto: number;
+}
+
+/** ZIP descargado con su código de verificación y huella (`HU-36B`). */
+export interface PaqueteAuditoriaDescargado {
+  archivo: Blob;
+  nombreArchivo: string;
+  codigoVerificacion: string | null;
+  hashSha256: string | null;
+  netoPorMoneda: NetoMoneda[];
+}
+
+/** Constancia de un paquete de auditoría externa (`HU-36B`). */
+export interface PaqueteAuditoriaDto {
+  codigoVerificacion: string;
+  plantillaId: string;
+  periodosAcademicosIds: string[];
+  formatoResumen: string;
+  fechaCorteDatos: string;
+  verificado2FAEnSolicitud: boolean;
+  sumatoriaDesembolsosVerificada: boolean;
+  netoDesembolsadoPorMoneda: string;
+  numeroMovimientos: number;
+  numeroBecarios: number;
+  hashSha256: string;
+  tamanioBytes: number;
+  generadoPorUsuarioId: string;
+  fechaGeneracion: string;
+}
