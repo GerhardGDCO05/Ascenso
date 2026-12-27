@@ -3,7 +3,8 @@ using Ascenso.Programas.Domain.Comun;
 namespace Ascenso.Programas.Domain.Programas.Eventos;
 
 /// <summary>
-/// Evento de dominio emitido cuando una reserva presupuestaria se confirma y pasa a presupuesto ejecutado y cupo ocupado.
+/// Evento de dominio emitido cuando una reserva presupuestaria se confirma o activa,
+/// reportando el presupuesto ejecutado real, el comprometido en becas activas y los cupos ocupados.
 /// </summary>
 public sealed record class PresupuestoProgramaConfirmadoDominioEvent : EventoDominio
 {
@@ -14,6 +15,7 @@ public sealed record class PresupuestoProgramaConfirmadoDominioEvent : EventoDom
         string periodoAcademicoId,
         decimal montoConfirmado,
         decimal presupuestoEjecutadoResultante,
+        decimal comprometidoBecasActivasResultante,
         int cuposOcupadosResultantes,
         Guid correlacionId,
         DateTimeOffset ocurridoEn)
@@ -25,6 +27,7 @@ public sealed record class PresupuestoProgramaConfirmadoDominioEvent : EventoDom
         PeriodoAcademicoId = periodoAcademicoId;
         MontoConfirmado = montoConfirmado;
         PresupuestoEjecutadoResultante = presupuestoEjecutadoResultante;
+        ComprometidoBecasActivasResultante = comprometidoBecasActivasResultante;
         CuposOcupadosResultantes = cuposOcupadosResultantes;
     }
 
@@ -39,6 +42,8 @@ public sealed record class PresupuestoProgramaConfirmadoDominioEvent : EventoDom
     public decimal MontoConfirmado { get; }
 
     public decimal PresupuestoEjecutadoResultante { get; }
+
+    public decimal ComprometidoBecasActivasResultante { get; }
 
     public int CuposOcupadosResultantes { get; }
 }

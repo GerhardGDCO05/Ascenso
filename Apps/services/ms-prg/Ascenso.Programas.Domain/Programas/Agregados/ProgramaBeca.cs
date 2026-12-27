@@ -596,6 +596,7 @@ public sealed class ProgramaBeca : AggregateRoot
             reserva.PeriodoAcademicoId,
             reserva.Monto,
             PresupuestoEjecutado,
+            ComprometidoBecasActivas,
             CuposOcupados,
             correlacionEfectiva,
             fechaEfectiva));
@@ -804,6 +805,14 @@ public sealed class ProgramaBeca : AggregateRoot
         var reserva = _reservasPresupuestarias.SingleOrDefault(item => item.Id == reservaId)
             ?? throw new ReservaPresupuestariaNoEncontradaException(Id, reservaId);
 
+        if (reserva.Estado != EstadoReservaPresupuestaria.Confirmada)
+        {
+            throw new TransicionEstadoReservaInvalidaException(
+                reserva.Id,
+                reserva.Estado,
+                EstadoReservaPresupuestaria.Activada);
+        }
+
         if (PresupuestoReservado < reserva.Monto || CuposReservados < reserva.Cupos)
         {
             throw new InvalidOperationException(
@@ -850,6 +859,7 @@ public sealed class ProgramaBeca : AggregateRoot
             reserva.ReferenciaExternaId,
             reserva.PeriodoAcademicoId,
             reserva.Monto,
+            PresupuestoEjecutado,
             ComprometidoBecasActivas,
             CuposOcupados,
             correlacionEfectiva,

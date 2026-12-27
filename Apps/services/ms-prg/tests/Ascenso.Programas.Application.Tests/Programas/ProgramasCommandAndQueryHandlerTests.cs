@@ -389,7 +389,12 @@ public sealed class ProgramasCommandAndQueryHandlerTests
         respuestaConfirmada.BalanceResultante.PresupuestoEjecutado.Should().Be(4000.00m);
         respuestaConfirmada.BalanceResultante.CuposOcupados.Should().Be(1);
         await _eventPublisher.Received(1)
-            .PublicarAsync(Arg.Any<PresupuestoProgramaConfirmado>(), Arg.Any<CancellationToken>());
+            .PublicarAsync(
+                Arg.Is<PresupuestoProgramaConfirmado>(e =>
+                    e.PresupuestoEjecutadoResultante == 4000.00m
+                    && e.ComprometidoBecasActivasResultante == 0.00m
+                    && e.CuposOcupadosResultantes == 1),
+                Arg.Any<CancellationToken>());
 
         var liberarHandler = new LiberarReservaPresupuestoCommandHandler(
             _programaRepository,

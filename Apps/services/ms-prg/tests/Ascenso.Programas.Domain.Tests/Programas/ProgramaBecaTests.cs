@@ -376,4 +376,70 @@ public sealed class ProgramaBecaTests
         programa.Estado.Should().Be(EstadoProgramaBeca.Cerrado);
         programa.EventosDominio.Should().Contain(e => e is PeriodoProgramaCerradoDominioEvent);
     }
+
+    [Fact]
+    public void Debe_EmitirPresupuestoEjecutadoRealYComprometidoBecasActivasResultante_AlActivarReservaInterna()
+    {
+        var fechaBase = new DateTimeOffset(2026, 7, 1, 10, 0, 0, TimeSpan.Zero);
+        var programa = CrearProgramaActivoConPresupuesto(presupuesto: 10000.00m, cupoTotal: 4);
+
+        var beca1 = Guid.Parse("01966000-0000-7000-8000-000000000931");
+        var (res1, _, _) = programa.ReservarPresupuesto(beca1, "2026-1", 1000.00m, "Reserva 1", _usuarioPruebaId, fechaBase);
+        programa.ConfirmarReservaInterna(res1.Id, _usuarioPruebaId, fechaBase.AddMinutes(1));
+        programa.ActivarReservaInterna(res1.Id, _usuarioPruebaId, fechaBase.AddMinutes(2));
+        programa.RegistrarDesembolsoConfirmado(beca1, Guid.NewGuid(), "2026-1", 500.00m, _usuarioPruebaId, fechaBase.AddMinutes(3));
+
+        // En este punto: PresupuestoEjecutado = 500.00, ComprometidoBecasActivas = 500.00
+        var beca2 = Guid.Parse("01966000-0000-7000-8000-000000000932");
+        var (res2, _, _) = programa.ReservarPresupuesto(beca2, "2026-1", 2000.00m, "Reserva 2", _usuarioPruebaId, fechaBase.AddMinutes(4));
+        programa.ConfirmarReservaInterna(res2.Id, _usuarioPruebaId, fechaBase.AddMinutes(5));
+        programa.ActivarReservaInterna(res2.Id, _usuarioPruebaId, fechaBase.AddMinutes(6));
+
+        var eventoActivacion = programa.EventosDominio
+            .OfType<PresupuestoProgramaConfirmadoDominioEvent>()
+            .Last();
+
+        eventoActivacion.ReservaId.Should().Be(res2.Id);
+        eventoActivacion.MontoConfirmado.Should().Be(2000.00m);
+        eventoActivacion.PresupuestoEjecutadoResultante.Should().Be(500.00m);
+        eventoActivacion.ComprometidoBecasActivasResultante.Should().Be(2500.00m);
+        eventoActivacion.CuposOcupadosResultantes.Should().Be(2);
+    }
+
+    [Fact]
+    public void Debe_RechazarConfirmarReservaInternaExpirada_YPermitirActivarConfirmadaOLiberarPendienteVencida()
+    {
+        var fechaBase = new DateTimeOffset(2026, 7, 1, 10, 0, 0, TimeSpan.Zero);
+        var programa = CrearProgramaActivoConPresupuesto(presupuesto: 10000.00m, cupoTotal: 3);
+
+        var refVencida = Guid.Parse("01966000-0000-7000-8000-000000000941");
+        var (resVencida, _, _) = programa.ReservarPresupuesto(refVencida, "2026-1", 2000.00m, "Reserva vencida", _usuarioPruebaId, fechaBase);
+
+        // Intentar confirmar exactamente en ExpiraEn (TTL vencido antes del job) -> 409 RESERVA_EXPIRADA
+        var confirmarVencida = () => programa.ConfirmarReservaInterna(resVencida.Id, _usuarioPruebaId, fechaBase.AddMinutes(5));
+        var ex = confirmarVencida.Should().Throw<ReservaPresupuestariaExpiradaException>().Which;
+        ex.EstadoHttp.Should().Be(409);
+        ex.Codigo.Should().Be(ReservaPresupuestariaExpiradaException.CodigoError);
+        resVencida.Estado.Should().Be(EstadoReservaPresupuestaria.Reservada);
+        programa.PresupuestoReservado.Should().Be(2000.00m);
+        programa.CuposReservados.Should().Be(1);
+
+        // Liberar reserva pendiente vencida antes del job -> éxito y job posterior omite (sin doble restitución)
+        programa.LiberarReservaInterna(resVencida.Id, "Liberada por cliente tras vencer TTL", _usuarioPruebaId, fechaBase.AddMinutes(6));
+        resVencida.Estado.Should().Be(EstadoReservaPresupuestaria.Liberada);
+        programa.PresupuestoReservado.Should().Be(0.00m);
+        programa.CuposReservados.Should().Be(0);
+        programa.ExpirarReservaPendiente(resVencida.Id, _usuarioPruebaId, fechaBase.AddMinutes(7)).Should().BeNull();
+        programa.PresupuestoDisponible.Should().Be(10000.00m);
+        programa.CuposDisponibles.Should().Be(3);
+
+        // Una reserva ya Confirmada antes del TTL puede activarse aun cuando ExpiraEn ya pasó
+        var refConfirmada = Guid.Parse("01966000-0000-7000-8000-000000000942");
+        var (resConfirmada, _, _) = programa.ReservarPresupuesto(refConfirmada, "2026-1", 1500.00m, "Reserva confirmada", _usuarioPruebaId, fechaBase);
+        programa.ConfirmarReservaInterna(resConfirmada.Id, _usuarioPruebaId, fechaBase.AddMinutes(2));
+        programa.ActivarReservaInterna(resConfirmada.Id, _usuarioPruebaId, fechaBase.AddMinutes(15));
+        resConfirmada.Estado.Should().Be(EstadoReservaPresupuestaria.Activada);
+        programa.ComprometidoBecasActivas.Should().Be(1500.00m);
+        programa.CuposOcupados.Should().Be(1);
+    }
 }

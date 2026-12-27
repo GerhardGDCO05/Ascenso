@@ -195,6 +195,11 @@ public sealed class ReservaPresupuestaria : EntidadAuditable<Guid>
         }
 
         var fechaUtc = fechaConfirmacion.ToUniversalTime();
+        if (ExpiraEn <= fechaUtc)
+        {
+            throw new ReservaPresupuestariaExpiradaException(Id, ExpiraEn, fechaUtc);
+        }
+
         Estado = EstadoReservaPresupuestaria.Confirmada;
         FechaResolucion = fechaUtc;
         ActualizarAuditoria(usuarioModificacionId, fechaUtc);
