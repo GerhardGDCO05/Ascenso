@@ -106,6 +106,139 @@ public sealed class PostulacionesInternasControllerTests : IClassFixture<WebAppl
         dto.MotivoNoAdjudicable.Should().BeNull();
     }
 
+    // Contrato MS-POS <-> MS-BEC: GET /adjudicable serializa los 7 campos requeridos por MS-BEC para ganador directo en EN_EVALUACION.
+    [Fact]
+    public async Task Debe_Retornar200OkConDatosCompletosMsBec_Cuando_GanadorDirectoEstaEnEvaluacion()
+    {
+        var usuarioId = Guid.NewGuid();
+        var actorId = Guid.NewGuid();
+        var convocatoriaId = Guid.NewGuid();
+        var programaBecaId = Guid.NewGuid();
+        var periodoAcademicoId = Guid.NewGuid();
+        var universidadAliadaId = Guid.NewGuid();
+        var carreraId = Guid.NewGuid();
+        var docId = Guid.NewGuid();
+
+        var postulante = Postulante.Crear(
+            personaId: null,
+            usuarioId,
+            "V-25123456",
+            "Lucía",
+            "Rojas",
+            new DatosContacto("lucia.rojas@ascenso.local", "+584121234567"),
+            universidadAliadaId,
+            carreraId,
+            periodoAcademicoId,
+            CondicionAcademicaIngreso.Matriculado,
+            aceptaTratamientoDatos: true,
+            _fechaFija.AddDays(-5),
+            fechaNacimiento: new DateOnly(2004, 1, 15));
+
+        var borrador = BorradorPostulacion.Crear(
+            postulante.Id, convocatoriaId, programaBecaId, periodoAcademicoId, usuarioId, _fechaFija.AddDays(-2));
+        borrador.RegistrarOReemplazarDocumento(
+            docId, "notas.pdf", "application/pdf", 512, $"borradores/{borrador.Id}/notas.pdf", new string('b', 64), usuarioId, _fechaFija.AddDays(-2));
+        var postulacion = Postulacion.CrearDesdeBorrador(
+            borrador,
+            [new DocumentoRequeridoConvocatoria(docId, "NOTAS", "Notas", "Desc", true, ["application/pdf"], 5)],
+            usuarioId,
+            _fechaFija.AddDays(-1));
+        postulacion.HabilitarVerificacionDocumental(EstadoElegibilidadAutomatica.Aprobada, actorId, _fechaFija.AddHours(-6));
+        postulacion.AprobarDocumento(docId, actorId, [docId], _fechaFija.AddHours(-5));
+
+        var resultado = CrearResultadoConfirmado(convocatoriaId, postulacion.Id, ClasificacionRanking.DentroDeCupo);
+
+        var repoResultados = Substitute.For<IResultadoConsolidadoRepository>();
+        var repoPostulacion = Substitute.For<IPostulacionRepository>();
+        var repoPostulante = Substitute.For<IPostulanteRepository>();
+        repoResultados.ObtenerPorPostulacionAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(resultado);
+        repoPostulacion.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        repoPostulante.ObtenerPorIdAsync(postulante.Id, Arg.Any<CancellationToken>()).Returns(postulante);
+
+        using var fabrica = CrearFabrica(repoResultados, repoPostulacion, repoPostulante);
+        using var cliente = fabrica.CreateClient();
+        cliente.DefaultRequestHeaders.Add(HeaderSub, usuarioId.ToString());
+        cliente.DefaultRequestHeaders.Add(HeaderScope, "postulaciones.internal.read");
+
+        var respuesta = await cliente.GetAsync($"/internal/v1/postulaciones/{postulacion.Id}/adjudicable");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var json = JsonDocument.Parse(await respuesta.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        root.GetProperty("adjudicable").GetBoolean().Should().BeTrue();
+        root.GetProperty("programaBecaId").GetGuid().Should().Be(programaBecaId);
+        root.GetProperty("periodoAcademicoId").GetGuid().Should().Be(periodoAcademicoId);
+        root.GetProperty("universidadAliadaId").GetGuid().Should().Be(universidadAliadaId);
+        root.GetProperty("carreraId").GetGuid().Should().Be(carreraId);
+        root.GetProperty("postulanteEstudianteId").GetGuid().Should().Be(postulante.Id);
+        root.GetProperty("nombreEstudiante").GetString().Should().Be("Lucía Rojas");
+        root.GetProperty("numeroDocumentoEstudiante").GetString().Should().Be("V-25123456");
+    }
+
+    // Contrato MS-POS <-> MS-BEC: GET /adjudicable retorna adjudicable=false con POSTULACION_YA_OTORGADA cuando ya fue otorgada.
+    [Fact]
+    public async Task Debe_Retornar200OkConAdjudicableFalseYPostulacionYaOtorgada_Cuando_YaFueOtorgada()
+    {
+        var usuarioId = Guid.NewGuid();
+        var actorId = Guid.NewGuid();
+        var convocatoriaId = Guid.NewGuid();
+        var programaBecaId = Guid.NewGuid();
+        var periodoAcademicoId = Guid.NewGuid();
+        var docId = Guid.NewGuid();
+
+        var postulante = Postulante.Crear(
+            personaId: null,
+            usuarioId,
+            "V-25987654",
+            "Mateo",
+            "Silva",
+            new DatosContacto("mateo.silva@ascenso.local", "+584141234567"),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            periodoAcademicoId,
+            CondicionAcademicaIngreso.Matriculado,
+            aceptaTratamientoDatos: true,
+            _fechaFija.AddDays(-5),
+            fechaNacimiento: new DateOnly(2003, 6, 12));
+
+        var borrador = BorradorPostulacion.Crear(
+            postulante.Id, convocatoriaId, programaBecaId, periodoAcademicoId, usuarioId, _fechaFija.AddDays(-2));
+        borrador.RegistrarOReemplazarDocumento(
+            docId, "notas.pdf", "application/pdf", 512, $"borradores/{borrador.Id}/notas.pdf", new string('e', 64), usuarioId, _fechaFija.AddDays(-2));
+        var postulacion = Postulacion.CrearDesdeBorrador(
+            borrador,
+            [new DocumentoRequeridoConvocatoria(docId, "NOTAS", "Notas", "Desc", true, ["application/pdf"], 5)],
+            usuarioId,
+            _fechaFija.AddDays(-1));
+        postulacion.HabilitarVerificacionDocumental(EstadoElegibilidadAutomatica.Aprobada, actorId, _fechaFija.AddHours(-6));
+        postulacion.AprobarDocumento(docId, actorId, [docId], _fechaFija.AddHours(-5));
+        postulacion.Otorgar(actorId, Guid.NewGuid(), "otorgar-oferta-http-1", _fechaFija.AddHours(-1));
+
+        var resultado = CrearResultadoConfirmado(convocatoriaId, postulacion.Id, ClasificacionRanking.DentroDeCupo);
+
+        var repoResultados = Substitute.For<IResultadoConsolidadoRepository>();
+        var repoPostulacion = Substitute.For<IPostulacionRepository>();
+        var repoPostulante = Substitute.For<IPostulanteRepository>();
+        repoResultados.ObtenerPorPostulacionAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(resultado);
+        repoPostulacion.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        repoPostulante.ObtenerPorIdAsync(postulante.Id, Arg.Any<CancellationToken>()).Returns(postulante);
+
+        using var fabrica = CrearFabrica(repoResultados, repoPostulacion, repoPostulante);
+        using var cliente = fabrica.CreateClient();
+        cliente.DefaultRequestHeaders.Add(HeaderSub, usuarioId.ToString());
+        cliente.DefaultRequestHeaders.Add(HeaderScope, "postulaciones.internal.read");
+
+        var respuesta = await cliente.GetAsync($"/internal/v1/postulaciones/{postulacion.Id}/adjudicable");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var json = JsonDocument.Parse(await respuesta.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        root.GetProperty("adjudicable").GetBoolean().Should().BeFalse();
+        root.GetProperty("motivoNoAdjudicable").GetString().Should().Be(RankingMapeador.MotivoPostulacionYaOtorgada);
+        root.GetProperty("programaBecaId").GetGuid().Should().Be(programaBecaId);
+        root.GetProperty("periodoAcademicoId").GetGuid().Should().Be(periodoAcademicoId);
+    }
+
     [Fact]
     public async Task Debe_Retornar200OkConAdjudicableFalseYMotivo_Cuando_PostulacionEstaProvisionalOEnListaDeEspera()
     {

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Ascenso.Postulaciones.Application.Consolidacion.DTOs;
 
 public sealed record class AdjudicabilidadPostulacionDto(
@@ -14,4 +16,10 @@ public sealed record class AdjudicabilidadPostulacionDto(
     string? EstadoListaEspera = null,
     int? PosicionListaEspera = null,
     DateTimeOffset? FechaPromocionListaEspera = null,
-    Guid? ProgramaBecaId = null);
+    Guid? ProgramaBecaId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? PeriodoAcademicoId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? UniversidadAliadaId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? CarreraId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? PostulanteEstudianteId = null,
+    string? NombreEstudiante = null,
+    string? NumeroDocumentoEstudiante = null);

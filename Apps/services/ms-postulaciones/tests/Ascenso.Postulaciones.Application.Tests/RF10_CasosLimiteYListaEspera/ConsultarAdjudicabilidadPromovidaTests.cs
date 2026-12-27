@@ -1,9 +1,14 @@
 using Ascenso.Postulaciones.Application.Consolidacion.Consultas.ConsultarAdjudicabilidadPostulacion;
 using Ascenso.Postulaciones.Application.Consolidacion.DTOs;
 using Ascenso.Postulaciones.Application.Tests.ObjectMothers;
+using Ascenso.Postulaciones.Domain.Borradores.Agregados;
 using Ascenso.Postulaciones.Domain.Comun;
 using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.Interfaces;
+using Ascenso.Postulaciones.Domain.Interfaces.Contratos;
+using Ascenso.Postulaciones.Domain.Postulaciones.Agregados;
+using Ascenso.Postulaciones.Domain.Postulantes.Agregados;
+using Ascenso.Postulaciones.Domain.Postulantes.ObjetosValor;
 using FluentAssertions;
 using NSubstitute;
 
@@ -16,10 +21,14 @@ public sealed class ConsultarAdjudicabilidadPromovidaTests
 
     private static ConsultarAdjudicabilidadPostulacionQueryHandler CrearSut(
         IResultadoConsolidadoRepository? resultadoRepo = null,
-        IEntradaListaEsperaRepository? entradaRepo = null)
+        IEntradaListaEsperaRepository? entradaRepo = null,
+        IPostulacionRepository? postulacionRepo = null,
+        IPostulanteRepository? postulanteRepo = null)
         => new(
             resultadoRepo ?? Substitute.For<IResultadoConsolidadoRepository>(),
             entradaRepo ?? Substitute.For<IEntradaListaEsperaRepository>(),
+            postulacionRepo ?? Substitute.For<IPostulacionRepository>(),
+            postulanteRepo ?? Substitute.For<IPostulanteRepository>(),
             new ConsultarAdjudicabilidadPostulacionQueryValidator());
 
     // HU 10.2 (RF-10): Postulación en LISTA_DE_ESPERA cuya entrada está PROMOVIDA se reporta adjudicable = true.
@@ -148,5 +157,79 @@ public sealed class ConsultarAdjudicabilidadPromovidaTests
         dto.Adjudicable.Should().BeFalse();
         dto.MotivoNoAdjudicable.Should().Be(RankingMapeador.MotivoRankingNoConfirmado);
         entradaRepoDummy.ReceivedCalls().Should().BeEmpty();
+    }
+
+    // Contrato MS-POS <-> MS-BEC: Promovida de lista de espera ya OTORGADA retorna adjudicable = false con POSTULACION_YA_OTORGADA.
+    [Fact]
+    public async Task ConsultarAdjudicabilidad_CuandoPromovidaYaFueOtorgada_RetornaNoAdjudicableYaOtorgada()
+    {
+        // Arrange
+        var convocatoriaId = UuidV7.Nuevo();
+        var programaBecaId = UuidV7.Nuevo();
+        var periodoAcademicoId = UuidV7.Nuevo();
+        var usuarioId = UuidV7.Nuevo();
+        var actorId = UuidV7.Nuevo();
+        var docId = UuidV7.Nuevo();
+
+        var postulante = Postulante.Crear(
+            personaId: null,
+            usuarioId,
+            "V-23444555",
+            "Carlos",
+            "Pérez",
+            new DatosContacto("carlos.perez@ascenso.local", "+584145550222"),
+            UuidV7.Nuevo(),
+            UuidV7.Nuevo(),
+            periodoAcademicoId,
+            CondicionAcademicaIngreso.Matriculado,
+            aceptaTratamientoDatos: true,
+            _fechaPromocion.AddDays(-5),
+            fechaNacimiento: new DateOnly(2003, 9, 20));
+
+        var borrador = BorradorPostulacion.Crear(postulante.Id, convocatoriaId, programaBecaId, periodoAcademicoId, usuarioId, _fechaPromocion.AddDays(-2));
+        borrador.RegistrarOReemplazarDocumento(docId, "notas.pdf", "application/pdf", 1024, $"borradores/{borrador.Id}/notas.pdf", new string('d', 64), usuarioId, _fechaPromocion.AddDays(-2));
+        var postulacion = Postulacion.CrearDesdeBorrador(
+            borrador,
+            [new DocumentoRequeridoConvocatoria(docId, "NOTAS", "Notas", null, true, ["application/pdf"], 5)],
+            usuarioId,
+            _fechaPromocion.AddDays(-1));
+        postulacion.HabilitarVerificacionDocumental(EstadoElegibilidadAutomatica.Aprobada, actorId, _fechaPromocion.AddHours(-6));
+        postulacion.AprobarDocumento(docId, actorId, [docId], _fechaPromocion.AddHours(-5));
+        postulacion.Otorgar(actorId, UuidV7.Nuevo(), "otorgar-promovida-1", _fechaPromocion.AddHours(-1));
+
+        var resultado = ResultadoConsolidadoMother.ConfirmadoConDetalle(
+            convocatoriaId,
+            postulacion.Id,
+            posicionRanking: 3,
+            montoEstimadoBeca: 1200.00m,
+            clasificacion: ClasificacionRanking.ListaDeEspera);
+        var entrada = EntradaListaEsperaMother.Promovida(
+            convocatoriaId,
+            programaBecaId,
+            postulacion.Id,
+            posicionOrden: 1,
+            montoEstimadoBecaSnapshot: 1200.00m,
+            fechaPromocion: _fechaPromocion);
+
+        var resultadoRepo = Substitute.For<IResultadoConsolidadoRepository>();
+        resultadoRepo.ObtenerPorPostulacionAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(resultado);
+        var entradaRepo = Substitute.For<IEntradaListaEsperaRepository>();
+        entradaRepo.ObtenerPorPostulacionAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(entrada);
+        var postulacionRepo = Substitute.For<IPostulacionRepository>();
+        postulacionRepo.ObtenerPorIdAsync(postulacion.Id, Arg.Any<CancellationToken>()).Returns(postulacion);
+        var postulanteRepo = Substitute.For<IPostulanteRepository>();
+        postulanteRepo.ObtenerPorIdAsync(postulante.Id, Arg.Any<CancellationToken>()).Returns(postulante);
+
+        var sut = CrearSut(resultadoRepo, entradaRepo, postulacionRepo, postulanteRepo);
+
+        // Act
+        var dto = await sut.HandleAsync(new ConsultarAdjudicabilidadPostulacionQuery(postulacion.Id), CancellationToken.None);
+
+        // Assert
+        dto.Adjudicable.Should().BeFalse();
+        dto.MotivoNoAdjudicable.Should().Be(RankingMapeador.MotivoPostulacionYaOtorgada);
+        dto.PromovidaDeListaEspera.Should().BeTrue();
+        dto.ProgramaBecaId.Should().Be(programaBecaId);
+        dto.PeriodoAcademicoId.Should().Be(periodoAcademicoId);
     }
 }
