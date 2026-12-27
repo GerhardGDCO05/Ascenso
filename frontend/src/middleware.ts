@@ -1,16 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
+import {
+  esSesionExclusivamenteExterna,
+  resolverRedireccionRutaInternaParaExterno,
+} from "@/lib/auth/roles-portal";
 import { obtenerRolesFuncionales } from "@/lib/auth/token";
-
-const ROLES_EXTERNOS_PORTAL = new Set(["POSTULANTE", "BECARIO"]);
-const PERMISOS_SOLO_EXTERNOS = new Set([
-  "convocatorias:leer",
-  "programas:leer",
-  "postulaciones:crear",
-  "postulaciones:leer_propias",
-  "historial:leer_propio",
-  "consentimientos:gestionar_propio",
-]);
 
 const PERMISOS_REVISION_POSTULACIONES = [
   "postulaciones:leer_todas",
@@ -122,15 +116,17 @@ export async function middleware(request: NextRequest) {
     ? token.permissions.filter((p): p is string => typeof p === "string")
     : [];
 
-  const esSoloExterno =
-    rolesFuncionales.length > 0 &&
-    rolesFuncionales.every((rol) => ROLES_EXTERNOS_PORTAL.has(rol.trim().toUpperCase())) &&
-    permisos.every((permiso) => PERMISOS_SOLO_EXTERNOS.has(permiso));
+  const esSoloExterno = esSesionExclusivamenteExterna(rolesFuncionales, permisos);
 
   const esRutaInterna = RUTAS_SOLO_EQUIPO_INTERNO.some((ruta) => coincidePrefijo(pathname, ruta));
 
   if (esSoloExterno && esRutaInterna) {
-    return NextResponse.redirect(new URL("/convocatorias-abiertas", request.url));
+    const destinoExterno = resolverRedireccionRutaInternaParaExterno(
+      pathname,
+      search,
+      rolesFuncionales,
+    );
+    return NextResponse.redirect(new URL(destinoExterno, request.url));
   }
 
   // Administración: fallo cerrado (sin omisión cuando permissions está vacío).

@@ -119,6 +119,7 @@ export function ReportesView() {
     esEnlaceUniversidad,
     esCoordinador,
     puedeEntregarReporte,
+    puedeGenerarReportes,
     cargandoSesion,
   } = usePermisosBeca();
 
@@ -599,17 +600,18 @@ export function ReportesView() {
         )}
         onAplicarFiltros={manejarAplicarFiltros}
         aplicandoFiltros={cargandoLista}
-        onAccionPrimaria={() => abrirGenerar()}
-        accionesExtra={[
-          {
-            label: "Registrar reporte académico",
-            onClick: abrirRegistrarAcademico,
-            disabled: !puedeEntregarReporte,
-            title: puedeEntregarReporte
-              ? "Registrar la entrega académica de una beca"
-              : "Requiere rol de becario o enlace de universidad",
-          },
-        ]}
+        onAccionPrimaria={puedeGenerarReportes ? () => abrirGenerar() : undefined}
+        accionesExtra={
+          puedeEntregarReporte
+            ? [
+                {
+                  label: "Registrar reporte académico",
+                  onClick: abrirRegistrarAcademico,
+                  title: "Registrar la entrega académica de una beca",
+                },
+              ]
+            : []
+        }
         avisoSuperior={
           <>
             {mensajeExito && (

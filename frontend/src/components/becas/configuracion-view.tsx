@@ -1,14 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { configuracionesBecas } from "@/components/becas/beca-section-configs";
 import {
   BecaSectionShell,
   crearFiltrosDesdeConfig,
   type BecaKpiValor,
 } from "@/components/becas/beca-section-shell";
+import { usePermisosBeca } from "@/components/becas/beca-session";
 import {
   AvisoPendienteContrato,
+  AvisoRolBeca,
   CLASE_BOTON_SECUNDARIO,
   DatoResumenBeca,
 } from "@/components/becas/campos-beca";
@@ -38,6 +41,8 @@ function idFiltro(valor?: string): string | undefined {
 }
 
 export function ConfiguracionView() {
+  const router = useRouter();
+  const { cargandoSesion, esUsuarioExternoPortal, puedeAccederPanelBecas } = usePermisosBeca();
   const [pagina, setPagina] = useState(1);
   const [filtros, setFiltros] = useState<Record<string, string>>({});
   const [filtrosAplicados, setFiltrosAplicados] = useState<Record<string, string>>({});
@@ -46,7 +51,17 @@ export function ConfiguracionView() {
   const [errorLista, setErrorLista] = useState<unknown>(null);
   const [detalle, setDetalle] = useState<ConfiguracionBecaItemDto | null>(null);
 
+  useEffect(() => {
+    if (!cargandoSesion && esUsuarioExternoPortal) {
+      router.replace("/mis-becas");
+    }
+  }, [cargandoSesion, esUsuarioExternoPortal, router]);
+
   const cargarLista = useCallback(async () => {
+    if (cargandoSesion || esUsuarioExternoPortal || !puedeAccederPanelBecas) {
+      setCargandoLista(false);
+      return;
+    }
     setCargandoLista(true);
     setErrorLista(null);
     try {
@@ -64,7 +79,7 @@ export function ConfiguracionView() {
     } finally {
       setCargandoLista(false);
     }
-  }, [pagina, filtrosAplicados]);
+  }, [cargandoSesion, esUsuarioExternoPortal, puedeAccederPanelBecas, pagina, filtrosAplicados]);
 
   useEffect(() => {
     void cargarLista();
@@ -124,6 +139,14 @@ export function ConfiguracionView() {
       <ProblemAlert error={errorLista} onDismiss={() => setErrorLista(null)} />
     )
   ) : undefined;
+
+  if (!cargandoSesion && !puedeAccederPanelBecas) {
+    return (
+      <div className="mx-auto max-w-2xl py-8">
+        <AvisoRolBeca mensaje="No cuentas con permisos para consultar la configuración de becas." />
+      </div>
+    );
+  }
 
   return (
     <>

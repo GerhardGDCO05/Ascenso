@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSession } from "next-auth/react";
 import {
   CheckCircle2,
   Copy,
@@ -18,6 +19,8 @@ import { KpiCard } from "@/components/ui/kpi-card";
 import { Pagination } from "@/components/ui/pagination";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import { Skeleton } from "@/components/ui/skeleton";
+import { puedeCerrarPeriodoPresupuesto } from "@/lib/auth/roles-portal";
+import { obtenerRolesFuncionales } from "@/lib/auth/token";
 import { descargarCsv } from "@/lib/api/ms-prg/csv";
 import {
   esGuidValido,
@@ -79,6 +82,11 @@ function badgeTipoMovimiento(tipo: string): BadgeVariant {
 }
 
 export function PresupuestoView() {
+  const { data: session } = useSession();
+  const puedeEjecutarCierre = useMemo(
+    () => puedeCerrarPeriodoPresupuesto(obtenerRolesFuncionales(session?.user?.roles ?? [])),
+    [session?.user?.roles],
+  );
   const [programas, setProgramas] = useState<ProgramaBecaResumenDto[]>([]);
   const [programaId, setProgramaId] = useState("");
   const [cargandoProgramas, setCargandoProgramas] = useState(true);
@@ -295,15 +303,17 @@ export function PresupuestoView() {
             <Download className="h-4 w-4 text-[#475569]" />
             <span>Exportar bitácora</span>
           </button>
-          <button
-            type="button"
-            disabled={!balance || balance.estado === "CERRADO" || balance.estado === "ARCHIVADO"}
-            onClick={() => setModalCierreAbierto(true)}
-            className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#F97316] px-4 text-sm font-semibold text-white shadow-xs hover:bg-[#EA580C] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Lock className="h-4 w-4" />
-            <span>Ejecutar cierre de período</span>
-          </button>
+          {puedeEjecutarCierre && (
+            <button
+              type="button"
+              disabled={!balance || balance.estado === "CERRADO" || balance.estado === "ARCHIVADO"}
+              onClick={() => setModalCierreAbierto(true)}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#F97316] px-4 text-sm font-semibold text-white shadow-xs hover:bg-[#EA580C] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Lock className="h-4 w-4" />
+              <span>Ejecutar cierre de período</span>
+            </button>
+          )}
         </div>
       </div>
 

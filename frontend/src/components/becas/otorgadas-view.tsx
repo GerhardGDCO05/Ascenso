@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { ExternalLink, Loader2, Search } from "lucide-react";
 import { configuracionesBecas } from "@/components/becas/beca-section-configs";
 import {
@@ -87,7 +88,14 @@ function etiquetaAccion(accion: AccionBeca | null): string {
 }
 
 export function OtorgadasView() {
-  const { esAdminBeca, esBecario, cargandoSesion } = usePermisosBeca();
+  const router = useRouter();
+  const {
+    esAdminBeca,
+    esBecario,
+    esUsuarioExternoPortal,
+    puedeAccederPanelBecas,
+    cargandoSesion,
+  } = usePermisosBeca();
 
   const [pagina, setPagina] = useState(1);
   const [filtros, setFiltros] = useState<Record<string, string>>({});
@@ -126,7 +134,18 @@ export function OtorgadasView() {
   const [aprobarCompromiso, setAprobarCompromiso] = useState(true);
   const [observacionesCompromiso, setObservacionesCompromiso] = useState("");
 
+  useEffect(() => {
+    if (!cargandoSesion && esUsuarioExternoPortal) {
+      const search = typeof window !== "undefined" ? window.location.search : "";
+      router.replace(`/mis-becas${search}`);
+    }
+  }, [cargandoSesion, esUsuarioExternoPortal, router]);
+
   const cargarLista = useCallback(async () => {
+    if (cargandoSesion || esUsuarioExternoPortal || !puedeAccederPanelBecas) {
+      setCargandoLista(false);
+      return;
+    }
     setCargandoLista(true);
     setErrorLista(null);
     try {
@@ -144,7 +163,7 @@ export function OtorgadasView() {
     } finally {
       setCargandoLista(false);
     }
-  }, [pagina, filtrosAplicados]);
+  }, [cargandoSesion, esUsuarioExternoPortal, puedeAccederPanelBecas, pagina, filtrosAplicados]);
 
   useEffect(() => {
     void cargarLista();
