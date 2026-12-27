@@ -314,8 +314,8 @@ export function NotificacionesView({
             Bandeja de Notificaciones
           </h1>
           <p className="mt-1 text-sm text-[#475569]">
-            Consulta avisos de asignaciones del comité, recordatorios preventivos y novedades de
-            seguimiento académico.
+            Consulta los avisos de tu proceso: hitos de postulaciones y becas, recordatorios antes de
+            cada vencimiento, asignaciones del comité y novedades de seguimiento académico.
           </p>
         </div>
 
@@ -536,7 +536,7 @@ export function NotificacionesView({
                   description={
                     soloNoLeidas
                       ? "Has revisado todos los avisos pendientes. Puedes cambiar a la vista Todas para consultar tu historial."
-                      : "Cuando recibas asignaciones del comité, recordatorios preventivos o alertas de seguimiento académico aparecerán aquí."
+                      : "Cuando ocurra un hito en tus postulaciones o becas, se acerque un vencimiento o recibas una asignación, el aviso aparecerá aquí."
                   }
                   action={
                     soloNoLeidas ? (
