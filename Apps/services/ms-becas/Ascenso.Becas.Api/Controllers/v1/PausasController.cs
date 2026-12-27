@@ -2,13 +2,17 @@ using System.Security.Cryptography;
 using Ascenso.Becas.Api.Seguridad;
 using Ascenso.Becas.Application.Despacho;
 using Ascenso.Becas.Application.Excepciones;
+using Ascenso.Becas.Application.Otorgamiento.Dtos;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Application.Pausas.Comandos;
+using Ascenso.Becas.Application.Pausas.Consultas.ListarPausas;
+using Ascenso.Becas.Application.Pausas.Dtos;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Pausas.Datos;
 using Ascenso.Becas.Domain.Ports;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace Ascenso.Becas.Api.Controllers.v1;
 
@@ -26,20 +30,76 @@ public sealed class PausasController : ControllerBase
 {
     private const int TamanioMaximoPdf = 5 * 1024 * 1024;
     private readonly ICommandDispatcher _comandos;
+    private readonly IQueryDispatcher _consultas;
     private readonly IConsultasBeca _becas;
     private readonly IPausaAplazamientoRepository _pausas;
     private readonly IAlmacenamientoArchivos _archivos;
     private readonly IAuthorizationService _autorizacion;
+    private readonly AutorizacionOptions _opcionesAutorizacion;
 
-    public PausasController(ICommandDispatcher comandos, IConsultasBeca becas,
-        IPausaAplazamientoRepository pausas, IAlmacenamientoArchivos archivos,
-        IAuthorizationService autorizacion)
+    public PausasController(ICommandDispatcher comandos, IQueryDispatcher consultas,
+        IConsultasBeca becas, IPausaAplazamientoRepository pausas,
+        IAlmacenamientoArchivos archivos, IAuthorizationService autorizacion,
+        IOptions<AutorizacionOptions> opcionesAutorizacion)
     {
         _comandos = comandos ?? throw new ArgumentNullException(nameof(comandos));
+        _consultas = consultas ?? throw new ArgumentNullException(nameof(consultas));
         _becas = becas ?? throw new ArgumentNullException(nameof(becas));
         _pausas = pausas ?? throw new ArgumentNullException(nameof(pausas));
         _archivos = archivos ?? throw new ArgumentNullException(nameof(archivos));
         _autorizacion = autorizacion ?? throw new ArgumentNullException(nameof(autorizacion));
+        _opcionesAutorizacion = (opcionesAutorizacion
+            ?? throw new ArgumentNullException(nameof(opcionesAutorizacion))).Value;
+    }
+
+    /// <summary>
+    /// Lista de forma paginada y filtrada las solicitudes de pausa y aplazamiento visibles según el rol y alcance.
+    /// </summary>
+    [HttpGet("pausas")]
+    [Authorize(Roles = PoliticasSeguridad.RolBecario + ","
+        + PoliticasSeguridad.RolCoordinadorPrograma + ","
+        + PoliticasSeguridad.RolDireccion)]
+    [ProducesResponseType(typeof(PaginadoDto<PausaResumenDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PaginadoDto<PausaResumenDto>>> Listar(
+        [FromQuery] string? busqueda = null,
+        [FromQuery] string? estado = null,
+        [FromQuery] string? tipoPausa = null,
+        [FromQuery] Guid? programaBecaId = null,
+        [FromQuery] Guid? becaId = null,
+        [FromQuery] int pagina = 1,
+        [FromQuery] int tamanoPagina = 10,
+        CancellationToken cancellationToken = default)
+    {
+        var alcance = ResolvedorAlcanceListado.ResolverBecarioOEquipo(
+            User,
+            _opcionesAutorizacion,
+            programaBecaId);
+
+        var resultado = await _consultas.ConsultarAsync<
+            ListarPausasQuery,
+            PaginadoDto<PausaResumenDto>>(
+            new ListarPausasQuery(
+                busqueda,
+                estado,
+                tipoPausa,
+                programaBecaId,
+                becaId,
+                alcance.PostulanteEstudianteId,
+                alcance.ProgramasPermitidos,
+                pagina,
+                tamanoPagina),
+            cancellationToken);
+
+        var itemsConUrl = new List<PausaResumenDto>(resultado.Items.Count);
+        foreach (var item in resultado.Items)
+        {
+            var urlResuelta = await _archivos.ResolverUrlLecturaAsync(
+                item.UrlSoportePdf,
+                cancellationToken);
+            itemsConUrl.Add(item with { UrlSoportePdf = urlResuelta });
+        }
+
+        return Ok(resultado with { Items = itemsConUrl });
     }
 
     [HttpPost("becas/{becaId:guid}/pausas")]

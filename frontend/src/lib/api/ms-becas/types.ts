@@ -467,15 +467,47 @@ export interface ConsultaDesembolsosQuery {
   tamanoPagina?: number;
   busqueda?: string;
   estado?: string;
+  programaBecaId?: string;
   periodoAcademicoId?: string;
   becaId?: string;
 }
 
-export interface DesembolsoListadoDto extends DesembolsoDto {
-  becaId?: string;
-  codigoBeca?: string | null;
-  nombrePrograma?: string | null;
-  periodoAcademicoId?: string | null;
+export interface DesembolsoListadoDto {
+  id: string;
+  calendarioId: string;
+  becaId: string;
+  codigoBeca: string;
+  postulanteEstudianteId: string;
+  numeroDocumentoEstudiante: string;
+  programaBecaId: string;
+  nombrePrograma: string | null;
+  periodoAcademicoId: string;
+  numeroCuota: number;
+  totalCuotasCalendario: number;
+  montoProgramado: number;
+  montoEjecutado: number | null;
+  fechaProgramada: string;
+  fechaEjecucionEfectiva: string | null;
+  destinatario: DestinatarioPago | string;
+  metodoPago: string | null;
+  referenciaBancaria: string | null;
+  nombreBanco: string | null;
+  estado: EstadoDesembolso | string;
+  esVigente: boolean;
+  desembolsoOrigenReintentoId: string | null;
+  observacionIncidenciaBancaria: string | null;
+  incidenciaAbiertaId: string | null;
+}
+
+export interface DatosPagoResumenDto {
+  datosPagoBecarioId: string;
+  becaId: string;
+  nombreBanco: string;
+  codigoBanco: string;
+  tipoCuenta: TipoCuentaBancaria | string;
+  documentoTitular: string;
+  estado: EstadoDatosPago | string;
+  fechaRegistro: string;
 }
 
 export type PaginaDesembolsosDto = PaginadoResponse<DesembolsoListadoDto>;
@@ -513,11 +545,35 @@ export interface EvaluarRenovacionRequest {
   motivoDecision: string;
 }
 
+export interface RenovacionResumenDto {
+  id: string;
+  becaId: string;
+  codigoBeca: string;
+  postulanteEstudianteId: string;
+  numeroDocumentoEstudiante: string;
+  programaBecaId: string;
+  nombrePrograma: string | null;
+  periodoOrigenId: string;
+  periodoSolicitadoId: string;
+  fechaSolicitud: string;
+  fechaLimiteVentanaRenovacion: string;
+  cumpleRendimientoAcademico: boolean;
+  tienePresupuestoDisponible: boolean;
+  estado: EstadoRenovacion;
+  montoSolicitado: number;
+  montoReservadoRenovacion: number;
+  reservaPresupuestoId: string | null;
+  motivoDecision: string | null;
+  fechaDecision: string | null;
+}
+
 export interface ConsultaRenovacionesQuery {
   pagina?: number;
   tamanoPagina?: number;
   busqueda?: string;
   estado?: string;
+  programaBecaId?: string;
+  periodoAcademicoId?: string;
   becaId?: string;
 }
 
@@ -565,15 +621,27 @@ export interface PausaResumenDto {
   pausaId: string;
   numeroSolicitud: string;
   becaId: string;
-  codigoBeca?: string | null;
+  codigoBeca: string;
+  postulanteEstudianteId: string;
+  numeroDocumentoEstudiante: string;
+  programaBecaId: string;
+  nombrePrograma: string | null;
   tipoPausa: TipoPausa | string;
   motivo: string;
+  justificacionDictamen: string | null;
   fechaInicio: string;
   fechaFinEstimada: string;
+  fechaFinReal: string | null;
+  fechaRevisionObligatoria: string | null;
   duracionPeriodosSolicitada: number;
   estado: EstadoPausa | string;
-  fechaRevisionObligatoria?: string | null;
-  fechaSolicitud?: string | null;
+  urlSoportePdf: string;
+  tamanioDocumentoSoporteBytes: number;
+  requisitosReactivacion: string | null;
+  suspensionDesembolsoId: string | null;
+  reporteAcademicoReactivacionId: string | null;
+  fechaSolicitud: string;
+  fechaAprobacion: string | null;
 }
 
 export interface ConsultaPausasQuery {
@@ -581,6 +649,8 @@ export interface ConsultaPausasQuery {
   tamanoPagina?: number;
   busqueda?: string;
   estado?: string;
+  tipoPausa?: string;
+  programaBecaId?: string;
   becaId?: string;
 }
 
@@ -663,14 +733,25 @@ export interface ConfirmarEvaluacionRequest {
   siguientePasoBecario: string;
 }
 
+export interface ReporteAcademicoResumenDto extends ReporteAcademicoDto {
+  codigoBeca: string;
+  postulanteEstudianteId: string;
+  numeroDocumentoEstudiante: string;
+  programaBecaId: string;
+  nombrePrograma: string | null;
+}
+
 export interface ConsultaReportesAcademicosQuery {
   pagina?: number;
   tamanoPagina?: number;
+  busqueda?: string;
+  programaBecaId?: string;
   periodoAcademicoId?: string;
+  becaId?: string;
   estado?: string;
 }
 
-export type PaginaReportesAcademicosDto = PaginadoResponse<ReporteAcademicoDto>;
+export type PaginaReportesAcademicosDto = PaginadoResponse<ReporteAcademicoResumenDto>;
 
 // --------------------------- Historial unificado (planificado) ---------------------------
 

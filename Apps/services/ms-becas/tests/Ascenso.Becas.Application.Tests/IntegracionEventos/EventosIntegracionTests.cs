@@ -15,6 +15,7 @@ public sealed class EventosIntegracionTests
     private static readonly Guid _periodoAcademicoId = Guid.CreateVersion7();
     private static readonly Guid _compromisoId = Guid.CreateVersion7();
     private static readonly Guid _correlacionId = Guid.CreateVersion7();
+    private static readonly Guid _postulanteId = Guid.CreateVersion7();
     private static readonly DateTimeOffset _ocurridoEn =
         new(2026, 11, 14, 15, 30, 0, TimeSpan.Zero);
     private static readonly JsonSerializerOptions _opcionesJson =
@@ -105,6 +106,37 @@ public sealed class EventosIntegracionTests
         mapeado.Payload.EstadoOferta.Should().Be("PENDIENTE_RESPUESTA");
     }
 
+    [Fact]
+    public void Debe_PreservarPostulanteEstudianteId_Cuando_SeMapeaBecaActivada()
+    {
+        var evento = CrearActivada();
+
+        var mapeado = MapeadorEventosIntegracion.Mapear(evento, 4)
+            .Should().BeOfType<EventoIntegracion<BecaActivada>>().Subject;
+
+        mapeado.Payload.BecaId.Should().Be(_becaId);
+        mapeado.Payload.EstadoBeca.Should().Be("ACTIVA");
+        mapeado.Payload.PostulanteEstudianteId.Should().Be(_postulanteId);
+    }
+
+    [Fact]
+    public void Debe_MantenerRetrocompatibilidad_Cuando_BecaActivadaOmitePostulanteEstudianteId()
+    {
+        var evento = new BecaActivadaEvento(
+            _becaId,
+            _ofertaId,
+            _postulacionId,
+            _programaBecaId,
+            _periodoAcademicoId,
+            _correlacionId,
+            _ocurridoEn);
+
+        var mapeado = MapeadorEventosIntegracion.Mapear(evento)
+            .Should().BeOfType<EventoIntegracion<BecaActivada>>().Subject;
+
+        mapeado.Payload.PostulanteEstudianteId.Should().BeNull();
+    }
+
     private static string Serializar(object valor)
         => JsonSerializer.Serialize(valor, _opcionesJson);
 
@@ -144,7 +176,8 @@ public sealed class EventosIntegracionTests
             _programaBecaId,
             _periodoAcademicoId,
             _correlacionId,
-            _ocurridoEn);
+            _ocurridoEn,
+            _postulanteId);
 
     private static OfertaBecaRechazadaEvento CrearRechazada()
         => new(

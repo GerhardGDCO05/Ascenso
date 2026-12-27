@@ -35,6 +35,7 @@ import {
   CLASE_BOTON_PRIMARIO,
   CLASE_BOTON_SECUNDARIO,
 } from "@/components/becas/campos-beca";
+import { MisBecasTramitesPanel } from "@/components/becas/mis-becas-tramites-panel";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
@@ -1145,6 +1146,9 @@ export function MisBecasView() {
                     )}
                   </section>
                 </div>
+
+                {/* Trámites propios del becario (sin UUIDs) */}
+                <MisBecasTramitesPanel beca={detalle} esBecario={esBecario} />
               </div>
             )
           )}

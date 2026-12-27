@@ -28,4 +28,10 @@ internal sealed class SincronizadorUsuariosKeycloakSinOperacion : ISincronizador
         string email,
         CancellationToken ct = default)
         => Task.CompletedTask;
+
+    public Task<ResultadoAsignacionRolExterno> AsignarRolRealmPorPostulanteIdAsync(
+        Guid postulanteId,
+        string codigoRol,
+        CancellationToken ct = default)
+        => Task.FromResult(ResultadoAsignacionRolExterno.YaTeniaRol);
 }

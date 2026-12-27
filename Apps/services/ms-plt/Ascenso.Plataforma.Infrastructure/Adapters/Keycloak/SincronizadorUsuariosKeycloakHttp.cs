@@ -17,6 +17,7 @@ internal sealed partial class SincronizadorUsuariosKeycloakHttp : ISincronizador
     public const string AccionUpdatePassword = "UPDATE_PASSWORD";
     public const string AccionConfigureTotp = "CONFIGURE_TOTP";
     public const string AtributoProgramaIds = "programa_ids";
+    public const string AtributoPostulanteId = "postulante_id";
 
     private readonly HttpClient _httpClient;
     private readonly OpcionesKeycloakAdmin _opciones;
@@ -212,6 +213,98 @@ internal sealed partial class SincronizadorUsuariosKeycloakHttp : ISincronizador
             LogErrorUsuario(_logger, email, ex);
             throw new DependenciaNoDisponibleException(
                 "No fue posible activar el usuario en el servicio de identidad.");
+        }
+    }
+
+    public async Task<ResultadoAsignacionRolExterno> AsignarRolRealmPorPostulanteIdAsync(
+        Guid postulanteId,
+        string codigoRol,
+        CancellationToken ct = default)
+    {
+        if (postulanteId == Guid.Empty)
+        {
+            throw new ArgumentException("El identificador de postulante es obligatorio.", nameof(postulanteId));
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(codigoRol);
+
+        var postulanteTexto = postulanteId.ToString("D");
+
+        try
+        {
+            var token = await KeycloakAdminHttpHelper.ObtenerTokenAdminAsync(_httpClient, _opciones, ct);
+            var query = Uri.EscapeDataString($"{AtributoPostulanteId}:{postulanteTexto}");
+            var rutaBuscar = $"admin/realms/{Uri.EscapeDataString(_opciones.Realm)}/users?q={query}&exact=true";
+
+            using var peticionBuscar = KeycloakAdminHttpHelper.CrearPeticion(HttpMethod.Get, rutaBuscar, token);
+            using var respuestaBuscar = await _httpClient.SendAsync(peticionBuscar, ct);
+            KeycloakAdminHttpHelper.AsegurarRespuestaExitosa(respuestaBuscar, "buscar usuario por postulante_id en Keycloak");
+
+            var candidatos = await respuestaBuscar.Content
+                .ReadFromJsonAsync<List<UsuarioKeycloakRepresentacion>>(cancellationToken: ct) ?? [];
+
+            var usuario = candidatos.FirstOrDefault(u =>
+                !string.IsNullOrWhiteSpace(u.Id)
+                && u.Attributes is not null
+                && u.Attributes.TryGetValue(AtributoPostulanteId, out var valores)
+                && valores.Any(v => string.Equals(v?.Trim(), postulanteTexto, StringComparison.OrdinalIgnoreCase)));
+
+            if (usuario?.Id is null)
+            {
+                return ResultadoAsignacionRolExterno.UsuarioNoEncontrado;
+            }
+
+            var rutaMappings = $"admin/realms/{Uri.EscapeDataString(_opciones.Realm)}/users/{Uri.EscapeDataString(usuario.Id)}/role-mappings/realm";
+            using var consultaActuales = KeycloakAdminHttpHelper.CrearPeticion(HttpMethod.Get, rutaMappings, token);
+            using var respuestaActuales = await _httpClient.SendAsync(consultaActuales, ct);
+            KeycloakAdminHttpHelper.AsegurarRespuestaExitosa(respuestaActuales, "listar roles del usuario en Keycloak");
+
+            var rolesActuales = await respuestaActuales.Content
+                .ReadFromJsonAsync<List<RolRealmKeycloakRepresentacion>>(cancellationToken: ct) ?? [];
+
+            if (rolesActuales.Any(r => string.Equals(r.Name, codigoRol, StringComparison.Ordinal)))
+            {
+                return ResultadoAsignacionRolExterno.YaTeniaRol;
+            }
+
+            var rutaRol = $"admin/realms/{Uri.EscapeDataString(_opciones.Realm)}/roles/{Uri.EscapeDataString(codigoRol)}";
+            using var consultaRol = KeycloakAdminHttpHelper.CrearPeticion(HttpMethod.Get, rutaRol, token);
+            using var respuestaRol = await _httpClient.SendAsync(consultaRol, ct);
+            KeycloakAdminHttpHelper.AsegurarRespuestaExitosa(respuestaRol, $"consultar rol '{codigoRol}' en Keycloak");
+
+            var rolKc = await respuestaRol.Content.ReadFromJsonAsync<RolRealmKeycloakRepresentacion>(cancellationToken: ct);
+            if (rolKc is null || string.IsNullOrWhiteSpace(rolKc.Id))
+            {
+                throw new DependenciaNoDisponibleException(
+                    $"No se encontró el rol '{codigoRol}' en Keycloak para asignarlo al usuario.");
+            }
+
+            // Operación estrictamente aditiva: preserva POSTULANTE, roles técnicos y sesiones activas.
+            using var peticionAgregar = KeycloakAdminHttpHelper.CrearPeticionJson(
+                HttpMethod.Post,
+                rutaMappings,
+                token,
+                new[] { rolKc });
+            using var respuestaAgregar = await _httpClient.SendAsync(peticionAgregar, ct);
+            KeycloakAdminHttpHelper.AsegurarRespuestaExitosa(respuestaAgregar, $"asignar rol '{codigoRol}' al usuario en Keycloak");
+
+            return ResultadoAsignacionRolExterno.Asignado;
+        }
+        catch (DependenciaNoDisponibleException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            LogTimeoutUsuario(_logger, postulanteTexto, ex);
+            throw new DependenciaNoDisponibleException(
+                "El servicio de identidad no respondió dentro del tiempo límite al asignar el rol BECARIO.");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException)
+        {
+            LogErrorUsuario(_logger, postulanteTexto, ex);
+            throw new DependenciaNoDisponibleException(
+                "No fue posible asignar el rol BECARIO en el servicio de identidad.");
         }
     }
 

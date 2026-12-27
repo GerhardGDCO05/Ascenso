@@ -125,7 +125,8 @@ public static class MapeadorEventosIntegracion
                     activada.PostulacionId,
                     activada.ProgramaBecaId,
                     activada.PeriodoAcademicoId,
-                    EstadoBeca.Activa.ACodigo()),
+                    EstadoBeca.Activa.ACodigo(),
+                    activada.PostulanteEstudianteId),
                 aggregateVersion),
 
             OfertaBecaRechazadaEvento rechazada => Envolver(

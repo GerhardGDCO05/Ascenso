@@ -1,4 +1,8 @@
+using Ascenso.Becas.Application.Desembolsos.Dtos;
 using Ascenso.Becas.Application.Otorgamiento.Dtos;
+using Ascenso.Becas.Application.Pausas.Dtos;
+using Ascenso.Becas.Application.Renovacion.Dtos;
+using Ascenso.Becas.Application.SeguimientoAcademico.Dtos;
 
 namespace Ascenso.Becas.Application.Otorgamiento.Puertos;
 
@@ -61,5 +65,40 @@ public interface IConsultasBeca
     /// </summary>
     Task<PaginadoDto<BecaResumenDto>> ListarBecasAsync(
         FiltroListadoBecas filtro,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lista de forma paginada y filtrada las cuotas de desembolso visibles según el alcance indicado.
+    /// </summary>
+    Task<PaginadoDto<DesembolsoListadoDto>> ListarDesembolsosAsync(
+        FiltroListadoDesembolsos filtro,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lista los metadatos seguros de las cuentas de pago de una beca sin exponer datos cifrados ni completos.
+    /// </summary>
+    Task<IReadOnlyList<DatosPagoResumenDto>> ListarDatosPagoAsync(
+        Guid becaId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lista de forma paginada y filtrada las solicitudes de renovación visibles según el alcance indicado.
+    /// </summary>
+    Task<PaginadoDto<RenovacionResumenDto>> ListarRenovacionesAsync(
+        FiltroListadoRenovaciones filtro,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lista de forma paginada y filtrada las solicitudes de pausa visibles según el alcance indicado.
+    /// </summary>
+    Task<PaginadoDto<PausaResumenDto>> ListarPausasAsync(
+        FiltroListadoPausas filtro,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lista de forma paginada y filtrada los reportes académicos visibles según el alcance indicado.
+    /// </summary>
+    Task<PaginadoDto<ReporteAcademicoResumenDto>> ListarReportesAcademicosAsync(
+        FiltroListadoReportesAcademicos filtro,
         CancellationToken cancellationToken = default);
 }

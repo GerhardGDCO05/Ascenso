@@ -54,3 +54,34 @@ export interface ConsultarIndicadoresDireccionParams {
   programaBecaId?: string | null;
   moneda?: string | null;
 }
+
+// --------------------------- Panel Institucional (HU-34A) ---------------------------
+
+export interface BalancePresupuestarioInstitucionalDto {
+  moneda: string;
+  presupuestoAsignado: number;
+  montoDesembolsado: number;
+  saldoPorEjecutar: number;
+  porcentajeEjecutado: number;
+}
+
+export interface MetricaProgramaInstitucionalDto {
+  programaBecaId: string;
+  postulantes: number;
+  becariosActivos: number;
+}
+
+export interface PanelInstitucionalDto {
+  totalPostulantes: number;
+  becariosActivos: number;
+  balances: BalancePresupuestarioInstitucionalDto[];
+  porPrograma: MetricaProgramaInstitucionalDto[];
+  fechaCorte: string;
+}
+
+export interface ConsultarPanelInstitucionalParams {
+  periodoId?: string | null;
+  universidadId?: string | null;
+  carreraId?: string | null;
+  programaId?: string | null;
+}

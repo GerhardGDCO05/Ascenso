@@ -22,6 +22,7 @@ import type {
   PaginaReportesAcademicosDto,
   RegistrarReporteAcademicoRequest,
   ReporteAcademicoDto,
+  ReporteAcademicoResumenDto,
 } from "@/lib/api/ms-becas/types";
 
 const BASE = "api/v1/becas";
@@ -167,8 +168,7 @@ export async function obtenerEvaluacionPermanencia(
 }
 
 /**
- * Endpoint planificado: listado transversal de reportes académicos.
- * El backend actual solo permite registrar y consultar por beca/reporte.
+ * Lista de forma paginada y filtrada los reportes académicos visibles según el rol y alcance.
  */
 export async function consultarReportesAcademicos(
   params: ConsultaReportesAcademicosQuery = {},
@@ -179,8 +179,11 @@ export async function consultarReportesAcademicos(
     {
       query: {
         pagina: params.pagina ?? 1,
-        tamanoPagina: params.tamanoPagina ?? 20,
+        tamanoPagina: params.tamanoPagina ?? 10,
+        busqueda: params.busqueda,
+        programaBecaId: params.programaBecaId,
         periodoAcademicoId: params.periodoAcademicoId,
+        becaId: params.becaId,
         estado: params.estado,
       },
     },
@@ -188,6 +191,12 @@ export async function consultarReportesAcademicos(
 
   return {
     ...dto,
-    items: (dto.items ?? []).map(normalizarReporte),
+    items: (dto.items ?? []).map((item: ReporteAcademicoResumenDto) => ({
+      ...item,
+      estadoMatricula: normalizarEstadoMatricula(item.estadoMatricula),
+      fuenteEntrega: normalizarFuenteReporte(item.fuenteEntrega),
+      estado: normalizarEstadoReporte(item.estado),
+      evaluacion: item.evaluacion ? normalizarEvaluacion(item.evaluacion) : null,
+    })),
   };
 }
