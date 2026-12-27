@@ -85,3 +85,52 @@ export interface ConsultarPanelInstitucionalParams {
   carreraId?: string | null;
   programaId?: string | null;
 }
+
+/** Página genérica que devuelve `ms-aud` (`PaginaResultado<T>`). */
+export interface PaginaAuditoriaDto<T> {
+  elementos: T[];
+  pagina: number;
+  tamanoPagina: number;
+  totalElementos: number;
+  totalPaginas: number;
+}
+
+/** Fila de la bitácora inmutable de decisiones (`HU-35B`). */
+export interface RegistroAuditoriaDto {
+  secuencia: number;
+  fechaHoraExacta: string;
+  microservicioOrigen: string;
+  usuarioAutorId: string;
+  rolAutor: string;
+  nombreAutor: string;
+  tipoAccion: string;
+  entidadAfectada: string;
+  idEntidadAfectada: string;
+  estadoAnterior: string | null;
+  estadoNuevo: string;
+  motivoJustificado: string;
+  postulanteEstudianteId: string | null;
+  becaId: string | null;
+  programaBecaId: string | null;
+  operacionCriticaConOtp: boolean;
+  hashRegistro: string;
+}
+
+/** Resultado de recalcular la cadena SHA-256 de la bitácora (`HU-35B`). */
+export interface ResultadoIntegridadCadenaDto {
+  esIntegra: boolean;
+  registrosVerificados: number;
+  secuenciaComprometida: number | null;
+  fechaVerificacion: string;
+}
+
+export interface ConsultarRegistrosAuditoriaParams {
+  desde?: string | null;
+  hasta?: string | null;
+  postulanteId?: string | null;
+  becaId?: string | null;
+  programaId?: string | null;
+  usuarioAutorId?: string | null;
+  pagina?: number;
+  tamanoPagina?: number;
+}
