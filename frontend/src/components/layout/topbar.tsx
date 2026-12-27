@@ -371,8 +371,8 @@ export function Topbar() {
     () => resolverRutaInicioExterna(rolesFuncionales),
     [rolesFuncionales],
   );
-  const mostrarCampanaNotificaciones =
-    sessionStatus === "authenticated" && !mostrarPortalPostulante && !soloExterno;
+  // RF-29 / RF-30: la campana también avisa al postulante y al becario de sus hitos y plazos.
+  const mostrarCampanaNotificaciones = sessionStatus === "authenticated";
   const enNotificaciones =
     pathname === "/notificaciones" || pathname.startsWith("/notificaciones/");
 

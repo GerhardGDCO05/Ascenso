@@ -11,7 +11,7 @@ namespace Ascenso.Plataforma.Api.Controllers.v1;
 [ApiController]
 [Route("api/v1/notificaciones")]
 [Authorize]
-[TypeFilter(typeof(FiltroSegundoFactorRequerido))]
+[TypeFilter(typeof(FiltroSegundoFactorSegunRol))]
 public sealed class NotificacionesController : ControllerBase
 {
     private readonly ListarMisNotificacionesQueryHandler _listarHandler;
