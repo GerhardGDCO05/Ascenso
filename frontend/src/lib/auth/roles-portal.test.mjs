@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   esSesionExclusivamenteExterna,
+  evaluarAccesoRutaInternaPorRol,
   puedeCerrarPeriodoPresupuesto,
   puedeGenerarReporteBecas,
   puedeGestionarDonantes,
@@ -120,4 +121,65 @@ test("predicados RBAC de MS-BEC y MS-PRG bloquean escritura y navegación a role
   assert.equal(puedeGenerarReporteBecas(["ADMIN_FINANCIERO"]), true);
   assert.equal(puedeGenerarReporteBecas(["BECARIO"]), false);
   assert.equal(puedeGenerarReporteBecas(["ENLACE_UNIVERSIDAD"]), false);
+});
+
+test("evaluarAccesoRutaInternaPorRol bloquea URLs no autorizadas por rol interno", () => {
+  // MIEMBRO_COMITE no puede entrar a donantes, universidades, presupuesto, becas, consultas ni portal externo
+  const permisosComite = ["convocatorias:leer", "programas:leer", "evaluaciones:calificar"];
+  assert.equal(
+    evaluarAccesoRutaInternaPorRol("/donantes", ["MIEMBRO_COMITE"], permisosComite, "/convocatorias"),
+    "/convocatorias",
+  );
+  assert.equal(
+    evaluarAccesoRutaInternaPorRol("/universidades", ["MIEMBRO_COMITE"], permisosComite, "/convocatorias"),
+    "/convocatorias",
+  );
+  assert.equal(
+    evaluarAccesoRutaInternaPorRol("/presupuesto", ["MIEMBRO_COMITE"], permisosComite, "/convocatorias"),
+    "/convocatorias",
+  );
+  assert.equal(
+    evaluarAccesoRutaInternaPorRol("/becas", ["MIEMBRO_COMITE"], permisosComite, "/convocatorias"),
+    "/convocatorias",
+  );
+  assert.equal(
+    evaluarAccesoRutaInternaPorRol("/consultas", ["MIEMBRO_COMITE"], permisosComite, "/convocatorias"),
+    "/convocatorias",
+  );
+  assert.equal(
+    evaluarAccesoRutaInternaPorRol("/mis-becas", ["MIEMBRO_COMITE"], permisosComite, "/convocatorias"),
+    "/convocatorias",
+  );
+  assert.equal(
+    evaluarAccesoRutaInternaPorRol("/programas", ["MIEMBRO_COMITE"], permisosComite, "/convocatorias"),
+    null,
+  );
+
+  // ENLACE_UNIVERSIDAD solo puede acceder a /becas/reportes dentro de /becas/*
+  assert.equal(
+    evaluarAccesoRutaInternaPorRol("/becas/desembolsos", ["ENLACE_UNIVERSIDAD"], ["mensajeria:atender_becas"], "/programas"),
+    "/becas/reportes",
+  );
+  assert.equal(
+    evaluarAccesoRutaInternaPorRol("/becas/reportes", ["ENLACE_UNIVERSIDAD"], ["mensajeria:atender_becas"], "/programas"),
+    null,
+  );
+  assert.equal(
+    evaluarAccesoRutaInternaPorRol("/donantes", ["ENLACE_UNIVERSIDAD"], ["mensajeria:atender_becas"], "/programas"),
+    "/programas",
+  );
+
+  // COORDINADOR_PROGRAMA y ADMIN_FINANCIERO acceden normalmente a sus módulos, pero no a /mis-becas
+  assert.equal(
+    evaluarAccesoRutaInternaPorRol("/donantes", ["ADMIN_FINANCIERO"], ["desembolsos:confirmar"], "/programas"),
+    null,
+  );
+  assert.equal(
+    evaluarAccesoRutaInternaPorRol("/becas/desembolsos", ["ADMIN_FINANCIERO"], ["desembolsos:confirmar"], "/programas"),
+    null,
+  );
+  assert.equal(
+    evaluarAccesoRutaInternaPorRol("/mis-becas", ["COORDINADOR_PROGRAMA"], ["programas:editar"], "/convocatorias"),
+    "/convocatorias",
+  );
 });

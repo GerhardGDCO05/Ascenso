@@ -167,3 +167,86 @@ export function puedeGenerarReporteBecas(
 ): boolean {
   return tieneAlgunRolNormalizado(rolesFuncionales, ROLES_GENERAR_REPORTES_BECAS);
 }
+
+const RUTAS_SOLO_PORTAL_EXTERNO = [
+  "/mi-perfil",
+  "/convocatorias-abiertas",
+  "/mis-postulaciones",
+  "/mis-ofertas",
+  "/mis-becas",
+] as const;
+
+const RUTAS_PRG_FINANCIERAS_INTERNAS = [
+  "/donantes",
+  "/universidades",
+  "/presupuesto",
+] as const;
+
+const ROLES_GESTION_BECAS_COMPLETA = [
+  "COORDINADOR_PROGRAMA",
+  "DIRECCION",
+  "ADMIN_FINANCIERO",
+  "AUDITOR_INTERNO",
+  "AUDITOR_EXTERNO",
+] as const;
+
+/**
+ * Evalúa si un usuario interno (no exclusivamente externo) intenta acceder por URL
+ * a una ruta que no corresponde a su rol/permisos. Devuelve la ruta de redirección
+ * o `null` si el acceso está permitido.
+ */
+export function evaluarAccesoRutaInternaPorRol(
+  pathname: string,
+  rolesFuncionales: readonly string[] | undefined,
+  permisos: readonly string[] | undefined,
+  fallbackInterno: string,
+): string | null {
+  const roles = normalizarRoles(rolesFuncionales);
+  const listaPermisos = permisos ?? [];
+  const tieneRolExterno = esPostulanteEnRoles(roles) || esBecarioEnRoles(roles);
+
+  // 1. Rutas exclusivas del Portal del Postulante bloqueadas para usuarios puramente internos
+  if (
+    !tieneRolExterno &&
+    RUTAS_SOLO_PORTAL_EXTERNO.some((ruta) => coincidePrefijoRuta(pathname, ruta))
+  ) {
+    return fallbackInterno;
+  }
+
+  // 2. Donantes, Universidades y Presupuesto: bloqueados para MIEMBRO_COMITE / ENLACE_UNIVERSIDAD
+  if (
+    roles.length > 0 &&
+    RUTAS_PRG_FINANCIERAS_INTERNAS.some((ruta) => coincidePrefijoRuta(pathname, ruta)) &&
+    !puedeVerModulosPrgInternos(roles)
+  ) {
+    return fallbackInterno;
+  }
+
+  // 3. Panel y secciones de /becas/*: bloqueados para MIEMBRO_COMITE; ENLACE_UNIVERSIDAD solo /becas/reportes
+  if (roles.length > 0 && coincidePrefijoRuta(pathname, "/becas")) {
+    if (!puedeVerPanelBecas(roles)) {
+      return fallbackInterno;
+    }
+
+    const soloEnlaceUniversidad =
+      tieneAlgunRolNormalizado(roles, ["ENLACE_UNIVERSIDAD"]) &&
+      !tieneAlgunRolNormalizado(roles, ROLES_GESTION_BECAS_COMPLETA);
+
+    if (soloEnlaceUniversidad && !coincidePrefijoRuta(pathname, "/becas/reportes")) {
+      return "/becas/reportes";
+    }
+  }
+
+  // 4. Consultas: requiere rol externo o permiso de mensajería
+  if (
+    !tieneRolExterno &&
+    coincidePrefijoRuta(pathname, "/consultas") &&
+    listaPermisos.length > 0 &&
+    !listaPermisos.includes("mensajeria:atender_postulaciones") &&
+    !listaPermisos.includes("mensajeria:atender_becas")
+  ) {
+    return fallbackInterno;
+  }
+
+  return null;
+}
