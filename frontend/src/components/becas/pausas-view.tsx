@@ -328,33 +328,26 @@ export function PausasView() {
         )}
         onAplicarFiltros={manejarAplicarFiltros}
         aplicandoFiltros={cargandoLista}
-        onAccionPrimaria={abrirSolicitar}
-        accionPrimariaDeshabilitada={!esBecario}
+        onAccionPrimaria={esBecario ? abrirSolicitar : undefined}
         accionPrimariaTitulo={
-          esBecario
-            ? "Solicitar una pausa o aplazamiento con soporte PDF"
-            : !cargandoSesion
-              ? "Requiere rol de becario propietario"
-              : undefined
+          esBecario ? "Solicitar una pausa o aplazamiento con soporte PDF" : undefined
         }
-        accionesExtra={[
-          {
-            label: "Evaluar pausa",
-            onClick: () => abrirEvaluar(),
-            disabled: !esCoordinador,
-            title: esCoordinador
-              ? "Aprobar o rechazar una solicitud de pausa"
-              : "Requiere rol de coordinación de programa",
-          },
-          {
-            label: "Reactivar pausa",
-            onClick: () => abrirReactivar(),
-            disabled: !esCoordinador,
-            title: esCoordinador
-              ? "Reactivar una pausa con reporte académico"
-              : "Requiere rol de coordinación de programa",
-          },
-        ]}
+        accionesExtra={
+          esCoordinador
+            ? [
+                {
+                  label: "Evaluar pausa",
+                  onClick: () => abrirEvaluar(),
+                  title: "Aprobar o rechazar una solicitud de pausa",
+                },
+                {
+                  label: "Reactivar pausa",
+                  onClick: () => abrirReactivar(),
+                  title: "Reactivar una pausa con reporte académico",
+                },
+              ]
+            : []
+        }
         avisoSuperior={
           <>
             {mensajeExito && (

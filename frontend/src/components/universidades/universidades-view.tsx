@@ -16,6 +16,7 @@ import {
   Search,
   Zap,
 } from "lucide-react";
+import { useSession } from "next-auth/react";
 import { AgregarCarreraModal } from "@/components/universidades/agregar-carrera-modal";
 import { NuevoConvenioModal } from "@/components/universidades/nuevo-convenio-modal";
 import { RegistrarUniversidadModal } from "@/components/universidades/registrar-universidad-modal";
@@ -25,6 +26,8 @@ import { KpiCard } from "@/components/ui/kpi-card";
 import { Pagination } from "@/components/ui/pagination";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import { Skeleton } from "@/components/ui/skeleton";
+import { puedeGestionarUniversidades } from "@/lib/auth/roles-portal";
+import { obtenerRolesFuncionales } from "@/lib/auth/token";
 import { descargarCsv } from "@/lib/api/ms-prg/csv";
 import {
   formatearFecha,
@@ -47,6 +50,11 @@ import {
 const TAMANO_PAGINA = 10;
 
 export function UniversidadesView() {
+  const { data: session } = useSession();
+  const puedeEditarUniversidades = useMemo(
+    () => puedeGestionarUniversidades(obtenerRolesFuncionales(session?.user?.roles ?? [])),
+    [session?.user?.roles],
+  );
   const [lista, setLista] = useState<UniversidadResumenDto[]>([]);
   const [pagina, setPagina] = useState(1);
   const [totalRegistros, setTotalRegistros] = useState(0);
@@ -281,14 +289,16 @@ export function UniversidadesView() {
             <Download className="h-4 w-4 text-[#475569]" />
             <span>Exportar CSV</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setModalUniversidad(true)}
-            className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#F97316] px-4 text-sm font-semibold text-white shadow-xs hover:bg-[#EA580C]"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Registrar universidad</span>
-          </button>
+          {puedeEditarUniversidades && (
+            <button
+              type="button"
+              onClick={() => setModalUniversidad(true)}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#F97316] px-4 text-sm font-semibold text-white shadow-xs hover:bg-[#EA580C]"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Registrar universidad</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -574,14 +584,16 @@ export function UniversidadesView() {
                     <FileText className="h-5 w-5 text-[#F97316]" />
                     Convenios Marco y Específicos
                   </h3>
-                  <button
-                    type="button"
-                    onClick={() => setModalConvenio(true)}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#F97316] px-3.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C]"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Nuevo convenio
-                  </button>
+                  {puedeEditarUniversidades && (
+                    <button
+                      type="button"
+                      onClick={() => setModalConvenio(true)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#F97316] px-3.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C]"
+                    >
+                      <Plus className="h-4 w-4" />
+                      Nuevo convenio
+                    </button>
+                  )}
                 </div>
 
                 {detalle.convenios.length === 0 ? (
@@ -628,7 +640,7 @@ export function UniversidadesView() {
                               <ExternalLink className="h-3.5 w-3.5" />
                               Ver documento PDF
                             </a>
-                            {vigente && (
+                            {vigente && puedeEditarUniversidades && (
                               <button
                                 type="button"
                                 disabled={venciendoConvenioId === c.id}
@@ -654,14 +666,16 @@ export function UniversidadesView() {
                     <GraduationCap className="h-5 w-5 text-[#F97316]" />
                     Carreras Elegibles y Aranceles Versionados
                   </h3>
-                  <button
-                    type="button"
-                    onClick={() => setModalCarrera(true)}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#F97316] px-3.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C]"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Agregar carrera
-                  </button>
+                  {puedeEditarUniversidades && (
+                    <button
+                      type="button"
+                      onClick={() => setModalCarrera(true)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#F97316] px-3.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C]"
+                    >
+                      <Plus className="h-4 w-4" />
+                      Agregar carrera
+                    </button>
+                  )}
                 </div>
 
                 {detalle.carreras.length === 0 ? (
@@ -776,72 +790,74 @@ export function UniversidadesView() {
                           </div>
                         )}
 
-                        <form
-                          onSubmit={manejarPublicarCosto}
-                          className="space-y-3 rounded-lg border border-[#E2E8F0] bg-white p-4"
-                        >
-                          <div className="flex items-start gap-2 rounded-lg border border-[#FDE68A] bg-[#FEF3C7] p-3 text-xs text-[#92400E]">
-                            <Lock className="mt-0.5 h-4 w-4 shrink-0" />
-                            <span>
-                              Al publicar una nueva versión, la versión <strong>VIGENTE</strong>{" "}
-                              anterior pasará automáticamente a <strong>HISTORICO</strong>. La fecha
-                              efectiva la asigna el servidor al publicar.
-                            </span>
-                          </div>
-
-                          <ProblemAlert
-                            error={errorPublicarCosto}
-                            onDismiss={() => setErrorPublicarCosto(null)}
-                          />
-
-                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
-                            <div>
-                              <label
-                                htmlFor="universidades-nuevo-periodo-costo"
-                                className="mb-1 block text-xs font-semibold text-[#0F172A]"
-                              >
-                                Período Académico *
-                              </label>
-                              <input
-                                id="universidades-nuevo-periodo-costo"
-                                name="universidades-nuevo-periodo-costo"
-                                type="text"
-                                required
-                                value={nuevoPeriodoCosto}
-                                onChange={(e) => setNuevoPeriodoCosto(e.target.value)}
-                                placeholder="2026-2"
-                                className="h-9 w-full rounded-lg border border-[#E2E8F0] px-3 text-xs focus:border-[#F97316] focus:outline-none"
-                              />
+                        {puedeEditarUniversidades && (
+                          <form
+                            onSubmit={manejarPublicarCosto}
+                            className="space-y-3 rounded-lg border border-[#E2E8F0] bg-white p-4"
+                          >
+                            <div className="flex items-start gap-2 rounded-lg border border-[#FDE68A] bg-[#FEF3C7] p-3 text-xs text-[#92400E]">
+                              <Lock className="mt-0.5 h-4 w-4 shrink-0" />
+                              <span>
+                                Al publicar una nueva versión, la versión <strong>VIGENTE</strong>{" "}
+                                anterior pasará automáticamente a <strong>HISTORICO</strong>. La fecha
+                                efectiva la asigna el servidor al publicar.
+                              </span>
                             </div>
-                            <div>
-                              <label
-                                htmlFor="universidades-nuevo-monto-costo"
-                                className="mb-1 block text-xs font-semibold text-[#0F172A]"
+
+                            <ProblemAlert
+                              error={errorPublicarCosto}
+                              onDismiss={() => setErrorPublicarCosto(null)}
+                            />
+
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
+                              <div>
+                                <label
+                                  htmlFor="universidades-nuevo-periodo-costo"
+                                  className="mb-1 block text-xs font-semibold text-[#0F172A]"
+                                >
+                                  Período Académico *
+                                </label>
+                                <input
+                                  id="universidades-nuevo-periodo-costo"
+                                  name="universidades-nuevo-periodo-costo"
+                                  type="text"
+                                  required
+                                  value={nuevoPeriodoCosto}
+                                  onChange={(e) => setNuevoPeriodoCosto(e.target.value)}
+                                  placeholder="2026-2"
+                                  className="h-9 w-full rounded-lg border border-[#E2E8F0] px-3 text-xs focus:border-[#F97316] focus:outline-none"
+                                />
+                              </div>
+                              <div>
+                                <label
+                                  htmlFor="universidades-nuevo-monto-costo"
+                                  className="mb-1 block text-xs font-semibold text-[#0F172A]"
+                                >
+                                  Monto Referencia (USD) *
+                                </label>
+                                <input
+                                  id="universidades-nuevo-monto-costo"
+                                  name="universidades-nuevo-monto-costo"
+                                  type="number"
+                                  min="0.01"
+                                  step="0.01"
+                                  required
+                                  value={nuevoMontoCosto}
+                                  onChange={(e) => setNuevoMontoCosto(e.target.value)}
+                                  placeholder="2520.00"
+                                  className="h-9 w-full rounded-lg border border-[#E2E8F0] px-3 font-mono text-xs tabular-nums focus:border-[#F97316] focus:outline-none"
+                                />
+                              </div>
+                              <button
+                                type="submit"
+                                disabled={publicandoCosto}
+                                className="h-9 rounded-lg bg-[#F97316] px-4 text-xs font-semibold text-white hover:bg-[#EA580C] disabled:opacity-60"
                               >
-                                Monto Referencia (USD) *
-                              </label>
-                              <input
-                                id="universidades-nuevo-monto-costo"
-                                name="universidades-nuevo-monto-costo"
-                                type="number"
-                                min="0.01"
-                                step="0.01"
-                                required
-                                value={nuevoMontoCosto}
-                                onChange={(e) => setNuevoMontoCosto(e.target.value)}
-                                placeholder="2520.00"
-                                className="h-9 w-full rounded-lg border border-[#E2E8F0] px-3 font-mono text-xs tabular-nums focus:border-[#F97316] focus:outline-none"
-                              />
+                                {publicandoCosto ? "Publicando..." : "Publicar nueva versión"}
+                              </button>
                             </div>
-                            <button
-                              type="submit"
-                              disabled={publicandoCosto}
-                              className="h-9 rounded-lg bg-[#F97316] px-4 text-xs font-semibold text-white hover:bg-[#EA580C] disabled:opacity-60"
-                            >
-                              {publicandoCosto ? "Publicando..." : "Publicar nueva versión"}
-                            </button>
-                          </div>
-                        </form>
+                          </form>
+                        )}
                       </div>
                     )}
                   </>

@@ -41,6 +41,13 @@ import {
 import { contarMisNotificacionesNoLeidas } from "@/lib/api/ms-plt/notificaciones.service";
 import { tieneAlgunPermiso, tienePermiso } from "@/lib/auth/permissions";
 import {
+  esBecarioEnRoles,
+  esSesionExclusivamenteExterna,
+  puedeVerModulosPrgInternos,
+  puedeVerPanelBecas,
+  resolverRutaInicioExterna,
+} from "@/lib/auth/roles-portal";
+import {
   formatearNombreRol,
   obtenerRolFuncionalPrincipal,
   obtenerRolesFuncionales,
@@ -54,16 +61,6 @@ interface NavItem {
   soloEquipoInterno?: boolean;
   permisosVisibilidad?: readonly string[];
 }
-
-const ROLES_EXTERNOS_PORTAL = new Set(["POSTULANTE", "BECARIO"]);
-const PERMISOS_SOLO_EXTERNOS = new Set([
-  "convocatorias:leer",
-  "programas:leer",
-  "postulaciones:crear",
-  "postulaciones:leer_propias",
-  "historial:leer_propio",
-  "consentimientos:gestionar_propio",
-]);
 
 const PERMISOS_EVALUACION_COMITE = [
   "rubricas:gestionar",
@@ -156,7 +153,7 @@ function resolverHrefEvaluacionComite(permissions: readonly string[]): string {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/becas", label: "Panel de Becas", icon: ClipboardList },
+  { href: "/becas", label: "Panel de Becas", icon: ClipboardList, soloEquipoInterno: true },
   { href: "/donantes", label: "Donantes y Aportes", icon: HeartHandshake, soloEquipoInterno: true },
   {
     href: "/universidades",
@@ -219,16 +216,16 @@ const NAV_ITEMS_POSTULANTE: NavItem[] = [
     matchPrefixes: ["/mis-postulaciones"],
   },
   {
-    href: "/becas/ofertas",
+    href: "/mis-ofertas",
     label: "Mis Ofertas",
     icon: ClipboardList,
-    matchPrefixes: ["/becas/ofertas"],
+    matchPrefixes: ["/mis-ofertas"],
   },
   {
-    href: "/becas/otorgadas",
+    href: "/mis-becas",
     label: "Mis Becas",
     icon: GraduationCap,
-    matchPrefixes: ["/becas/otorgadas"],
+    matchPrefixes: ["/mis-becas"],
   },
   {
     href: "/consultas",
@@ -242,41 +239,10 @@ const NAV_ITEMS_POSTULANTE: NavItem[] = [
 const RUTAS_PORTAL_POSTULANTE = [
   "/convocatorias-abiertas",
   "/mis-postulaciones",
-  "/becas/ofertas",
-  "/becas/otorgadas",
+  "/mis-ofertas",
+  "/mis-becas",
   "/mi-perfil",
 ];
-
-function esSesionExclusivamenteExterna(
-  rolesFuncionales: readonly string[],
-  permissions: readonly string[],
-): boolean {
-  if (rolesFuncionales.length === 0) {
-    return false;
-  }
-
-  const todosExternos = rolesFuncionales.every((rol) =>
-    ROLES_EXTERNOS_PORTAL.has(rol.trim().toUpperCase()),
-  );
-  if (!todosExternos) {
-    return false;
-  }
-
-  return permissions.every((permiso) => PERMISOS_SOLO_EXTERNOS.has(permiso));
-}
-
-function esSesionSoloPostulante(
-  rolesFuncionales: readonly string[],
-  permissions: readonly string[],
-): boolean {
-  if (rolesFuncionales.length === 0) {
-    return false;
-  }
-  const todosPostulante = rolesFuncionales.every(
-    (rol) => rol.trim().toUpperCase() === "POSTULANTE",
-  );
-  return todosPostulante && permissions.every((permiso) => PERMISOS_SOLO_EXTERNOS.has(permiso));
-}
 
 function esNavItemActivo(pathname: string, item: NavItem): boolean {
   const prefijos = item.matchPrefixes ?? [item.href];
@@ -374,22 +340,15 @@ export function Topbar() {
     () => esSesionExclusivamenteExterna(rolesFuncionales, permissions),
     [rolesFuncionales, permissions],
   );
-  const soloPostulante = useMemo(
-    () => esSesionSoloPostulante(rolesFuncionales, permissions),
-    [rolesFuncionales, permissions],
-  );
-  const esPostulante = useMemo(
-    () => rolesFuncionales.some((rol) => rol.trim().toUpperCase() === "POSTULANTE"),
-    [rolesFuncionales],
-  );
-  const esBecario = useMemo(
-    () => rolesFuncionales.some((rol) => rol.trim().toUpperCase() === "BECARIO"),
-    [rolesFuncionales],
-  );
+  const esBecario = useMemo(() => esBecarioEnRoles(rolesFuncionales), [rolesFuncionales]);
   const enRutaPortalPostulante = RUTAS_PORTAL_POSTULANTE.some(
     (ruta) => pathname === ruta || pathname.startsWith(`${ruta}/`),
   );
-  const mostrarPortalPostulante = soloPostulante || (soloExterno && esPostulante);
+  const mostrarPortalPostulante = soloExterno;
+  const hrefInicioPortal = useMemo(
+    () => resolverRutaInicioExterna(rolesFuncionales),
+    [rolesFuncionales],
+  );
   const mostrarCampanaNotificaciones =
     sessionStatus === "authenticated" && !mostrarPortalPostulante && !soloExterno;
   const enNotificaciones =
@@ -478,6 +437,16 @@ export function Topbar() {
       mostrarPortalPostulante
         ? NAV_ITEMS_POSTULANTE
         : NAV_ITEMS.filter((item) => {
+            if (item.label === "Panel de Becas") {
+              return rolesFuncionales.length === 0 || puedeVerPanelBecas(rolesFuncionales);
+            }
+            if (
+              item.label === "Donantes y Aportes" ||
+              item.label === "Universidades y Convenios" ||
+              item.label === "Control Presupuestario"
+            ) {
+              return rolesFuncionales.length === 0 || puedeVerModulosPrgInternos(rolesFuncionales);
+            }
             if (item.label === "Admisión" && permissions.length > 0) {
               return tieneAlgunPermiso(permissions, PERMISOS_ADMISION);
             }
@@ -516,6 +485,7 @@ export function Topbar() {
           }),
     [
       mostrarPortalPostulante,
+      rolesFuncionales,
       permissions,
       soloExterno,
       esBecario,
@@ -753,7 +723,7 @@ export function Topbar() {
       >
         <div className="flex min-w-0 flex-1 items-center gap-5 lg:gap-7">
           <Link
-            href={mostrarPortalPostulante ? "/convocatorias-abiertas" : "/donantes"}
+            href={mostrarPortalPostulante ? hrefInicioPortal : "/donantes"}
             className="flex shrink-0 items-center gap-2.5"
           >
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F97316] text-white shadow-xs">

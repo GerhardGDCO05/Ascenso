@@ -15,6 +15,7 @@ import {
   Search,
   Wallet,
 } from "lucide-react";
+import { useSession } from "next-auth/react";
 import { DonanteModal } from "@/components/donantes/donante-modal";
 import { RegistrarAporteDrawer } from "@/components/donantes/registrar-aporte-drawer";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +24,8 @@ import { KpiCard } from "@/components/ui/kpi-card";
 import { Pagination } from "@/components/ui/pagination";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import { Skeleton } from "@/components/ui/skeleton";
+import { puedeGestionarDonantes } from "@/lib/auth/roles-portal";
+import { obtenerRolesFuncionales } from "@/lib/auth/token";
 import { descargarCsv } from "@/lib/api/ms-prg/csv";
 import {
   consultarDonantes,
@@ -45,6 +48,11 @@ import type {
 const TAMANO_PAGINA = 10;
 
 export function DonantesView() {
+  const { data: session } = useSession();
+  const puedeEditarDonantes = useMemo(
+    () => puedeGestionarDonantes(obtenerRolesFuncionales(session?.user?.roles ?? [])),
+    [session?.user?.roles],
+  );
   const [items, setItems] = useState<DonanteResumenDto[]>([]);
   const [pagina, setPagina] = useState(1);
   const [totalRegistros, setTotalRegistros] = useState(0);
@@ -216,17 +224,19 @@ export function DonantesView() {
             <Download className="h-4 w-4 text-[#475569]" />
             <span>Exportar CSV</span>
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setDonanteEditar(null);
-              setModalAbierto(true);
-            }}
-            className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#F97316] px-4 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C]"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Registrar donante</span>
-          </button>
+          {puedeEditarDonantes && (
+            <button
+              type="button"
+              onClick={() => {
+                setDonanteEditar(null);
+                setModalAbierto(true);
+              }}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#F97316] px-4 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C]"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Registrar donante</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -445,38 +455,42 @@ export function DonantesView() {
                           className="px-4 py-3 text-right"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              disabled={d.estadoDonante !== "ACTIVO"}
-                              onClick={() => {
-                                setDonanteSeleccionado(d);
-                                setDonanteParaAporte(d);
-                                setDrawerAporteAbierto(true);
-                              }}
-                              className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#FFF7ED] px-2.5 text-xs font-semibold text-[#EA580C] border border-[#FED7AA] hover:bg-[#F97316] hover:text-white disabled:cursor-not-allowed disabled:opacity-45 transition-colors"
-                            >
-                              + Aporte
-                            </button>
-                            <button
-                              type="button"
-                              disabled={ocupado}
-                              onClick={() => void abrirEdicionContacto(d.id)}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
-                              title="Editar contacto"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={ocupado}
-                              onClick={() => void alternarEstado(d)}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
-                              title={d.estadoDonante === "ACTIVO" ? "Desactivar" : "Reactivar"}
-                            >
-                              <Power className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
+                          {puedeEditarDonantes ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={d.estadoDonante !== "ACTIVO"}
+                                onClick={() => {
+                                  setDonanteSeleccionado(d);
+                                  setDonanteParaAporte(d);
+                                  setDrawerAporteAbierto(true);
+                                }}
+                                className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#FFF7ED] px-2.5 text-xs font-semibold text-[#EA580C] border border-[#FED7AA] hover:bg-[#F97316] hover:text-white disabled:cursor-not-allowed disabled:opacity-45 transition-colors"
+                              >
+                                + Aporte
+                              </button>
+                              <button
+                                type="button"
+                                disabled={ocupado}
+                                onClick={() => void abrirEdicionContacto(d.id)}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                                title="Editar contacto"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={ocupado}
+                                onClick={() => void alternarEstado(d)}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                                title={d.estadoDonante === "ACTIVO" ? "Desactivar" : "Reactivar"}
+                              >
+                                <Power className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-[#94A3B8]">Solo lectura</span>
+                          )}
                         </td>
                       </tr>
                     );

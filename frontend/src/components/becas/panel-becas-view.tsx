@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Archive,
@@ -22,6 +23,7 @@ import {
   AvisoPendienteContrato,
   AvisoRolBeca,
 } from "@/components/becas/campos-beca";
+import { usePermisosBeca } from "@/components/becas/beca-session";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { KpiCard } from "@/components/ui/kpi-card";
@@ -94,11 +96,23 @@ const ACCESOS_OPERATIVOS = [
 ];
 
 export function PanelBecasView() {
+  const router = useRouter();
+  const { cargandoSesion, esUsuarioExternoPortal, puedeAccederPanelBecas } = usePermisosBeca();
   const [panel, setPanel] = useState<PanelBecasDto | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<unknown>(null);
 
+  useEffect(() => {
+    if (!cargandoSesion && esUsuarioExternoPortal) {
+      router.replace("/mis-becas");
+    }
+  }, [cargandoSesion, esUsuarioExternoPortal, router]);
+
   const cargarPanel = useCallback(async () => {
+    if (cargandoSesion || esUsuarioExternoPortal || !puedeAccederPanelBecas) {
+      setCargando(false);
+      return;
+    }
     setCargando(true);
     setError(null);
     try {
@@ -110,7 +124,7 @@ export function PanelBecasView() {
     } finally {
       setCargando(false);
     }
-  }, []);
+  }, [cargandoSesion, esUsuarioExternoPortal, puedeAccederPanelBecas]);
 
   useEffect(() => {
     void cargarPanel();
@@ -139,6 +153,14 @@ export function PanelBecasView() {
     if (consultaPendiente) return "Datos operativos pendientes de conexión";
     return "No fue posible actualizar el resumen";
   }, [cargando, panel, consultaPendiente]);
+
+  if (!cargandoSesion && !puedeAccederPanelBecas) {
+    return (
+      <div className="mx-auto max-w-2xl py-8">
+        <AvisoRolBeca mensaje="No cuentas con permisos para acceder al Panel de Becas administrativo." />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

@@ -642,25 +642,23 @@ export function DesembolsosView() {
         )}
         onAplicarFiltros={manejarAplicarFiltros}
         aplicandoFiltros={cargandoLista}
-        onAccionPrimaria={() => abrirModal("programar")}
-        accionPrimariaDeshabilitada={!puedeGestionarDesembolsos}
+        onAccionPrimaria={puedeGestionarDesembolsos ? () => abrirModal("programar") : undefined}
         accionPrimariaTitulo={
           puedeGestionarDesembolsos
             ? "Programar un calendario de desembolso por beca"
-            : !cargandoSesion
-              ? "Requiere rol de administración financiera o coordinación"
-              : undefined
+            : undefined
         }
-        accionesExtra={[
-          {
-            label: "Datos de pago",
-            onClick: () => abrirModal("datos-pago"),
-            disabled: !puedeGestionarDesembolsos,
-            title: puedeGestionarDesembolsos
-              ? "Actualizar datos bancarios con OTP"
-              : "Requiere rol de administración financiera o coordinación",
-          },
-        ]}
+        accionesExtra={
+          puedeGestionarDesembolsos
+            ? [
+                {
+                  label: "Datos de pago",
+                  onClick: () => abrirModal("datos-pago"),
+                  title: "Actualizar datos bancarios con OTP",
+                },
+              ]
+            : []
+        }
         avisoSuperior={
           <>
             {mensajeExito && (
@@ -878,70 +876,69 @@ export function DesembolsosView() {
                                     </Badge>
                                   </td>
                                   <td className="px-3 py-3">
-                                    <div className="flex flex-wrap gap-1.5">
-                                      {puedeEjecutar && (
-                                        <button
-                                          type="button"
-                                          onClick={() => abrirModal("ejecutar", cuota)}
-                                          disabled={!puedeGestionarDesembolsos}
-                                          title="Registrar ejecución de la cuota"
-                                          className={CLASE_BOTON_SECUNDARIO}
-                                        >
-                                          Ejecutar
-                                        </button>
-                                      )}
-                                      {puedeIncidencia && (
-                                        <button
-                                          type="button"
-                                          onClick={() => abrirModal("incidencia", cuota)}
-                                          disabled={!puedeGestionarDesembolsos}
-                                          title="Registrar fallo o devolución"
-                                          className={CLASE_BOTON_SECUNDARIO}
-                                        >
-                                          Incidencia
-                                        </button>
-                                      )}
-                                      {puedeResolver && (
-                                        <button
-                                          type="button"
-                                          onClick={() => abrirModal("resolver", cuota)}
-                                          disabled={!puedeGestionarDesembolsos}
-                                          title="Resolver la incidencia registrada"
-                                          className={CLASE_BOTON_SECUNDARIO}
-                                        >
-                                          Resolver
-                                        </button>
-                                      )}
-                                      {puedeReintentar && (
-                                        <button
-                                          type="button"
-                                          onClick={() => abrirModal("reintentar", cuota)}
-                                          disabled={!puedeGestionarDesembolsos}
-                                          title="Reintentar el desembolso"
-                                          className={CLASE_BOTON_SECUNDARIO}
-                                        >
-                                          Reintentar
-                                        </button>
-                                      )}
-                                      {puedeConfirmar && (
-                                        <button
-                                          type="button"
-                                          onClick={() => abrirModal("confirmar", cuota)}
-                                          disabled={!puedeGestionarDesembolsos}
-                                          title="Confirmar el desembolso con OTP"
-                                          className={CLASE_BOTON_SECUNDARIO}
-                                        >
-                                          Confirmar
-                                        </button>
-                                      )}
-                                      {!puedeEjecutar &&
-                                        !puedeIncidencia &&
-                                        !puedeResolver &&
-                                        !puedeReintentar &&
-                                        !puedeConfirmar && (
-                                          <span className="text-[#94A3B8]">Sin acciones</span>
+                                    {puedeGestionarDesembolsos ? (
+                                      <div className="flex flex-wrap gap-1.5">
+                                        {puedeEjecutar && (
+                                          <button
+                                            type="button"
+                                            onClick={() => abrirModal("ejecutar", cuota)}
+                                            title="Registrar ejecución de la cuota"
+                                            className={CLASE_BOTON_SECUNDARIO}
+                                          >
+                                            Ejecutar
+                                          </button>
                                         )}
-                                    </div>
+                                        {puedeIncidencia && (
+                                          <button
+                                            type="button"
+                                            onClick={() => abrirModal("incidencia", cuota)}
+                                            title="Registrar fallo o devolución"
+                                            className={CLASE_BOTON_SECUNDARIO}
+                                          >
+                                            Incidencia
+                                          </button>
+                                        )}
+                                        {puedeResolver && (
+                                          <button
+                                            type="button"
+                                            onClick={() => abrirModal("resolver", cuota)}
+                                            title="Resolver la incidencia registrada"
+                                            className={CLASE_BOTON_SECUNDARIO}
+                                          >
+                                            Resolver
+                                          </button>
+                                        )}
+                                        {puedeReintentar && (
+                                          <button
+                                            type="button"
+                                            onClick={() => abrirModal("reintentar", cuota)}
+                                            title="Reintentar el desembolso"
+                                            className={CLASE_BOTON_SECUNDARIO}
+                                          >
+                                            Reintentar
+                                          </button>
+                                        )}
+                                        {puedeConfirmar && (
+                                          <button
+                                            type="button"
+                                            onClick={() => abrirModal("confirmar", cuota)}
+                                            title="Confirmar el desembolso con OTP"
+                                            className={CLASE_BOTON_SECUNDARIO}
+                                          >
+                                            Confirmar
+                                          </button>
+                                        )}
+                                        {!puedeEjecutar &&
+                                          !puedeIncidencia &&
+                                          !puedeResolver &&
+                                          !puedeReintentar &&
+                                          !puedeConfirmar && (
+                                            <span className="text-[#94A3B8]">Sin acciones</span>
+                                          )}
+                                      </div>
+                                    ) : (
+                                      <span className="text-[#94A3B8]">Solo lectura</span>
+                                    )}
                                   </td>
                                 </tr>
                               );

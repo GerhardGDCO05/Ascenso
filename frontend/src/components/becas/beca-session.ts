@@ -1,7 +1,15 @@
 "use client";
 
+import { useMemo } from "react";
 import { useSession } from "next-auth/react";
 import { tieneRol } from "@/lib/auth/permissions";
+import {
+  esSesionExclusivamenteExterna,
+  puedeGenerarReporteBecas,
+  puedeVerPanelBecas,
+  tieneAlgunRolNormalizado,
+} from "@/lib/auth/roles-portal";
+import { obtenerRolesFuncionales } from "@/lib/auth/token";
 
 export const ROLES_BECA = {
   COORDINADOR_PROGRAMA: "COORDINADOR_PROGRAMA",
@@ -19,7 +27,12 @@ export const ROLES_BECA = {
  */
 export function usePermisosBeca() {
   const { data: session, status } = useSession();
-  const roles = session?.user?.roles ?? [];
+  const roles = useMemo(() => session?.user?.roles ?? [], [session?.user?.roles]);
+  const permissions = useMemo(
+    () => session?.user?.permissions ?? [],
+    [session?.user?.permissions],
+  );
+  const rolesFuncionales = useMemo(() => obtenerRolesFuncionales(roles), [roles]);
   const cargandoSesion = status === "loading";
 
   const esCoordinador = tieneRol(roles, ROLES_BECA.COORDINADOR_PROGRAMA);
@@ -29,9 +42,20 @@ export function usePermisosBeca() {
   const esBecario = tieneRol(roles, ROLES_BECA.BECARIO);
   const esPostulante = tieneRol(roles, ROLES_BECA.POSTULANTE);
   const esEnlaceUniversidad = tieneRol(roles, ROLES_BECA.ENLACE_UNIVERSIDAD);
+  const esEvaluador = tieneAlgunRolNormalizado(rolesFuncionales, ["MIEMBRO_COMITE", "EVALUADOR"]);
+  const esAuditor = tieneAlgunRolNormalizado(rolesFuncionales, [
+    "AUDITOR_INTERNO",
+    "AUDITOR_EXTERNO",
+  ]);
+  const esUsuarioExternoPortal = esSesionExclusivamenteExterna(rolesFuncionales, permissions);
+  const puedeAccederPanelBecas =
+    rolesFuncionales.length === 0 || puedeVerPanelBecas(rolesFuncionales);
+  const puedeGenerarReportes = puedeGenerarReporteBecas(rolesFuncionales);
 
   return {
     roles,
+    rolesFuncionales,
+    permissions,
     cargandoSesion,
     esCoordinador,
     esDireccion,
@@ -40,6 +64,11 @@ export function usePermisosBeca() {
     esBecario,
     esPostulante,
     esEnlaceUniversidad,
+    esEvaluador,
+    esAuditor,
+    esUsuarioExternoPortal,
+    puedeAccederPanelBecas,
+    puedeGenerarReportes,
     puedeGestionarDesembolsos: esAdminFinanciero || esCoordinador,
     puedeEntregarReporte: esBecario || esEnlaceUniversidad,
   };
