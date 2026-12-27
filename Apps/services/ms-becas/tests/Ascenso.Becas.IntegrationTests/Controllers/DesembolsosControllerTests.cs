@@ -98,6 +98,27 @@ public sealed class DesembolsosControllerTests : IClassFixture<OfertasBecaApiFac
                 .Select(item => item.GetString()).ToArray();
             Assert.Equal(codigos, publicados);
         }
+
+        var programar = rutas
+            .GetProperty(becas + "/{becaId}/calendarios-desembolso")
+            .GetProperty("post");
+        var ejemploProgramar = programar.GetProperty("requestBody")
+            .GetProperty("content").GetProperty("application/json")
+            .GetProperty("example");
+        Assert.Equal("MENSUAL", ejemploProgramar.GetProperty("frecuencia").GetString());
+        Assert.Equal("BECARIO", ejemploProgramar.GetProperty("destinatario").GetString());
+        Assert.True(ejemploProgramar.GetProperty("cuotas").GetArrayLength() > 0);
+
+        var confirmar = rutas
+            .GetProperty(cuotas + "/{numeroCuota}/confirmar")
+            .GetProperty("post");
+        Assert.True(confirmar.GetProperty("requestBody")
+            .GetProperty("content").GetProperty("application/json")
+            .GetProperty("example").TryGetProperty("codigoOtp", out _));
+        Assert.Equal("PAGADO_CONFIRMADO", confirmar.GetProperty("responses")
+            .GetProperty("200").GetProperty("content")
+            .GetProperty("application/json").GetProperty("example")
+            .GetProperty("estado").GetString());
     }
 
     [Fact]

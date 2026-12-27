@@ -116,6 +116,19 @@ encolan únicamente cuando la aprobación confirma la reserva por su puerto y
 crea la beca sucesora. No se emiten desde solicitudes pendientes. La
 integración real con MS-PRG continúa pendiente.
 
+## Evidencia local de RF-21 y RF-22
+
+`CicloVidaExtremoAExtremoTests` y `CasosUsoCicloVidaBecaTests` verifican en
+MS-BEC que la suspensión detiene las cuotas y publica
+`DesembolsosBecaSuspendidos`, que la reanudación restaura las cuotas y publica
+`DesembolsosBecaReanudados`, y que la revocación exige OTP, libera el saldo
+pendiente, cancela cuotas futuras y publica `BecaRevocadaDefinitivamente` junto
+con `DesembolsoCancelado`. Las pruebas de persistencia también cubren rollback
+tras ACK incierto y recuperación con la misma clave sin volver a consumir OTP.
+Esta evidencia usa PostgreSQL real y dobles en las fronteras externas; la
+aceptación del movimiento financiero por MS-PRG y del OTP por MS-PLT continúa
+siendo una compuerta externa.
+
 ## Aporte de MS-BEC a RF-18 y RF-28
 
 `HechoHistorialBecario` identifica cada beca por

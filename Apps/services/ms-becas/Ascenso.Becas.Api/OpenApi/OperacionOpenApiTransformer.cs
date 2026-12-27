@@ -71,6 +71,43 @@ public sealed class OperacionOpenApiTransformer : IOpenApiOperationTransformer
         ]
         """;
 
+    private const string EjemploProgramarDesembolso =
+        """
+        {
+          "periodoAcademicoId": "0192f0c4-b2c3-7d4e-9f5a-6b7c8d9e0f10",
+          "frecuencia": "MENSUAL",
+          "destinatario": "BECARIO",
+          "montoMaximoAprobadoPeriodo": 240.00,
+          "fechaInicio": "2027-01-01",
+          "fechaFin": "2027-06-30",
+          "cuotas": [
+            {"numeroCuota": 1, "fechaProgramada": "2027-02-01", "monto": 40.00}
+          ]
+        }
+        """;
+
+    private const string EjemploConfirmarDesembolso =
+        """
+        {
+          "codigoOtp": "******"
+        }
+        """;
+
+    private const string EjemploRespuestaDesembolso =
+        """
+        {
+          "id": "0192f0c4-c3d4-7e5f-a6b7-8c9d0e1f2a3b",
+          "calendarioId": "0192f0c4-d4e5-7f6a-b7c8-9d0e1f2a3b4c",
+          "numeroCuota": 1,
+          "montoProgramado": 40.00,
+          "montoEjecutado": 40.00,
+          "fechaProgramada": "2027-02-01",
+          "estado": "PAGADO_CONFIRMADO",
+          "esVigente": true,
+          "desembolsoOrigenReintentoId": null
+        }
+        """;
+
     public Task TransformAsync(
         OpenApiOperation operation,
         OpenApiOperationTransformerContext context,
@@ -109,6 +146,18 @@ public sealed class OperacionOpenApiTransformer : IOpenApiOperationTransformer
                 break;
             case "internal/v1/becas/activas" when !esPost:
                 EstablecerEjemploRespuesta(operation, "200", EjemploBecasActivas);
+                break;
+            case "api/v1/becas/{becaId}/calendarios-desembolso" when esPost:
+                EstablecerEjemploRequestBody(operation, EjemploProgramarDesembolso);
+                break;
+            case "api/v1/becas/calendarios-desembolso/{calendarioId}/cuotas/{numeroCuota}/ejecucion"
+                when esPost:
+                EstablecerEjemploRespuesta(operation, "200", EjemploRespuestaDesembolso);
+                break;
+            case "api/v1/becas/calendarios-desembolso/{calendarioId}/cuotas/{numeroCuota}/confirmar"
+                when esPost:
+                EstablecerEjemploRequestBody(operation, EjemploConfirmarDesembolso);
+                EstablecerEjemploRespuesta(operation, "200", EjemploRespuestaDesembolso);
                 break;
         }
 

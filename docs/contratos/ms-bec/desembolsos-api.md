@@ -1,6 +1,7 @@
 # API de desembolsos de MS-BEC
 
-Todos los comandos exigen `Idempotency-Key`, un token con rol
+Todos los comandos `POST` exigen `Idempotency-Key`; las consultas `GET` no usan
+esa cabecera. Todos los endpoints exigen un token con rol
 `ADMIN_FINANCIERO` o `COORDINADOR_PROGRAMA`, segundo factor de Keycloak y alcance
 sobre el programa de la beca. Las consultas exigen las mismas autorizaciones.
 Los errores usan `application/problem+json` con `code` y `correlationId`.
@@ -31,10 +32,17 @@ cuenta activa cifrada que tiene persistida. Para `INSTITUCION`, exige el
 snapshot cifrado de una fuente institucional autorizada: no confía en el valor
 enviado por la petición HTTP. Si esa fuente no está disponible, falla cerrado
 sin registrar la ejecución. La aceptación de una oferta también exige un plan
-oficial de cuotas, frecuencia, destinatario y fechas antes de activar la beca;
-el calendario se crea en la misma transacción local y nunca se inventan cuotas.
+oficial de cuotas, frecuencia, destinatario y fechas cuando está disponible; si
+el plan aún no está publicado, la beca puede activarse sin inventar cuotas y
+queda identificable para la reconciliación posterior. Un plan presente pero
+inválido o contradictorio bloquea la activación. El calendario se crea en la
+misma transacción local y nunca se inventan cuotas.
 Un job recurrente busca becas activas sin calendario y reintenta crearlo de
 forma idempotente desde el mismo plan oficial cuando la configuración llegue.
+La reconciliación consulta por páginas ordenadas por `becaId`; un error de
+configuración o de una dependencia deja esa beca pendiente y no interrumpe el
+resto del lote. El tamaño de página se controla con
+`Hangfire:Trabajos:LimiteCalendariosPorReconciliacion` (500 por defecto).
 
 Suspensión, reanudación y revocación usan un puerto de movimiento contable con
 claves de idempotencia estables. El cliente productivo falla cerrado mientras
@@ -84,3 +92,16 @@ valores literales en `GET /openapi/v1.json` y
 `GET /swagger/v1/swagger.json`. La revisión de compatibilidad con los
 consumidores (`MS-PRG`, `MS-PLT` y `MS-AUD`) sigue registrada como deuda de
 contrato; esta publicación no sustituye su aceptación formal.
+
+## Evidencia documental y OpenAPI
+
+La especificación publicada incluye ejemplos de programación de calendario,
+ejecución y confirmación de cuota. El ejemplo de confirmación solo muestra un
+marcador para `codigoOtp`; nunca se documenta ni se persiste un código real.
+La prueba `DesembolsosControllerTests.OpenApiExponeRutasYCodigosDeRespuesta`
+verifica las nueve rutas de desembolso, los ocho catálogos y los ejemplos de
+programación/confirmación en `GET /openapi/v1.json`. La prueba
+`OpenApiDocumentoTests` valida además que el documento Swagger sea parseable,
+declare Bearer JWT y documente `Idempotency-Key` en cada comando `POST`.
+Estas pruebas acreditan el contrato publicado por MS-BEC; no reemplazan la
+aceptación E2E de MS-PRG para movimientos ni de MS-PLT para OTP.

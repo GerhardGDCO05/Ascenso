@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
+using Ascenso.Becas.Domain.Desembolsos.Agregados;
+using Ascenso.Becas.Domain.Desembolsos.Datos;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Ports;
 using Ascenso.Becas.Domain.Servicios;
@@ -122,12 +124,21 @@ public sealed class DesembolsosExtremoAExtremoTests
         var devuelta = await IncidenciaAsync("DEVUELTO", "El banco devolvió el abono");
         await ResolverYReintentarAsync(devuelta);
         await EjecutarAsync("REF-CONFIRMACION");
+        var claveConfirmacion = $"e2e-confirmar-{Guid.CreateVersion7():N}";
         using (var confirmacion = await PostAsync(financiero, $"{cuota}/confirmar",
-            new { codigoOtp = "123456" }, Guid.CreateVersion7()))
+            new { codigoOtp = "123456" }, Guid.CreateVersion7(), claveConfirmacion))
         {
             Assert.Equal(HttpStatusCode.OK, confirmacion.StatusCode);
             Assert.Contains("PAGADO_CONFIRMADO",
                 await confirmacion.Content.ReadAsStringAsync());
+        }
+
+        // El reintento del mismo comando debe reproducir la respuesta sin
+        // volver a consumir OTP ni registrar otro movimiento contable.
+        using (var replay = await PostAsync(financiero, $"{cuota}/confirmar",
+            new { codigoOtp = "123456" }, Guid.CreateVersion7(), claveConfirmacion))
+        {
+            Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
         }
 
         await otp.Received(1).ConsumirAsync(Arg.Any<Guid>(), Arg.Any<Guid>(),
@@ -185,11 +196,126 @@ public sealed class DesembolsosExtremoAExtremoTests
         }
     }
 
+    [Fact]
+    public async Task ConfirmacionConcurrenteConRevocacionNoDuplicaMovimientos()
+    {
+        var beca = DatosPrueba.CrearBecaActiva(DatosPrueba.CrearDatosBeca(),
+            DatosPrueba.CrearContextoOperacion());
+        var fecha = DateOnly.FromDateTime(DateTime.UtcNow);
+        var calendario = CalendarioDesembolso.Programar(beca.Id,
+            beca.PeriodoVigenteActualId, FrecuenciaDesembolso.Mensual,
+            DestinatarioPago.Institucion, 100m, fecha, fecha,
+            [new CuotaProgramada(1, fecha, 100m)],
+            DatosPrueba.CrearContextoOperacion());
+        await using (var preparacion = _fixture.CrearContexto())
+        {
+            preparacion.Becas.Add(beca);
+            preparacion.CalendariosDesembolso.Add(calendario);
+            await preparacion.SaveChangesAsync();
+        }
+
+        var movimientos = Substitute.For<IMovimientoPresupuestoPrograma>();
+        var otp = Substitute.For<IOtpClient>();
+        otp.ConsumirAsync(Arg.Any<Guid>(), Arg.Any<Guid>(),
+                Arg.Any<TipoOperacionOTP>(), Arg.Any<string>(), Arg.Any<Guid>(),
+                Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var autorizacion = call.ArgAt<Guid>(0);
+                var usuario = call.ArgAt<Guid>(1);
+                var operacion = call.ArgAt<TipoOperacionOTP>(2);
+                var recursoTipo = call.ArgAt<string>(3);
+                var recurso = call.ArgAt<Guid>(4);
+                var payload = call.ArgAt<string>(5);
+                return new ResultadoConsumoOtp(true, null, Guid.CreateVersion7(), autorizacion,
+                    $"otp-{autorizacion:N}", CalculadorHuellaVinculacionOtp.Calcular(
+                        autorizacion, usuario, operacion, recursoTipo, recurso, payload),
+                    DateTimeOffset.UtcNow);
+            });
+        using var baseFabrica = new FabricaApiExtremoAExtremo(_fixture);
+        using var fabrica = baseFabrica.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(servicios =>
+            {
+                servicios.RemoveAll<IMovimientoPresupuestoPrograma>();
+                servicios.AddSingleton(movimientos);
+                servicios.RemoveAll<IOtpClient>();
+                servicios.AddSingleton(otp);
+                servicios.RemoveAll<ICuentaInstitucionalPrograma>();
+                var cuenta = Substitute.For<ICuentaInstitucionalPrograma>();
+                cuenta.ObtenerSnapshotCifradoAsync(Arg.Any<Guid>(), Arg.Any<Guid>(),
+                        Arg.Any<CancellationToken>())
+                    .Returns("v1:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA==:AQ==");
+                servicios.AddSingleton(cuenta);
+                servicios.RemoveAll<ICifradorCuentaBancaria>();
+                servicios.AddSingleton<ICifradorCuentaBancaria>(
+                    new CifradorCuentaBancariaAesGcm(Convert.ToBase64String(
+                        RandomNumberGenerator.GetBytes(32))));
+            }));
+        using var coordinador = fabrica.CreateClient();
+        coordinador.DefaultRequestHeaders.Add("X-Test-Roles", "COORDINADOR_PROGRAMA");
+        coordinador.DefaultRequestHeaders.Add("X-Test-Programas", beca.ProgramaBecaId.ToString());
+        coordinador.DefaultRequestHeaders.Add("X-Test-Acr", "urn:ascenso:loa:2fa");
+        var cuota = $"/api/v1/becas/calendarios-desembolso/{calendario.Id}/cuotas/1";
+
+        using (var ejecucion = await PostAsync(coordinador, $"{cuota}/ejecucion", new
+        {
+            monto = 100m,
+            fechaEjecucion = fecha,
+            destinatario = "INSTITUCION",
+            datosPagoBecarioId = (Guid?)null,
+            cuentaDestinoCifrada = "v1:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA==:AQ==",
+            metodoPago = "TRANSFERENCIA_BANCARIA",
+            referenciaBancaria = "REF-CONCURRENCIA"
+        }))
+            Assert.Equal(HttpStatusCode.OK, ejecucion.StatusCode);
+
+        var confirmacion = PostAsync(coordinador, $"{cuota}/confirmar",
+            new { codigoOtp = "123456" }, Guid.CreateVersion7());
+        var revocacion = PostAsync(coordinador, $"/api/v1/becas/{beca.Id}/revocar",
+            new { justificacion = "Revocacion concurrente documentada", codigoOtp = "123456" },
+            Guid.CreateVersion7());
+        var respuestas = await Task.WhenAll(confirmacion, revocacion);
+        foreach (var respuesta in respuestas)
+        {
+            using (respuesta)
+                Assert.Contains(respuesta.StatusCode,
+                    new[] { HttpStatusCode.OK, HttpStatusCode.Conflict });
+        }
+
+        await using var lectura = _fixture.CrearContexto();
+        var estadoBeca = await lectura.Becas.Where(item => item.Id == beca.Id)
+            .Select(item => item.Estado).SingleAsync();
+        var estadoCuota = await lectura.Desembolsos
+            .Where(item => item.CalendarioDesembolsoId == calendario.Id)
+            .Select(item => item.Estado).SingleAsync();
+        Assert.Contains(estadoBeca, new[] { EstadoBeca.Activa, EstadoBeca.Revocada });
+        // Una cuota que ya estaba en ejecución no se transforma artificialmente
+        // en cancelada por la revocación; las cuotas futuras sí se cancelan.
+        Assert.Contains(estadoCuota, new[]
+        {
+            EstadoDesembolso.EnProceso,
+            EstadoDesembolso.PagadoConfirmado,
+            EstadoDesembolso.Cancelado
+        });
+
+        var registrados = movimientos.ReceivedCalls()
+            .Select(llamada => llamada.GetArguments().FirstOrDefault())
+            .OfType<MovimientoPresupuestoPrograma>()
+            .ToArray();
+        Assert.InRange(registrados.Count(item =>
+            item.Tipo == TipoMovimientoPresupuestoPrograma.DesembolsoConfirmado), 0, 1);
+        Assert.InRange(registrados.Count(item =>
+            item.Tipo == TipoMovimientoPresupuestoPrograma.Revocacion), 0, 1);
+        Assert.InRange(otp.ReceivedCalls().Count(), 0, 2);
+    }
+
     private static async Task<HttpResponseMessage> PostAsync(HttpClient cliente,
-        string ruta, object? contenido = null, Guid? otpId = null)
+        string ruta, object? contenido = null, Guid? otpId = null,
+        string? claveIdempotencia = null)
     {
         using var solicitud = new HttpRequestMessage(HttpMethod.Post, ruta);
-        solicitud.Headers.Add("Idempotency-Key", Guid.CreateVersion7().ToString());
+        solicitud.Headers.Add("Idempotency-Key",
+            claveIdempotencia ?? Guid.CreateVersion7().ToString());
         if (otpId.HasValue)
             solicitud.Headers.Add("X-Autorizacion-OTP-Id", otpId.Value.ToString());
         if (contenido is not null)

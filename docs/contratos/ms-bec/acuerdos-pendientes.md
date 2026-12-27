@@ -7,6 +7,21 @@ ninguna bandera de contrato debe habilitarse en producción antes de probar el
 esquema y los errores con el proveedor real. MS-BEC no modifica datos maestros
 de otro contexto ni conserva tablas espejo de MS-PRG (DEC-08).
 
+## Evidencia de la sección 2 (desembolsos)
+
+La documentación y OpenAPI de MS-BEC están alineadas con la implementación
+actual: las rutas, códigos HTTP, ocho enumeraciones, compuertas financieras,
+OTP, claves de idempotencia y ejemplos no sensibles se verifican en las
+pruebas de controladores y de documento OpenAPI. La E2E local también verifica
+replay idempotente y carrera confirmación--revocación.
+
+El cierre productivo continúa condicionado a la aceptación externa: MS-PRG
+debe confirmar el acuse durable y la deduplicación de movimientos; MS-PLT debe
+confirmar el recibo idempotente y la conciliación de OTP. Mientras esas
+aceptaciones no existan, las banderas de contrato permanecen deshabilitadas y
+los ejemplos de esta documentación no se consideran evidencia de integración
+real.
+
 ## Reglas comunes
 
 - REST interno: `/internal/v1/...`, token de servicio de Keycloak,
@@ -31,16 +46,16 @@ El DDD define `CalendarioAcademicoPrograma` con `programaBecaId`,
 `periodoAcademicoId`, `fechaLimiteReporteAcademico`,
 `ventanaRenovacionInicio`, `ventanaRenovacionFin` y `activo`. Define también
 el calendario de desembolsos de MS-BEC con `frecuencia`, `destinatario`,
-`fechaInicio`, `fechaFin` y cuotas numeradas con fecha y monto. **No fija las
-dos rutas GET siguientes.** Se proponen respuestas acotadas a la necesidad
-de sus puertos:
+`fechaInicio`, `fechaFin` y cuotas numeradas con fecha y monto. MS-PRG ya
+publica las dos consultas internas siguientes; la aceptación funcional por
+MS-BEC continúa pendiente:
 
-| Consulta propuesta | Respuesta `200` requerida | Puerto consumidor |
+| Consulta | Respuesta `200` requerida | Puerto consumidor |
 | :--- | :--- | :--- |
 | `GET /internal/v1/programas/{programaBecaId}/periodos/{periodoAcademicoId}/calendario-academico` | `programaBecaId`, `periodoAcademicoId`, `fechaLimiteReporteAcademico`, `activo: true` | `ICalendarioAcademicoPrograma` (18.7/21.4) |
 | `GET /internal/v1/programas/{programaBecaId}/periodos/{periodoAcademicoId}/plan-desembolsos` | `programaBecaId`, `periodoAcademicoId`, `frecuencia`, `destinatario`, `fechaInicio`, `fechaFin`, `cuotas[]` | `IPlanDesembolsoPrograma` (16.3/16.14) |
 
-Ejemplo propuesto del plan:
+Ejemplo del plan:
 
 ```json
 {
@@ -57,7 +72,7 @@ Ejemplo propuesto del plan:
 ```
 
 Los códigos que MS-BEC reconoce son `MENSUAL`/`SEMESTRAL` y
-`BECARIO`/`INSTITUCION`; se deben confirmar con MS-PRG. El cliente propuesto
+`BECARIO`/`INSTITUCION`; MS-PRG los publica en su contrato interno. El cliente
 rechaza identidades distintas, fechas inválidas, cuotas vacías, fuera de rango,
 sin numeración consecutiva o sin orden cronológico, y montos no positivos o
 con más de dos decimales. El total sigue limitado por el monto de la beca en
@@ -73,7 +88,7 @@ DDD la ruta de **periodo actual**
 `GET /internal/v1/periodos-academicos/actual`; para renovación y periodos no
 actuales se propone acordar `GET /internal/v1/periodos-academicos/{id}` con
 MS-PLT, respuesta que identifique el periodo y sus fechas. La forma de esa
-ruta aún no está aceptada. `PlanDesembolsosContratoConfirmado` debe permanecer
+ruta aún requiere aceptación conjunta. `PlanDesembolsosContratoConfirmado` debe permanecer
 en `false` hasta la aceptación externa. El adaptador local ya contrasta ambas
 fuentes bajo pruebas WireMock y solo se registra si también se habilita
 `Clientes:Plataforma:PeriodoPorIdContratoConfirmado`; ambas banderas están
