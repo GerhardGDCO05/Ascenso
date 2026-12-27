@@ -133,6 +133,21 @@ internal sealed class NotificacionConfiguracion : IEntityTypeConfiguration<Notif
         TipoHitoNotificacion.AlertaReporteAcademicoTardio => "ALERTA_REPORTE_ACADEMICO_TARDIO",
         TipoHitoNotificacion.EvaluacionPermanenciaIncumplimiento => "EVALUACION_PERMANENCIA_INCUMPLIMIENTO",
         TipoHitoNotificacion.ConsecuenciaPermanenciaAplicada => "CONSECUENCIA_PERMANENCIA_APLICADA",
+        TipoHitoNotificacion.PostulacionRecibida => "POSTULACION_RECIBIDA",
+        TipoHitoNotificacion.DocumentoPostulacionRechazado => "DOCUMENTO_POSTULACION_RECHAZADO",
+        TipoHitoNotificacion.SubsanacionDocumentalReabierta => "SUBSANACION_DOCUMENTAL_REABIERTA",
+        TipoHitoNotificacion.PostulacionElegible => "POSTULACION_ELEGIBLE",
+        TipoHitoNotificacion.PostulacionNoElegible => "POSTULACION_NO_ELEGIBLE",
+        TipoHitoNotificacion.OfertaBecaEmitida => "OFERTA_BECA_EMITIDA",
+        TipoHitoNotificacion.BecaActivada => "BECA_ACTIVADA",
+        TipoHitoNotificacion.DesembolsoConfirmado => "DESEMBOLSO_CONFIRMADO",
+        TipoHitoNotificacion.DesembolsoFallido => "DESEMBOLSO_FALLIDO",
+        TipoHitoNotificacion.BecaSuspendida => "BECA_SUSPENDIDA",
+        TipoHitoNotificacion.BecaReactivada => "BECA_REACTIVADA",
+        TipoHitoNotificacion.BecaRenovada => "BECA_RENOVADA",
+        TipoHitoNotificacion.BecaFinalizada => "BECA_FINALIZADA",
+        TipoHitoNotificacion.CompromisoBecarioRechazado => "COMPROMISO_BECARIO_RECHAZADO",
+        TipoHitoNotificacion.RecordatorioPlazoBecario => "RECORDATORIO_PLAZO_BECARIO",
         _ => throw new InvalidOperationException($"Tipo de hito no soportado: {valor}.")
     };
 
@@ -144,6 +159,21 @@ internal sealed class NotificacionConfiguracion : IEntityTypeConfiguration<Notif
         "ALERTA_REPORTE_ACADEMICO_TARDIO" => TipoHitoNotificacion.AlertaReporteAcademicoTardio,
         "EVALUACION_PERMANENCIA_INCUMPLIMIENTO" => TipoHitoNotificacion.EvaluacionPermanenciaIncumplimiento,
         "CONSECUENCIA_PERMANENCIA_APLICADA" => TipoHitoNotificacion.ConsecuenciaPermanenciaAplicada,
+        "POSTULACION_RECIBIDA" => TipoHitoNotificacion.PostulacionRecibida,
+        "DOCUMENTO_POSTULACION_RECHAZADO" => TipoHitoNotificacion.DocumentoPostulacionRechazado,
+        "SUBSANACION_DOCUMENTAL_REABIERTA" => TipoHitoNotificacion.SubsanacionDocumentalReabierta,
+        "POSTULACION_ELEGIBLE" => TipoHitoNotificacion.PostulacionElegible,
+        "POSTULACION_NO_ELEGIBLE" => TipoHitoNotificacion.PostulacionNoElegible,
+        "OFERTA_BECA_EMITIDA" => TipoHitoNotificacion.OfertaBecaEmitida,
+        "BECA_ACTIVADA" => TipoHitoNotificacion.BecaActivada,
+        "DESEMBOLSO_CONFIRMADO" => TipoHitoNotificacion.DesembolsoConfirmado,
+        "DESEMBOLSO_FALLIDO" => TipoHitoNotificacion.DesembolsoFallido,
+        "BECA_SUSPENDIDA" => TipoHitoNotificacion.BecaSuspendida,
+        "BECA_REACTIVADA" => TipoHitoNotificacion.BecaReactivada,
+        "BECA_RENOVADA" => TipoHitoNotificacion.BecaRenovada,
+        "BECA_FINALIZADA" => TipoHitoNotificacion.BecaFinalizada,
+        "COMPROMISO_BECARIO_RECHAZADO" => TipoHitoNotificacion.CompromisoBecarioRechazado,
+        "RECORDATORIO_PLAZO_BECARIO" => TipoHitoNotificacion.RecordatorioPlazoBecario,
         _ => throw new InvalidOperationException($"Valor tipo_hito inválido en BD: '{texto}'.")
     };
 

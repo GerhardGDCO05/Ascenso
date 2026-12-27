@@ -6,5 +6,10 @@ namespace Ascenso.Plataforma.Domain.Comunicaciones.Enums;
 public enum TipoPlazoVencimiento
 {
     EvaluacionComite = 1,
-    EntregaReporteAcademico = 2
+    EntregaReporteAcademico = 2,
+
+    // RF-30 (HU-30A): plazos del postulante y del becario.
+    SubsanacionDocumental = 3,
+    AceptacionOferta = 4,
+    SolicitudRenovacion = 5
 }

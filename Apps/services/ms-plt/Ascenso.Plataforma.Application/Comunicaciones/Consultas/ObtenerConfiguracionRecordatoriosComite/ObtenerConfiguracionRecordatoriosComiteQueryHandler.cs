@@ -1,5 +1,4 @@
 using Ascenso.Plataforma.Application.Comunicaciones.DTOs;
-using Ascenso.Plataforma.Domain.Comunicaciones.Enums;
 using Ascenso.Plataforma.Domain.Interfaces;
 
 namespace Ascenso.Plataforma.Application.Comunicaciones.Consultas.ObtenerConfiguracionRecordatoriosComite;
@@ -27,11 +26,11 @@ public sealed class ObtenerConfiguracionRecordatoriosComiteQueryHandler
 
         var configuracion = await _configuracionRepository.ObtenerSoloLecturaPorProgramaYTipoAsync(
             query.ProgramaBecaId,
-            TipoPlazoVencimiento.EvaluacionComite,
+            query.TipoPlazo,
             ct);
 
         return configuracion is null
-            ? ComunicacionesMapeador.MapearPorDefecto(query.ProgramaBecaId, TipoPlazoVencimiento.EvaluacionComite)
+            ? ComunicacionesMapeador.MapearPorDefecto(query.ProgramaBecaId, query.TipoPlazo)
             : ComunicacionesMapeador.Mapear(configuracion);
     }
 }

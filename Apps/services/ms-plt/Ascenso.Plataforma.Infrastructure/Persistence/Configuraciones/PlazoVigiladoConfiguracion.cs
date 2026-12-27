@@ -21,7 +21,7 @@ internal sealed class PlazoVigiladoConfiguracion : IEntityTypeConfiguration<Plaz
                     "(tipo_plazo <> 'EVALUACION_COMITE') OR (convocatoria_id IS NOT NULL AND codigo_expediente IS NOT NULL AND nombre_programa IS NOT NULL)");
                 tabla.HasCheckConstraint(
                     "ck_plazos_vigilados_tipo_plazo",
-                    "tipo_plazo IN ('EVALUACION_COMITE', 'ENTREGA_REPORTE_ACADEMICO')");
+                    "tipo_plazo IN ('EVALUACION_COMITE', 'ENTREGA_REPORTE_ACADEMICO', 'SUBSANACION_DOCUMENTAL', 'ACEPTACION_OFERTA', 'SOLICITUD_RENOVACION')");
             });
 
         builder.HasKey(p => p.Id);

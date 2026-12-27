@@ -7,6 +7,7 @@ using Ascenso.Plataforma.Application.Calendario.Consultas.ObtenerEstadoActivacio
 using Ascenso.Plataforma.Application.Calendario.Consultas.ObtenerPeriodoAcademicoActual;
 using Ascenso.Plataforma.Application.Calendario.Consultas.ObtenerPeriodoAcademicoPorId;
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.ConfigurarRecordatoriosComite;
+using Ascenso.Plataforma.Application.Comunicaciones.Comandos.EnviarRecordatoriosPlazosBecario;
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.EnviarRecordatoriosPreventivos;
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.MarcarNotificacionLeida;
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.MarcarPlazoComiteCumplido;
@@ -14,6 +15,7 @@ using Ascenso.Plataforma.Application.Comunicaciones.Comandos.NotificarAsignacion
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.ProcesarAlertaReporteAcademicoTardio;
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.ProcesarConsecuenciaPermanenciaAplicada;
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.ProcesarEvaluacionPermanenciaRegistrada;
+using Ascenso.Plataforma.Application.Comunicaciones.Comandos.ProcesarHitosPostulante;
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.ProcesarReporteAcademicoEntregado;
 using Ascenso.Plataforma.Application.Comunicaciones.Consultas.ListarMisNotificaciones;
 using Ascenso.Plataforma.Application.Comunicaciones.Consultas.ObtenerConfiguracionRecordatoriosComite;
@@ -88,6 +90,8 @@ public static class DependencyInjection
         services.AddScoped<ProcesarAlertaReporteAcademicoTardioCommandHandler>();
         services.AddScoped<ProcesarEvaluacionPermanenciaRegistradaCommandHandler>();
         services.AddScoped<ProcesarConsecuenciaPermanenciaAplicadaCommandHandler>();
+        services.AddScoped<ProcesarHitosPostulanteCommandHandler>();
+        services.AddScoped<EnviarRecordatoriosPlazosBecarioCommandHandler>();
 
         services.TryAddSingleton(new OpcionesMensajeriaConsultas());
         services.AddScoped<CrearConsultaCommandHandler>();

@@ -15,6 +15,15 @@ public sealed class ConfiguracionRecordatorio : AggregateRoot
 
     public static readonly IReadOnlyList<int> DiasAnticipacionPorDefecto = Array.AsReadOnly([5, 2]);
 
+    /// <summary>Días por defecto de los plazos del postulante y becario (RF-30 / HU-30A: 7 y 2 días antes).</summary>
+    public static readonly IReadOnlyList<int> DiasAnticipacionPorDefectoBecario = Array.AsReadOnly([7, 2]);
+
+    /// <summary>Devuelve los días de anticipación por defecto según el tipo de plazo.</summary>
+    public static IReadOnlyList<int> ObtenerDiasPorDefecto(TipoPlazoVencimiento tipoPlazo) =>
+        tipoPlazo == TipoPlazoVencimiento.EvaluacionComite
+            ? DiasAnticipacionPorDefecto
+            : DiasAnticipacionPorDefectoBecario;
+
     private int[] _diasAnticipacion = [];
 
     private ConfiguracionRecordatorio()
