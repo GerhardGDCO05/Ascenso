@@ -34,7 +34,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
-import { PERMISOS_MODULO_AUDITORIA } from "@/components/auditoria/auditoria-subnav";
+import { PERMISOS_MODULO_AUDITORIA, resolverHrefAuditoria } from "@/components/auditoria/auditoria-subnav";
 import { limpiarBorradoresConvocatoriaLocal } from "@/components/convocatorias/convocatoria-modal";
 import {
   EVENTO_NOTIFICACIONES_ACTUALIZADAS,
@@ -454,6 +454,7 @@ export function Topbar() {
   const hrefAdmision = resolverHrefAdmision(permissions);
   const hrefEvaluacionComite = resolverHrefEvaluacionComite(permissions);
   const hrefAdministracion = resolverHrefAdministracion(permissions);
+  const hrefAuditoria = resolverHrefAuditoria(permissions);
   const navItemsVisibles = useMemo(
     () =>
       mostrarPortalPostulante
@@ -503,6 +504,7 @@ export function Topbar() {
               return { ...item, href: hrefEvaluacionComite };
             }
             if (item.label === "Administración") return { ...item, href: hrefAdministracion };
+            if (item.label === "Auditoría") return { ...item, href: hrefAuditoria };
             return item;
           }),
     [
@@ -514,6 +516,7 @@ export function Topbar() {
       hrefAdmision,
       hrefEvaluacionComite,
       hrefAdministracion,
+      hrefAuditoria,
     ],
   );
 
