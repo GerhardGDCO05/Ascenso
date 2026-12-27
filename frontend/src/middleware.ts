@@ -43,6 +43,7 @@ const RUTAS_SOLO_EQUIPO_INTERNO = [
   "/administracion",
   "/notificaciones",
   "/indicadores",
+  "/auditoria",
 ];
 
 const RUTAS_PORTAL_POSTULANTE = [
@@ -184,6 +185,11 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL(resolverRutaFallbackInterna(permisos), request.url));
   }
 
+  // Auditoría (MS-AUD): fallo cerrado; la bitácora exige auditoria:leer.
+  if (coincidePrefijo(pathname, "/auditoria") && !permisos.includes("auditoria:leer")) {
+    return NextResponse.redirect(new URL(resolverRutaFallbackInterna(permisos), request.url));
+  }
+
   // Admisión y Evaluación/Comité: guardas PBAC cuando el token trae permisos.
   if (permisos.length > 0) {
     let destinoNoAutorizado: string | null = null;
@@ -254,6 +260,7 @@ export const config = {
     "/administracion/:path*",
     "/notificaciones/:path*",
     "/indicadores/:path*",
+    "/auditoria/:path*",
     "/mi-perfil/:path*",
     "/convocatorias-abiertas/:path*",
     "/mis-postulaciones/:path*",

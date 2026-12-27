@@ -12,6 +12,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChart3,
+  ScrollText,
   Bell,
   Building2,
   ChevronDown,
@@ -33,6 +34,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
+import { PERMISOS_MODULO_AUDITORIA } from "@/components/auditoria/auditoria-subnav";
 import { limpiarBorradoresConvocatoriaLocal } from "@/components/convocatorias/convocatoria-modal";
 import {
   EVENTO_NOTIFICACIONES_ACTUALIZADAS,
@@ -189,6 +191,14 @@ const NAV_ITEMS: NavItem[] = [
     icon: MessageSquare,
     matchPrefixes: ["/consultas"],
     permisosVisibilidad: PERMISOS_MENSAJERIA,
+  },
+  {
+    href: "/auditoria",
+    label: "Auditoría",
+    icon: ScrollText,
+    matchPrefixes: ["/auditoria"],
+    soloEquipoInterno: true,
+    permisosVisibilidad: PERMISOS_MODULO_AUDITORIA,
   },
   {
     href: "/indicadores",
