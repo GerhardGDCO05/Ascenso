@@ -1,55 +1,102 @@
-# Propuesta de Contrato Interno: Vínculo Programa–Universidad (`ENLACE_UNIVERSIDAD`)
+# Contrato Interno: Vínculo Programa–Universidad (`ENLACE_UNIVERSIDAD`)
 
-**Estado de este documento: propuesta documental de `MS-PRG` (sin endpoint implementado todavía).**
-Este documento define el contrato mínimo que `MS-PRG` puede exponer a partir de los datos que ya modela en su dominio, pendiente de acuerdo formal con `MS-PLT` y `MS-BEC` antes de abrir un cambio de implementación.
+**Estado de este documento: implementado en `MS-PRG`.**
+Este documento define el contrato interno expuesto por `MS-PRG` y la decisión acordada con `MS-PLT` (**Opción A**: claim `universidad_id` en el JWT del rol `ENLACE_UNIVERSIDAD`) para destrabar la autorización de reportes académicos en `MS-BEC`.
 
-## Contexto y datos que ya modela `MS-PRG`
+## Contexto y datos que modela `MS-PRG`
 
-`MS-PRG` es el propietario de los agregados `ProgramaBeca` y `UniversidadAliada` y ya persiste toda la información necesaria para validar el vínculo institucional sin tablas espejo ni migraciones adicionales:
+`MS-PRG` es el propietario de los agregados `ProgramaBeca` y `UniversidadAliada` y persiste toda la información requerida sin tablas espejo ni migraciones adicionales:
 
-- `ProgramaBeca.CriteriosElegibilidad.UniversidadesElegiblesIds` (`jsonb` `criterio_universidades_elegibles_ids` en `programas.programas_beca`): listado oficial de universidades aliadas asociadas al programa.
-- `ProgramaBeca.CriteriosElegibilidad.CarrerasElegiblesIds` (`jsonb` `criterio_carreras_elegibles_ids`): carreras elegibles del programa.
+- `ProgramaBeca.Estado`: estado real del programa (`BORRADOR`, `CONFIGURADO`, `ACTIVO`, `CERRADO`, `ARCHIVADO`).
+- `ProgramaBeca.CriteriosElegibilidad.UniversidadesElegiblesIds` (`jsonb` `criterio_universidades_elegibles_ids` en `programas.programas_beca`): listado oficial de universidades aliadas vinculadas al programa.
 - `UniversidadAliada.UsuarioEnlaceId` (`Guid?`): identificador del usuario institucional de enlace asignado a la universidad.
-- `UniversidadAliada.Estado` y `UniversidadAliada.TieneConvenioVigente(fechaReferencia)`: vigencia operativa y contractual de la universidad aliada.
+- `UniversidadAliada.Estado` y `UniversidadAliada.TieneConvenioVigente(fechaReferenciaUtc)`: vigencia operativa y contractual de la universidad aliada.
 
-Actualmente `UniversidadesInternasController` solo expone `GET /internal/v1/universidades/activas` y `GET /internal/v1/universidades/{universidadAliadaId:guid}/validar` con `UniversidadInternaCatalogoDto` (`id`, `nombre`, `estado`, `tieneConvenioVigente`, `carreras`), sin `usuarioEnlaceId` ni verificación de pertenencia a un `ProgramaBeca`.
+## Contrato interno implementado en `MS-PRG`
 
-## Contrato mínimo propuesto por `MS-PRG`
+### Endpoint de verificación de vínculo programa–universidad
 
-### 1. Endpoint interno de verificación de vínculo programa–universidad
-
-- **Ruta propuesta:** `GET /internal/v1/programas/{programaBecaId:guid}/universidades/{universidadAliadaId:guid}/vinculo`
-- **Autorización:** token de servicio de Keycloak con permiso PBAC `programas:leer` y cabecera `X-Correlation-ID`.
-- **Respuesta `200 OK` propuesta:**
+- **Ruta:** `GET /internal/v1/programas/{programaBecaId:guid}/universidades/{universidadAliadaId:guid}/vinculo`
+- **Autorización:** token S2S de Keycloak con permiso PBAC `programas:leer` y cabecera `X-Correlation-ID`.
+  - Sin token autenticado → `401 Unauthorized`.
+  - Sin permiso `programas:leer` → `403 Forbidden` (`ProblemDetails` con `codigo: "PERMISO_DENEGADO"`).
+- **Respuesta `200 OK`:**
 
 ```json
 {
   "programaBecaId": "019abcde-0000-7000-8000-000000000001",
   "universidadAliadaId": "019abcde-0000-7000-8000-000000000009",
   "programaEstado": "ACTIVO",
-  "vinculadaAlPrograma": true,
   "universidadActiva": true,
   "tieneConvenioVigente": true,
+  "vinculadaAlPrograma": true,
   "usuarioEnlaceId": "019abcde-0000-7000-8000-000000000042"
 }
 ```
 
-- **Errores propuestos (`ProblemDetails`):**
-  - `400 Bad Request` (`SOLICITUD_INVALIDA`): `programaBecaId` o `universidadAliadaId` igual a `Guid.Empty`.
-  - `404 Not Found` (`PROGRAMA_BECA_NO_ENCONTRADO` / `UNIVERSIDAD_ALIADA_NO_ENCONTRADA`): el programa o la universidad no existen en `MS-PRG`.
+- **Errores (`ProblemDetails`):**
+  - `400 Bad Request` (`codigo: "SOLICITUD_INVALIDA"`): `programaBecaId` o `universidadAliadaId` igual a `00000000-0000-0000-8000-000000000000` (`Guid.Empty`).
+  - `404 Not Found` (`codigo: "PROGRAMA_BECA_NO_ENCONTRADO"`): el `programaBecaId` no existe en `MS-PRG`.
+  - `404 Not Found` (`codigo: "UNIVERSIDAD_ALIADA_NO_ENCONTRADA"`): el programa existe, pero `universidadAliadaId` no existe en `MS-PRG`.
 
-### 2. Extensión aditiva opcional en `UniversidadInternaCatalogoDto`
+## Semántica exacta, reloj UTC y privacidad
 
-De forma complementaria (y 100% aditiva respecto a `MS-POS`), `MS-PRG` puede incluir `"usuarioEnlaceId": "uuid | null"` en la respuesta de `GET /internal/v1/universidades/{universidadAliadaId:guid}/validar` si el consumidor necesita contrastar directamente el `sub` del actor contra el usuario enlace registrado en la universidad.
+1. **Fecha de referencia UTC del servidor:** `MS-PRG` evalúa la vigencia contra la fecha calendario UTC del servidor (`DateOnly.FromDateTime(DateTimeOffset.UtcNow)` vía `IRelojConvocatorias`), sin depender de zonas horarias del cliente.
+2. **`programaEstado`:** devuelve siempre `200 OK` con el código canónico real del estado de `ProgramaBeca` (`BORRADOR`, `CONFIGURADO`, `ACTIVO`, `CERRADO` o `ARCHIVADO`). No devuelve `404` por programa inactivo para que `MS-BEC` aplique su propia regla de autorización y auditoría.
+3. **`universidadActiva`:** `true` únicamente cuando `UniversidadAliada.Estado == Activa`.
+4. **`tieneConvenioVigente`:** `true` únicamente cuando `universidadActiva == true` y existe al menos un `Convenio` en estado `VIGENTE` con `FechaFin >= fechaUtcServidor` (el día exacto de `FechaFin` se considera vigente; al día siguiente UTC pasa a `false`).
+5. **`vinculadaAlPrograma` (fallo cerrado):**
+   - `true` únicamente si `ProgramaBeca.CriteriosElegibilidad` está configurado y `UniversidadesElegiblesIds` contiene `universidadAliadaId`.
+   - `false` si `CriteriosElegibilidad` es `null` (p. ej. programa en `BORRADOR`), si `UniversidadesElegiblesIds` está vacía o si no incluye `universidadAliadaId`. Una lista vacía **nunca** significa acceso abierto.
+   - No habilita vínculos indirectos por `CarrerasElegiblesIds` fuera de `UniversidadesElegiblesIds` (el invariante de dominio garantiza que toda carrera elegible pertenece a una universidad elegible).
+6. **Privacidad de `usuarioEnlaceId`:** `usuarioEnlaceId` (`uuid | null`) se entrega **exclusivamente** por esta API interna S2S. Nunca se registra en `ILogger`, nunca se publica en eventos de integración (Outbox/RabbitMQ) y nunca se expone en endpoints públicos (`/api/v1/...`) ni en el frontend.
+7. **Límite de responsabilidad de `MS-PRG` vs. `MS-BEC`:** este endpoint certifica el vínculo institucional **programa–universidad**. `MS-BEC` debe validar además localmente que la `universidadId` del actor pertenezca a la **`Beca` concreta** (`becaId`) sobre la cual se entrega el reporte académico.
 
-## Dependencias pendientes fuera de `MS-PRG`
+## Decisión de identidad confirmada (`MS-PLT` — Opción A)
 
-Para destrabar de extremo a extremo la entrega de reportes académicos por el rol `ENLACE_UNIVERSIDAD` (`POST /api/v1/becas/{becaId}/reportes-academicos`), permanecen abiertas las siguientes decisiones externas:
+`MS-PLT` confirmó la **Opción A**:
+- El JWT emitido para el rol `ENLACE_UNIVERSIDAD` incluye el claim `universidad_id` con el UUID exacto de `UniversidadAliada` en `MS-PRG` (sin 2FA obligatorio para este rol).
+- `MS-BEC` lee `universidad_id` del JWT del actor, consulta este endpoint en `MS-PRG` y, cuando `usuarioEnlaceId` no es `null`, puede contrastar adicionalmente `sub == usuarioEnlaceId`.
 
-1. **`MS-PLT` / Keycloak (identidad del actor universitario):**
-   - Definir si el JWT emitido para `ENLACE_UNIVERSIDAD` portará un claim explícito de institución (por ejemplo `universidad_id`) o si la vinculación usuario↔universidad se resolverá comparando el `sub` del JWT contra `UniversidadAliada.UsuarioEnlaceId` en `MS-PRG`.
-2. **`MS-BEC` (autorización y habilitación de ruta):**
-   - Reemplazar `UniversidadBecaAutorizacionNoDisponible` (que actualmente falla cerrado con `403` en `ReportesAcademicosController`) por una implementación real de `IUniversidadBecaAutorizacion` que verifique:
-     - correspondencia del actor (`claim universidad_id` o `sub == usuarioEnlaceId`) con la `universidadId` solicitada;
-     - correspondencia entre la beca (`becaId` / `programaBecaId`) y la universidad mediante el contrato acordado con `MS-PRG`.
-   - Agregar pruebas de integración y E2E habilitando la ruta para `ENLACE_UNIVERSIDAD`.
+---
+
+## Resumen de integración (Handoff para MS-BEC y MS-PLT)
+
+### 1. Qué entrega `MS-PRG` y qué se puede consumir ya
+- **Ruta lista en `MS-PRG`:**
+  `GET /internal/v1/programas/{programaBecaId:guid}/universidades/{universidadAliadaId:guid}/vinculo`
+  con token S2S (`programas:leer`) y cabecera `X-Correlation-ID`.
+- **Ejemplo de solicitud:**
+  ```http
+  GET /internal/v1/programas/019abcde-0000-7000-8000-000000000001/universidades/019abcde-0000-7000-8000-000000000009/vinculo HTTP/1.1
+  Authorization: Bearer <token-s2s-programas-leer>
+  X-Correlation-ID: 019abcde-0000-7000-8000-000000000099
+  ```
+- **Ejemplo de respuesta `200 OK`:**
+  ```json
+  {
+    "programaBecaId": "019abcde-0000-7000-8000-000000000001",
+    "universidadAliadaId": "019abcde-0000-7000-8000-000000000009",
+    "programaEstado": "ACTIVO",
+    "universidadActiva": true,
+    "tieneConvenioVigente": true,
+    "vinculadaAlPrograma": true,
+    "usuarioEnlaceId": "019abcde-0000-7000-8000-000000000042"
+  }
+  ```
+- **Códigos de error garantizados:** `400 SOLICITUD_INVALIDA`, `401 Unauthorized`, `403 PERMISO_DENEGADO`, `404 PROGRAMA_BECA_NO_ENCONTRADO` y `404 UNIVERSIDAD_ALIADA_NO_ENCONTRADA`.
+- **Evaluación:** reloj UTC del servidor, `programaEstado` real en `200 OK`, `vinculadaAlPrograma` en fallo cerrado sobre `UniversidadesElegiblesIds`, y `usuarioEnlaceId` restringido únicamente a esta respuesta S2S.
+
+### 2. Qué habilita para `MS-BEC` (pasos accionables)
+1. Implementar el cliente HTTP interno hacia `GET /internal/v1/programas/{programaBecaId}/universidades/{universidadAliadaId}/vinculo` (token S2S con `programas:leer`, timeout 3s, fallo cerrado ante `404`/`5xx`).
+2. Reemplazar `UniversidadBecaAutorizacionNoDisponible` por la implementación real de `IUniversidadBecaAutorizacion`:
+   - Extraer `universidad_id` del JWT del actor `ENLACE_UNIVERSIDAD` (rechazar con `403` si falta o no es UUID válido).
+   - Verificar localmente en `MS-BEC` que `universidad_id` corresponda a la universidad de la `Beca` concreta (`becaId`).
+   - Consultar el endpoint de `MS-PRG` con `(beca.ProgramaBecaId, universidadId)` y validar `programaEstado`, `universidadActiva == true`, `tieneConvenioVigente == true` y `vinculadaAlPrograma == true`.
+   - Si `usuarioEnlaceId != null`, contrastar `sub == usuarioEnlaceId` según la política acordada (sin loguear `usuarioEnlaceId`).
+3. Habilitar el acceso del rol `ENLACE_UNIVERSIDAD` en `POST /api/v1/becas/{becaId}/reportes-academicos`.
+4. Ejecutar la prueba de integración y E2E completa: `ENLACE_UNIVERSIDAD → MS-BEC → MS-PRG`.
+
+### 3. Qué requiere / alinea con `MS-PLT`
+1. Emitir el claim `universidad_id` en el JWT del rol `ENLACE_UNIVERSIDAD` con el **UUID exacto** de `UniversidadAliada` registrado en `MS-PRG` (sin 2FA obligatorio para este rol).
+2. Mantener coherencia entre el `sub` del usuario en Keycloak y el campo `UniversidadAliada.UsuarioEnlaceId` en `MS-PRG` cuando la universidad tenga un usuario enlace asignado explícitamente.

@@ -160,14 +160,29 @@ transacción distribuida entre MS-BEC y MS-PRG.
 
 ## MS-PRG: vínculo programa–universidad (`ENLACE_UNIVERSIDAD`)
 
-Para destrabar la entrega de reportes académicos por el actor universitario
-(`IUniversidadBecaAutorizacion` en `ReportesAcademicosController`, actualmente
-en fallo cerrado `403`), `MS-PRG` dejó documentada su propuesta contractual en
-[vinculo-programa-universidad.md](../ms-prg/vinculo-programa-universidad.md)
-(`GET /internal/v1/programas/{programaBecaId:guid}/universidades/{universidadAliadaId:guid}/vinculo`
-y extensión aditiva opcional `usuarioEnlaceId` en `UniversidadInternaCatalogoDto`).
-El endpoint aún **no se implementa** y queda pendiente de acuerdo con `MS-PLT`
-(claim `universidad_id` en JWT vs. `sub == usuarioEnlaceId`) y `MS-BEC`.
+`MS-PRG` **ya implementó y expuso** el contrato interno
+`GET /internal/v1/programas/{programaBecaId:guid}/universidades/{universidadAliadaId:guid}/vinculo`
+(token S2S + PBAC `programas:leer`, respuesta `200 OK` con `programaEstado`,
+`universidadActiva`, `tieneConvenioVigente`, `vinculadaAlPrograma` y
+`usuarioEnlaceId` evaluados con fecha UTC del servidor; `400 SOLICITUD_INVALIDA`
+y `404` diferenciado `PROGRAMA_BECA_NO_ENCONTRADO` /
+`UNIVERSIDAD_ALIADA_NO_ENCONTRADA`). El contrato definitivo y la guía de
+handoff están documentados en
+[vinculo-programa-universidad.md](../ms-prg/vinculo-programa-universidad.md).
+
+Pasos pendientes fuera de `MS-PRG` para cerrar el flujo E2E de reportes
+académicos (`POST /api/v1/becas/{becaId}/reportes-academicos`):
+
+- **`MS-PLT` (Opción A confirmada):** emitir el claim `universidad_id` (UUID
+  exacto de `UniversidadAliada` en `MS-PRG`) en el JWT del rol
+  `ENLACE_UNIVERSIDAD` (sin 2FA obligatorio) y mantener coherencia con `sub`
+  cuando se vincule a `UsuarioEnlaceId`.
+- **`MS-BEC`:** reemplazar `UniversidadBecaAutorizacionNoDisponible` por la
+  implementación real de `IUniversidadBecaAutorizacion` consumiendo el endpoint
+  de `MS-PRG`, validando los 4 campos de vigencia/vínculo, contrastando
+  opcionalmente `sub == usuarioEnlaceId`, verificando la pertenencia de la
+  universidad a la beca concreta (`becaId`) y ejecutando el E2E
+  `ENLACE_UNIVERSIDAD → MS-BEC → MS-PRG`.
 
 ## MS-PLT: consumo OTP y recuperación sin reutilizar el código
 

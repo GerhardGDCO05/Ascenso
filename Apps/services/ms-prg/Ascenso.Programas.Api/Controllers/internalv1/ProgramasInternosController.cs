@@ -17,6 +17,7 @@ using Ascenso.Programas.Application.Programas.Consultas.ObtenerPlanDesembolsosIn
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerPlanRenovacionInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerPoliticaPausaInterna;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerVentanaRenovacionInterna;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerVinculoProgramaUniversidadInterno;
 using Ascenso.Programas.Application.Programas.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -44,6 +45,7 @@ public sealed class ProgramasInternosController : ControllerBase
     private readonly ObtenerPlanRenovacionInternoQueryHandler _obtenerPlanRenovacionHandler;
     private readonly ObtenerDisponibilidadRenovacionInternaQueryHandler _obtenerDisponibilidadRenovacionHandler;
     private readonly ObtenerPoliticaPausaInternaQueryHandler _obtenerPoliticaPausaHandler;
+    private readonly ObtenerVinculoProgramaUniversidadInternoQueryHandler _obtenerVinculoUniversidadHandler;
     private readonly ReservarPresupuestoInternoCommandHandler _reservarHandler;
     private readonly ConfirmarReservaInternaCommandHandler _confirmarHandler;
     private readonly ActivarReservaInternaCommandHandler _activarHandler;
@@ -61,6 +63,7 @@ public sealed class ProgramasInternosController : ControllerBase
         ObtenerPlanRenovacionInternoQueryHandler obtenerPlanRenovacionHandler,
         ObtenerDisponibilidadRenovacionInternaQueryHandler obtenerDisponibilidadRenovacionHandler,
         ObtenerPoliticaPausaInternaQueryHandler obtenerPoliticaPausaHandler,
+        ObtenerVinculoProgramaUniversidadInternoQueryHandler obtenerVinculoUniversidadHandler,
         ReservarPresupuestoInternoCommandHandler reservarHandler,
         ConfirmarReservaInternaCommandHandler confirmarHandler,
         ActivarReservaInternaCommandHandler activarHandler,
@@ -77,6 +80,7 @@ public sealed class ProgramasInternosController : ControllerBase
         _obtenerPlanRenovacionHandler = obtenerPlanRenovacionHandler ?? throw new ArgumentNullException(nameof(obtenerPlanRenovacionHandler));
         _obtenerDisponibilidadRenovacionHandler = obtenerDisponibilidadRenovacionHandler ?? throw new ArgumentNullException(nameof(obtenerDisponibilidadRenovacionHandler));
         _obtenerPoliticaPausaHandler = obtenerPoliticaPausaHandler ?? throw new ArgumentNullException(nameof(obtenerPoliticaPausaHandler));
+        _obtenerVinculoUniversidadHandler = obtenerVinculoUniversidadHandler ?? throw new ArgumentNullException(nameof(obtenerVinculoUniversidadHandler));
         _reservarHandler = reservarHandler ?? throw new ArgumentNullException(nameof(reservarHandler));
         _confirmarHandler = confirmarHandler ?? throw new ArgumentNullException(nameof(confirmarHandler));
         _activarHandler = activarHandler ?? throw new ArgumentNullException(nameof(activarHandler));
@@ -272,6 +276,25 @@ public sealed class ProgramasInternosController : ControllerBase
 
         var resultado = await _obtenerPoliticaPausaHandler.HandleAsync(
             new ObtenerPoliticaPausaInternaQuery(programaBecaId, periodoId.Value),
+            cancellationToken);
+
+        return Ok(resultado);
+    }
+
+    [HttpGet("{programaBecaId:guid}/universidades/{universidadAliadaId:guid}/vinculo")]
+    [Authorize(Policy = PermisosPrograma.Leer)]
+    [ProducesResponseType(typeof(VinculoProgramaUniversidadInternoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<VinculoProgramaUniversidadInternoDto>> ObtenerVinculoUniversidad(
+        Guid programaBecaId,
+        Guid universidadAliadaId,
+        CancellationToken cancellationToken = default)
+    {
+        var resultado = await _obtenerVinculoUniversidadHandler.HandleAsync(
+            new ObtenerVinculoProgramaUniversidadInternoQuery(programaBecaId, universidadAliadaId),
             cancellationToken);
 
         return Ok(resultado);
