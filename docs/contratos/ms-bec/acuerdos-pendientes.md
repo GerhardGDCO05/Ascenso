@@ -79,21 +79,23 @@ con más de dos decimales. El total sigue limitado por el monto de la beca en
 el agregado local. Se necesita acordar si MS-PRG versiona el plan y cómo
 garantiza una fotografía estable entre emisión y aceptación.
 
-**Límite de autoridad de fechas (16.13):** MS-PRG propone fechas y cuotas del
-plan, pero el dueño del `PeriodoAcademico` institucional (`fechaInicio`,
-`fechaFin`, `estado`, `esActual`) es MS-PLT según el DDD. MS-BEC debe contrastar
+**Límite de autoridad de fechas (16.13) y estado `MS-PRG` (Tarea 2.4):**
+`MS-PRG` **ya cerró y verificó** en PostgreSQL real el contrato oficial de `GET /internal/v1/programas/{programaBecaId}/periodos/{periodoAcademicoId}/plan-desembolsos` (PBAC `programas:leer`, audiencia `ascenso-api`, catálogos cerrados `MENSUAL`/`SEMESTRAL` y `BECARIO`/`INSTITUCION`, cuotas ordenadas e invariantes validadas), documentado en [plan-desembolsos.md](../ms-prg/plan-desembolsos.md) y [evidencia-integracion.md](../ms-prg/evidencia-integracion.md).
+Sin embargo, el dueño del `PeriodoAcademico` institucional (`fechaInicio`,
+`fechaFin`, `estado`, `esActual`) sigue siendo `MS-PLT` según el DDD. MS-BEC debe contrastar
 `fechaInicio`, `fechaFin` y cada `fechaProgramada` del plan con los límites
 oficiales de MS-PLT antes de crear el calendario. Hoy solo está fijada por el
 DDD la ruta de **periodo actual**
 `GET /internal/v1/periodos-academicos/actual`; para renovación y periodos no
 actuales se propone acordar `GET /internal/v1/periodos-academicos/{id}` con
 MS-PLT, respuesta que identifique el periodo y sus fechas. La forma de esa
-ruta aún requiere aceptación conjunta. `PlanDesembolsosContratoConfirmado` debe permanecer
-en `false` hasta la aceptación externa. El adaptador local ya contrasta ambas
-fuentes bajo pruebas WireMock y solo se registra si también se habilita
-`Clientes:Plataforma:PeriodoPorIdContratoConfirmado`; ambas banderas están
+ruta aún no está aceptada por `MS-PLT`. El contrato del plan de desembolsos de
+`MS-PRG` sí está confirmado; el adaptador local ya contrasta ambas fuentes bajo
+pruebas WireMock y solo se registra si se habilitan tanto
+`Clientes:Programas:PlanDesembolsosContratoConfirmado` (listo en `MS-PRG`) como
+`Clientes:Plataforma:PeriodoPorIdContratoConfirmado` (pendiente de `MS-PLT`); ambas banderas están
 en `false` por defecto. La mera respuesta de MS-PRG no certifica límites
-institucionales. El contrato real y las pruebas entre servicios siguen
+institucionales. El contrato real con `MS-PLT` y las pruebas E2E entre servicios siguen
 pendientes.
 
 ## MS-PRG: renovación y liberación del cupo ocupado
@@ -154,24 +156,11 @@ requieren aceptación de MS-PRG; no se declaran definitivas aquí.
 
 ## MS-PRG: movimientos, acuse y reconciliación
 
-El DDD sí fija `POST /internal/v1/programas/{id}/movimientos-presupuesto`
-con `Idempotency-Key`. El cuerpo y el acuse documentados en
-[identidad-integraciones](./identidad-integraciones.md) son propuesta local:
-`becaId`, `periodoAcademicoId`, `referenciaId`, `tipoMovimiento`, `monto`;
-respuesta `200` con `movimientoId`, `referenciaId`, `claveIdempotencia` y
-`estado: REGISTRADO`. MS-PRG debe definir la unicidad de la clave, retención
-del resultado, respuesta a reintentos con payload idéntico y rechazo de la
-misma clave con payload diferente. El ACK debe representar un asiento durable,
-no solo una recepción en memoria. El `referenciaId` distingue desembolso,
-suspensión o revocación según el tipo.
+`MS-PRG` **ya cerró y verificó** el contrato oficial de movimientos presupuestarios y reconciliación (Tarea 2.1) en [movimientos-presupuesto.md](../ms-prg/movimientos-presupuesto.md) y [evidencia-integracion.md](../ms-prg/evidencia-integracion.md):
+- `POST /internal/v1/programas/{programaBecaId}/movimientos-presupuesto` (`programas:asignar_cupos`, `Idempotency-Key` 1..200 chars, audiencia `ascenso-api`) acepta `{ becaId, periodoAcademicoId, referenciaId, tipoMovimiento, monto }` (`DESEMBOLSO_CONFIRMADO`, `SUSPENSION`, `REANUDACION`, `REVOCACION`) y responde `200 OK` tras commit durable en PostgreSQL con `{ movimientoId, referenciaId, claveIdempotencia, estado: "REGISTRADO", huellaPayload }`. Replay idéntico devuelve `200 OK`; clave reutilizada con payload diferente responde `409 IDEMPOTENCY_KEY_CONFLICTO`; reglas financieras insuficientes o doble liquidación responden `409`.
+- `GET /internal/v1/programas/{programaBecaId}/movimientos-presupuesto/por-clave/{clave}` (`programas:leer`) permite recuperar el mismo acuse `200 OK` (con `huellaPayload`) tras un ACK perdido, o `404 MOVIMIENTO_PRESUPUESTO_NO_ENCONTRADO` si la clave no existe o pertenece a otro programa.
 
-Para una respuesta perdida, MS-BEC conserva su intención y reenvía **la misma
-clave y el mismo cuerpo**. Como alternativa de conciliación se propone
-`GET /internal/v1/programas/{id}/movimientos-presupuesto/por-clave/{clave}`
-con el mismo acuse y una huella del cuerpo; la ruta aún no está aceptada. Se
-requiere acordar la consulta de reservas activadas y movimientos huérfanos,
-las reglas de compensación y las métricas de discrepancia; no existe una
-transacción distribuida entre MS-BEC y MS-PRG.
+Pendiente del lado `MS-BEC` / entorno integrado: habilitar `Clientes:Programas:MovimientosPresupuestoContratoConfirmado` y ejecutar la verificación E2E `MS-BEC ↔ MS-PRG` (y la consulta de reservas activadas/compensación transversal si se requiere). No existe una transacción distribuida entre `MS-BEC` y `MS-PRG`.
 
 ## MS-PRG: vínculo programa–universidad (`ENLACE_UNIVERSIDAD`)
 

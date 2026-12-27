@@ -68,6 +68,7 @@ public sealed class ContratosInternosApiIntegrationTests
             (HttpMethod.Post, $"/internal/v1/programas/{programaId:D}/reservas/{reservaId:D}/activar", null, "programas:asignar_cupos"),
             (HttpMethod.Post, $"/internal/v1/programas/{programaId:D}/reservas/{reservaId:D}/liberar", null, "programas:asignar_cupos"),
             (HttpMethod.Post, $"/internal/v1/programas/{programaId:D}/movimientos-presupuesto", new RegistrarMovimientoPresupuestoInternoRequest(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "DESEMBOLSO_CONFIRMADO", 100.00m), "programas:asignar_cupos"),
+            (HttpMethod.Get, $"/internal/v1/programas/{programaId:D}/movimientos-presupuesto/por-clave/clave-seguridad-1", null, "programas:leer"),
             (HttpMethod.Post, $"/internal/v1/programas/{programaId:D}/cupos/{Guid.NewGuid():D}/liberaciones", new LiberarCupoOcupadoInternoRequest(Guid.NewGuid(), "CONCLUSION_RENOVACION"), "programas:asignar_cupos"),
             (HttpMethod.Get, "/internal/v1/universidades/activas", null, "universidades:leer"),
             (HttpMethod.Get, $"/internal/v1/universidades/{universidadId:D}/validar", null, "universidades:leer")
@@ -393,6 +394,7 @@ public sealed class ContratosInternosApiIntegrationTests
 
         programaRepository.ObtenerPorIdAsync(programa.Id, Arg.Any<CancellationToken>()).Returns(programa);
         programaRepository.BecaEstaSuspendidaEnProgramaAsync(programa.Id, becaId, Arg.Any<CancellationToken>()).Returns(false);
+        programaReader.ExisteMovimientoEnProgramaAsync(programa.Id, Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(true);
 
         using var factory = CrearFactory(programaReader, universidadReader, programaRepository, store);
         using var cliente = factory.CreateClient();
@@ -417,8 +419,11 @@ public sealed class ContratosInternosApiIntegrationTests
         jsonDes.RootElement.GetProperty("referenciaId").GetGuid().Should().Be(refDesembolso);
         jsonDes.RootElement.GetProperty("claveIdempotencia").GetString().Should().Be(clave200);
         jsonDes.RootElement.GetProperty("estado").GetString().Should().Be("REGISTRADO");
+        var huellaDesembolso = jsonDes.RootElement.GetProperty("huellaPayload").GetString();
+        huellaDesembolso.Should().NotBeNullOrWhiteSpace();
+        huellaDesembolso!.Length.Should().Be(64);
 
-        // 2. Replay idempotente -> 200 OK con el mismo movimientoId
+        // 2. Replay idempotente -> 200 OK con el mismo movimientoId y huellaPayload
         using var reqReplay = CrearSolicitud(
             HttpMethod.Post,
             $"/internal/v1/programas/{programa.Id:D}/movimientos-presupuesto",
@@ -429,6 +434,7 @@ public sealed class ContratosInternosApiIntegrationTests
         respReplay.StatusCode.Should().Be(HttpStatusCode.OK);
         using var jsonReplay = await JsonDocument.ParseAsync(await respReplay.Content.ReadAsStreamAsync());
         jsonReplay.RootElement.GetProperty("movimientoId").GetGuid().Should().Be(movId);
+        jsonReplay.RootElement.GetProperty("huellaPayload").GetString().Should().Be(huellaDesembolso);
 
         // 3. Conflicto de huella -> 409 IDEMPOTENCY_KEY_CONFLICTO
         using var reqConflicto = CrearSolicitud(
@@ -515,6 +521,107 @@ public sealed class ContratosInternosApiIntegrationTests
         respInsuf.StatusCode.Should().Be(HttpStatusCode.Conflict);
         using var jsonInsuf = await JsonDocument.ParseAsync(await respInsuf.Content.ReadAsStreamAsync());
         jsonInsuf.RootElement.GetProperty("codigo").GetString().Should().Be("SALDO_COMPROMETIDO_INSUFICIENTE");
+
+        // 9. POST con validación inválida (monto 0 en desembolso) -> 400 VALIDACION_INVALIDA
+        using var reqValInvalida = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/movimientos-presupuesto",
+            "programas:asignar_cupos",
+            new RegistrarMovimientoPresupuestoInternoRequest(becaId, periodoId, Guid.NewGuid(), "DESEMBOLSO_CONFIRMADO", 0.00m),
+            idempotencyKey: "des-cero-1");
+        var respValInvalida = await cliente.SendAsync(reqValInvalida);
+        respValInvalida.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        using var jsonValInvalida = await JsonDocument.ParseAsync(await respValInvalida.Content.ReadAsStreamAsync());
+        jsonValInvalida.RootElement.GetProperty("codigo").GetString().Should().Be("VALIDACION_INVALIDA");
+
+        // 10. POST sobre programa inexistente -> 404 PROGRAMA_BECA_NO_ENCONTRADO
+        var programaInexistenteId = Guid.NewGuid();
+        using var reqProgNoExiste = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programaInexistenteId:D}/movimientos-presupuesto",
+            "programas:asignar_cupos",
+            bodyDesembolso,
+            idempotencyKey: "des-prog-inexistente-1");
+        var respProgNoExiste = await cliente.SendAsync(reqProgNoExiste);
+        respProgNoExiste.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        using var jsonProgNoExiste = await JsonDocument.ParseAsync(await respProgNoExiste.Content.ReadAsStreamAsync());
+        jsonProgNoExiste.RootElement.GetProperty("codigo").GetString().Should().Be("PROGRAMA_BECA_NO_ENCONTRADO");
+
+        // 11. GET /por-clave/{clave} reconcilia el movimiento existente -> 200 OK con huellaPayload
+        using var reqGetOk = CrearSolicitud(
+            HttpMethod.Get,
+            $"/internal/v1/programas/{programa.Id:D}/movimientos-presupuesto/por-clave/{Uri.EscapeDataString(clave200)}",
+            "programas:leer");
+        var respGetOk = await cliente.SendAsync(reqGetOk);
+        respGetOk.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var jsonGetOk = await JsonDocument.ParseAsync(await respGetOk.Content.ReadAsStreamAsync());
+        jsonGetOk.RootElement.GetProperty("movimientoId").GetGuid().Should().Be(movId);
+        jsonGetOk.RootElement.GetProperty("referenciaId").GetGuid().Should().Be(refDesembolso);
+        jsonGetOk.RootElement.GetProperty("claveIdempotencia").GetString().Should().Be(clave200);
+        jsonGetOk.RootElement.GetProperty("estado").GetString().Should().Be("REGISTRADO");
+        jsonGetOk.RootElement.GetProperty("huellaPayload").GetString().Should().Be(huellaDesembolso);
+
+        // 12. GET /por-clave/{clave} con caracteres codificados en URL y fallback de huellaPayload
+        var claveCodificada = "desembolso:cuota 1+extra";
+        var movHistoricoId = Guid.NewGuid();
+        var refHistoricaId = Guid.NewGuid();
+        var huellaHistorica = new string('f', 64);
+        store.SembrarRegistro(
+            claveCodificada,
+            "PROGRAMA_MOVIMIENTO_PRESUPUESTO",
+            huellaHistorica,
+            new MovimientoPresupuestoInternoAcuseDto(movHistoricoId, refHistoricaId, claveCodificada, "REGISTRADO", null));
+
+        using var reqGetEncoded = CrearSolicitud(
+            HttpMethod.Get,
+            $"/internal/v1/programas/{programa.Id:D}/movimientos-presupuesto/por-clave/{Uri.EscapeDataString(claveCodificada)}",
+            "programas:leer");
+        var respGetEncoded = await cliente.SendAsync(reqGetEncoded);
+        respGetEncoded.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var jsonGetEncoded = await JsonDocument.ParseAsync(await respGetEncoded.Content.ReadAsStreamAsync());
+        jsonGetEncoded.RootElement.GetProperty("movimientoId").GetGuid().Should().Be(movHistoricoId);
+        jsonGetEncoded.RootElement.GetProperty("claveIdempotencia").GetString().Should().Be(claveCodificada);
+        jsonGetEncoded.RootElement.GetProperty("huellaPayload").GetString().Should().Be(huellaHistorica);
+
+        // 13. GET /por-clave/{clave} para otro programa (aislamiento) y clave inexistente -> 404 MOVIMIENTO_PRESUPUESTO_NO_ENCONTRADO
+        var otroProgramaId = Guid.NewGuid();
+        programaReader.ExisteMovimientoEnProgramaAsync(otroProgramaId, movId, Arg.Any<CancellationToken>()).Returns(false);
+        using var reqGetOtroProg = CrearSolicitud(
+            HttpMethod.Get,
+            $"/internal/v1/programas/{otroProgramaId:D}/movimientos-presupuesto/por-clave/{Uri.EscapeDataString(clave200)}",
+            "programas:leer");
+        var respGetOtroProg = await cliente.SendAsync(reqGetOtroProg);
+        respGetOtroProg.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        using var jsonGetOtroProg = await JsonDocument.ParseAsync(await respGetOtroProg.Content.ReadAsStreamAsync());
+        jsonGetOtroProg.RootElement.GetProperty("codigo").GetString().Should().Be("MOVIMIENTO_PRESUPUESTO_NO_ENCONTRADO");
+
+        using var reqGetNoExiste = CrearSolicitud(
+            HttpMethod.Get,
+            $"/internal/v1/programas/{programa.Id:D}/movimientos-presupuesto/por-clave/clave-no-registrada",
+            "programas:leer");
+        var respGetNoExiste = await cliente.SendAsync(reqGetNoExiste);
+        respGetNoExiste.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        using var jsonGetNoExiste = await JsonDocument.ParseAsync(await respGetNoExiste.Content.ReadAsStreamAsync());
+        jsonGetNoExiste.RootElement.GetProperty("codigo").GetString().Should().Be("MOVIMIENTO_PRESUPUESTO_NO_ENCONTRADO");
+
+        // 14. GET /por-clave/{clave} con clave > 200 o programa vacío -> 400
+        using var reqGetClaveLarga = CrearSolicitud(
+            HttpMethod.Get,
+            $"/internal/v1/programas/{programa.Id:D}/movimientos-presupuesto/por-clave/{new string('z', 201)}",
+            "programas:leer");
+        var respGetClaveLarga = await cliente.SendAsync(reqGetClaveLarga);
+        respGetClaveLarga.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        using var jsonGetClaveLarga = await JsonDocument.ParseAsync(await respGetClaveLarga.Content.ReadAsStreamAsync());
+        jsonGetClaveLarga.RootElement.GetProperty("codigo").GetString().Should().Be("IDEMPOTENCY_KEY_REQUERIDA");
+
+        using var reqGetProgVacio = CrearSolicitud(
+            HttpMethod.Get,
+            $"/internal/v1/programas/{Guid.Empty:D}/movimientos-presupuesto/por-clave/clave-valida",
+            "programas:leer");
+        var respGetProgVacio = await cliente.SendAsync(reqGetProgVacio);
+        respGetProgVacio.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        using var jsonGetProgVacio = await JsonDocument.ParseAsync(await respGetProgVacio.Content.ReadAsStreamAsync());
+        jsonGetProgVacio.RootElement.GetProperty("codigo").GetString().Should().Be("SOLICITUD_INVALIDA");
     }
 
     [Fact]
@@ -835,6 +942,22 @@ public sealed class ContratosInternosApiIntegrationTests
         var respPutPlan1 = await cliente.SendAsync(reqPutPlan1);
         respPutPlan1.StatusCode.Should().Be(HttpStatusCode.OK);
 
+        // 2a. GET interno inmediatamente tras configuración inicial MENSUAL / BECARIO -> 200 OK
+        using var reqGetPlanMensual = CrearSolicitud(
+            HttpMethod.Get,
+            $"/internal/v1/programas/{programa.Id:D}/periodos/{periodoId:D}/plan-desembolsos",
+            "programas:leer");
+        var respGetPlanMensual = await cliente.SendAsync(reqGetPlanMensual);
+        respGetPlanMensual.StatusCode.Should().Be(HttpStatusCode.OK);
+        using (var jsonPlanMensual = await JsonDocument.ParseAsync(await respGetPlanMensual.Content.ReadAsStreamAsync()))
+        {
+            jsonPlanMensual.RootElement.GetProperty("programaBecaId").GetGuid().Should().Be(programa.Id);
+            jsonPlanMensual.RootElement.GetProperty("periodoAcademicoId").GetGuid().Should().Be(periodoId);
+            jsonPlanMensual.RootElement.GetProperty("frecuencia").GetString().Should().Be("MENSUAL");
+            jsonPlanMensual.RootElement.GetProperty("destinatario").GetString().Should().Be("BECARIO");
+            jsonPlanMensual.RootElement.GetProperty("cuotas").GetArrayLength().Should().Be(3);
+        }
+
         using var reqPutPlan2 = CrearSolicitud(
             HttpMethod.Put,
             $"/api/v1/programas/{programa.Id:D}/periodos/{periodoId:D}/plan-desembolsos",
@@ -899,13 +1022,73 @@ public sealed class ContratosInternosApiIntegrationTests
             json.RootElement.GetProperty("codigo").GetString().Should().Be("PLAN_DESEMBOLSOS_NO_ENCONTRADO");
         }
 
-        // 4. Parámetro Guid.Empty -> 400 Bad Request
+        // 4. Parámetro Guid.Empty -> 400 SOLICITUD_INVALIDA en calendario y plan-desembolsos
         using var reqBad = CrearSolicitud(
             HttpMethod.Get,
             $"/internal/v1/programas/{programa.Id:D}/periodos/{Guid.Empty:D}/calendario-academico",
             "programas:leer");
         var respBad = await cliente.SendAsync(reqBad);
         respBad.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        using var reqBadPlanPeriodo = CrearSolicitud(
+            HttpMethod.Get,
+            $"/internal/v1/programas/{programa.Id:D}/periodos/{Guid.Empty:D}/plan-desembolsos",
+            "programas:leer");
+        var respBadPlanPeriodo = await cliente.SendAsync(reqBadPlanPeriodo);
+        respBadPlanPeriodo.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        using (var json = await JsonDocument.ParseAsync(await respBadPlanPeriodo.Content.ReadAsStreamAsync()))
+        {
+            json.RootElement.GetProperty("codigo").GetString().Should().Be("SOLICITUD_INVALIDA");
+        }
+
+        using var reqBadPlanPrograma = CrearSolicitud(
+            HttpMethod.Get,
+            $"/internal/v1/programas/{Guid.Empty:D}/periodos/{periodoId:D}/plan-desembolsos",
+            "programas:leer");
+        var respBadPlanPrograma = await cliente.SendAsync(reqBadPlanPrograma);
+        respBadPlanPrograma.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        using (var json = await JsonDocument.ParseAsync(await respBadPlanPrograma.Content.ReadAsStreamAsync()))
+        {
+            json.RootElement.GetProperty("codigo").GetString().Should().Be("SOLICITUD_INVALIDA");
+        }
+
+        // 4b. Programa inexistente -> 404 PROGRAMA_BECA_NO_ENCONTRADO
+        using var reqPlanProgNoExiste = CrearSolicitud(
+            HttpMethod.Get,
+            $"/internal/v1/programas/{Guid.NewGuid():D}/periodos/{periodoId:D}/plan-desembolsos",
+            "programas:leer");
+        var respPlanProgNoExiste = await cliente.SendAsync(reqPlanProgNoExiste);
+        respPlanProgNoExiste.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        using (var json = await JsonDocument.ParseAsync(await respPlanProgNoExiste.Content.ReadAsStreamAsync()))
+        {
+            json.RootElement.GetProperty("codigo").GetString().Should().Be("PROGRAMA_BECA_NO_ENCONTRADO");
+        }
+
+        // 4c. Plan configurado con activo = false -> 404 PLAN_DESEMBOLSOS_NO_ENCONTRADO
+        var periodoPlanInactivoId = Guid.NewGuid();
+        using var reqPutPlanInactivo = CrearSolicitud(
+            HttpMethod.Put,
+            $"/api/v1/programas/{programa.Id:D}/periodos/{periodoPlanInactivoId:D}/plan-desembolsos",
+            "programas:editar",
+            new ConfigurarPlanDesembolsosRequest(
+                "MENSUAL",
+                "BECARIO",
+                new DateOnly(2027, 7, 1),
+                new DateOnly(2027, 12, 31),
+                [new CuotaPlanDesembolsoInternoDto(1, new DateOnly(2027, 8, 1), 150.00m)],
+                false));
+        (await cliente.SendAsync(reqPutPlanInactivo)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var reqGetPlanInactivo = CrearSolicitud(
+            HttpMethod.Get,
+            $"/internal/v1/programas/{programa.Id:D}/periodos/{periodoPlanInactivoId:D}/plan-desembolsos",
+            "programas:leer");
+        var respGetPlanInactivo = await cliente.SendAsync(reqGetPlanInactivo);
+        respGetPlanInactivo.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        using (var json = await JsonDocument.ParseAsync(await respGetPlanInactivo.Content.ReadAsStreamAsync()))
+        {
+            json.RootElement.GetProperty("codigo").GetString().Should().Be("PLAN_DESEMBOLSOS_NO_ENCONTRADO");
+        }
 
         // 5. Programa cerrado/inactivo -> 404 PROGRAMA_BECA_INACTIVO
         programa.CerrarPeriodo(periodoId.ToString("D"), "Cierre", true, _actorId, _ahoraFijo);
@@ -1681,5 +1864,27 @@ public sealed class ContratosInternosApiIntegrationTests
             _registros[(claveIdempotencia, operacion)] = (huellaPayload, respuesta);
             return new ResultadoIdempotente<TResponse>(respuesta, estadoHttpExito, EsReintento: false);
         }
+
+        public Task<RegistroIdempotenciaLectura<TResponse>?> ObtenerAsync<TResponse>(
+            string claveIdempotencia,
+            string operacion,
+            CancellationToken cancellationToken = default)
+            where TResponse : class
+        {
+            if (!_registros.TryGetValue((claveIdempotencia, operacion), out var existente))
+            {
+                return Task.FromResult<RegistroIdempotenciaLectura<TResponse>?>(null);
+            }
+
+            return Task.FromResult<RegistroIdempotenciaLectura<TResponse>?>(
+                new RegistroIdempotenciaLectura<TResponse>(
+                    (TResponse)existente.Respuesta,
+                    existente.Huella,
+                    200,
+                    _ahoraFijo));
+        }
+
+        public void SembrarRegistro(string claveIdempotencia, string operacion, string huellaPayload, object respuesta)
+            => _registros[(claveIdempotencia, operacion)] = (huellaPayload, respuesta);
     }
 }

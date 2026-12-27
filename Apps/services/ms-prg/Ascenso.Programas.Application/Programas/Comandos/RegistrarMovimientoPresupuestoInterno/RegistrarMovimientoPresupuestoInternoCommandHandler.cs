@@ -128,7 +128,8 @@ public sealed class RegistrarMovimientoPresupuestoInternoCommandHandler
                     movimiento.Id,
                     command.ReferenciaId,
                     claveNormalizada,
-                    EstadoRegistrado);
+                    EstadoRegistrado,
+                    huella);
             },
             cancellationToken);
 

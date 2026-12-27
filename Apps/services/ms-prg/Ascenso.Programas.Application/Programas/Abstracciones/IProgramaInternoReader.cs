@@ -80,4 +80,9 @@ public interface IProgramaInternoReader
         Guid programaBecaId,
         Guid universidadAliadaId,
         CancellationToken cancellationToken = default);
+
+    Task<bool> ExisteMovimientoEnProgramaAsync(
+        Guid programaBecaId,
+        Guid movimientoId,
+        CancellationToken cancellationToken = default);
 }

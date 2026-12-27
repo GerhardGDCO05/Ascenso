@@ -46,6 +46,7 @@ using Ascenso.Programas.Application.Programas.Consultas.ObtenerCalendarioAcademi
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerCondicionesProgramaInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerDisponibilidadProgramaInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerDisponibilidadRenovacionInterna;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerMovimientoPresupuestoPorClave;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerPeriodoSiguienteRenovacionInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerPlanDesembolsosInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerPlanRenovacionInterno;
@@ -130,6 +131,7 @@ public static class DependencyInjection
         services.AddScoped<ObtenerDisponibilidadRenovacionInternaQueryHandler>();
         services.AddScoped<ObtenerPoliticaPausaInternaQueryHandler>();
         services.AddScoped<ObtenerVinculoProgramaUniversidadInternoQueryHandler>();
+        services.AddScoped<ObtenerMovimientoPresupuestoPorClaveQueryHandler>();
 
         services.AddSingleton<IRelojConvocatorias, RelojSistema>();
         services.AddScoped<ValidadorDisponibilidadConvocatoria>();

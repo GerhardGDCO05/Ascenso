@@ -380,25 +380,13 @@ con MS-PRG real, incluida una reserva que haya vencido antes del reintento.
 Los eventos de oferta documentados en [eventos](./eventos.md) comunican
 hechos de negocio y no reemplazan estas operaciones REST.
 
-## MS-PRG: movimientos presupuestarios (propuesta de MS-BEC)
+## MS-PRG: movimientos presupuestarios (contrato cerrado en MS-PRG — Tarea 2.1)
 
-El DDD fija `POST /internal/v1/programas/{programaBecaId}/movimientos-presupuesto`
-con `Idempotency-Key`, pero todavía no fija el cuerpo ni el acuse. El cliente de
-MS-BEC propone enviar `becaId`, `periodoAcademicoId`, `referenciaId`,
-`tipoMovimiento` y `monto`; exige `200` con `movimientoId`, `referenciaId`,
-`claveIdempotencia` y `estado = REGISTRADO` coincidentes. Rechaza respuestas
-vacías, malformadas o que no confirmen explícitamente la operación. Los tipos
-locales son `DESEMBOLSO_CONFIRMADO`, `SUSPENSION`, `REANUDACION` y `REVOCACION`.
-El movimiento de desembolso requiere monto positivo; los traslados y la
-liberación de cupo admiten saldo pendiente cero.
+`MS-PRG` ya implementó y verificó en PostgreSQL real el contrato oficial documentado en [movimientos-presupuesto.md](../ms-prg/movimientos-presupuesto.md) y [evidencia-integracion.md](../ms-prg/evidencia-integracion.md):
+- `POST /internal/v1/programas/{programaBecaId}/movimientos-presupuesto` (`programas:asignar_cupos`, `Idempotency-Key`) con `{ becaId, periodoAcademicoId, referenciaId, tipoMovimiento, monto }` (`DESEMBOLSO_CONFIRMADO`, `SUSPENSION`, `REANUDACION`, `REVOCACION`) y respuesta durable `200 OK` con `{ movimientoId, referenciaId, claveIdempotencia, estado: "REGISTRADO", huellaPayload }` (`409 IDEMPOTENCY_KEY_CONFLICTO` ante payload divergente).
+- `GET /internal/v1/programas/{programaBecaId}/movimientos-presupuesto/por-clave/{clave}` (`programas:leer`) para reconciliar acuses perdidos (`200 OK` con el mismo DTO o `404 MOVIMIENTO_PRESUPUESTO_NO_ENCONTRADO`).
 
-Este formato **no está aceptado por MS-PRG**. La configuración
-`Clientes:Programas:MovimientosPresupuestoContratoConfirmado` permanece en
-`false` hasta acordar el payload, el acuse, la deduplicación por clave y la
-recuperación de respuestas perdidas. MS-BEC guarda una intención durable para
-suspensión y reanudación y reintenta con la misma clave; el código OTP nunca se
-guarda en esa intención. Confirmación y revocación requieren además acordar con
-MS-PLT cómo verificar un consumo OTP tras una caída sin reutilizar el código.
+Del lado de `MS-BEC`, `Clientes:Programas:MovimientosPresupuestoContratoConfirmado` permanece gobernado por el equipo de `MS-BEC` para habilitar la prueba E2E integrada. MS-BEC guarda una intención durable para suspensión y reanudación y reintenta con la misma clave; el código OTP nunca se guarda en esa intención. Confirmación y revocación requieren además acordar con MS-PLT cómo verificar un consumo OTP tras una caída sin reutilizar el código.
 
 ## Validación de contratos con equipos (otorgamiento RF-15 / RF-16)
 
