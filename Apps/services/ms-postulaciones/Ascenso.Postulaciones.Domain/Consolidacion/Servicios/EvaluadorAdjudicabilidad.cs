@@ -18,9 +18,15 @@ public static class EvaluadorAdjudicabilidad
 
     public static bool EsAdjudicable(
         ResultadoConsolidadoRanking? resultado,
-        EntradaListaEspera? entradaListaEspera = null)
+        EntradaListaEspera? entradaListaEspera = null,
+        EstadoPostulacion? estadoPostulacion = null)
     {
         if (resultado is null)
+        {
+            return false;
+        }
+
+        if (estadoPostulacion.HasValue && estadoPostulacion.Value != EstadoPostulacion.EnEvaluacion)
         {
             return false;
         }
