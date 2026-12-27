@@ -1,0 +1,34 @@
+# Tasks
+
+## 1. Dominio (`Ascenso.Programas.Domain`)
+
+- [x] 1.1 Extender `UniversidadAliadaNoEncontradaException` con la constante `CodigoErrorAliada = "UNIVERSIDAD_ALIADA_NO_ENCONTRADA"` y un método fábrica estático (p. ej. `ParaVinculoInterno(Guid universidadId)`) que emita `404` con `codigo = "UNIVERSIDAD_ALIADA_NO_ENCONTRADA"` sin modificar el código `UNIVERSIDAD_NO_ENCONTRADA` del constructor existente; verificar que `Ascenso.Programas.Domain.Tests` compila y pasa sin regresiones (`dotnet test Apps/services/ms-prg/tests/Ascenso.Programas.Domain.Tests/Ascenso.Programas.Domain.Tests.csproj -c Release`).
+
+## 2. Aplicación y Pruebas Unitarias (`Ascenso.Programas.Application`)
+
+- [x] 2.1 Agregar el DTO `VinculoProgramaUniversidadInternoDto` en `ProgramaInternoDtos.cs` (`ProgramaBecaId`, `UniversidadAliadaId`, `ProgramaEstado`, `UniversidadActiva`, `TieneConvenioVigente`, `VinculadaAlPrograma`, `UsuarioEnlaceId`) y el registro `DatosVinculoProgramaUniversidadInterno` junto al método `ObtenerDatosVinculoUniversidadAsync(Guid programaBecaId, Guid universidadAliadaId, CancellationToken cancellationToken = default)` en `IProgramaInternoReader.cs`; verificar compilación del proyecto `Ascenso.Programas.Application`.
+- [x] 2.2 Implementar `ObtenerVinculoProgramaUniversidadInternoQuery` y `ObtenerVinculoProgramaUniversidadInternoQueryHandler` (inyectando `IProgramaInternoReader` e `IRelojConvocatorias`, sin inyectar ni registrar `usuarioEnlaceId` en `ILogger`) aplicando: validación `Guid.Empty` (`ArgumentException` → `400 SOLICITUD_INVALIDA`), `404 PROGRAMA_BECA_NO_ENCONTRADO` / `UNIVERSIDAD_ALIADA_NO_ENCONTRADA`, cálculo con fecha UTC del servidor (`DateOnly.FromDateTime(_reloj.Ahora.UtcDateTime)`), `programaEstado` canónico real en `200 OK`, `universidadActiva`, `tieneConvenioVigente` y `vinculadaAlPrograma` en fallo cerrado sobre `UniversidadesElegiblesIds`; registrar el handler en `DependencyInjection.cs` y verificar compilación.
+- [x] 2.3 Agregar pruebas unitarias en `Ascenso.Programas.Application.Tests` con reloj determinista cubriendo `200 OK` (vinculada con convenio vigente, no vinculada, programa sin criterios/lista vacía en fallo cerrado, convenio vencido/en límite UTC `FechaFin == hoy` vs `FechaFin < hoy`, universidad inactiva, programa en estado no activo como `BORRADOR`/`CERRADO`, `usuarioEnlaceId` con valor y `null`), `404` diferenciado (`PROGRAMA_BECA_NO_ENCONTRADO` y `UNIVERSIDAD_ALIADA_NO_ENCONTRADA`) y `400` (`Guid.Empty`); verificar ejecución en verde (`dotnet test Apps/services/ms-prg/tests/Ascenso.Programas.Application.Tests/Ascenso.Programas.Application.Tests.csproj -c Release`).
+
+## 3. Infraestructura (`Ascenso.Programas.Infrastructure`)
+
+- [x] 3.1 Implementar `ObtenerDatosVinculoUniversidadAsync` en `ProgramaInternoReader.cs` usando consultas `AsNoTracking()` (cargando `ProgramaBeca` y, si existe, `UniversidadAliada` con `.Include(u => u.Convenios)`, propagando `CancellationToken`, sin migraciones EF Core ni cambios de esquema) y agregar verificación de integración contra PostgreSQL (`Testcontainers`) en `Ascenso.Programas.IntegrationTests` confirmando la lectura real de `CriteriosElegibilidad.UniversidadesElegiblesIds`, `Convenios`, `Estado` y `UsuarioEnlaceId`.
+
+## 4. API Interna y Pruebas de Integración HTTP (`Ascenso.Programas.Api`)
+
+- [x] 4.1 Exponer `GET /internal/v1/programas/{programaBecaId:guid}/universidades/{universidadAliadaId:guid}/vinculo` en `ProgramasInternosController.cs` protegido con `[Authorize(Policy = PermisosPrograma.Leer)]` (`programas:leer`), anotaciones OpenAPI (`200`, `400`, `401`, `403`, `404`) y sin loguear `usuarioEnlaceId`; verificar que el proyecto `Ascenso.Programas.Api` compila sin advertencias.
+- [x] 4.2 Ampliar `ContratosInternosApiIntegrationTests.cs` agregando la ruta nueva a la matriz PBAC (`401 Unauthorized` y `403 PERMISO_DENEGADO`) y pruebas HTTP end-to-end cubriendo `200 OK` (vinculada con convenio vigente, no vinculada, convenio vencido, universidad inactiva, programa inactivo), `404` (`PROGRAMA_BECA_NO_ENCONTRADO` y `UNIVERSIDAD_ALIADA_NO_ENCONTRADA`) y `400` (`Guid.Empty` → `SOLICITUD_INVALIDA`); verificar que `Ascenso.Programas.IntegrationTests` pasa completo en `Release`.
+
+## 5. Documentación Contractual y Handoff (`docs/contratos/`)
+
+- [x] 5.1 Actualizar `docs/contratos/ms-prg/vinculo-programa-universidad.md` marcando el endpoint como **implementado en `MS-PRG`**, documentando la decisión de `MS-PLT` (**Opción A**: claim `universidad_id` en JWT + contraste opcional `sub == usuarioEnlaceId`), la semántica exacta de los 4 campos (`programaEstado`, `universidadActiva`, `tieneConvenioVigente`, `vinculadaAlPrograma`), el uso de fecha UTC del servidor, la restricción de privacidad de `usuarioEnlaceId`, la responsabilidad de `MS-BEC` de validar además la pertenencia de la universidad a la beca concreta, y agregando la sección final **"Resumen de integración (Handoff para MS-BEC y MS-PLT)"** con: (a) qué entrega `MS-PRG` y ejemplo de request/response `200 OK` + errores `400`/`404`/`401`/`403`, (b) pasos accionables para que `MS-BEC` implemente `IUniversidadBecaAutorizacion`, habilite `POST /api/v1/becas/{becaId}/reportes-academicos` y ejecute el E2E `ENLACE_UNIVERSIDAD → MS-BEC → MS-PRG`, y (c) requisitos alineados con `MS-PLT` (claim `universidad_id` UUID exacto en JWT de `ENLACE_UNIVERSIDAD` sin 2FA obligatorio y coherencia con `sub`/`UsuarioEnlaceId`). Verificar que todos los enlaces, nombres de campos y códigos coinciden 1:1 con el código implementado.
+- [x] 5.2 Actualizar `docs/contratos/ms-bec/acuerdos-pendientes.md` en la sección de vínculo programa–universidad indicando que `MS-PRG` ya expuso el endpoint y detallando los pasos pendientes únicamente en `MS-PLT` y `MS-BEC`; verificar consistencia cruzada con `docs/contratos/ms-prg/vinculo-programa-universidad.md`.
+
+## 6. Verificación Final de Calidad y CI (`MS-PRG`)
+
+- [x] 6.1 Ejecutar compilación estricta y suite completa de pruebas de `MS-PRG` en `Release` (`dotnet build Apps/services/ms-prg/Ascenso.Programas.sln --configuration Release --warnaserror` y `dotnet test Apps/services/ms-prg/Ascenso.Programas.sln --configuration Release --no-build`), comprobar formato (`dotnet format Apps/services/ms-prg/Ascenso.Programas.sln --verify-no-changes --no-restore`) y verificar con `git status` que no existan migraciones EF Core nuevas ni modificaciones fuera de `Apps/services/ms-prg/`, `docs/contratos/` y `openspec/changes/exponer-vinculo-programa-universidad-msprg/`.
+
+## Workflow follow-up
+
+- Al concluir el `apply`, entregar al usuario un resumen breve listo para copiar en la descripción del PR y en el chat del equipo (resumiendo el contrato entregado por `MS-PRG` y los siguientes pasos para `MS-BEC` y `MS-PLT`).
+- Archivar el cambio con `openspec archive exponer-vinculo-programa-universidad-msprg` cuando el usuario lo solicite tras la revisión.

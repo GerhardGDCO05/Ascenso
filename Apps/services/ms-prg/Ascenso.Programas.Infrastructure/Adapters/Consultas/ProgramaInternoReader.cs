@@ -234,4 +234,26 @@ public sealed class ProgramaInternoReader : IProgramaInternoReader
 
         return new DatosPlanRenovacionInterno(programa, plan, costoVigente);
     }
+
+    public async Task<DatosVinculoProgramaUniversidadInterno?> ObtenerDatosVinculoUniversidadAsync(
+        Guid programaBecaId,
+        Guid universidadAliadaId,
+        CancellationToken cancellationToken = default)
+    {
+        var programa = await _contexto.ProgramasBeca
+            .AsNoTracking()
+            .SingleOrDefaultAsync(item => item.Id == programaBecaId, cancellationToken);
+
+        if (programa is null)
+        {
+            return null;
+        }
+
+        var universidad = await _contexto.UniversidadesAliadas
+            .AsNoTracking()
+            .Include(item => item.Convenios)
+            .SingleOrDefaultAsync(item => item.Id == universidadAliadaId, cancellationToken);
+
+        return new DatosVinculoProgramaUniversidadInterno(programa, universidad);
+    }
 }
