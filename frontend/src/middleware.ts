@@ -12,9 +12,24 @@ const PERMISOS_REVISION_POSTULACIONES = [
   "postulaciones:revisar_documentos",
 ] as const;
 
+const PERMISOS_RUBRICAS = [
+  "rubricas:gestionar",
+  "evaluaciones:calificar",
+] as const;
+
 const PERMISOS_COMITES = [
   "comites:gestionar",
   "asignaciones:autorizar_excepcion",
+] as const;
+
+const PERMISOS_EVALUACIONES = [
+  "evaluaciones:calificar",
+  "comites:gestionar",
+] as const;
+
+const PERMISOS_CONFLICTOS_INTERES = [
+  "conflictos_interes:gestionar",
+  "comites:gestionar",
 ] as const;
 
 const PERMISOS_RANKING = [
@@ -204,7 +219,7 @@ export async function middleware(request: NextRequest) {
         : resolverRutaFallbackInterna(permisos);
     } else if (
       coincidePrefijo(pathname, "/rubricas") &&
-      !permisos.includes("rubricas:gestionar")
+      !tieneAlguno(permisos, PERMISOS_RUBRICAS)
     ) {
       destinoNoAutorizado = resolverRutaFallbackInterna(permisos);
     } else if (
@@ -214,12 +229,12 @@ export async function middleware(request: NextRequest) {
       destinoNoAutorizado = resolverRutaFallbackInterna(permisos);
     } else if (
       coincidePrefijo(pathname, "/evaluaciones") &&
-      !permisos.includes("evaluaciones:calificar")
+      !tieneAlguno(permisos, PERMISOS_EVALUACIONES)
     ) {
       destinoNoAutorizado = resolverRutaFallbackInterna(permisos);
     } else if (
       coincidePrefijo(pathname, "/conflictos-interes") &&
-      !permisos.includes("conflictos_interes:gestionar")
+      !tieneAlguno(permisos, PERMISOS_CONFLICTOS_INTERES)
     ) {
       destinoNoAutorizado = resolverRutaFallbackInterna(permisos);
     } else if (

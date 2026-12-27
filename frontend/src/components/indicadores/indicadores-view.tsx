@@ -792,7 +792,10 @@ function IndicadoresContenido({
               icon={<Users className="h-4 w-4 text-[#3B82F6]" />}
               footer={
                 <span className="text-[#475569] tabular-nums">
-                  {formatearEntero(resumen.postulantesRecibidos)} postulaciones recibidas
+                  {formatearEntero(resumen.postulantesRecibidos)}{" "}
+                  {resumen.postulantesRecibidos === 1
+                    ? "postulación recibida"
+                    : "postulaciones recibidas"}
                 </span>
               }
             />
@@ -804,8 +807,10 @@ function IndicadoresContenido({
               icon={<CheckCircle2 className="h-4 w-4 text-[#10B981]" />}
               footer={
                 <span className="text-[#475569] tabular-nums">
-                  {formatearEntero(resumen.becasActivadas)} becas activadas de{" "}
-                  {formatearEntero(resumen.postulantesRecibidos)} recibidas
+                  {formatearEntero(resumen.becasActivadas)}{" "}
+                  {resumen.becasActivadas === 1 ? "beca activada" : "becas activadas"} de{" "}
+                  {formatearEntero(resumen.postulantesRecibidos)}{" "}
+                  {resumen.postulantesRecibidos === 1 ? "recibida" : "recibidas"}
                 </span>
               }
             />
@@ -833,7 +838,9 @@ function IndicadoresContenido({
                   </span>
                 ) : (
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[#64748B]">Otras monedas:</span>
+                    <span className="text-[#64748B]">
+                      {otrosPresupuestos.length === 1 ? "Otra moneda:" : "Otras monedas:"}
+                    </span>
                     {otrosPresupuestos.map((presupuesto) => (
                       <span
                         key={presupuesto.moneda}
