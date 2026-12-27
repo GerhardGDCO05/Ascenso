@@ -404,7 +404,7 @@ MS-PLT cómo verificar un consumo OTP tras una caída sin reutilizar el código.
 
 | Equipo | Contrato de otorgamiento | Estado |
 | :--- | :--- | :--- |
-| MS-PLT | `GET /internal/v1/periodos-academicos/actual` (`PeriodoAcademicoInternoDto` 1:1) y `service-account-ms-bec-internal` con `ascenso-permissions`. | Implementación/documentación local; faltan tokens reales, realm compartido y aceptación conjunta. |
-| MS-POS | `GET /internal/v1/postulaciones/{id}/adjudicable`, `POST /internal/v1/postulaciones/{id}/otorgar` (`204`, `Idempotency-Key`) y scopes `postulaciones.internal.read/write`. | Rutas implementadas; falta validación formal, prueba real, ACK perdido y consulta de estado `OTORGADA`. |
-| MS-PRG | `GET /internal/v1/programas/{id}/condiciones`, `POST /reservas`, `/confirmar`, `/activar` y `/liberar` (`Idempotency-Key`, PBAC `programas:leer` y `programas:asignar_cupos`). | Rutas implementadas; falta aceptación formal, replay/conciliación y pruebas reales. |
-| MS-AUD | `DecisionAuditable` (`Ascenso.Auditoria:DecisionAuditable`), `HechoReportable` (`Ascenso.Auditoria:HechoReportable`) y `HechoHistorialBecario`. | Publicación local vía Outbox; falta evidencia actual de deduplicación y consumidores reales. |
+| MS-PLT | `GET /internal/v1/periodos-academicos/actual` (`PeriodoAcademicoInternoDto` 1:1) y `service-account-ms-bec-internal` con `ascenso-permissions`. | Validado en `develop` (`RF-38` + overlay Keycloak) |
+| MS-POS | `GET /internal/v1/postulaciones/{id}/adjudicable`, `POST /internal/v1/postulaciones/{id}/otorgar` (`204`, `Idempotency-Key`) y scopes `postulaciones.internal.read/write`. | Validado en `develop` (PR `#115`) |
+| MS-PRG | `GET /internal/v1/programas/{id}/condiciones`, `POST /reservas`, `/confirmar`, `/activar` y `/liberar` (`Idempotency-Key`, `X-Correlation-Id`, audiencia `ascenso-api`, PBAC `programas:leer` y `programas:asignar_cupos`). | Cerrado en `MS-PRG` ([reservas-internas.md](../ms-prg/reservas-internas.md), [eventos.md](../ms-prg/eventos.md), [evidencia-integracion.md](../ms-prg/evidencia-integracion.md)) |
+| MS-AUD | `DecisionAuditable` (`Ascenso.Auditoria:DecisionAuditable`), `HechoReportable` (`Ascenso.Auditoria:HechoReportable`) y `HechoHistorialBecario`. | Publicado vía Outbox desde `MS-BEC` |

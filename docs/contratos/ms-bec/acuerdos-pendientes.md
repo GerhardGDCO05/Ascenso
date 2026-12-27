@@ -269,9 +269,13 @@ inmutables, las vistas o las consultas de MS-AUD.
 ## Evidencia para cerrar la integración
 
 Las pruebas WireMock de MS-BEC verifican los esquemas propuestos, los errores
-de respuesta y el fallo cerrado. Siguen pendientes pruebas de contrato con
-cada proveedor real, replay tras ACK perdido y caída entre ACK/commit local,
-la publicación Outbox→RabbitMQ y consumo Inbox, ausencia de duplicados en
-MS-PLT/MS-AUD y un recorrido entre microservicios para 16.14, 17.9 y 21.4.
-Ninguna de estas verificaciones externas se marca como aceptada por este
-documento.
+de respuesta y el fallo cerrado. En `MS-PRG`, el contrato oficial del ciclo de
+reservas (Tarea 1.3), la idempotencia/ACK perdido en PostgreSQL real y el
+contrato v1 + Outbox de `PresupuestoProgramaConfirmado` (Tarea 1.6, con decisión
+formal de consumo síncrono vía `/activar` en `MS-BEC`) ya están publicados y
+verificados en [reservas-internas.md](../ms-prg/reservas-internas.md),
+[eventos.md](../ms-prg/eventos.md), [asyncapi.json](../ms-prg/asyncapi.json) y
+[evidencia-integracion.md](../ms-prg/evidencia-integracion.md). Siguen
+pendientes las pruebas E2E con el resto de proveedores desplegados (movimientos,
+renovación, pausas, OTP y plazos), ausencia de duplicados en MS-PLT/MS-AUD y el
+recorrido entre microservicios para 16.14, 17.9 y 21.4.

@@ -82,6 +82,7 @@ public sealed class LiberarReservaInternaCommandHandler
                     motivoEfectivo,
                     command.UsuarioModificacionId,
                     _reloj.Ahora,
+                    correlacionId: command.CorrelacionId,
                     yaLiquidadaPorMovimientoTerminal: yaLiquidadaPorMovimiento);
 
                 var eventoDominio = programa.EventosDominio

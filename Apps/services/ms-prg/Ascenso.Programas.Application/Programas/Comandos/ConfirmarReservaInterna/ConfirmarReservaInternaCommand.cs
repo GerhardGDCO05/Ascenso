@@ -4,4 +4,5 @@ public sealed record ConfirmarReservaInternaCommand(
     Guid ProgramaBecaId,
     Guid ReservaId,
     string ClaveIdempotencia,
-    Guid UsuarioModificacionId);
+    Guid UsuarioModificacionId,
+    Guid? CorrelacionId = null);

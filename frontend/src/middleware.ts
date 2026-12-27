@@ -185,9 +185,22 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL(resolverRutaFallbackInterna(permisos), request.url));
   }
 
-  // Auditoría (MS-AUD): fallo cerrado; la bitácora exige auditoria:leer.
-  if (coincidePrefijo(pathname, "/auditoria") && !permisos.includes("auditoria:leer")) {
-    return NextResponse.redirect(new URL(resolverRutaFallbackInterna(permisos), request.url));
+  // Auditoría (MS-AUD): fallo cerrado por pestaña.
+  if (coincidePrefijo(pathname, "/auditoria")) {
+    const pestanas = [
+      { ruta: "/auditoria/impacto-donantes", permiso: "reportes:leer_impacto_donante" },
+      { ruta: "/auditoria/externa", permiso: "auditoria:exportar_externa" },
+    ];
+    const pestana = pestanas.find((p) => coincidePrefijo(pathname, p.ruta));
+    const permisoRequerido = pestana?.permiso ?? "auditoria:leer";
+    if (!permisos.includes(permisoRequerido)) {
+      const alternativa = [{ ruta: "/auditoria", permiso: "auditoria:leer" }, ...pestanas].find((p) =>
+        permisos.includes(p.permiso),
+      );
+      return NextResponse.redirect(
+        new URL(alternativa?.ruta ?? resolverRutaFallbackInterna(permisos), request.url),
+      );
+    }
   }
 
   // Admisión y Evaluación/Comité: guardas PBAC cuando el token trae permisos.

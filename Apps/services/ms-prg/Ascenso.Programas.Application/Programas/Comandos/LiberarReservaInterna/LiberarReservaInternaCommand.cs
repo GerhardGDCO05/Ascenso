@@ -5,4 +5,5 @@ public sealed record LiberarReservaInternaCommand(
     Guid ReservaId,
     string ClaveIdempotencia,
     string? Motivo,
-    Guid UsuarioModificacionId);
+    Guid UsuarioModificacionId,
+    Guid? CorrelacionId = null);

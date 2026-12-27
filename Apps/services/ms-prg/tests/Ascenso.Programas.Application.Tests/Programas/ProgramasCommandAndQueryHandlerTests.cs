@@ -393,6 +393,9 @@ public sealed class ProgramasCommandAndQueryHandlerTests
                 Arg.Is<PresupuestoProgramaConfirmado>(e =>
                     e.PresupuestoEjecutadoResultante == 4000.00m
                     && e.ComprometidoBecasActivasResultante == 0.00m
+                    && e.PresupuestoDisponibleResultante == respuestaConfirmada.BalanceResultante.PresupuestoDisponible
+                    && e.EstadoReserva == "CONFIRMADA"
+                    && e.Version == 1
                     && e.CuposOcupadosResultantes == 1),
                 Arg.Any<CancellationToken>());
 

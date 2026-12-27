@@ -87,6 +87,7 @@ public sealed class ReservarPresupuestoInternoCommandHandler
                     command.UsuarioAutorId,
                     fechaReserva,
                     expiraEn,
+                    command.CorrelacionId,
                     ct);
 
                 await _eventPublisher.PublicarAsync(
