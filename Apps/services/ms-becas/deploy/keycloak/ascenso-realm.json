@@ -240,7 +240,35 @@
         "composites": {
           "realm": [
             "EXIGE_2FA"
-          ]
+          ],
+          "client": {
+            "ascenso-permissions": [
+              "convocatorias:crear",
+              "convocatorias:leer",
+              "convocatorias:editar",
+              "convocatorias:publicar",
+              "convocatorias:cerrar",
+              "programas:leer",
+              "programas:editar",
+              "programas:asignar_cupos",
+              "postulaciones:leer_todas",
+              "postulaciones:revisar_documentos",
+              "evaluaciones:aprobar_beca",
+              "evaluaciones:rechazar_beca",
+              "rubricas:gestionar",
+              "comites:gestionar",
+              "asignaciones:autorizar_excepcion",
+              "evaluaciones:leer_resultados",
+              "evaluaciones:consolidar",
+              "conflictos_interes:gestionar",
+              "mensajeria:atender_postulaciones",
+              "mensajeria:atender_becas",
+              "calendario:gestionar",
+              "historial:leer",
+              "reportes:leer_impacto_donante",
+              "reportes:exportar_impacto_donante"
+            ]
+          }
         }
       },
       {
@@ -249,14 +277,73 @@
         "composites": {
           "realm": [
             "EXIGE_2FA"
-          ]
+          ],
+          "client": {
+            "ascenso-permissions": [
+              "convocatorias:crear",
+              "convocatorias:leer",
+              "convocatorias:editar",
+              "convocatorias:publicar",
+              "convocatorias:cerrar",
+              "programas:crear",
+              "programas:leer",
+              "programas:editar",
+              "programas:asignar_cupos",
+              "postulaciones:leer_todas",
+              "postulaciones:revisar_documentos",
+              "evaluaciones:aprobar_beca",
+              "evaluaciones:rechazar_beca",
+              "rubricas:gestionar",
+              "asignaciones:autorizar_excepcion",
+              "evaluaciones:leer_resultados",
+              "evaluaciones:consolidar",
+              "conflictos_interes:gestionar",
+              "desembolsos:confirmar",
+              "mensajeria:atender_postulaciones",
+              "mensajeria:atender_becas",
+              "calendario:gestionar",
+              "calendario:activar_periodo",
+              "auditoria:leer",
+              "roles:gestionar",
+              "usuarios:asignar_roles",
+              "historial:leer",
+              "reportes:leer_institucional",
+              "reportes:leer_impacto_donante",
+              "reportes:exportar_impacto_donante",
+              "auditoria:exportar_externa"
+            ]
+          }
         }
       },
       {
-        "name": "POSTULANTE"
+        "name": "POSTULANTE",
+        "composite": true,
+        "composites": {
+          "client": {
+            "ascenso-permissions": [
+              "convocatorias:leer",
+              "programas:leer",
+              "postulaciones:crear",
+              "postulaciones:leer_propias"
+            ]
+          }
+        }
       },
       {
-        "name": "BECARIO"
+        "name": "BECARIO",
+        "composite": true,
+        "composites": {
+          "client": {
+            "ascenso-permissions": [
+              "convocatorias:leer",
+              "programas:leer",
+              "postulaciones:leer_propias",
+              "mensajeria:atender_becas",
+              "historial:leer_propio",
+              "consentimiento:gestionar_propio"
+            ]
+          }
+        }
       },
       {
         "name": "MIEMBRO_COMITE",
@@ -264,7 +351,15 @@
         "composites": {
           "realm": [
             "EXIGE_2FA"
-          ]
+          ],
+          "client": {
+            "ascenso-permissions": [
+              "convocatorias:leer",
+              "programas:leer",
+              "evaluaciones:calificar",
+              "evaluaciones:registrar_propia"
+            ]
+          }
         }
       },
       {
@@ -273,7 +368,19 @@
         "composites": {
           "realm": [
             "EXIGE_2FA"
-          ]
+          ],
+          "client": {
+            "ascenso-permissions": [
+              "convocatorias:leer",
+              "programas:leer",
+              "desembolsos:confirmar",
+              "mensajeria:atender_becas",
+              "calendario:gestionar",
+              "historial:leer",
+              "reportes:leer_impacto_donante",
+              "auditoria:exportar_externa"
+            ]
+          }
         }
       },
       {
@@ -282,7 +389,16 @@
         "composites": {
           "realm": [
             "EXIGE_2FA"
-          ]
+          ],
+          "client": {
+            "ascenso-permissions": [
+              "convocatorias:leer",
+              "programas:leer",
+              "postulaciones:leer_todas",
+              "evaluaciones:leer_resultados",
+              "auditoria:leer"
+            ]
+          }
         }
       },
       {
@@ -291,11 +407,29 @@
         "composites": {
           "realm": [
             "EXIGE_2FA"
-          ]
+          ],
+          "client": {
+            "ascenso-permissions": [
+              "convocatorias:leer",
+              "programas:leer",
+              "auditoria:leer",
+              "auditoria:exportar_externa"
+            ]
+          }
         }
       },
       {
-        "name": "ENLACE_UNIVERSIDAD"
+        "name": "ENLACE_UNIVERSIDAD",
+        "composite": true,
+        "composites": {
+          "client": {
+            "ascenso-permissions": [
+              "convocatorias:leer",
+              "programas:leer",
+              "mensajeria:atender_becas"
+            ]
+          }
+        }
       },
       {
         "name": "EXIGE_2FA",
@@ -768,6 +902,185 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
       "secret": "ascenso_plt_admin_local_only"
+    },
+    {
+      "clientId": "ms-pos-internal",
+      "name": "MS-POS service account",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": [
+        "becas.internal.read",
+        "ascenso-permissions"
+      ],
+      "protocolMappers": [
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "multivalued": "true",
+            "userinfo.token.claim": "true",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "claim.name": "roles",
+            "jsonType.label": "String"
+          }
+        },
+        {
+          "name": "client_id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {
+            "claim.name": "client_id",
+            "claim.value": "ms-pos-internal",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "audience-ms-bec",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "ms-bec",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience-ascenso-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "ascenso-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ],
+      "secret": "ms_pos_internal_local_only"
+    },
+    {
+      "clientId": "ms-plt-internal",
+      "name": "MS-PLT service account",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": [
+        "postulaciones.internal.read",
+        "becas.internal.read",
+        "ascenso-permissions"
+      ],
+      "protocolMappers": [
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "multivalued": "true",
+            "userinfo.token.claim": "true",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "claim.name": "roles",
+            "jsonType.label": "String"
+          }
+        },
+        {
+          "name": "client_id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {
+            "claim.name": "client_id",
+            "claim.value": "ms-plt-internal",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "audience-ms-bec",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "ms-bec",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience-ascenso-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "ascenso-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ],
+      "secret": "ms_plt_internal_local_only"
+    },
+    {
+      "clientId": "ms-prg-internal",
+      "name": "MS-PRG service account",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": [
+        "ascenso-permissions"
+      ],
+      "protocolMappers": [
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "multivalued": "true",
+            "userinfo.token.claim": "true",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "claim.name": "roles",
+            "jsonType.label": "String"
+          }
+        },
+        {
+          "name": "client_id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {
+            "claim.name": "client_id",
+            "claim.value": "ms-prg-internal",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "audience-ascenso-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "ascenso-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ],
+      "secret": "ms_prg_internal_local_only"
     }
   ],
   "components": {
@@ -815,14 +1128,26 @@
           "convocatorias:leer",
           "convocatorias:editar",
           "convocatorias:publicar",
+          "convocatorias:cerrar",
           "programas:leer",
+          "programas:editar",
+          "programas:asignar_cupos",
+          "postulaciones:leer_todas",
           "postulaciones:revisar_documentos",
+          "evaluaciones:aprobar_beca",
+          "evaluaciones:rechazar_beca",
           "rubricas:gestionar",
           "comites:gestionar",
           "asignaciones:autorizar_excepcion",
           "evaluaciones:leer_resultados",
           "evaluaciones:consolidar",
-          "conflictos_interes:gestionar"
+          "conflictos_interes:gestionar",
+          "mensajeria:atender_postulaciones",
+          "mensajeria:atender_becas",
+          "calendario:gestionar",
+          "historial:leer",
+          "reportes:leer_impacto_donante",
+          "reportes:exportar_impacto_donante"
         ]
       }
     },
@@ -853,9 +1178,10 @@
       ],
       "clientRoles": {
         "ascenso-permissions": [
-          "evaluaciones:calificar",
           "convocatorias:leer",
-          "programas:leer"
+          "programas:leer",
+          "evaluaciones:calificar",
+          "evaluaciones:registrar_propia"
         ]
       }
     },
@@ -881,13 +1207,129 @@
       ],
       "clientRoles": {
         "ascenso-permissions": [
+          "convocatorias:crear",
+          "convocatorias:leer",
+          "convocatorias:editar",
+          "convocatorias:publicar",
+          "convocatorias:cerrar",
+          "programas:crear",
+          "programas:leer",
+          "programas:editar",
+          "programas:asignar_cupos",
+          "postulaciones:leer_todas",
+          "postulaciones:revisar_documentos",
+          "evaluaciones:aprobar_beca",
+          "evaluaciones:rechazar_beca",
           "rubricas:gestionar",
           "asignaciones:autorizar_excepcion",
           "evaluaciones:leer_resultados",
           "evaluaciones:consolidar",
           "conflictos_interes:gestionar",
+          "desembolsos:confirmar",
+          "mensajeria:atender_postulaciones",
+          "mensajeria:atender_becas",
+          "calendario:gestionar",
+          "calendario:activar_periodo",
+          "auditoria:leer",
+          "roles:gestionar",
+          "usuarios:asignar_roles",
+          "historial:leer",
+          "reportes:leer_institucional",
+          "reportes:leer_impacto_donante",
+          "reportes:exportar_impacto_donante",
+          "auditoria:exportar_externa"
+        ]
+      }
+    },
+    {
+      "username": "admin-financiero.local",
+      "enabled": true,
+      "firstName": "Admin",
+      "lastName": "Financiero",
+      "email": "admin-financiero.local@example.invalid",
+      "emailVerified": true,
+      "realmRoles": [
+        "ADMIN_FINANCIERO"
+      ],
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "AdminFinanciero_Becas_Local_Only_2026!",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "ascenso-permissions": [
           "convocatorias:leer",
-          "programas:leer"
+          "programas:leer",
+          "desembolsos:confirmar",
+          "mensajeria:atender_becas",
+          "calendario:gestionar",
+          "historial:leer",
+          "reportes:leer_impacto_donante",
+          "auditoria:exportar_externa"
+        ]
+      }
+    },
+    {
+      "username": "auditor-interno.local",
+      "enabled": true,
+      "firstName": "Auditor",
+      "lastName": "Interno",
+      "email": "auditor-interno.local@example.invalid",
+      "emailVerified": true,
+      "realmRoles": [
+        "AUDITOR_INTERNO"
+      ],
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "AuditorInterno_Becas_Local_Only_2026!",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "ascenso-permissions": [
+          "convocatorias:leer",
+          "programas:leer",
+          "postulaciones:leer_todas",
+          "evaluaciones:leer_resultados",
+          "auditoria:leer"
+        ]
+      }
+    },
+    {
+      "username": "auditor-externo.local",
+      "enabled": true,
+      "firstName": "Auditor",
+      "lastName": "Externo",
+      "email": "auditor-externo.local@example.invalid",
+      "emailVerified": true,
+      "realmRoles": [
+        "AUDITOR_EXTERNO"
+      ],
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "AuditorExterno_Becas_Local_Only_2026!",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "ascenso-permissions": [
+          "convocatorias:leer",
+          "programas:leer",
+          "auditoria:leer",
+          "auditoria:exportar_externa"
         ]
       }
     },
@@ -915,7 +1357,15 @@
           "value": "Postulante_Becas_Local_Only_2026!",
           "temporary": false
         }
-      ]
+      ],
+      "clientRoles": {
+        "ascenso-permissions": [
+          "convocatorias:leer",
+          "programas:leer",
+          "postulaciones:crear",
+          "postulaciones:leer_propias"
+        ]
+      }
     },
     {
       "username": "becario.local",
@@ -941,7 +1391,17 @@
           "value": "Becario_Becas_Local_Only_2026!",
           "temporary": false
         }
-      ]
+      ],
+      "clientRoles": {
+        "ascenso-permissions": [
+          "convocatorias:leer",
+          "programas:leer",
+          "postulaciones:leer_propias",
+          "mensajeria:atender_becas",
+          "historial:leer_propio",
+          "consentimiento:gestionar_propio"
+        ]
+      }
     },
     {
       "username": "lector-convocatorias.local",
@@ -975,6 +1435,36 @@
           "programas:asignar_cupos",
           "postulaciones:leer_todas"
         ]
+      }
+    },
+    {
+      "username": "service-account-ms-pos-internal",
+      "enabled": true,
+      "serviceAccountClientId": "ms-pos-internal",
+      "clientRoles": {
+        "ascenso-permissions": [
+          "convocatorias:leer",
+          "programas:leer",
+          "universidades:leer"
+        ]
+      }
+    },
+    {
+      "username": "service-account-ms-plt-internal",
+      "enabled": true,
+      "serviceAccountClientId": "ms-plt-internal",
+      "clientRoles": {
+        "ascenso-permissions": [
+          "programas:leer"
+        ]
+      }
+    },
+    {
+      "username": "service-account-ms-prg-internal",
+      "enabled": true,
+      "serviceAccountClientId": "ms-prg-internal",
+      "clientRoles": {
+        "ascenso-permissions": []
       }
     },
     {
