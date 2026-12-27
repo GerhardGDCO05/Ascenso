@@ -1,6 +1,7 @@
 using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
 using Ascenso.Postulaciones.Application.IntegracionEventos;
 using Ascenso.Postulaciones.Domain.Interfaces;
+using Ascenso.Postulaciones.Domain.Postulaciones.Eventos;
 using Ascenso.Postulaciones.Infrastructure.Adapters;
 using Ascenso.Postulaciones.Infrastructure.Adapters.Almacenamiento;
 using Ascenso.Postulaciones.Infrastructure.Adapters.Mensajeria;
@@ -317,6 +318,21 @@ public static class DependencyInjection
                         m.SetEntityName(RutasMensajeriaAuditoria.ExchangeDecisionAuditable));
                     cfg.Message<AuditoriaContratos.EventoIntegracion<AuditoriaContratos.HechoReportable>>(m =>
                         m.SetEntityName(RutasMensajeriaAuditoria.ExchangeHechoReportable));
+
+                    // RF-29 / RF-30: intercambios con nombre estable que MS-PLT enlaza para notificar
+                    // al postulante y vigilar sus plazos de subsanación documental.
+                    cfg.Message<PostulacionRecibidaEvento>(m =>
+                        m.SetEntityName("Ascenso.Postulaciones:PostulacionRecibida"));
+                    cfg.Message<DocumentoPostulacionRechazadoEvento>(m =>
+                        m.SetEntityName("Ascenso.Postulaciones:DocumentoPostulacionRechazado"));
+                    cfg.Message<DocumentoPostulacionSubsanadoEvento>(m =>
+                        m.SetEntityName("Ascenso.Postulaciones:DocumentoPostulacionSubsanado"));
+                    cfg.Message<SubsanacionDocumentalReabiertaEvento>(m =>
+                        m.SetEntityName("Ascenso.Postulaciones:SubsanacionDocumentalReabierta"));
+                    cfg.Message<PostulacionElegibleParaEvaluacionEvento>(m =>
+                        m.SetEntityName("Ascenso.Postulaciones:PostulacionElegibleParaEvaluacion"));
+                    cfg.Message<EventoIntegracion<PostulacionDictaminadaNoElegiblePayload>>(m =>
+                        m.SetEntityName("Ascenso.Postulaciones:PostulacionDictaminadaNoElegible"));
                 });
             });
 

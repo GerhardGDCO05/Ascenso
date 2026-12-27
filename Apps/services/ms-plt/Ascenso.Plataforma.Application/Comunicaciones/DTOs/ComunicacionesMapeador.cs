@@ -36,7 +36,7 @@ internal static class ComunicacionesMapeador
         new(
             programaBecaId,
             FormatearTipoPlazo(tipoPlazo),
-            ConfiguracionRecordatorio.DiasAnticipacionPorDefecto,
+            ConfiguracionRecordatorio.ObtenerDiasPorDefecto(tipoPlazo),
             Activo: true,
             EsPorDefecto: true,
             FechaUltimaModificacion: null);
@@ -45,6 +45,9 @@ internal static class ComunicacionesMapeador
     {
         TipoPlazoVencimiento.EvaluacionComite => "EVALUACION_COMITE",
         TipoPlazoVencimiento.EntregaReporteAcademico => "ENTREGA_REPORTE_ACADEMICO",
+        TipoPlazoVencimiento.SubsanacionDocumental => "SUBSANACION_DOCUMENTAL",
+        TipoPlazoVencimiento.AceptacionOferta => "ACEPTACION_OFERTA",
+        TipoPlazoVencimiento.SolicitudRenovacion => "SOLICITUD_RENOVACION",
         _ => throw new InvalidOperationException($"Tipo de plazo no soportado: {tipo}.")
     };
 
@@ -56,6 +59,21 @@ internal static class ComunicacionesMapeador
         TipoHitoNotificacion.AlertaReporteAcademicoTardio => "ALERTA_REPORTE_ACADEMICO_TARDIO",
         TipoHitoNotificacion.EvaluacionPermanenciaIncumplimiento => "EVALUACION_PERMANENCIA_INCUMPLIMIENTO",
         TipoHitoNotificacion.ConsecuenciaPermanenciaAplicada => "CONSECUENCIA_PERMANENCIA_APLICADA",
+        TipoHitoNotificacion.PostulacionRecibida => "POSTULACION_RECIBIDA",
+        TipoHitoNotificacion.DocumentoPostulacionRechazado => "DOCUMENTO_POSTULACION_RECHAZADO",
+        TipoHitoNotificacion.SubsanacionDocumentalReabierta => "SUBSANACION_DOCUMENTAL_REABIERTA",
+        TipoHitoNotificacion.PostulacionElegible => "POSTULACION_ELEGIBLE",
+        TipoHitoNotificacion.PostulacionNoElegible => "POSTULACION_NO_ELEGIBLE",
+        TipoHitoNotificacion.OfertaBecaEmitida => "OFERTA_BECA_EMITIDA",
+        TipoHitoNotificacion.BecaActivada => "BECA_ACTIVADA",
+        TipoHitoNotificacion.DesembolsoConfirmado => "DESEMBOLSO_CONFIRMADO",
+        TipoHitoNotificacion.DesembolsoFallido => "DESEMBOLSO_FALLIDO",
+        TipoHitoNotificacion.BecaSuspendida => "BECA_SUSPENDIDA",
+        TipoHitoNotificacion.BecaReactivada => "BECA_REACTIVADA",
+        TipoHitoNotificacion.BecaRenovada => "BECA_RENOVADA",
+        TipoHitoNotificacion.BecaFinalizada => "BECA_FINALIZADA",
+        TipoHitoNotificacion.CompromisoBecarioRechazado => "COMPROMISO_BECARIO_RECHAZADO",
+        TipoHitoNotificacion.RecordatorioPlazoBecario => "RECORDATORIO_PLAZO_BECARIO",
         _ => throw new InvalidOperationException($"Tipo de hito no soportado: {tipo}.")
     };
 

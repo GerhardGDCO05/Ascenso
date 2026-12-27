@@ -30,5 +30,16 @@ public interface IPlazoVigiladoRepository
         Guid periodoAcademicoId,
         CancellationToken ct = default);
 
+    /// <summary>Plazos aún no cumplidos de un tipo y referencia, para cualquier destinatario (RF-30).</summary>
+    Task<IReadOnlyList<PlazoVigilado>> ListarPendientesPorReferenciaAsync(
+        TipoPlazoVencimiento tipoPlazo,
+        Guid referenciaId,
+        CancellationToken ct = default);
+
+    /// <summary>Plazos aún no cumplidos asociados a una beca, de cualquier tipo (RF-30).</summary>
+    Task<IReadOnlyList<PlazoVigilado>> ListarPendientesPorBecaAsync(
+        Guid becaId,
+        CancellationToken ct = default);
+
     Task AgregarAsync(PlazoVigilado plazo, CancellationToken ct = default);
 }

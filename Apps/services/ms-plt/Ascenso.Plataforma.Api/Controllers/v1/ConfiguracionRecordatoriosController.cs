@@ -2,6 +2,7 @@ using Ascenso.Plataforma.Api.Seguridad;
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.ConfigurarRecordatoriosComite;
 using Ascenso.Plataforma.Application.Comunicaciones.Consultas.ObtenerConfiguracionRecordatoriosComite;
 using Ascenso.Plataforma.Application.Comunicaciones.DTOs;
+using Ascenso.Plataforma.Domain.Comunicaciones.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
@@ -69,6 +70,104 @@ public sealed class ConfiguracionRecordatoriosController : ControllerBase
         var resultado = await _configurarHandler.EjecutarAsync(comando, ct);
         return Ok(resultado);
     }
+
+    /// <summary>
+    /// Lista la configuración efectiva (propia o por defecto) de todos los tipos de plazo con recordatorio
+    /// del programa: comité evaluador (RF-31) y plazos del postulante y becario (RF-30).
+    /// </summary>
+    [HttpGet]
+    [ProducesResponseType<IReadOnlyList<ConfiguracionRecordatorioDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<ConfiguracionRecordatorioDto>>> Listar(
+        Guid programaBecaId,
+        CancellationToken ct)
+    {
+        var resultado = new List<ConfiguracionRecordatorioDto>(RutasTipoPlazo.Count);
+        foreach (var tipo in RutasTipoPlazo.Values)
+        {
+            resultado.Add(await _obtenerHandler.EjecutarAsync(
+                new ObtenerConfiguracionRecordatoriosComiteQuery(programaBecaId, tipo),
+                ct));
+        }
+
+        return Ok(resultado);
+    }
+
+    /// <summary>
+    /// Consulta la configuración de recordatorios de un plazo del postulante o becario (RF-30 / HU-30A):
+    /// <c>subsanacion-documental</c>, <c>aceptacion-oferta</c>, <c>entrega-reporte-academico</c> o
+    /// <c>solicitud-renovacion</c>. Sin configuración propia se aplican 7 y 2 días de anticipación.
+    /// </summary>
+    [HttpGet("{tipoPlazo}")]
+    [ProducesResponseType<ConfiguracionRecordatorioDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ConfiguracionRecordatorioDto>> ObtenerPorTipo(
+        Guid programaBecaId,
+        string tipoPlazo,
+        CancellationToken ct)
+    {
+        if (!RutasTipoPlazo.TryGetValue(tipoPlazo, out var tipo))
+        {
+            return TipoPlazoNoEncontrado(tipoPlazo);
+        }
+
+        return Ok(await _obtenerHandler.EjecutarAsync(
+            new ObtenerConfiguracionRecordatoriosComiteQuery(programaBecaId, tipo),
+            ct));
+    }
+
+    /// <summary>
+    /// Define los días de anticipación (1 a 30, sin duplicados) y el estado activo de los recordatorios
+    /// de un plazo del postulante o becario para el programa (RF-30 / HU-30A). Requiere segundo factor.
+    /// </summary>
+    [HttpPut("{tipoPlazo}")]
+    [ProducesResponseType<ConfiguracionRecordatorioDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ConfiguracionRecordatorioDto>> ConfigurarPorTipo(
+        Guid programaBecaId,
+        string tipoPlazo,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ConfigurarRecordatoriosComiteRequest? request,
+        CancellationToken ct)
+    {
+        if (!RutasTipoPlazo.TryGetValue(tipoPlazo, out var tipo))
+        {
+            return TipoPlazoNoEncontrado(tipoPlazo);
+        }
+
+        return Ok(await _configurarHandler.EjecutarAsync(
+            new ConfigurarRecordatoriosComiteCommand(
+                programaBecaId,
+                request?.DiasAnticipacion,
+                request?.Activo,
+                tipo),
+            ct));
+    }
+
+    /// <summary>Segmento de ruta de cada tipo de plazo con recordatorio configurable.</summary>
+    public static readonly IReadOnlyDictionary<string, TipoPlazoVencimiento> RutasTipoPlazo =
+        new Dictionary<string, TipoPlazoVencimiento>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["evaluacion-comite"] = TipoPlazoVencimiento.EvaluacionComite,
+            ["subsanacion-documental"] = TipoPlazoVencimiento.SubsanacionDocumental,
+            ["aceptacion-oferta"] = TipoPlazoVencimiento.AceptacionOferta,
+            ["entrega-reporte-academico"] = TipoPlazoVencimiento.EntregaReporteAcademico,
+            ["solicitud-renovacion"] = TipoPlazoVencimiento.SolicitudRenovacion
+        };
+
+    private NotFoundObjectResult TipoPlazoNoEncontrado(string tipoPlazo) =>
+        NotFound(new ProblemDetails
+        {
+            Status = StatusCodes.Status404NotFound,
+            Title = "Tipo de plazo no encontrado",
+            Detail = $"'{tipoPlazo}' no es un tipo de plazo con recordatorios configurables.",
+            Extensions = { ["codigo"] = "TIPO_PLAZO_NO_ENCONTRADO" }
+        });
 }
 
 public sealed record ConfigurarRecordatoriosComiteRequest(

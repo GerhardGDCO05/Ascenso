@@ -14,6 +14,7 @@ using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria;
 using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Consumidores;
 using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Contratos;
 using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Contratos.Becas;
+using Ascenso.Plataforma.Infrastructure.Adapters.Mensajeria.Contratos.Postulaciones;
 using Ascenso.Plataforma.Infrastructure.Adapters.Programas;
 using Ascenso.Plataforma.Infrastructure.Adapters.Referencias;
 using Ascenso.Plataforma.Infrastructure.Adapters.Seguridad;
@@ -63,6 +64,7 @@ public static class DependencyInjection
         services.AddScoped<INotificacionRepository, NotificacionRepository>();
         services.AddScoped<IConfiguracionRecordatorioRepository, ConfiguracionRecordatorioRepository>();
         services.AddScoped<IPlazoVigiladoRepository, PlazoVigiladoRepository>();
+        services.AddScoped<IExpedienteDestinatarioRepository, ExpedienteDestinatarioRepository>();
         services.AddScoped<IRegistroRecordatorioRepository, RegistroRecordatorioRepository>();
         services.AddScoped<IEventoIntegracionProcesadoRepository, EventoIntegracionProcesadoRepository>();
         services.AddScoped<IResolvedorDestinatarioCorreo, ResolvedorDestinatarioCorreoEf>();
@@ -194,11 +196,18 @@ public static class DependencyInjection
                 cliente.BaseAddress = urlBase;
                 cliente.Timeout = TimeSpan.FromSeconds(opciones.TimeoutSegundos);
             });
+
+            services.AddHttpClient<IResolvedorUsuarioPostulante, ResolvedorUsuarioPostulanteKeycloakHttp>(cliente =>
+            {
+                cliente.BaseAddress = urlBase;
+                cliente.Timeout = TimeSpan.FromSeconds(opciones.TimeoutSegundos);
+            });
         }
         else
         {
             services.AddScoped<ISincronizadorRolesKeycloak, SincronizadorRolesKeycloakSinOperacion>();
             services.AddScoped<ISincronizadorUsuariosKeycloak, SincronizadorUsuariosKeycloakSinOperacion>();
+            services.AddScoped<IResolvedorUsuarioPostulante, ResolvedorUsuarioPostulanteSinOperacion>();
         }
     }
 
@@ -244,10 +253,17 @@ public static class DependencyInjection
                 cliente.BaseAddress = urlBase;
                 cliente.Timeout = TimeSpan.FromSeconds(opciones.TimeoutSegundos);
             });
+
+            services.AddHttpClient<ICalendarioProgramaClient, CalendarioProgramaHttpClient>(cliente =>
+            {
+                cliente.BaseAddress = urlBase;
+                cliente.Timeout = TimeSpan.FromSeconds(opciones.TimeoutSegundos);
+            });
         }
         else
         {
             services.AddScoped<IValidadorProgramasClient, ValidadorProgramasSinOperacion>();
+            services.AddScoped<ICalendarioProgramaClient, CalendarioProgramaSinOperacion>();
         }
     }
 
@@ -273,6 +289,8 @@ public static class DependencyInjection
                 bus.AddConsumer<EvaluacionPermanenciaRegistradaConsumidor>();
                 bus.AddConsumer<ConsecuenciaPermanenciaAplicadaConsumidor>();
                 bus.AddConsumer<BecaActivadaConsumidor>();
+                bus.AddConsumer<HitosBecarioConsumidor>();
+                bus.AddConsumer<HitosPostulacionConsumidor>();
 
                 bus.AddEntityFrameworkOutbox<PlataformaDbContext>(outbox => outbox.UsePostgres());
 
@@ -337,6 +355,32 @@ public static class DependencyInjection
                         endpoint.ConfigureConsumer<ConsecuenciaPermanenciaAplicadaConsumidor>(contexto);
                     });
 
+                    // RF-29 / RF-30: hitos del becario declarados por MS-BEC.
+                    cfg.ReceiveEndpoint(RutasMensajeriaHitosBecario.ColaHitosBecario, endpoint =>
+                    {
+                        endpoint.ConfigureConsumeTopology = false;
+                        foreach (var exchange in RutasMensajeriaHitosBecario.Exchanges)
+                        {
+                            endpoint.Bind(exchange);
+                        }
+
+                        ConfigurarReintentosHitos(endpoint);
+                        endpoint.ConfigureConsumer<HitosBecarioConsumidor>(contexto);
+                    });
+
+                    // RF-29 / RF-30: hitos del postulante declarados por MS-POS.
+                    cfg.ReceiveEndpoint(RutasMensajeriaHitosPostulacion.ColaHitosPostulacion, endpoint =>
+                    {
+                        endpoint.ConfigureConsumeTopology = false;
+                        foreach (var exchange in RutasMensajeriaHitosPostulacion.Exchanges)
+                        {
+                            endpoint.Bind(exchange);
+                        }
+
+                        ConfigurarReintentosHitos(endpoint);
+                        endpoint.ConfigureConsumer<HitosPostulacionConsumidor>(contexto);
+                    });
+
                     // Exchange declarado por MS-BEC: MS-PLT enlaza su cola dedicada de sincronización de rol BECARIO.
                     cfg.ReceiveEndpoint(RutasMensajeriaEventosBecasIdentidad.ColaAsignacionRolBecario, endpoint =>
                     {
@@ -370,5 +414,20 @@ public static class DependencyInjection
     {
         var conBarra = urlBase.EndsWith('/') ? urlBase : $"{urlBase}/";
         return new Uri(conBarra, UriKind.Absolute);
+    }
+
+    private static void ConfigurarReintentosHitos(IRabbitMqReceiveEndpointConfigurator endpoint)
+    {
+        // Datos inválidos no se reintentan; los transitorios (Keycloak caído, titular aún no proyectado) sí.
+        endpoint.UseMessageRetry(reintentos =>
+        {
+            reintentos.Ignore<NotificacionComiteInvalidaException>();
+            reintentos.Ignore<ArgumentException>();
+            reintentos.Exponential(
+                8,
+                TimeSpan.FromSeconds(2),
+                TimeSpan.FromMinutes(2),
+                TimeSpan.FromSeconds(5));
+        });
     }
 }

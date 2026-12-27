@@ -77,13 +77,16 @@
 ---
 
 ## 👥 Integrante 5 (Pausas, Auditoría, Reportería y Comunicaciones)
-- [ ] **RF-27**: Solicitud de pausa o aplazamiento (Microservicio BEC)
+- [x] **RF-27**: Solicitud de pausa o aplazamiento (Microservicio BEC)
+  - [x] Solicitud, evaluación y reactivación de pausas en MS-BEC con UI `/becas/pausas`
   - [x] Aporte de MS-AUD: hitos de pausa en el historial del becario (`rf27-int5-msaud`, 2026-12-22); la lógica de la pausa corresponde a MS-BEC
 - [x] **RF-28**: Historial completo y consolidado del becario (Microservicio AUD)
   - [x] HU-28A: Consulta personal del historial de beca (2026-12-20)
   - [x] HU-28B: Auditoría del historial integral por la Fundación (2026-12-21)
-- [ ] **RF-29**: Notificaciones automáticas de hitos clave (Microservicio PLT)
-- [ ] **RF-30**: Recordatorios preventivos antes de un vencimiento (Microservicio PLT)
+- [x] **RF-29**: Notificaciones automáticas de hitos clave (Microservicio PLT)
+  - [x] HU-29A: Notificación de hitos de MS-POS y MS-BEC por correo y bandeja (`rf29-rf30-int5-msplt`, 2026-12-27)
+- [x] **RF-30**: Recordatorios preventivos antes de un vencimiento (Microservicio PLT)
+  - [x] HU-30A: Plazos vigilados y recordatorios configurables del postulante y becario (`rf29-rf30-int5-msplt`, 2026-12-27)
 - [x] **RF-33**: Reporte de impacto anonimizado para donantes (Microservicio AUD)
   - [x] HU-33A: Reporte de impacto anonimizado para donantes (2026-12-21)
   - [x] HU-33B: Exportación del reporte de impacto con sello institucional (2026-12-21)

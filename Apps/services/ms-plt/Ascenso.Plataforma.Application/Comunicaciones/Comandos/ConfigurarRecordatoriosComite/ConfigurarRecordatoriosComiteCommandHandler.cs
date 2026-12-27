@@ -3,7 +3,6 @@ using Ascenso.Plataforma.Application.Comunicaciones.DTOs;
 using Ascenso.Plataforma.Application.Interfaces;
 using Ascenso.Plataforma.Domain.Comun;
 using Ascenso.Plataforma.Domain.Comunicaciones.Agregados;
-using Ascenso.Plataforma.Domain.Comunicaciones.Enums;
 using Ascenso.Plataforma.Domain.Excepciones;
 using Ascenso.Plataforma.Domain.Interfaces;
 using FluentValidation;
@@ -67,7 +66,7 @@ public sealed class ConfigurarRecordatoriosComiteCommandHandler
         var activo = command.Activo ?? true;
         var existente = await _configuracionRepository.ObtenerPorProgramaYTipoAsync(
             command.ProgramaBecaId,
-            TipoPlazoVencimiento.EvaluacionComite,
+            command.TipoPlazo,
             ct);
 
         if (existente is null)
@@ -75,7 +74,7 @@ public sealed class ConfigurarRecordatoriosComiteCommandHandler
             existente = ConfiguracionRecordatorio.Crear(
                 UuidV7.Nuevo(ahoraUtc),
                 command.ProgramaBecaId,
-                TipoPlazoVencimiento.EvaluacionComite,
+                command.TipoPlazo,
                 command.DiasAnticipacion!,
                 activo,
                 actorId,

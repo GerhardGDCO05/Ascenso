@@ -190,6 +190,89 @@ public sealed class PlazoVigilado : EntidadAuditable
             ahoraUtc);
     }
 
+    /// <summary>
+    /// Registra un plazo del postulante o becario vigilado por RF-30 (HU-30A): subsanación documental,
+    /// aceptación de oferta o solicitud de renovación. La entrega de reporte académico usa
+    /// <see cref="RegistrarReporteAcademico"/>.
+    /// </summary>
+    public static PlazoVigilado RegistrarParaPostulante(
+        Guid id,
+        TipoPlazoVencimiento tipoPlazo,
+        Guid referenciaId,
+        Guid usuarioDestinatarioId,
+        Guid programaBecaId,
+        Guid? becaId,
+        Guid? periodoAcademicoId,
+        string? codigoExpediente,
+        DateOnly fechaLimite,
+        Guid actorId,
+        DateTimeOffset ahoraUtc)
+    {
+        if (tipoPlazo is not (TipoPlazoVencimiento.SubsanacionDocumental
+            or TipoPlazoVencimiento.AceptacionOferta
+            or TipoPlazoVencimiento.SolicitudRenovacion))
+        {
+            throw new NotificacionComiteInvalidaException(
+                "El tipo de plazo no corresponde a un plazo del postulante o becario.");
+        }
+
+        if (referenciaId == Guid.Empty)
+        {
+            throw new NotificacionComiteInvalidaException("El identificador de referencia del plazo es obligatorio.");
+        }
+
+        if (usuarioDestinatarioId == Guid.Empty)
+        {
+            throw new NotificacionComiteInvalidaException("El identificador del destinatario es obligatorio.");
+        }
+
+        if (programaBecaId == Guid.Empty)
+        {
+            throw new NotificacionComiteInvalidaException("El identificador del programa es obligatorio.");
+        }
+
+        if (fechaLimite == default)
+        {
+            throw new NotificacionComiteInvalidaException("La fecha límite del plazo es obligatoria.");
+        }
+
+        var expediente = string.IsNullOrWhiteSpace(codigoExpediente)
+            ? null
+            : ValidarTexto(codigoExpediente, "código de expediente", LongitudMaximaCodigoExpediente);
+
+        return new PlazoVigilado(
+            id,
+            tipoPlazo,
+            referenciaId,
+            usuarioDestinatarioId,
+            programaBecaId,
+            convocatoriaId: null,
+            expediente,
+            nombrePrograma: null,
+            becaId is { } beca && beca != Guid.Empty ? beca : null,
+            periodoAcademicoId is { } periodo && periodo != Guid.Empty ? periodo : null,
+            fechaLimite,
+            actorId,
+            ahoraUtc);
+    }
+
+    /// <summary>
+    /// Reabre el plazo con una nueva fecha límite (por ejemplo, cuando la coordinación reabre
+    /// la subsanación documental). Un plazo reabierto vuelve a recibir recordatorios.
+    /// </summary>
+    public void Reprogramar(DateOnly nuevaFechaLimite, DateTimeOffset ahoraUtc, Guid? actorId = null)
+    {
+        if (nuevaFechaLimite == default)
+        {
+            throw new NotificacionComiteInvalidaException("La nueva fecha límite del plazo es obligatoria.");
+        }
+
+        FechaLimite = nuevaFechaLimite;
+        Cumplido = false;
+        FechaCumplimiento = null;
+        ActualizarAuditoria(actorId ?? UsuarioSistema.Id, ahoraUtc);
+    }
+
     public void MarcarCumplido(DateTimeOffset ahoraUtc, Guid? actorId = null)
     {
         if (Cumplido)

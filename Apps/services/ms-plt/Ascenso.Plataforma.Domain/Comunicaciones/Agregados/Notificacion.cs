@@ -20,6 +20,11 @@ public sealed class Notificacion : AggregateRoot
     public const string EntidadTipoBeca = "BECA";
     public const string EntidadTipoReporteAcademico = "REPORTE_ACADEMICO";
     public const string EntidadTipoEvaluacionPermanencia = "EVALUACION_PERMANENCIA";
+    public const string EntidadTipoPostulacion = "POSTULACION";
+    public const string EntidadTipoDocumentoPostulacion = "DOCUMENTO_POSTULACION";
+    public const string EntidadTipoOfertaBeca = "OFERTA_BECA";
+    public const string EntidadTipoDesembolso = "DESEMBOLSO";
+    public const string EntidadTipoCompromisoBecario = "COMPROMISO_BECARIO";
     public const string DetalleDestinatarioSinCorreo = "DESTINATARIO_SIN_CORREO";
 
     private Notificacion()
@@ -189,6 +194,67 @@ public sealed class Notificacion : AggregateRoot
             actorId,
             ahoraUtc);
     }
+
+    /// <summary>
+    /// Crea la notificación de un hito del ciclo de vida del postulante o becario (RF-29 / HU-29A)
+    /// o de un recordatorio de sus plazos (RF-30 / HU-30A). Siempre se entrega por bandeja y correo.
+    /// </summary>
+    public static Notificacion CrearParaPostulante(
+        Guid id,
+        Guid usuarioDestinatarioId,
+        TipoHitoNotificacion tipoHito,
+        PrioridadNotificacion prioridad,
+        string titulo,
+        string mensaje,
+        string accionEsperada,
+        string? urlAccion,
+        string entidadTipo,
+        Guid entidadId,
+        Guid actorId,
+        DateTimeOffset ahoraUtc)
+    {
+        if (!EsHitoDePostulante(tipoHito))
+        {
+            throw new NotificacionComiteInvalidaException(
+                "El tipo de hito no corresponde al ciclo de vida del postulante o becario.");
+        }
+
+        if (usuarioDestinatarioId == Guid.Empty)
+        {
+            throw new NotificacionComiteInvalidaException("El identificador del usuario destinatario es obligatorio.");
+        }
+
+        if (entidadId == Guid.Empty)
+        {
+            throw new NotificacionComiteInvalidaException("El identificador de la entidad referenciada es obligatorio.");
+        }
+
+        var tituloLimpio = ValidarTextoObligatorio(titulo, "título", LongitudMaximaTitulo);
+        var mensajeLimpio = ValidarTextoObligatorio(mensaje, "mensaje", LongitudMaximaMensaje);
+        var entidadTipoLimpia = ValidarTextoObligatorio(entidadTipo, "tipo de entidad", LongitudMaximaEntidadTipo);
+        var accionLimpia = ValidarTextoObligatorio(accionEsperada, "acción esperada", LongitudMaximaAccionEsperada);
+        var urlLimpia = ValidarTextoOpcional(urlAccion, "URL de acción", LongitudMaximaUrlAccion);
+
+        return new Notificacion(
+            id,
+            usuarioDestinatarioId,
+            tipoHito,
+            CanalNotificacion.CorreoEInterna,
+            prioridad,
+            tituloLimpio,
+            mensajeLimpio,
+            accionLimpia,
+            urlLimpia,
+            entidadTipoLimpia,
+            entidadId,
+            actorId,
+            ahoraUtc);
+    }
+
+    /// <summary>Indica si el hito pertenece al ciclo de vida del postulante o becario (RF-29 / RF-30).</summary>
+    public static bool EsHitoDePostulante(TipoHitoNotificacion tipoHito) =>
+        tipoHito is >= TipoHitoNotificacion.PostulacionRecibida
+            and <= TipoHitoNotificacion.RecordatorioPlazoBecario;
 
     public static PrioridadNotificacion CalcularPrioridadRecordatorio(int diasRestantes) =>
         diasRestantes <= 2
