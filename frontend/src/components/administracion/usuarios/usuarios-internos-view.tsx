@@ -412,7 +412,7 @@ function UsuariosInternosContenido() {
             <Skeleton className="h-11 w-full" />
             <Skeleton className="h-11 w-full" />
           </div>
-        ) : usuariosVisibles.length === 0 ? (
+        ) : usuariosVisibles.length === 0 && Boolean(errorCarga) ? null : usuariosVisibles.length === 0 ? (
           <div className="p-6">
             <EmptyState
               icon={<Users className="h-5 w-5" />}

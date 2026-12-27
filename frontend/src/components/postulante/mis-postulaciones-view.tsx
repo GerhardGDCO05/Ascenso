@@ -259,7 +259,7 @@ export function MisPostulacionesView() {
           <Skeleton className="h-24 rounded-xl" />
           <Skeleton className="h-24 rounded-xl" />
         </div>
-      ) : sinRegistros ? (
+      ) : sinRegistros && Boolean(errorVista) ? null : sinRegistros ? (
         <EmptyState
           icon={<FolderOpen className="h-5 w-5" />}
           title="Aún no tienes postulaciones"

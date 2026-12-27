@@ -48,4 +48,18 @@ public interface IConsultasBeca
         Guid postulanteEstudianteId,
         Guid periodoAcademicoId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lista de forma paginada y filtrada las ofertas de beca visibles según el alcance indicado.
+    /// </summary>
+    Task<PaginadoDto<OfertaResumenDto>> ListarOfertasAsync(
+        FiltroListadoOfertas filtro,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lista de forma paginada y filtrada las becas visibles según el alcance indicado.
+    /// </summary>
+    Task<PaginadoDto<BecaResumenDto>> ListarBecasAsync(
+        FiltroListadoBecas filtro,
+        CancellationToken cancellationToken = default);
 }

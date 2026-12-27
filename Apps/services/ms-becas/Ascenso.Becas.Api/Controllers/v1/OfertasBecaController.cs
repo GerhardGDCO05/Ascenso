@@ -6,12 +6,14 @@ using Ascenso.Becas.Application.Otorgamiento.Comandos.AceptarOfertaBeca;
 using Ascenso.Becas.Application.Otorgamiento.Comandos.AnularOfertaBeca;
 using Ascenso.Becas.Application.Otorgamiento.Comandos.EmitirOfertaBeca;
 using Ascenso.Becas.Application.Otorgamiento.Comandos.RechazarOfertaBeca;
+using Ascenso.Becas.Application.Otorgamiento.Consultas.ListarOfertas;
 using Ascenso.Becas.Application.Otorgamiento.Consultas.ObtenerOferta;
 using Ascenso.Becas.Application.Otorgamiento.Dtos;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Domain.Ports;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace Ascenso.Becas.Api.Controllers.v1;
 
@@ -30,6 +32,7 @@ public sealed class OfertasBecaController : ControllerBase
     private readonly IAuthorizationService _autorizacion;
     private readonly IPostulacionesClient _postulaciones;
     private readonly IAlmacenamientoArchivos _almacenamiento;
+    private readonly AutorizacionOptions _opcionesAutorizacion;
 
     public OfertasBecaController(
         ICommandDispatcher comandos,
@@ -37,7 +40,8 @@ public sealed class OfertasBecaController : ControllerBase
         IConsultasBeca consultasBeca,
         IAuthorizationService autorizacion,
         IPostulacionesClient postulaciones,
-        IAlmacenamientoArchivos almacenamiento)
+        IAlmacenamientoArchivos almacenamiento,
+        IOptions<AutorizacionOptions> opcionesAutorizacion)
     {
         _comandos = comandos ?? throw new ArgumentNullException(nameof(comandos));
         _consultas = consultas ?? throw new ArgumentNullException(nameof(consultas));
@@ -45,6 +49,64 @@ public sealed class OfertasBecaController : ControllerBase
         _autorizacion = autorizacion ?? throw new ArgumentNullException(nameof(autorizacion));
         _postulaciones = postulaciones ?? throw new ArgumentNullException(nameof(postulaciones));
         _almacenamiento = almacenamiento ?? throw new ArgumentNullException(nameof(almacenamiento));
+        _opcionesAutorizacion = (opcionesAutorizacion
+            ?? throw new ArgumentNullException(nameof(opcionesAutorizacion))).Value;
+    }
+
+    /// <summary>
+    /// Lista de forma paginada y filtrada las ofertas visibles según el rol y alcance del usuario.
+    /// </summary>
+    [HttpGet]
+    [ProducesResponseType(typeof(PaginadoDto<OfertaResumenDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<PaginadoDto<OfertaResumenDto>>> Listar(
+        [FromQuery] string? busqueda = null,
+        [FromQuery] Guid? programaBecaId = null,
+        [FromQuery] Guid? periodoAcademicoId = null,
+        [FromQuery] string? estado = null,
+        [FromQuery] int pagina = 1,
+        [FromQuery] int tamanoPagina = 10,
+        CancellationToken cancellationToken = default)
+    {
+        var alcance = ResolvedorAlcanceListado.Resolver(
+            User,
+            _opcionesAutorizacion,
+            programaBecaId);
+
+        var resultado = await _consultas.ConsultarAsync<
+            ListarOfertasQuery,
+            PaginadoDto<OfertaResumenDto>>(
+            new ListarOfertasQuery(
+                busqueda,
+                programaBecaId,
+                periodoAcademicoId,
+                estado,
+                alcance.PostulanteEstudianteId,
+                alcance.ProgramasPermitidos,
+                pagina,
+                tamanoPagina),
+            cancellationToken);
+
+        if (resultado.Items.Count == 0)
+        {
+            return Ok(resultado);
+        }
+
+        var itemsConUrl = new List<OfertaResumenDto>(resultado.Items.Count);
+        foreach (var item in resultado.Items)
+        {
+            var urlCarta = string.IsNullOrWhiteSpace(item.UrlCartaPdf)
+                ? item.UrlCartaPdf
+                : await _almacenamiento.ResolverUrlLecturaAsync(
+                    item.UrlCartaPdf,
+                    cancellationToken);
+
+            itemsConUrl.Add(item with { UrlCartaPdf = urlCarta });
+        }
+
+        return Ok(resultado with { Items = itemsConUrl });
     }
 
     /// <summary>

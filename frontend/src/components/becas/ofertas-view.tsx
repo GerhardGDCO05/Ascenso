@@ -2,809 +2,711 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ExternalLink, Loader2, Search } from "lucide-react";
-import { configuracionesBecas } from "@/components/becas/beca-section-configs";
 import {
-  BecaSectionShell,
-  crearFiltrosDesdeConfig,
-  type BecaKpiValor,
-} from "@/components/becas/beca-section-shell";
+  AlertTriangle,
+  Info,
+  Loader2,
+  Mail,
+  Plus,
+  RefreshCw,
+  Search,
+} from "lucide-react";
+import { BecasSubnav } from "@/components/becas/becas-subnav";
 import { usePermisosBeca } from "@/components/becas/beca-session";
 import {
   AvisoExitoBeca,
-  AvisoPendienteContrato,
-  AvisoRolBeca,
   CLASE_AREA_BECA,
-  CLASE_BOTON_PELIGRO,
   CLASE_BOTON_PRIMARIO,
   CLASE_BOTON_SECUNDARIO,
-  CLASE_CAMPO_BECA,
   CLASE_ETIQUETA_BECA,
-  DatoResumenBeca,
 } from "@/components/becas/campos-beca";
+import { OfertaDetalleDrawer } from "@/components/becas/oferta-detalle-drawer";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
+import { Pagination } from "@/components/ui/pagination";
 import { ProblemAlert } from "@/components/ui/problem-alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { etiquetaCodigo, varianteEstado } from "@/lib/api/ms-becas/catalogo";
 import {
-  esGuidValido,
-  formatearFechaHora,
+  estaOfertaVencida,
+  formatearFecha,
   formatearMonedaUsd,
   obtenerDiasRestantes,
-  truncarGuid,
 } from "@/lib/api/ms-becas/formatters";
 import {
-  esErrorConsultaPendiente,
-  esErrorServicioNoDisponible,
-  errorVisibleBeca,
-  textoVisibleBeca,
-} from "@/lib/api/ms-becas/http";
-import {
-  aceptarOferta,
   anularOferta,
   consultarOfertas,
-  emitirOferta,
   obtenerOferta,
-  rechazarOferta,
 } from "@/lib/api/ms-becas/ofertas.service";
 import type {
   OfertaBecaDto,
-  OfertaEmitidaDto,
+  OfertaResumenDto,
   PaginaOfertasDto,
 } from "@/lib/api/ms-becas/types";
+import { listarPeriodosAcademicos } from "@/lib/api/ms-plt/periodos-academicos.service";
+import type { PeriodoAcademicoDto } from "@/lib/api/ms-plt/types";
+import { consultarProgramas } from "@/lib/api/ms-prg/programas.service";
+import type { ProgramaBecaResumenDto } from "@/lib/api/ms-prg/types";
+import { humanizarErrorServidor } from "@/lib/api/problem-details";
 
 const TAMANO_PAGINA = 10;
-const config = configuracionesBecas.ofertas;
+const MIN_JUSTIFICACION_ANULAR = 10;
+const MAX_JUSTIFICACION_ANULAR = 1000;
 
-type AccionOferta = "aceptar" | "rechazar" | "anular";
+const TABS_ESTADO: ReadonlyArray<{ value: string; label: string }> = [
+  { value: "", label: "Todas" },
+  { value: "PENDIENTE_RESPUESTA", label: "Pendientes" },
+  { value: "ACEPTADA", label: "Aceptadas" },
+  { value: "RECHAZADA_POR_POSTULANTE", label: "Rechazadas" },
+  { value: "EXPIRADA", label: "Expiradas" },
+  { value: "ANULADA_POR_COORDINACION", label: "Anuladas" },
+];
 
-function idFiltro(valor?: string): string | undefined {
-  const limpio = valor?.trim();
-  return limpio ? limpio : undefined;
+function subtituloVencimiento(oferta: OfertaResumenDto): {
+  texto: string;
+  clase: string;
+} {
+  if (oferta.estado === "PENDIENTE_RESPUESTA") {
+    if (estaOfertaVencida(oferta.fechaVencimientoAceptacion)) {
+      return { texto: "Plazo vencido", clase: "text-[#B91C1C]" };
+    }
+    const dias = obtenerDiasRestantes(oferta.fechaVencimientoAceptacion);
+    if (dias === null) return { texto: "", clase: "text-[#64748B]" };
+    if (dias < 0) return { texto: "Plazo vencido", clase: "text-[#B91C1C]" };
+    if (dias === 0) return { texto: "Vence hoy", clase: "text-[#B91C1C]" };
+    return {
+      texto: `en ${dias} ${dias === 1 ? "día" : "días"}`,
+      clase: dias <= 5 ? "text-[#B91C1C]" : "text-[#C2410C]",
+    };
+  }
+  if (oferta.estado === "ACEPTADA" && oferta.fechaRespuesta) {
+    return {
+      texto: `Aceptada el ${formatearFecha(oferta.fechaRespuesta)}`,
+      clase: "text-[#15803D]",
+    };
+  }
+  if (oferta.estado === "RECHAZADA_POR_POSTULANTE" && oferta.fechaRespuesta) {
+    return {
+      texto: `Rechazada el ${formatearFecha(oferta.fechaRespuesta)}`,
+      clase: "text-[#B91C1C]",
+    };
+  }
+  if (oferta.estado === "ANULADA_POR_COORDINACION" && oferta.fechaRespuesta) {
+    return {
+      texto: `Anulada el ${formatearFecha(oferta.fechaRespuesta)}`,
+      clase: "text-[#64748B]",
+    };
+  }
+  return { texto: "", clase: "text-[#64748B]" };
 }
 
 export function OfertasView() {
-  const { esAdminBeca, esPostulante, cargandoSesion } = usePermisosBeca();
+  const { esAdminBeca, cargandoSesion } = usePermisosBeca();
 
+  const [busquedaInput, setBusquedaInput] = useState("");
+  const [busquedaAplicada, setBusquedaAplicada] = useState("");
+  const [programaFiltro, setProgramaFiltro] = useState("");
+  const [periodoFiltro, setPeriodoFiltro] = useState("");
+  const [estadoFiltro, setEstadoFiltro] = useState("");
   const [pagina, setPagina] = useState(1);
-  const [filtros, setFiltros] = useState<Record<string, string>>({});
-  const [filtrosAplicados, setFiltrosAplicados] = useState<Record<string, string>>({});
+
+  const [programas, setProgramas] = useState<ProgramaBecaResumenDto[]>([]);
+  const [periodos, setPeriodos] = useState<PeriodoAcademicoDto[]>([]);
+  const [errorCatalogos, setErrorCatalogos] = useState<string | null>(null);
+
   const [datos, setDatos] = useState<PaginaOfertasDto | null>(null);
-  const [cargandoLista, setCargandoLista] = useState(true);
+  const [cargando, setCargando] = useState(true);
   const [errorLista, setErrorLista] = useState<unknown>(null);
 
-  const [ofertaIdInput, setOfertaIdInput] = useState("");
-  const [oferta, setOferta] = useState<OfertaBecaDto | null>(null);
-  const [buscandoOferta, setBuscandoOferta] = useState(false);
-  const [errorConsultaOferta, setErrorConsultaOferta] = useState<unknown>(null);
-  const [errorValidacionOferta, setErrorValidacionOferta] = useState<string | null>(null);
+  const [drawerAbierto, setDrawerAbierto] = useState(false);
+  const [ofertaSeleccionada, setOfertaSeleccionada] = useState<OfertaResumenDto | null>(null);
+  const [ofertaDetalle, setOfertaDetalle] = useState<OfertaBecaDto | null>(null);
+  const [cargandoDetalle, setCargandoDetalle] = useState(false);
+  const [errorDetalle, setErrorDetalle] = useState<unknown>(null);
 
-  const [modalEmitirAbierto, setModalEmitirAbierto] = useState(false);
-  const [postulacionId, setPostulacionId] = useState("");
-  const [postulacionTocada, setPostulacionTocada] = useState(false);
-  const [emitiendo, setEmitiendo] = useState(false);
-  const [errorEmitir, setErrorEmitir] = useState<unknown>(null);
-  const [ultimaOfertaEmitida, setUltimaOfertaEmitida] = useState<OfertaEmitidaDto | null>(null);
-
-  const [accionModal, setAccionModal] = useState<AccionOferta | null>(null);
-  const [motivoRechazo, setMotivoRechazo] = useState("");
-  const [justificacionAnulacion, setJustificacionAnulacion] = useState("");
+  const [modalAnularAbierto, setModalAnularAbierto] = useState(false);
+  const [justificacion, setJustificacion] = useState("");
   const [justificacionTocada, setJustificacionTocada] = useState(false);
-  const [procesandoAccion, setProcesandoAccion] = useState(false);
-  const [errorAccion, setErrorAccion] = useState<unknown>(null);
+  const [anulando, setAnulando] = useState(false);
+  const [errorAnular, setErrorAnular] = useState<unknown>(null);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
 
+  const cargarCatalogos = useCallback(async () => {
+    setErrorCatalogos(null);
+    const [resProgramas, resPeriodos] = await Promise.allSettled([
+      consultarProgramas({ pagina: 1, tamanoPagina: 50 }),
+      listarPeriodosAcademicos(),
+    ]);
+
+    const fallos: string[] = [];
+    if (resProgramas.status === "fulfilled") {
+      setProgramas(resProgramas.value.items);
+    } else {
+      fallos.push("programas");
+    }
+    if (resPeriodos.status === "fulfilled") {
+      setPeriodos(resPeriodos.value);
+    } else {
+      fallos.push("periodos académicos");
+    }
+
+    if (fallos.length > 0) {
+      setErrorCatalogos(
+        `No se pudo cargar el catálogo de ${fallos.join(" y ")}. Algunos filtros o nombres podrían no estar disponibles.`,
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    void cargarCatalogos();
+  }, [cargarCatalogos]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const limpio = busquedaInput.trim();
+      setBusquedaAplicada((prev) => {
+        if (prev === limpio) return prev;
+        setPagina(1);
+        return limpio;
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [busquedaInput]);
+
   const cargarLista = useCallback(async () => {
-    setCargandoLista(true);
+    setCargando(true);
     setErrorLista(null);
     try {
       const respuesta = await consultarOfertas({
         pagina,
         tamanoPagina: TAMANO_PAGINA,
-        busqueda: idFiltro(filtrosAplicados["Buscar oferta"]),
-        programaBecaId: idFiltro(filtrosAplicados["Programa"]),
-        estado: idFiltro(filtrosAplicados["Estado"]),
-        periodoAcademicoId: idFiltro(filtrosAplicados["Periodo académico"]),
+        busqueda: busquedaAplicada || undefined,
+        programaBecaId: programaFiltro || undefined,
+        periodoAcademicoId: periodoFiltro || undefined,
+        estado: estadoFiltro || undefined,
       });
       setDatos(respuesta);
     } catch (err) {
       setDatos(null);
-      setErrorLista(errorVisibleBeca(err));
+      setErrorLista(err);
     } finally {
-      setCargandoLista(false);
+      setCargando(false);
     }
-  }, [pagina, filtrosAplicados]);
+  }, [pagina, busquedaAplicada, programaFiltro, periodoFiltro, estadoFiltro]);
 
   useEffect(() => {
     void cargarLista();
   }, [cargarLista]);
 
-  const cargarOferta = useCallback(async (id: string) => {
-    const limpio = id.trim();
-    if (!esGuidValido(limpio)) {
-      setErrorValidacionOferta("Ingresa un identificador de oferta válido (UUID).");
-      return;
-    }
+  const ofertas = useMemo(() => datos?.items ?? [], [datos]);
 
-    setBuscandoOferta(true);
-    setErrorValidacionOferta(null);
-    setErrorConsultaOferta(null);
+  const mapaProgramas = useMemo(() => {
+    const mapa = new Map<string, string>();
+    programas.forEach((p) => mapa.set(p.id, p.nombre));
+    ofertas.forEach((o) => {
+      if (o.nombrePrograma && !mapa.has(o.programaBecaId)) {
+        mapa.set(o.programaBecaId, o.nombrePrograma);
+      }
+    });
+    return mapa;
+  }, [programas, ofertas]);
+
+  const mapaPeriodos = useMemo(() => {
+    const mapa = new Map<string, string>();
+    periodos.forEach((p) => mapa.set(p.id, `${p.codigo} · ${p.nombre}`));
+    return mapa;
+  }, [periodos]);
+
+  const mapaPeriodosCorto = useMemo(() => {
+    const mapa = new Map<string, string>();
+    periodos.forEach((p) => mapa.set(p.id, p.codigo));
+    return mapa;
+  }, [periodos]);
+
+  const mapaNombresErrores = useMemo(() => {
+    const mapa = new Map<string, string>();
+    mapaProgramas.forEach((v, k) => mapa.set(k, v));
+    mapaPeriodos.forEach((v, k) => mapa.set(k, v));
+    ofertas.forEach((o) => {
+      mapa.set(o.ofertaId, o.codigoBeca);
+      mapa.set(o.becaId, o.codigoBeca);
+    });
+    return mapa;
+  }, [mapaProgramas, mapaPeriodos, ofertas]);
+
+  const abrirDetalle = useCallback(async (oferta: OfertaResumenDto) => {
+    setOfertaSeleccionada(oferta);
+    setOfertaDetalle(null);
+    setErrorDetalle(null);
+    setDrawerAbierto(true);
+    setCargandoDetalle(true);
     try {
-      const data = await obtenerOferta(limpio);
-      setOferta(data);
-      setOfertaIdInput(data.ofertaId);
+      const data = await obtenerOferta(oferta.ofertaId);
+      setOfertaDetalle(data);
     } catch (err) {
-      setOferta(null);
-      setErrorConsultaOferta(errorVisibleBeca(err));
+      setErrorDetalle(err);
     } finally {
-      setBuscandoOferta(false);
+      setCargandoDetalle(false);
     }
   }, []);
 
-  const consultaPendiente = esErrorConsultaPendiente(errorLista);
-  const servicioNoDisponible = esErrorServicioNoDisponible(errorLista);
-  const ofertas = useMemo(() => datos?.items ?? [], [datos]);
-
-  const kpis = useMemo<BecaKpiValor[]>(() => {
-    if (!datos) {
-      return [
-        { value: "—", footer: "Se habilitará con el listado de ofertas" },
-        { value: "—", footer: "Respuesta del beneficiario" },
-        { value: "—", footer: "Sin dato de cupos en el contrato" },
-        { value: "—", footer: "Requiere seguimiento" },
-      ];
-    }
-
-    const porAceptar = ofertas.filter((o) => o.estado === "PENDIENTE_RESPUESTA").length;
-    const porVencer = ofertas.filter((o) => {
-      if (o.estado !== "PENDIENTE_RESPUESTA") return false;
-      const dias = obtenerDiasRestantes(o.fechaVencimientoAceptacion);
-      return dias !== null && dias >= 0 && dias <= 7;
-    }).length;
-
-    return [
-      {
-        value: String(datos.totalRegistros),
-        footer: "Ofertas registradas en el servicio",
-      },
-      {
-        value: String(porAceptar),
-        footer: "Pendientes en la página visible",
-      },
-      {
-        value: "—",
-        footer: "Sin dato de cupos en el contrato actual",
-      },
-      {
-        value: String(porVencer),
-        footer: "Vencen en 7 días (página visible)",
-      },
-    ];
-  }, [datos, ofertas]);
-
-  function manejarAplicarFiltros() {
-    setPagina(1);
-    setFiltrosAplicados({ ...filtros });
-  }
-
-  function abrirModalEmitir() {
-    setPostulacionId("");
-    setPostulacionTocada(false);
-    setErrorEmitir(null);
-    setUltimaOfertaEmitida(null);
-    setModalEmitirAbierto(true);
-  }
-
-  const errorPostulacionEnVivo = useMemo(() => {
-    const limpio = postulacionId.trim();
-    if (!limpio) {
-      return postulacionTocada ? "Ingresa el identificador de la postulación." : null;
-    }
-    return esGuidValido(limpio)
-      ? null
-      : "El identificador debe tener formato válido de postulación (36 caracteres con guiones).";
-  }, [postulacionId, postulacionTocada]);
-
   const errorJustificacionEnVivo = useMemo(() => {
-    if (accionModal !== "anular") return null;
-    const limpio = justificacionAnulacion.trim();
+    const limpio = justificacion.trim();
     if (!limpio) {
       return justificacionTocada ? "La justificación es obligatoria." : null;
     }
-    if (limpio.length < 10) {
-      return `Faltan ${10 - limpio.length} caracteres para completar el mínimo de 10.`;
+    if (limpio.length < MIN_JUSTIFICACION_ANULAR) {
+      return `Faltan ${MIN_JUSTIFICACION_ANULAR - limpio.length} caracteres para completar el mínimo de ${MIN_JUSTIFICACION_ANULAR}.`;
     }
-    if (limpio.length > 1000) {
-      return "La justificación no puede superar 1000 caracteres.";
+    if (limpio.length > MAX_JUSTIFICACION_ANULAR) {
+      return `La justificación no puede superar ${MAX_JUSTIFICACION_ANULAR} caracteres.`;
     }
     return null;
-  }, [accionModal, justificacionAnulacion, justificacionTocada]);
+  }, [justificacion, justificacionTocada]);
 
-  const errorMotivoRechazoEnVivo = useMemo(() => {
-    if (accionModal !== "rechazar") return null;
-    return motivoRechazo.trim().length > 1000
-      ? "El motivo del rechazo no puede superar 1000 caracteres."
-      : null;
-  }, [accionModal, motivoRechazo]);
+  const puedeConfirmarAnulacion =
+    !anulando &&
+    justificacion.trim().length >= MIN_JUSTIFICACION_ANULAR &&
+    justificacion.trim().length <= MAX_JUSTIFICACION_ANULAR;
 
-  const puedeEnviarOferta = esGuidValido(postulacionId.trim()) && !emitiendo;
-
-  const puedeEnviarAccion = useMemo(() => {
-    if (procesandoAccion) return false;
-    if (accionModal === "anular") {
-      const len = justificacionAnulacion.trim().length;
-      return len >= 10 && len <= 1000;
-    }
-    if (accionModal === "rechazar") {
-      return motivoRechazo.trim().length <= 1000;
-    }
-    return true;
-  }, [accionModal, justificacionAnulacion, motivoRechazo, procesandoAccion]);
-
-  async function manejarEmitir(event: FormEvent) {
+  async function manejarAnular(event: FormEvent) {
     event.preventDefault();
-    setPostulacionTocada(true);
-    setErrorEmitir(null);
-    setUltimaOfertaEmitida(null);
-
-    const limpio = postulacionId.trim();
-    if (!esGuidValido(limpio)) {
+    setJustificacionTocada(true);
+    const limpio = justificacion.trim();
+    if (
+      !ofertaSeleccionada ||
+      limpio.length < MIN_JUSTIFICACION_ANULAR ||
+      limpio.length > MAX_JUSTIFICACION_ANULAR
+    ) {
       return;
     }
 
-    setEmitiendo(true);
+    setAnulando(true);
+    setErrorAnular(null);
     try {
-      const resultado = await emitirOferta({ postulacionId: limpio });
-      setUltimaOfertaEmitida(resultado);
-      setMensajeExito(
-        `Oferta ${truncarGuid(resultado.ofertaId)} emitida. Vence el ${formatearFechaHora(resultado.fechaVencimientoAceptacion)}.`,
-      );
-      setModalEmitirAbierto(false);
-      setOfertaIdInput(resultado.ofertaId);
-      void cargarOferta(resultado.ofertaId);
-      void cargarLista();
+      await anularOferta(ofertaSeleccionada.ofertaId, { justificacion: limpio });
+      const codigo = ofertaSeleccionada.codigoBeca;
+      setModalAnularAbierto(false);
+      setJustificacion("");
+      setJustificacionTocada(false);
+      setMensajeExito(`Oferta ${codigo} anulada correctamente.`);
+      const [detalleActualizado] = await Promise.all([
+        obtenerOferta(ofertaSeleccionada.ofertaId).catch(() => null),
+        cargarLista(),
+      ]);
+      if (detalleActualizado) {
+        setOfertaDetalle(detalleActualizado);
+      }
     } catch (err) {
-      setErrorEmitir(errorVisibleBeca(err));
+      setErrorAnular(err);
     } finally {
-      setEmitiendo(false);
+      setAnulando(false);
     }
   }
 
-  function abrirAccion(tipo: AccionOferta) {
-    if (!oferta) return;
-    setAccionModal(tipo);
-    setMotivoRechazo("");
-    setJustificacionAnulacion("");
-    setJustificacionTocada(false);
-    setErrorAccion(null);
-  }
-
-  async function manejarAccionOferta(event: FormEvent) {
-    event.preventDefault();
-    if (!oferta || !accionModal) return;
-    setErrorAccion(null);
-    setProcesandoAccion(true);
-
-    try {
-      if (accionModal === "aceptar") {
-        const respuesta = await aceptarOferta(oferta.ofertaId);
-        setMensajeExito(
-          `Oferta aceptada. Estado de la beca: ${etiquetaCodigo(respuesta.estadoBeca)}.`,
-        );
-      } else if (accionModal === "rechazar") {
-        if (motivoRechazo.trim().length > 1000) {
-          throw new Error("El motivo del rechazo no puede superar 1000 caracteres.");
-        }
-        await rechazarOferta(oferta.ofertaId, { motivo: motivoRechazo.trim() || null });
-        setMensajeExito("Oferta rechazada correctamente.");
-      } else {
-        const justificacion = justificacionAnulacion.trim();
-        if (justificacion.length < 10 || justificacion.length > 1000) {
-          throw new Error("La justificación debe tener entre 10 y 1000 caracteres.");
-        }
-        await anularOferta(oferta.ofertaId, { justificacion });
-        setMensajeExito("Oferta anulada por coordinación.");
-      }
-
-      setAccionModal(null);
-      await cargarOferta(oferta.ofertaId);
-      if (!consultaPendiente) {
-        void cargarLista();
-      }
-    } catch (err) {
-      setErrorAccion(errorVisibleBeca(err));
-    } finally {
-      setProcesandoAccion(false);
-    }
-  }
-
-  const avisoLista = errorLista ? (
-    consultaPendiente ? (
-      <AvisoPendienteContrato
-        titulo={
-          servicioNoDisponible
-            ? "No se pudo consultar el listado de ofertas"
-            : "Listado general de ofertas pendiente de contrato"
-        }
-        descripcion={
-          servicioNoDisponible
-            ? "El servicio de becas no respondió. Puedes consultar una oferta por identificador o emitir una nueva cuando el servicio esté disponible."
-            : "El servicio aún no expone el listado paginado de ofertas. Mientras tanto, consulta una oferta por identificador o emite una nueva desde su postulación."
-        }
-        onReintentar={() => void cargarLista()}
-        reintentando={cargandoLista}
-      />
-    ) : (
-      <ProblemAlert error={errorLista} onDismiss={() => setErrorLista(null)} />
-    )
-  ) : undefined;
+  const errorListaHumanizado = useMemo(
+    () => (errorLista ? humanizarErrorServidor(errorLista, mapaNombresErrores) : null),
+    [errorLista, mapaNombresErrores],
+  );
+  const errorDetalleHumanizado = useMemo(
+    () => (errorDetalle ? humanizarErrorServidor(errorDetalle, mapaNombresErrores) : null),
+    [errorDetalle, mapaNombresErrores],
+  );
+  const errorAnularHumanizado = useMemo(
+    () => (errorAnular ? humanizarErrorServidor(errorAnular, mapaNombresErrores) : null),
+    [errorAnular, mapaNombresErrores],
+  );
 
   return (
-    <>
-      <BecaSectionShell
-        config={config}
-        kpis={kpis}
-        estado={
-          cargandoLista
-            ? { label: "Consultando ofertas...", variant: "neutral" }
-            : datos
-              ? { label: "Listado conectado", variant: "success" }
-              : consultaPendiente
-                ? { label: "Listado pendiente", variant: "warning" }
-                : errorLista
-                  ? { label: "Error de consulta", variant: "danger" }
-                  : { label: config.status, variant: config.statusVariant }
-        }
-        filtros={crearFiltrosDesdeConfig(config, filtros, (label, valor) =>
-          setFiltros((prev) => ({ ...prev, [label]: valor })),
-        )}
-        onAplicarFiltros={manejarAplicarFiltros}
-        aplicandoFiltros={cargandoLista}
-        onAccionPrimaria={esAdminBeca ? abrirModalEmitir : undefined}
-        accionPrimariaTitulo={
-          esAdminBeca ? "Emitir una oferta para una postulación adjudicable" : undefined
-        }
-        avisoSuperior={
-          <>
-            {mensajeExito && (
-              <AvisoExitoBeca mensaje={mensajeExito} onCerrar={() => setMensajeExito(null)} />
-            )}
-            {ultimaOfertaEmitida && (
-              <AvisoExitoBeca
-                mensaje={`Oferta emitida: ${ultimaOfertaEmitida.ofertaId} · Beca ${ultimaOfertaEmitida.becaId}`}
-                onCerrar={() => setUltimaOfertaEmitida(null)}
-              />
-            )}
-            {!cargandoSesion && !esAdminBeca && !esPostulante && (
-              <AvisoRolBeca mensaje="Esta sección es de solo lectura para tu cuenta." />
-            )}
-          </>
-        }
-        avisoLista={avisoLista}
-        cargando={cargandoLista}
-        hayRegistros={ofertas.length > 0}
-        paginacion={
-          datos && ofertas.length > 0
-            ? {
-                pagina: datos.pagina,
-                tamanoPagina: datos.tamanoPagina,
-                totalRegistros: datos.totalRegistros,
-                onChangePagina: setPagina,
-                etiquetaEntidad: "ofertas",
-              }
-            : undefined
-        }
-        descripcionTabla="Listado general de ofertas y consulta por identificador"
-        despuesTabla={
-          <section className="rounded-xl border border-[#E2E8F0] bg-white p-6 shadow-xs">
-            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
-              <div>
-                <h2 className="font-display text-lg font-semibold text-[#0F172A]">
-                  Consulta de oferta
-                </h2>
-                <p className="mt-0.5 text-xs text-[#64748B]">
-                  Ingresa el identificador de la oferta para ver su estado, condiciones y acciones
-                  disponibles.
-                </p>
-              </div>
-              <Badge variant="neutral">Consulta directa</Badge>
-            </div>
+    <div className="space-y-6">
+      <BecasSubnav />
 
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void cargarOferta(ofertaIdInput);
-              }}
-              className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-start"
-            >
-              <div className="flex-1">
-                <label className={CLASE_ETIQUETA_BECA} htmlFor="oferta-id-consulta">
-                  Identificador de la oferta
-                </label>
-                <div className="relative mt-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
-                  <input
-                    id="oferta-id-consulta"
-                    type="text"
-                    value={ofertaIdInput}
-                    onChange={(event) => setOfertaIdInput(event.target.value)}
-                    placeholder="UUID de la oferta"
-                    className={`${CLASE_CAMPO_BECA} mt-0 pl-9 font-mono`}
-                  />
-                </div>
-                {errorValidacionOferta && (
-                  <p className="mt-1 text-xs font-medium text-[#DC2626]">{errorValidacionOferta}</p>
-                )}
-              </div>
+      <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
+            Ofertas de Beca
+          </h1>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-[#475569]">
+            Supervisa ofertas emitidas, vencimientos y respuestas de postulantes seleccionados.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void cargarLista()}
+            disabled={cargando}
+            className={CLASE_BOTON_SECUNDARIO}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${cargando ? "animate-spin" : ""}`} />
+            Actualizar
+          </button>
+          {esAdminBeca && (
+            <Link href="/becas/otorgamiento" className={CLASE_BOTON_PRIMARIO}>
+              <Plus className="h-4 w-4" />
+              Emitir oferta
+            </Link>
+          )}
+        </div>
+      </section>
+
+      {mensajeExito && (
+        <AvisoExitoBeca mensaje={mensajeExito} onCerrar={() => setMensajeExito(null)} />
+      )}
+
+      {!cargandoSesion && !esAdminBeca && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-3 text-xs text-[#1E3A8A]">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#2563EB]" />
+          <p className="leading-relaxed">
+            Esta sección es de solo lectura para tu cuenta. La emisión y anulación de ofertas están
+            restringidas a Coordinación y Dirección.
+          </p>
+        </div>
+      )}
+
+      {errorCatalogos && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-xs text-[#92400E]">
+          <span className="inline-flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[#D97706]" />
+            {errorCatalogos}
+          </span>
+          <button
+            type="button"
+            onClick={() => void cargarCatalogos()}
+            className="font-semibold text-[#B45309] hover:underline"
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+
+      {/* Filtros */}
+      <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
+            <input
+              type="search"
+              aria-label="Buscar oferta"
+              value={busquedaInput}
+              onChange={(event) => setBusquedaInput(event.target.value)}
+              placeholder="Buscar por código de beca, cédula o programa..."
+              className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-white pl-9 pr-3 text-xs text-[#0F172A] focus:border-[#F97316] focus:outline-none focus:ring-2 focus:ring-[#F97316]/15"
+            />
+          </div>
+
+          <select
+            aria-label="Filtrar por programa"
+            value={programaFiltro}
+            onChange={(event) => {
+              setProgramaFiltro(event.target.value);
+              setPagina(1);
+            }}
+            className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs text-[#475569] focus:border-[#F97316] focus:outline-none focus:ring-2 focus:ring-[#F97316]/15"
+          >
+            <option value="">Todos los programas</option>
+            {programas.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nombre}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filtrar por periodo académico"
+            value={periodoFiltro}
+            onChange={(event) => {
+              setPeriodoFiltro(event.target.value);
+              setPagina(1);
+            }}
+            className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs text-[#475569] focus:border-[#F97316] focus:outline-none focus:ring-2 focus:ring-[#F97316]/15"
+          >
+            <option value="">Todos los periodos</option>
+            {periodos.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.codigo} · {p.nombre}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filtrar por estado">
+          {TABS_ESTADO.map((tab) => {
+            const activo = estadoFiltro === tab.value;
+            return (
               <button
-                type="submit"
-                disabled={buscandoOferta}
-                className={`${CLASE_BOTON_PRIMARIO} sm:mt-6`}
+                key={tab.label}
+                type="button"
+                role="tab"
+                aria-selected={activo}
+                onClick={() => {
+                  setEstadoFiltro(tab.value);
+                  setPagina(1);
+                }}
+                className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                  activo
+                    ? "border-[#FED7AA] bg-[#FFF7ED] text-[#EA580C]"
+                    : "border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                }`}
               >
-                {buscandoOferta && <Loader2 className="h-4 w-4 animate-spin" />}
-                Consultar oferta
+                {tab.label}
               </button>
-            </form>
+            );
+          })}
+        </div>
+      </section>
 
-            {Boolean(errorConsultaOferta) && (
-              <ProblemAlert
-                error={errorConsultaOferta}
-                onDismiss={() => setErrorConsultaOferta(null)}
-                className="mt-4"
-              />
-            )}
+      {Boolean(errorListaHumanizado) && (
+        <ProblemAlert
+          error={errorListaHumanizado}
+          onDismiss={() => setErrorLista(null)}
+          ocultarMetadatosTecnicos
+        />
+      )}
 
-            {oferta && (
-              <div className="mt-5 space-y-4 border-t border-[#F1F5F9] pt-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-base font-bold text-[#0F172A]">
-                        Oferta {truncarGuid(oferta.ofertaId)}
-                      </h3>
-                      <Badge variant={varianteEstado(oferta.estado)} dot>
-                        {etiquetaCodigo(oferta.estado)}
-                      </Badge>
-                    </div>
-                    <p className="mt-1 font-mono text-[11px] text-[#64748B]">{oferta.ofertaId}</p>
-                  </div>
-                  {oferta.urlCartaPdf && (
-                    <a
-                      href={oferta.urlCartaPdf}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#EA580C] hover:underline"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      Ver carta de oferta
-                    </a>
-                  )}
-                </div>
+      {/* Tabla paginada */}
+      {ofertas.length === 0 && Boolean(errorLista) ? null : (
+        <section className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-xs">
+          {cargando ? (
+            <div className="space-y-3 p-4">
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+            </div>
+          ) : ofertas.length === 0 ? (
+            <div className="p-6">
+              {!cargandoSesion && !esAdminBeca ? (
+                <EmptyState
+                  icon={<Info className="h-5 w-5" />}
+                  title="Tu cuenta no tiene alcance para consultar ofertas"
+                  description="Para revisar las ofertas emitidas necesitas contar con un rol de Dirección o de Coordinación con programas asignados. Solicita la asignación a un administrador."
+                />
+              ) : (
+                <EmptyState
+                  icon={<Mail className="h-5 w-5" />}
+                  title="No se encontraron ofertas de beca"
+                  description="Ajusta los filtros de búsqueda, programa, periodo o estado para consultar otras ofertas."
+                />
+              )}
+            </div>
+          ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left text-xs">
+                <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] uppercase tracking-wide text-[#64748B]">
+                  <tr>
+                    <th className="whitespace-nowrap px-4 py-3 font-bold">Documento</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-bold">Código y programa</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-bold">Periodo</th>
+                    <th className="whitespace-nowrap px-4 py-3 text-right font-bold">
+                      Monto por periodo
+                    </th>
+                    <th className="whitespace-nowrap px-4 py-3 font-bold">Vencimiento</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-bold">Estado</th>
+                    <th className="whitespace-nowrap px-4 py-3 text-right font-bold">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F5F9] text-[#475569]">
+                  {ofertas.map((item) => {
+                    const subtitulo = subtituloVencimiento(item);
+                    const nombrePrograma =
+                      item.nombrePrograma ??
+                      mapaProgramas.get(item.programaBecaId) ??
+                      "Programa de beca";
+                    const periodoEtiqueta =
+                      mapaPeriodosCorto.get(item.periodoAcademicoId) ?? "Periodo";
 
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <DatoResumenBeca label="Beca">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono">{truncarGuid(oferta.becaId)}</span>
-                      <Link
-                        href={`/becas/otorgadas?becaId=${encodeURIComponent(oferta.becaId)}`}
-                        className="text-xs font-semibold text-[#EA580C] hover:underline"
-                      >
-                        Ver beca
-                      </Link>
-                    </div>
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Postulación">
-                    <span className="font-mono">{truncarGuid(oferta.postulacionId)}</span>
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Programa">
-                    {oferta.nombrePrograma ?? truncarGuid(oferta.programaBecaId)}
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Periodo académico">
-                    <span className="font-mono">{truncarGuid(oferta.periodoAcademicoId)}</span>
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Monto por periodo">
-                    {formatearMonedaUsd(oferta.montoOfertaPorPeriodo)}
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Monto total estimado">
-                    {formatearMonedaUsd(oferta.montoTotalEstimadoDuracion)}
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Duración">
-                    {oferta.duracionPeriodos} periodos
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Fecha de emisión">
-                    {formatearFechaHora(oferta.fechaEmision)}
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Vencimiento de aceptación">
-                    {formatearFechaHora(oferta.fechaVencimientoAceptacion)}
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Fecha de respuesta">
-                    {formatearFechaHora(oferta.fechaRespuesta)}
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Motivo de rechazo o anulación">
-                    {textoVisibleBeca(oferta.motivoRechazoOAnulacion) ?? "—"}
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Condiciones de permanencia">
-                    Promedio mínimo {oferta.condicionesSnapshot.promedioMinimoRenovacion} · Materias
-                    mínimas {oferta.condicionesSnapshot.materiasMinimasAprobadas} · Máximo
-                    reprobadas {oferta.condicionesSnapshot.maximoMateriasReprobadas} · Horas de
-                    servicio {oferta.condicionesSnapshot.horasServicioPorPeriodo} · Consecuencia{" "}
-                    {etiquetaCodigo(oferta.condicionesSnapshot.consecuenciaIncumplimiento)}
-                  </DatoResumenBeca>
-                </div>
-
-                {oferta.estado === "PENDIENTE_RESPUESTA" ? (
-                  (esPostulante || esAdminBeca) && (
-                    <div className="flex flex-wrap items-center gap-2 border-t border-[#F1F5F9] pt-4">
-                      {esPostulante && (
-                        <>
+                    return (
+                      <tr key={item.ofertaId} className="hover:bg-[#F8FAFC]">
+                        <td className="whitespace-nowrap px-4 py-3.5 font-semibold text-[#0F172A]">
+                          {item.numeroDocumentoEstudiante}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <div className="font-mono text-xs font-bold text-[#0F172A]">
+                            {item.codigoBeca}
+                          </div>
+                          <div className="text-[11px] text-[#64748B]">{nombrePrograma}</div>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 text-[#334155]">
+                          {periodoEtiqueta}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                          <div className="font-semibold text-[#0F172A] tabular-nums">
+                            {formatearMonedaUsd(item.montoOfertaPorPeriodo)}
+                          </div>
+                          <div className="text-[11px] text-[#64748B]">
+                            {item.duracionPeriodos}{" "}
+                            {item.duracionPeriodos === 1 ? "periodo" : "periodos"}
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5">
+                          <div className="text-[#0F172A]">
+                            {formatearFecha(item.fechaVencimientoAceptacion)}
+                          </div>
+                          {subtitulo.texto && (
+                            <div className={`text-[11px] font-medium ${subtitulo.clase}`}>
+                              {subtitulo.texto}
+                            </div>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5">
+                          <Badge variant={varianteEstado(item.estado)} dot>
+                            {etiquetaCodigo(item.estado)}
+                          </Badge>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 text-right">
                           <button
                             type="button"
-                            onClick={() => abrirAccion("aceptar")}
-                            title="Aceptar la oferta y activar la beca"
-                            className={CLASE_BOTON_PRIMARIO}
-                          >
-                            Aceptar oferta
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => abrirAccion("rechazar")}
-                            title="Rechazar formalmente la oferta"
+                            onClick={() => void abrirDetalle(item)}
                             className={CLASE_BOTON_SECUNDARIO}
                           >
-                            Rechazar oferta
+                            Ver detalle
                           </button>
-                        </>
-                      )}
-                      {esAdminBeca && (
-                        <button
-                          type="button"
-                          onClick={() => abrirAccion("anular")}
-                          title="Anular la oferta con justificación"
-                          className={`${CLASE_BOTON_PELIGRO} h-10 px-4 text-sm`}
-                        >
-                          Anular oferta
-                        </button>
-                      )}
-                    </div>
-                  )
-                ) : (
-                  <p className="border-t border-[#F1F5F9] pt-4 text-xs text-[#64748B]">
-                    Esta oferta ya no admite respuesta del postulante ni anulación.
-                  </p>
-                )}
-              </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {datos && (
+              <Pagination
+                pagina={datos.pagina}
+                tamanoPagina={datos.tamanoPagina}
+                totalRegistros={datos.totalRegistros}
+                onChangePagina={setPagina}
+                etiquetaEntidad="ofertas"
+              />
             )}
-          </section>
+          </>
+        )}
+      </section>
+      )}
+
+      <OfertaDetalleDrawer
+        open={drawerAbierto}
+        onClose={() => setDrawerAbierto(false)}
+        oferta={ofertaDetalle}
+        resumen={ofertaSeleccionada}
+        cargando={cargandoDetalle}
+        error={errorDetalleHumanizado}
+        onDismissError={() => setErrorDetalle(null)}
+        nombrePrograma={
+          ofertaSeleccionada
+            ? (ofertaSeleccionada.nombrePrograma ??
+              mapaProgramas.get(ofertaSeleccionada.programaBecaId))
+            : undefined
         }
-      >
-        {ofertas.map((item) => (
-          <tr key={item.ofertaId} className="hover:bg-[#F8FAFC]">
-            <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-[#0F172A]">
-              {truncarGuid(item.ofertaId)}
-            </td>
-            <td className="px-4 py-3">
-              <div className="font-medium text-[#0F172A]">
-                {item.nombrePrograma ?? "Programa sin nombre"}
-              </div>
-              <div className="font-mono text-[10px] text-[#64748B]">
-                {truncarGuid(item.programaBecaId)}
-              </div>
-            </td>
-            <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px]">
-              {truncarGuid(item.periodoAcademicoId)}
-            </td>
-            <td className="whitespace-nowrap px-4 py-3 font-medium text-[#0F172A]">
-              {formatearMonedaUsd(item.montoOfertaPorPeriodo)}
-            </td>
-            <td className="whitespace-nowrap px-4 py-3">
-              <Badge variant={varianteEstado(item.estado)} dot>
-                {etiquetaCodigo(item.estado)}
-              </Badge>
-            </td>
-            <td className="whitespace-nowrap px-4 py-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setOfertaIdInput(item.ofertaId);
-                  void cargarOferta(item.ofertaId);
-                }}
-                className={CLASE_BOTON_SECUNDARIO}
-              >
-                Ver detalle
-              </button>
-            </td>
-          </tr>
-        ))}
-      </BecaSectionShell>
+        nombrePeriodo={
+          ofertaSeleccionada
+            ? mapaPeriodos.get(ofertaSeleccionada.periodoAcademicoId)
+            : undefined
+        }
+        documentoEstudiante={ofertaSeleccionada?.numeroDocumentoEstudiante}
+        puedeAnular={esAdminBeca}
+        onSolicitarAnular={() => {
+          setJustificacion("");
+          setJustificacionTocada(false);
+          setErrorAnular(null);
+          setModalAnularAbierto(true);
+        }}
+        mostrarEnlaceBeca
+      />
 
       <Modal
-        open={modalEmitirAbierto}
+        open={modalAnularAbierto}
         onClose={() => {
-          if (!emitiendo) setModalEmitirAbierto(false);
+          if (!anulando) setModalAnularAbierto(false);
         }}
-        title="Nueva oferta de beca"
-        subtitle="Emite una oferta para una postulación adjudicable."
-        eyebrow="Ofertas de beca"
+        title="Anular oferta de beca"
+        subtitle={
+          ofertaSeleccionada
+            ? `${ofertaSeleccionada.codigoBeca} · ${ofertaSeleccionada.nombrePrograma ?? "Programa de beca"}`
+            : undefined
+        }
+        eyebrow="Acción irreversible"
+        maxWidthClass="max-w-lg"
         footer={
           <div className="flex w-full flex-col gap-3">
-            {Boolean(errorEmitir) && (
-              <ProblemAlert error={errorEmitir} onDismiss={() => setErrorEmitir(null)} />
+            {Boolean(errorAnularHumanizado) && (
+              <ProblemAlert
+                error={errorAnularHumanizado}
+                onDismiss={() => setErrorAnular(null)}
+                ocultarMetadatosTecnicos
+              />
             )}
             <div className="flex items-center justify-end gap-2.5">
               <button
                 type="button"
-                onClick={() => setModalEmitirAbierto(false)}
-                disabled={emitiendo}
+                onClick={() => setModalAnularAbierto(false)}
+                disabled={anulando}
                 className={CLASE_BOTON_SECUNDARIO}
               >
                 Cancelar
               </button>
               <button
                 type="submit"
-                form="form-emitir-oferta"
-                disabled={!puedeEnviarOferta}
-                className={CLASE_BOTON_PRIMARIO}
+                form="form-anular-oferta-equipo"
+                disabled={!puedeConfirmarAnulacion}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#DC2626] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#B91C1C] disabled:opacity-60"
               >
-                {emitiendo && <Loader2 className="h-4 w-4 animate-spin" />}
-                Emitir oferta
+                {anulando && <Loader2 className="h-4 w-4 animate-spin" />}
+                Confirmar anulación
               </button>
             </div>
           </div>
         }
       >
-        <form id="form-emitir-oferta" onSubmit={(event) => void manejarEmitir(event)} className="space-y-4">
+        <form
+          id="form-anular-oferta-equipo"
+          noValidate
+          onSubmit={(event) => void manejarAnular(event)}
+          className="space-y-4"
+        >
+          <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#991B1B]">
+            Esta acción es irreversible: cerrará la oferta pendiente y la beca asociada. Se
+            requiere verificación en dos pasos (2FA) activa.
+          </div>
+
           <div>
-            <label className={CLASE_ETIQUETA_BECA} htmlFor="emitir-postulacion-id">
-              Identificador de la postulación <span className="text-[#EF4444]">*</span>
-            </label>
-            <input
-              id="emitir-postulacion-id"
-              type="text"
-              value={postulacionId}
+            <div className="flex items-center justify-between gap-2">
+              <label className={CLASE_ETIQUETA_BECA} htmlFor="justificacion-anulacion-oferta">
+                Justificación de anulación <span className="text-[#EF4444]">*</span>
+              </label>
+              <span className="text-[11px] text-[#64748B] tabular-nums">
+                {justificacion.length} / {MAX_JUSTIFICACION_ANULAR}
+              </span>
+            </div>
+            <textarea
+              id="justificacion-anulacion-oferta"
+              value={justificacion}
               onChange={(event) => {
-                setPostulacionId(event.target.value);
-                setPostulacionTocada(true);
-                if (errorEmitir) setErrorEmitir(null);
+                setJustificacion(event.target.value);
+                if (!justificacionTocada) setJustificacionTocada(true);
+                if (errorAnular) setErrorAnular(null);
               }}
-              onBlur={() => setPostulacionTocada(true)}
-              placeholder="Ej. 77777777-7777-4777-8777-777777777777"
-              aria-invalid={Boolean(errorPostulacionEnVivo)}
-              className={`${CLASE_CAMPO_BECA} font-mono ${errorPostulacionEnVivo ? "border-[#EF4444] focus:border-[#EF4444] focus:ring-[#EF4444]/15" : ""}`}
-              required
+              onBlur={() => setJustificacionTocada(true)}
+              placeholder="Describe la razón institucional de la anulación (entre 10 y 1000 caracteres)."
+              aria-invalid={Boolean(errorJustificacionEnVivo)}
+              className={`${CLASE_AREA_BECA} ${
+                errorJustificacionEnVivo
+                  ? "border-[#EF4444] focus:border-[#EF4444] focus:ring-[#EF4444]/15"
+                  : ""
+              }`}
             />
-            {errorPostulacionEnVivo ? (
-              <p className="mt-1 text-xs text-[#DC2626]">{errorPostulacionEnVivo}</p>
+            {errorJustificacionEnVivo ? (
+              <p className="mt-1 text-xs text-[#DC2626]">{errorJustificacionEnVivo}</p>
             ) : (
               <p className="mt-1 text-[11px] text-[#64748B]">
-                El servicio valida la adjudicabilidad y el alcance sobre el programa antes de emitir la
-                oferta. La operación requiere segundo factor activo.
+                Mínimo {MIN_JUSTIFICACION_ANULAR} y máximo {MAX_JUSTIFICACION_ANULAR} caracteres.
               </p>
             )}
           </div>
         </form>
       </Modal>
-
-      <Modal
-        open={accionModal !== null}
-        onClose={() => {
-          if (!procesandoAccion) setAccionModal(null);
-        }}
-        title={
-          accionModal === "aceptar"
-            ? "Aceptar oferta de beca"
-            : accionModal === "rechazar"
-              ? "Rechazar oferta de beca"
-              : "Anular oferta de beca"
-        }
-        subtitle={
-          oferta
-            ? `Oferta ${truncarGuid(oferta.ofertaId)} · ${etiquetaCodigo(oferta.estado)}`
-            : undefined
-        }
-        eyebrow="Respuesta de oferta"
-        maxWidthClass="max-w-lg"
-        footer={
-          <div className="flex w-full flex-col gap-3">
-            {Boolean(errorAccion) && (
-              <ProblemAlert error={errorAccion} onDismiss={() => setErrorAccion(null)} />
-            )}
-            <div className="flex items-center justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={() => setAccionModal(null)}
-                disabled={procesandoAccion}
-                className={CLASE_BOTON_SECUNDARIO}
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                form="form-accion-oferta"
-                disabled={!puedeEnviarAccion}
-                className={
-                  accionModal === "anular"
-                    ? "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#DC2626] px-4 text-sm font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-60"
-                    : CLASE_BOTON_PRIMARIO
-                }
-              >
-                {procesandoAccion && <Loader2 className="h-4 w-4 animate-spin" />}
-                {accionModal === "aceptar"
-                  ? "Confirmar aceptación"
-                  : accionModal === "rechazar"
-                    ? "Confirmar rechazo"
-                    : "Confirmar anulación"}
-              </button>
-            </div>
-          </div>
-        }
-      >
-        <form id="form-accion-oferta" onSubmit={(event) => void manejarAccionOferta(event)} className="space-y-4">
-          {accionModal === "aceptar" && (
-            <p className="text-sm leading-6 text-[#475569]">
-              Al aceptar la oferta se activará la beca y se iniciará su ciclo de seguimiento. Esta
-              acción es irreversible desde la respuesta de la oferta.
-            </p>
-          )}
-
-          {accionModal === "rechazar" && (
-            <div>
-              <label className={CLASE_ETIQUETA_BECA} htmlFor="motivo-rechazo">
-                Motivo del rechazo
-              </label>
-              <textarea
-                id="motivo-rechazo"
-                value={motivoRechazo}
-                onChange={(event) => {
-                  setMotivoRechazo(event.target.value);
-                  if (errorAccion) setErrorAccion(null);
-                }}
-                maxLength={1000}
-                placeholder="Opcional. Explica brevemente el motivo del rechazo."
-                aria-invalid={Boolean(errorMotivoRechazoEnVivo)}
-                className={`${CLASE_AREA_BECA} ${errorMotivoRechazoEnVivo ? "border-[#EF4444] focus:border-[#EF4444] focus:ring-[#EF4444]/15" : ""}`}
-              />
-              {errorMotivoRechazoEnVivo ? (
-                <p className="mt-1 text-xs text-[#DC2626]">{errorMotivoRechazoEnVivo}</p>
-              ) : (
-                <p className="mt-1 text-[11px] text-[#64748B]">
-                  El motivo es opcional y no puede superar 1000 caracteres.
-                </p>
-              )}
-            </div>
-          )}
-
-          {accionModal === "anular" && (
-            <div>
-              <label className={CLASE_ETIQUETA_BECA} htmlFor="justificacion-anulacion">
-                Justificación de anulación <span className="text-[#EF4444]">*</span>
-              </label>
-              <textarea
-                id="justificacion-anulacion"
-                value={justificacionAnulacion}
-                onChange={(event) => {
-                  setJustificacionAnulacion(event.target.value);
-                  setJustificacionTocada(true);
-                  if (errorAccion) setErrorAccion(null);
-                }}
-                onBlur={() => setJustificacionTocada(true)}
-                minLength={10}
-                maxLength={1000}
-                required
-                placeholder="Describe la razón institucional de la anulación (mínimo 10 caracteres)."
-                aria-invalid={Boolean(errorJustificacionEnVivo)}
-                className={`${CLASE_AREA_BECA} ${errorJustificacionEnVivo ? "border-[#EF4444] focus:border-[#EF4444] focus:ring-[#EF4444]/15" : ""}`}
-              />
-              {errorJustificacionEnVivo ? (
-                <p className="mt-1 text-xs text-[#DC2626]">{errorJustificacionEnVivo}</p>
-              ) : (
-                <p className="mt-1 text-[11px] text-[#64748B]">
-                  Debe tener entre 10 y 1000 caracteres. La operación requiere segundo factor activo.
-                </p>
-              )}
-            </div>
-          )}
-        </form>
-      </Modal>
-    </>
+    </div>
   );
 }

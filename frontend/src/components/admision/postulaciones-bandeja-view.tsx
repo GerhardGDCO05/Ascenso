@@ -30,7 +30,7 @@ import type {
 import { consultarConvocatorias } from "@/lib/api/ms-prg/convocatorias.service";
 import type { ConvocatoriaResumenDto } from "@/lib/api/ms-prg/types";
 import { humanizarErrorServidor } from "@/lib/api/problem-details";
-import { tieneAlgunPermiso } from "@/lib/auth/permissions";
+import { tieneAlgunPermiso, tieneRol } from "@/lib/auth/permissions";
 
 const TAMANO_PAGINA = 10;
 
@@ -68,7 +68,12 @@ function obtenerColorBarraProgreso(item: PostulacionEquipoResumenDto): string {
 export function PostulacionesBandejaView() {
   const { data: session, status: estadoSesion } = useSession();
   const permisos = session?.user?.permissions ?? [];
+  const roles = session?.user?.roles ?? [];
   const puedeVerBandeja = tieneAlgunPermiso(permisos, PERMISOS_LECTURA_EQUIPO);
+  const sinAlcanceProgramas =
+    estadoSesion !== "loading" &&
+    !tieneRol(roles, "DIRECCION") &&
+    !tieneRol(roles, "COORDINADOR_PROGRAMA");
 
   const [busquedaInput, setBusquedaInput] = useState("");
   const [busqueda, setBusqueda] = useState("");
@@ -320,32 +325,40 @@ export function PostulacionesBandejaView() {
               <Skeleton key={idx} className="h-14 w-full rounded-lg" />
             ))}
           </div>
-        ) : elementos.length === 0 ? (
+        ) : elementos.length === 0 && Boolean(errorCarga) ? null : elementos.length === 0 ? (
           <div className="p-8">
-            <EmptyState
-              icon={<FileCheck2 className="h-5 w-5" />}
-              title={
-                hayFiltrosActivos
-                  ? "No se encontraron expedientes con esos filtros"
-                  : "Aún no hay postulaciones enviadas"
-              }
-              description={
-                hayFiltrosActivos
-                  ? "Prueba ajustando el texto de búsqueda, la convocatoria o el estado seleccionado."
-                  : "Cuando los postulantes envíen sus solicitudes formales, aparecerán aquí listas para revisión documental."
-              }
-              action={
-                hayFiltrosActivos ? (
-                  <button
-                    type="button"
-                    onClick={limpiarFiltros}
-                    className="rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-[#0F172A] shadow-2xs transition-colors hover:bg-[#F8FAFC]"
-                  >
-                    Limpiar filtros
-                  </button>
-                ) : undefined
-              }
-            />
+            {!hayFiltrosActivos && sinAlcanceProgramas ? (
+              <EmptyState
+                icon={<ShieldAlert className="h-5 w-5 text-[#D97706]" />}
+                title="Tu cuenta no tiene alcance para consultar expedientes"
+                description="Para revisar postulaciones necesitas contar con un rol de Dirección o de Coordinación con programas asignados. Solicita la asignación a un administrador."
+              />
+            ) : (
+              <EmptyState
+                icon={<FileCheck2 className="h-5 w-5" />}
+                title={
+                  hayFiltrosActivos
+                    ? "No se encontraron expedientes con esos filtros"
+                    : "Aún no hay postulaciones enviadas"
+                }
+                description={
+                  hayFiltrosActivos
+                    ? "Prueba ajustando el texto de búsqueda, la convocatoria o el estado seleccionado."
+                    : "Cuando los postulantes envíen sus solicitudes formales, aparecerán aquí listas para revisión documental."
+                }
+                action={
+                  hayFiltrosActivos ? (
+                    <button
+                      type="button"
+                      onClick={limpiarFiltros}
+                      className="rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-[#0F172A] shadow-2xs transition-colors hover:bg-[#F8FAFC]"
+                    >
+                      Limpiar filtros
+                    </button>
+                  ) : undefined
+                }
+              />
+            )}
           </div>
         ) : (
           <>

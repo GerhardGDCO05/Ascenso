@@ -861,7 +861,7 @@ export function ConsultasView({
                 <Skeleton className="h-20 rounded-lg" />
                 <Skeleton className="h-20 rounded-lg" />
               </div>
-            ) : bandeja.length === 0 ? (
+            ) : bandeja.length === 0 && Boolean(errorBandeja) ? null : bandeja.length === 0 ? (
               <div className="p-6">
                 <EmptyState
                   icon={<MessageSquare className="h-5 w-5" />}

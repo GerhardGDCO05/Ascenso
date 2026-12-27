@@ -219,16 +219,16 @@ const NAV_ITEMS_POSTULANTE: NavItem[] = [
     matchPrefixes: ["/mis-postulaciones"],
   },
   {
-    href: "/becas/ofertas",
+    href: "/mis-ofertas",
     label: "Mis Ofertas",
     icon: ClipboardList,
-    matchPrefixes: ["/becas/ofertas"],
+    matchPrefixes: ["/mis-ofertas"],
   },
   {
-    href: "/becas/otorgadas",
+    href: "/mis-becas",
     label: "Mis Becas",
     icon: GraduationCap,
-    matchPrefixes: ["/becas/otorgadas"],
+    matchPrefixes: ["/mis-becas"],
   },
   {
     href: "/consultas",
@@ -242,8 +242,8 @@ const NAV_ITEMS_POSTULANTE: NavItem[] = [
 const RUTAS_PORTAL_POSTULANTE = [
   "/convocatorias-abiertas",
   "/mis-postulaciones",
-  "/becas/ofertas",
-  "/becas/otorgadas",
+  "/mis-ofertas",
+  "/mis-becas",
   "/mi-perfil",
 ];
 
@@ -389,7 +389,16 @@ export function Topbar() {
   const enRutaPortalPostulante = RUTAS_PORTAL_POSTULANTE.some(
     (ruta) => pathname === ruta || pathname.startsWith(`${ruta}/`),
   );
-  const mostrarPortalPostulante = soloPostulante || (soloExterno && esPostulante);
+  const mostrarPortalPostulante =
+    soloPostulante || (soloExterno && (esPostulante || esBecario));
+  const etiquetaPortalExterno =
+    soloExterno && esBecario && !esPostulante ? "Portal del Becario" : "Portal del Postulante";
+  const rolCortoPortalExterno =
+    soloExterno && esBecario && !esPostulante
+      ? "Becario"
+      : soloExterno && esBecario && esPostulante
+        ? "Postulante y Becario"
+        : "Postulante";
   const mostrarCampanaNotificaciones =
     sessionStatus === "authenticated" && !mostrarPortalPostulante && !soloExterno;
   const enNotificaciones =
@@ -765,7 +774,7 @@ export function Topbar() {
               </span>
               <span className="mt-0.5 inline-flex items-center rounded bg-[#F1F5F9] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#475569]">
                 {mostrarPortalPostulante || enRutaPortalPostulante
-                  ? "Portal del Postulante"
+                  ? etiquetaPortalExterno
                   : "Gestión de Becas"}
               </span>
             </span>
@@ -933,7 +942,7 @@ export function Topbar() {
                 <ShieldCheck className="h-3 w-3 shrink-0 text-[#F97316]" />
                 <span className="truncate">
                   {mostrarPortalPostulante
-                    ? "Postulante"
+                    ? rolCortoPortalExterno
                     : `${rolPrincipalLabel ?? "Sin rol asignado"} · ${permissions.length} perm.`}
                 </span>
               </p>
@@ -996,7 +1005,7 @@ export function Topbar() {
               <p className="font-semibold text-[#0F172A]">{nombreMostrar}</p>
               <p className="mt-0.5">
                 {mostrarPortalPostulante
-                  ? "Postulante"
+                  ? rolCortoPortalExterno
                   : `${
                       rolesFuncionales.length > 0
                         ? rolesFuncionales.map(formatearNombreRol).join(", ")

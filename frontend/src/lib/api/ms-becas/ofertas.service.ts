@@ -63,14 +63,13 @@ export async function anularOferta(
 }
 
 /**
- * Endpoint planificado: listado paginado de ofertas.
- * El backend actual solo expone POST y GET por identificador.
+ * Listado paginado y filtrado de ofertas según el rol y alcance del usuario.
  */
 export function consultarOfertas(params: ConsultaOfertasQuery = {}): Promise<PaginaOfertasDto> {
   return apiGet<PaginaOfertasDto>("becas", BASE, {
     query: {
       pagina: params.pagina ?? 1,
-      tamanoPagina: params.tamanoPagina ?? 20,
+      tamanoPagina: params.tamanoPagina ?? 10,
       busqueda: params.busqueda,
       programaBecaId: params.programaBecaId,
       periodoAcademicoId: params.periodoAcademicoId,

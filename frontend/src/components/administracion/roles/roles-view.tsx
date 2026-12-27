@@ -368,7 +368,7 @@ function RolesContenido() {
               <Skeleton className="h-11 w-full" />
               <Skeleton className="h-11 w-full" />
             </div>
-          ) : rolesFiltrados.length === 0 ? (
+          ) : rolesFiltrados.length === 0 && Boolean(errorCarga) ? null : rolesFiltrados.length === 0 ? (
             <div className="p-6">
               <EmptyState
                 icon={<ShieldCheck className="h-5 w-5" />}

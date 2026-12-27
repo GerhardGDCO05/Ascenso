@@ -422,7 +422,7 @@ export function CalendarioView() {
             <Skeleton className="h-10 w-full" />
             <Skeleton className="h-10 w-full" />
           </div>
-        ) : periodosFiltrados.length === 0 ? (
+        ) : periodosFiltrados.length === 0 && Boolean(errorCarga) ? null : periodosFiltrados.length === 0 ? (
           <div className="p-6">
             <EmptyState
               icon={<CalendarDays className="h-5 w-5" />}
