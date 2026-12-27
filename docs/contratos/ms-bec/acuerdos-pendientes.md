@@ -186,6 +186,13 @@ académicos (`POST /api/v1/becas/{becaId}/reportes-academicos`):
 
 ## MS-PLT: consumo OTP y recuperación sin reutilizar el código
 
+MS-BEC mantiene `Clientes:Plataforma:ConciliacionOtpContratoConfirmado` en
+`false` por defecto. Con la compuerta deshabilitada, la conciliación responde
+`503 DEPENDENCIA_NO_DISPONIBLE`, no cambia estado local y nunca reenvía el
+código. El consumo inicial solo acepta un acuse `200` que incluya recibo,
+autorización, clave, huella y fecha coherentes; una respuesta ambigua queda
+bloqueada para conciliación posterior.
+
 El DDD fija `POST /internal/v1/otp/consumir` con clave idempotente y liga
 `AutorizacionOTP` a `(usuarioId, operacion, recursoId, huellaPayload)` con
 consumo único (RN-PLT-03). Un simple `consumido: true` al consultar el OTP
@@ -203,6 +210,17 @@ consumo. Si el resultado es incierto o MS-PRG falla después del consumo,
 bloquea códigos nuevos y exige conciliar el recibo original; no reintenta
 automáticamente el OTP. La consulta de recibo debe permitir distinguir
 rechazo definitivo, consumo por esta operación y consumo por otra operación.
+
+## MS-PRG: política de pausa
+
+MS-BEC consulta la política únicamente mediante
+`GET /internal/v1/programas/{programaBecaId}/politica-pausa?periodoId=...`, sin
+tablas espejo. `Clientes:Programas:PoliticaPausaContratoConfirmado` permanece
+en `false` por defecto. Al habilitarse, conserva los códigos del proveedor
+(`PROGRAMA_BECA_NO_ENCONTRADO`, `PROGRAMA_BECA_INACTIVO`,
+`POLITICA_PAUSA_NO_ENCONTRADA` o `PERIODO_ACADEMICO_INVALIDO`) para fallar
+cerrado y de forma diferenciable; una política incompleta o no `ACTIVO` nunca
+se persiste.
 
 ## MS-PLT: plazos vigilados y destinatarios (21.4)
 

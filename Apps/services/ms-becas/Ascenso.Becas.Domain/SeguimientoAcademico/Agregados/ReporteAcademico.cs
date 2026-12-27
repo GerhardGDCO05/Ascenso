@@ -37,6 +37,8 @@ public sealed class ReporteAcademico : AggregateRoot
         TipoMimeComprobante = datos.TipoMimeComprobante;
         FuenteEntrega = datos.FuenteEntrega;
         UniversidadAliadaId = datos.UniversidadAliadaId;
+        PostulanteEstudianteId = datos.PostulanteEstudianteId;
+        ProgramaBecaId = datos.ProgramaBecaId;
         FechaEntrega = contexto.Fecha;
         FechaLimitePeriodo = datos.FechaLimitePeriodo;
         EntregaTardia = DateOnly.FromDateTime(contexto.Fecha.UtcDateTime) > datos.FechaLimitePeriodo;
@@ -60,6 +62,8 @@ public sealed class ReporteAcademico : AggregateRoot
     public string TipoMimeComprobante { get; private set; } = string.Empty;
     public FuenteReporte FuenteEntrega { get; private set; }
     public Guid UniversidadAliadaId { get; private set; }
+    public Guid? PostulanteEstudianteId { get; private set; }
+    public Guid? ProgramaBecaId { get; private set; }
     public DateTimeOffset FechaEntrega { get; private set; }
     public DateOnly FechaLimitePeriodo { get; private set; }
     public bool EntregaTardia { get; private set; }
@@ -78,7 +82,8 @@ public sealed class ReporteAcademico : AggregateRoot
         reporte.RegistrarEventoDominio(new ReporteAcademicoEntregadoEvento(
             reporte.Id, reporte.BecaId, reporte.PeriodoAcademicoId,
             reporte.FechaLimitePeriodo, reporte.EntregaTardia,
-            contexto.CorrelacionId, contexto.Fecha));
+            contexto.CorrelacionId, contexto.Fecha,
+            reporte.PostulanteEstudianteId));
         return reporte;
     }
 
@@ -132,7 +137,8 @@ public sealed class ReporteAcademico : AggregateRoot
         RegistrarEventoDominio(new EvaluacionPermanenciaRegistradaEvento(
             Evaluacion.Id, Id, BecaId, Evaluacion.CumpleCondiciones,
             Evaluacion.ConsecuenciaRecomendada,
-            contexto.CorrelacionId, contexto.Fecha));
+            contexto.CorrelacionId, contexto.Fecha,
+            ProgramaBecaId));
         return Evaluacion;
     }
 
@@ -155,7 +161,8 @@ public sealed class ReporteAcademico : AggregateRoot
         ActualizarAuditoria(contexto.UsuarioAutorId, contexto.Fecha);
         RegistrarEventoDominio(new ConsecuenciaPermanenciaAplicadaEvento(
             Evaluacion.Id, Id, BecaId, Evaluacion.ConsecuenciaAplicada!.Value,
-            contexto.CorrelacionId, contexto.Fecha));
+            contexto.CorrelacionId, contexto.Fecha,
+            PostulanteEstudianteId));
     }
 
     private static void Validar(DatosReporteAcademico datos)

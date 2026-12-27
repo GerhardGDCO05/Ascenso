@@ -13,6 +13,13 @@ public sealed record MovimientoPresupuestoPrograma(
     Guid ReferenciaId, TipoMovimientoPresupuestoPrograma Tipo,
     decimal Monto, string ClaveIdempotencia);
 
+public sealed record ResultadoMovimientoPresupuesto(
+    Guid MovimientoId,
+    Guid ReferenciaId,
+    string ClaveIdempotencia,
+    string Estado,
+    string? HuellaPayload = null);
+
 /// <summary>Movimiento contable síncrono que debe confirmarse antes del commit local.</summary>
 public interface IMovimientoPresupuestoPrograma
 {
@@ -20,4 +27,8 @@ public interface IMovimientoPresupuestoPrograma
 
     Task RegistrarAsync(MovimientoPresupuestoPrograma movimiento,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Consulta un ACK previamente aceptado para recuperar una respuesta perdida.</summary>
+    Task<ResultadoMovimientoPresupuesto?> ConsultarAsync(Guid programaBecaId,
+        string claveIdempotencia, CancellationToken cancellationToken = default);
 }

@@ -16,4 +16,13 @@ public interface IOtpClient
         string huellaPayload,
         string codigo,
         CancellationToken cancellationToken = default);
+
+    Task<ResultadoConsultaConsumoOtp> ConsultarConsumoAsync(
+        Guid autorizacionOtpId,
+        Guid usuarioId,
+        TipoOperacionOTP operacion,
+        string recursoTipo,
+        Guid recursoId,
+        string huellaPayload,
+        CancellationToken cancellationToken = default);
 }

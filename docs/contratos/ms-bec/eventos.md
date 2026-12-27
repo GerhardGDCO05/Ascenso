@@ -74,10 +74,10 @@ Los exchanges se nombran `Ascenso.Becas:<nombre-del-payload>`.
 | `CompromisoBecarioCargado` | `becaId`, `compromisoId`, `numeroIntentoCarga`, `estadoCompromiso` |
 | `CompromisoBecarioAprobado` | `becaId`, `compromisoId`, `estadoCompromiso` |
 | `CompromisoBecarioRechazado` | `becaId`, `compromisoId`, `estadoCompromiso` |
-| `ReporteAcademicoEntregado` | `reporteAcademicoId`, `becaId`, `periodoAcademicoId`, `fechaLimitePeriodo`, `entregaTardia`; sin notas ni datos personales |
+| `ReporteAcademicoEntregado` | `reporteAcademicoId`, `becaId`, `periodoAcademicoId`, `fechaLimitePeriodo`, `entregaTardia`, `postulanteEstudianteId` opcional; sin notas ni datos personales |
 | `AlertaReporteAcademicoTardio` | `reporteAcademicoId`, `becaId`, `programaBecaId`, `periodoAcademicoId`, `fechaLimitePeriodo`; señal para que MS-PLT avise al coordinador |
-| `EvaluacionPermanenciaRegistrada` | `evaluacionPermanenciaId`, `reporteAcademicoId`, `becaId`, `cumpleCondiciones`, `consecuenciaRecomendada`; sin calificaciones ni datos socioeconómicos |
-| `ConsecuenciaPermanenciaAplicada` | `evaluacionPermanenciaId`, `reporteAcademicoId`, `becaId`, `consecuenciaAplicada`; se emite después de aplicar una consecuencia confirmada |
+| `EvaluacionPermanenciaRegistrada` | `evaluacionPermanenciaId`, `reporteAcademicoId`, `becaId`, `cumpleCondiciones`, `consecuenciaRecomendada`, `programaBecaId` opcional; sin calificaciones ni datos socioeconómicos |
+| `ConsecuenciaPermanenciaAplicada` | `evaluacionPermanenciaId`, `reporteAcademicoId`, `becaId`, `consecuenciaAplicada`, `postulanteEstudianteId` opcional; se emite después de aplicar una consecuencia confirmada |
 | `DesembolsoProgramado` | `becaId`, `calendarioId`, `desembolsoId` |
 | `DesembolsoConfirmadoConOTP` | `becaId`, `calendarioId`, `desembolsoId` |
 | `DesembolsoFallido` | `becaId`, `calendarioId`, `desembolsoId` |
@@ -102,8 +102,8 @@ Adicionalmente a los exchanges `Ascenso.Becas:*`, `MS-BEC` publica mediante Outb
 
 | Payload | Exchange | Cuándo se publica en `RF-15`/`RF-16` |
 | :--- | :--- | :--- |
-| `DecisionAuditable` | `Ascenso.Auditoria:DecisionAuditable` | Emisión (`OTORGAMIENTO`), aceptación (`ACTIVACION`), rechazo, anulación y expiración (`CIERRE_OFERTA`, según `DEC-03`; en expiración automática usa `rolAutor = SISTEMA` y `nombreAutor = Sistema MS-BEC`). |
-| `HechoReportable` | `Ascenso.Auditoria:HechoReportable` | Aceptación de oferta (`BECA_ACTIVADA`, sin PII). |
+| `DecisionAuditable` | `Ascenso.Auditoria:DecisionAuditable` | Emisión (`OTORGAMIENTO`), aceptación (`ACTIVACION`), rechazo, anulación y expiración (`CIERRE_OFERTA`), además de suspensión, reanudación y revocación; los nuevos hechos reutilizan el `eventId` del hecho de dominio. |
+| `HechoReportable` | `Ascenso.Auditoria:HechoReportable` | Aceptación de oferta (`BECA_ACTIVADA`) y resultado académico (`RESULTADO_ACADEMICO_REGISTRADO`), sin PII. |
 
 El payload representa el estado resultante; las transiciones de oferta y beca
 se publican mediante Outbox.

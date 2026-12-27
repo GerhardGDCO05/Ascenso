@@ -2208,6 +2208,13 @@
           },
           "entregaTardia": {
             "type": "boolean"
+          },
+          "postulanteEstudianteId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -2315,6 +2322,13 @@
               "string",
               "null"
             ]
+          },
+          "programaBecaId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -2359,6 +2373,13 @@
           },
           "consecuenciaAplicada": {
             "type": "string"
+          },
+          "postulanteEstudianteId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       },

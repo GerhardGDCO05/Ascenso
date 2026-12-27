@@ -118,6 +118,63 @@ public sealed class MovimientosPresupuestoProgramaClient : IMovimientoPresupuest
         }
     }
 
+    public async Task<ResultadoMovimientoPresupuesto?> ConsultarAsync(Guid programaBecaId,
+        string claveIdempotencia, CancellationToken cancellationToken = default)
+    {
+        await AsegurarDisponibleAsync(cancellationToken);
+        if (programaBecaId == Guid.Empty)
+            throw new ArgumentException("El programa es obligatorio.", nameof(programaBecaId));
+        ArgumentException.ThrowIfNullOrWhiteSpace(claveIdempotencia);
+
+        using var peticion = SolicitudIntegracion.Crear(HttpMethod.Get,
+            $"internal/v1/programas/{programaBecaId}/movimientos-presupuesto/por-clave/"
+            + Uri.EscapeDataString(claveIdempotencia), _correlacion);
+        peticion.Headers.TryAddWithoutValidation(EncabezadoIdempotencia, claveIdempotencia);
+        HttpResponseMessage respuesta;
+        try
+        {
+            respuesta = await _cliente.SendAsync(peticion,
+                HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        }
+        catch (HttpRequestException excepcion)
+        {
+            throw new DependenciaNoDisponibleException("MS-PRG", excepcion);
+        }
+        catch (TaskCanceledException excepcion) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new DependenciaNoDisponibleException("MS-PRG", excepcion);
+        }
+
+        using (respuesta)
+        {
+            if (respuesta.StatusCode == HttpStatusCode.NotFound)
+                return null;
+            if (respuesta.StatusCode != HttpStatusCode.OK)
+                throw new DependenciaNoDisponibleException("MS-PRG",
+                    new HttpRequestException($"MS-PRG no pudo conciliar el movimiento: {(int)respuesta.StatusCode}.",
+                        null, respuesta.StatusCode));
+            var cuerpo = await SolicitudIntegracion.LeerCuerpoAsync(respuesta, cancellationToken);
+            AcuseMovimiento? acuse;
+            try
+            {
+                acuse = JsonSerializer.Deserialize<AcuseMovimiento>(cuerpo,
+                    SolicitudIntegracion.OpcionesJson);
+            }
+            catch (JsonException excepcion)
+            {
+                throw new DependenciaNoDisponibleException("MS-PRG", excepcion);
+            }
+            if (acuse?.MovimientoId is not { } movimientoId || movimientoId == Guid.Empty
+                || acuse.ReferenciaId is not { } referenciaId || referenciaId == Guid.Empty
+                || !string.Equals(acuse.ClaveIdempotencia, claveIdempotencia, StringComparison.Ordinal)
+                || !string.Equals(acuse.Estado, "REGISTRADO", StringComparison.Ordinal))
+                throw new DependenciaNoDisponibleException("MS-PRG",
+                    new InvalidOperationException("MS-PRG devolvió un acuse de conciliación inconsistente."));
+            return new ResultadoMovimientoPresupuesto(movimientoId, referenciaId,
+                acuse.ClaveIdempotencia!, acuse.Estado!, acuse.HuellaPayload);
+        }
+    }
+
     private static void ValidarMovimiento(MovimientoPresupuestoPrograma movimiento)
     {
         if (movimiento.ProgramaBecaId == Guid.Empty || movimiento.BecaId == Guid.Empty
@@ -145,5 +202,6 @@ public sealed class MovimientosPresupuestoProgramaClient : IMovimientoPresupuest
         };
 
     private sealed record AcuseMovimiento(Guid? MovimientoId,
-        Guid? ReferenciaId, string? ClaveIdempotencia, string? Estado);
+        Guid? ReferenciaId, string? ClaveIdempotencia, string? Estado,
+        string? HuellaPayload = null);
 }

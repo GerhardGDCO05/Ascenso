@@ -1,6 +1,7 @@
 using Ascenso.Becas.Application.Comun;
 using Ascenso.Becas.Application.Despacho;
 using Ascenso.Becas.Application.Excepciones;
+using Ascenso.Becas.Application.IntegracionEventos;
 using Ascenso.Becas.Application.Otorgamiento;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Application.Renovacion.Puertos;
@@ -89,6 +90,16 @@ public sealed class ConcluirBecaPorVencimientoHandler
                 contexto);
             foreach (var evento in beca.EventosDominio)
                 await _outbox.EncolarAsync(evento, beca.Version, token);
+            var hecho = beca.EventosDominio
+                .OfType<Domain.Otorgamiento.Eventos.BecaConcluidaPorVencimientoRenovacionEvento>()
+                .SingleOrDefault();
+            if (hecho is not null)
+                await _outbox.EncolarMensajeAsync(
+                    FabricaEventosAuditoria.CrearHechoReportable(
+                        "BECA_FINALIZADA", hecho.ProgramaBecaId,
+                        hecho.PeriodoOrigenId, beca.Id,
+                        beca.PostulanteEstudianteId, contexto, beca.Version,
+                        hecho.EventId), token);
             await _unidad.GuardarCambiosAsync(token);
             concluida = true;
         }, NivelAislamientoTransaccion.Serializable, cancellationToken);

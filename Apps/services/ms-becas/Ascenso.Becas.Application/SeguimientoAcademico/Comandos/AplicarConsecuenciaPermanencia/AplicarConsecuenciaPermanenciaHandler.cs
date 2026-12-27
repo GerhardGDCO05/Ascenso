@@ -3,6 +3,7 @@ using System.Text;
 using Ascenso.Becas.Application.Comun;
 using Ascenso.Becas.Application.Despacho;
 using Ascenso.Becas.Application.Excepciones;
+using Ascenso.Becas.Application.IntegracionEventos;
 using Ascenso.Becas.Application.Otorgamiento;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Application.SeguimientoAcademico.Dtos;
@@ -12,6 +13,7 @@ using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.Agregados;
 using Ascenso.Becas.Domain.Ports;
 using Ascenso.Becas.Domain.SeguimientoAcademico.Eventos;
+using Ascenso.Becas.Domain.Servicios;
 using Ascenso.Becas.Domain.Transiciones;
 
 namespace Ascenso.Becas.Application.SeguimientoAcademico.Comandos.AplicarConsecuenciaPermanencia;
@@ -76,7 +78,11 @@ public sealed class AplicarConsecuenciaPermanenciaHandler
                     "La consecuencia académica ya fue aplicada.");
             var esRevocacion = reporte.Evaluacion.ConsecuenciaRecomendada
                 == ConsecuenciaPermanencia.Revocacion;
-            if (esRevocacion && string.IsNullOrWhiteSpace(command.CodigoOtp))
+            var intentoRevocacion = esRevocacion
+                ? await _intentosRevocacion.ObtenerAsync(reporte.Id, token)
+                : null;
+            if (esRevocacion && string.IsNullOrWhiteSpace(command.CodigoOtp)
+                && intentoRevocacion is not { OtpIntentado: true })
                 throw new SolicitudInvalidaException(
                     "La revocación académica requiere un código OTP.");
             if (esRevocacion && (string.IsNullOrWhiteSpace(reporte.Evaluacion.MotivoDecision)
@@ -129,14 +135,32 @@ public sealed class AplicarConsecuenciaPermanenciaHandler
             }
 
             var autorizacionOtpId = esRevocacion
-                ? _contextoActual.AutorizacionOtpId is { } id && id != Guid.Empty
-                    ? id
-                    : throw new SolicitudInvalidaException(
-                        "Falta la autorización OTP de revocación académica.")
+                ? intentoRevocacion?.AutorizacionOtpId
+                    ?? (_contextoActual.AutorizacionOtpId is { } id && id != Guid.Empty
+                        ? id
+                        : throw new SolicitudInvalidaException(
+                            "Falta la autorización OTP de revocación académica."))
                 : (Guid?)null;
-            var contexto = intencion?.Contexto ?? ContextoAplicacion.Crear(
-                _contextoActual, _reloj, reporte.Evaluacion.MotivoDecision,
-                autorizacionOtpId: autorizacionOtpId);
+            if (intentoRevocacion is not null
+                && ((_contextoActual.AutorizacionOtpId is { } authId
+                        && authId != Guid.Empty
+                        && authId != intentoRevocacion.AutorizacionOtpId)
+                    || (_contextoActual.UsuarioId is { } usuarioId
+                        && usuarioId != intentoRevocacion.UsuarioId)))
+                throw new ConflictoOperacionException(
+                    "El intento OTP académico pertenece a otra autorización o usuario.");
+            var contexto = intencion?.Contexto
+                ?? (intentoRevocacion is not null
+                    ? new Domain.Otorgamiento.ValueObjects.ContextoOperacion(
+                        intentoRevocacion.UsuarioId,
+                        intentoRevocacion.CorrelacionId,
+                        intentoRevocacion.FechaOperacion,
+                        reporte.Evaluacion.MotivoDecision,
+                        intentoRevocacion.AutorizacionOtpId)
+                    : ContextoAplicacion.Crear(
+                        _contextoActual, _reloj,
+                        reporte.Evaluacion.MotivoDecision,
+                        autorizacionOtpId: autorizacionOtpId));
             if (beca is not null && movimiento is not null)
             {
                 try
@@ -144,22 +168,53 @@ public sealed class AplicarConsecuenciaPermanenciaHandler
                     if (esRevocacion)
                     {
                         var justificacion = reporte.Evaluacion.MotivoDecision!.Trim();
-                        var huella = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-                            $"{beca.Id:N}|{justificacion}")));
-                        if (!await _intentosRevocacion.ReservarAsync(reporte.Id, beca.Id,
-                            autorizacionOtpId!.Value, contexto.UsuarioAutorId, token))
-                            throw new ConflictoOperacionException(
-                                "La revocación académica tiene un intento OTP pendiente de conciliación.");
-                        var otp = await _otp.ConsumirAsync(autorizacionOtpId!.Value,
-                            contexto.UsuarioAutorId, TipoOperacionOTP.RevocarBeca,
-                            "BECA", beca.Id, huella, command.CodigoOtp!, token);
-                        if (!otp.Consumido)
+                        var huellaPayload = Convert.ToHexString(SHA256.HashData(
+                            Encoding.UTF8.GetBytes($"{beca.Id:N}|{justificacion}")));
+                        var huellaVinculacion = CalculadorHuellaVinculacionOtp.Calcular(
+                            autorizacionOtpId!.Value, contexto.UsuarioAutorId,
+                            TipoOperacionOTP.RevocarBeca, "BECA", beca.Id,
+                            huellaPayload);
+                        var claveOtp = $"otp-{autorizacionOtpId.Value:N}";
+                        if (intentoRevocacion is null)
                         {
-                            if (EsRechazoInequivoco(otp.CodigoError))
-                                await _intentosRevocacion.LiberarTrasRechazoAsync(
-                                    reporte.Id, autorizacionOtpId.Value, token);
-                            throw new OperacionNoPermitidaException(otp.CodigoError ?? "OTP_RECHAZADO");
+                            var reservada = await _intentosRevocacion.ReservarAsync(
+                                reporte.Id, beca.Id, autorizacionOtpId.Value,
+                                contexto.UsuarioAutorId, huellaPayload,
+                                huellaVinculacion, contexto, token);
+                            intentoRevocacion = await _intentosRevocacion.ObtenerAsync(
+                                reporte.Id, token);
+                            if (!reservada && intentoRevocacion is null)
+                                throw new ConflictoOperacionException(
+                                    "No se pudo recuperar la intención OTP académica.");
                         }
+                        if (intentoRevocacion!.BecaId != beca.Id
+                            || intentoRevocacion.AutorizacionOtpId != autorizacionOtpId
+                            || intentoRevocacion.UsuarioId != contexto.UsuarioAutorId
+                            || intentoRevocacion.ClaveIdempotencia != claveOtp)
+                            throw new ConflictoOperacionException(
+                                "La revocación académica tiene otra intención OTP pendiente.");
+                        if (intentoRevocacion.HuellaPayloadOtp.All(caracter => caracter == '0')
+                            && intentoRevocacion.HuellaVinculacionOtp.All(caracter => caracter == '0'))
+                        {
+                            await _intentosRevocacion.ActualizarVinculacionOtpAsync(
+                                reporte.Id, huellaPayload, huellaVinculacion, token);
+                            intentoRevocacion = intentoRevocacion with
+                            {
+                                HuellaPayloadOtp = huellaPayload,
+                                HuellaVinculacionOtp = huellaVinculacion
+                            };
+                        }
+                        if (intentoRevocacion.HuellaPayloadOtp != huellaPayload
+                            || intentoRevocacion.HuellaVinculacionOtp != huellaVinculacion)
+                            throw new ConflictoOperacionException(
+                                "La huella OTP no coincide con la revocación aprobada.");
+
+                        var recibo = intentoRevocacion.Recibo
+                            ?? await ConsumirOConsultarOtpAsync(
+                                intentoRevocacion, beca.Id, huellaPayload,
+                                command.CodigoOtp!, token);
+                        await _intentosRevocacion.GuardarReciboOtpAsync(
+                            reporte.Id, recibo, token);
                         beca.Revocar(contexto);
                         calendario?.CancelarCuotasFuturasPorRevocacion(
                             beca.Id, beca.Estado, contexto);
@@ -198,11 +253,34 @@ public sealed class AplicarConsecuenciaPermanenciaHandler
                 throw new ConflictoOperacionException(excepcion.Message);
             }
             resultado = EvaluacionPermanenciaDto.Desde(reporte.Evaluacion);
-            foreach (var evento in reporte.EventosDominio
-                .OfType<ConsecuenciaPermanenciaAplicadaEvento>())
-                await _outbox.EncolarAsync(evento, reporte.Version, token);
+            var consecuenciaEvento = reporte.EventosDominio
+                .OfType<ConsecuenciaPermanenciaAplicadaEvento>()
+                .Single();
+            await _outbox.EncolarAsync(consecuenciaEvento, reporte.Version, token);
             if (beca is not null && movimiento is not null)
             {
+                var tipoDecision = esRevocacion ? "REVOCACION" : "SUSPENSION";
+                var historial = beca.Historial.LastOrDefault();
+                await _outbox.EncolarMensajeAsync(
+                    FabricaEventosAuditoria.CrearDecision(
+                        tipoDecision,
+                        "Beca",
+                        beca.Id,
+                        historial?.EstadoBecaAnterior?.ACodigo(),
+                        historial?.EstadoBecaNuevo?.ACodigo() ?? beca.Estado.ACodigo(),
+                        reporte.Evaluacion.MotivoDecision
+                            ?? "Consecuencia académica confirmada",
+                        beca.Id,
+                        beca.ProgramaBecaId,
+                        beca.PostulanteEstudianteId,
+                        contexto,
+                        beca.Version,
+                        _contextoActual.RolAutor,
+                        _contextoActual.NombreAutor,
+                        "COORDINADOR",
+                        "Coordinador de becas",
+                        consecuenciaEvento.EventId),
+                    token);
                 foreach (var evento in beca.EventosDominio)
                     await _outbox.EncolarAsync(evento, beca.Version, token);
                 if (calendario is not null)
@@ -243,4 +321,52 @@ public sealed class AplicarConsecuenciaPermanenciaHandler
     private static bool EsRechazoInequivoco(string? codigo)
         => codigo is "OTP_INVALIDO" or "OTP_BLOQUEADO" or "OTP_EXPIRADO"
             or "OTP_NO_ENCONTRADO";
+
+    private async Task<ReciboConsumoOtp> ConsumirOConsultarOtpAsync(
+        IntentoRevocacionAcademica intento, Guid becaId, string huellaPayload,
+        string codigoOtp, CancellationToken token)
+    {
+        if (intento.OtpIntentado)
+            return await ConsultarOtpConsumidoAsync(intento, becaId, huellaPayload, token);
+        await _intentosRevocacion.MarcarOtpIntentadoAsync(intento.ReporteId, token);
+        ResultadoConsumoOtp resultado;
+        try
+        {
+            resultado = await _otp.ConsumirAsync(intento.AutorizacionOtpId,
+                intento.UsuarioId, TipoOperacionOTP.RevocarBeca, "BECA", becaId,
+                huellaPayload, codigoOtp, token);
+        }
+        catch (DependenciaNoDisponibleException)
+        {
+            return await ConsultarOtpConsumidoAsync(intento, becaId, huellaPayload, token);
+        }
+        if (!resultado.Consumido)
+            throw new OperacionNoPermitidaException(resultado.CodigoError ?? "OTP_RECHAZADO");
+        return ValidarRecibo(resultado.Recibo, intento.AutorizacionOtpId,
+            intento.ClaveIdempotencia, intento.HuellaVinculacionOtp);
+    }
+
+    private async Task<ReciboConsumoOtp> ConsultarOtpConsumidoAsync(
+        IntentoRevocacionAcademica intento, Guid becaId, string huellaPayload,
+        CancellationToken token)
+    {
+        var estado = await _otp.ConsultarConsumoAsync(intento.AutorizacionOtpId,
+            intento.UsuarioId, TipoOperacionOTP.RevocarBeca, "BECA", becaId,
+            huellaPayload, token);
+        if (!estado.ConsumoConfirmado)
+            throw new DependenciaNoDisponibleException("MS-PLT");
+        return ValidarRecibo(estado.Recibo, intento.AutorizacionOtpId,
+            intento.ClaveIdempotencia, intento.HuellaVinculacionOtp);
+    }
+
+    private static ReciboConsumoOtp ValidarRecibo(ReciboConsumoOtp? recibo,
+        Guid autorizacionOtpId, string claveIdempotencia, string huellaVinculacion)
+    {
+        if (recibo is null || recibo.ReciboConsumoId == Guid.Empty
+            || recibo.AutorizacionOtpId != autorizacionOtpId
+            || recibo.ClaveIdempotencia != claveIdempotencia
+            || recibo.HuellaVinculacion != huellaVinculacion)
+            throw new DependenciaNoDisponibleException("MS-PLT");
+        return recibo;
+    }
 }

@@ -145,7 +145,8 @@ public sealed record CompromisoBecarioRechazado(
 /// <summary>Hito de entrega sin datos académicos personales.</summary>
 public sealed record ReporteAcademicoEntregado(
     Guid ReporteAcademicoId, Guid BecaId, Guid PeriodoAcademicoId,
-    DateOnly FechaLimitePeriodo, bool EntregaTardia);
+    DateOnly FechaLimitePeriodo, bool EntregaTardia,
+    Guid? PostulanteEstudianteId = null);
 
 /// <summary>Solicitud de alerta a MS-PLT para el coordinador del programa.</summary>
 public sealed record AlertaReporteAcademicoTardio(
@@ -155,9 +156,10 @@ public sealed record AlertaReporteAcademicoTardio(
 /// <summary>Resultado de permanencia sin calificaciones ni identidad personal.</summary>
 public sealed record EvaluacionPermanenciaRegistrada(
     Guid EvaluacionPermanenciaId, Guid ReporteAcademicoId, Guid BecaId,
-    bool CumpleCondiciones, string? ConsecuenciaRecomendada);
+    bool CumpleCondiciones, string? ConsecuenciaRecomendada,
+    Guid? ProgramaBecaId = null);
 
 /// <summary>Consecuencia ejecutada sobre una evaluación confirmada.</summary>
 public sealed record ConsecuenciaPermanenciaAplicada(
     Guid EvaluacionPermanenciaId, Guid ReporteAcademicoId, Guid BecaId,
-    string ConsecuenciaAplicada);
+    string ConsecuenciaAplicada, Guid? PostulanteEstudianteId = null);

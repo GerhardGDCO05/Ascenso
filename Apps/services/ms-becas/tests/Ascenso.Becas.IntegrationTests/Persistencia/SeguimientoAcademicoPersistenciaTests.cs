@@ -18,6 +18,7 @@ using Ascenso.Becas.Domain.Ports;
 using Ascenso.Becas.Domain.SeguimientoAcademico.Agregados;
 using Ascenso.Becas.Domain.SeguimientoAcademico.Datos;
 using Ascenso.Becas.Domain.SeguimientoAcademico.Eventos;
+using Ascenso.Becas.Domain.Servicios;
 using Ascenso.Becas.Domain.ValueObjects;
 using Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios;
 using Ascenso.Becas.Infrastructure.Adapters.Persistence.UnidadDeTrabajo;
@@ -513,8 +514,21 @@ public sealed class SeguimientoAcademicoPersistenciaTests
         otp.ConsumirAsync(Arg.Any<Guid>(), Arg.Any<Guid>(),
                 Arg.Any<TipoOperacionOTP>(), Arg.Any<string>(), Arg.Any<Guid>(),
                 Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns(new ResultadoConsumoOtp(escenario != "otp-rechazado",
-                escenario == "otp-rechazado" ? "OTP_INVALIDO" : null));
+            .Returns(call =>
+            {
+                if (escenario == "otp-rechazado")
+                    return new ResultadoConsumoOtp(false, "OTP_INVALIDO");
+                var autorizacion = call.ArgAt<Guid>(0);
+                var usuarioId = call.ArgAt<Guid>(1);
+                var operacion = call.ArgAt<TipoOperacionOTP>(2);
+                var recursoTipo = call.ArgAt<string>(3);
+                var recursoId = call.ArgAt<Guid>(4);
+                var payload = call.ArgAt<string>(5);
+                var huella = CalculadorHuellaVinculacionOtp.Calcular(
+                    autorizacion, usuarioId, operacion, recursoTipo, recursoId, payload);
+                return new ResultadoConsumoOtp(true, null, Guid.CreateVersion7(), autorizacion,
+                    $"otp-{autorizacion:N}", huella, DateTimeOffset.UtcNow);
+            });
         if (escenario == "otp-ambiguo")
             otp.ConsumirAsync(Arg.Any<Guid>(), Arg.Any<Guid>(),
                     Arg.Any<TipoOperacionOTP>(), Arg.Any<string>(), Arg.Any<Guid>(),

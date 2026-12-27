@@ -7,7 +7,8 @@ public sealed record class ReporteAcademicoEntregadoEvento : DomainEvent
     public ReporteAcademicoEntregadoEvento(
         Guid reporteAcademicoId, Guid becaId, Guid periodoAcademicoId,
         DateOnly fechaLimitePeriodo, bool entregaTardia,
-        Guid correlacionId, DateTimeOffset occurredAt)
+        Guid correlacionId, DateTimeOffset occurredAt,
+        Guid? postulanteEstudianteId = null)
         : base(correlacionId, occurredAt)
     {
         ReporteAcademicoId = reporteAcademicoId;
@@ -15,6 +16,7 @@ public sealed record class ReporteAcademicoEntregadoEvento : DomainEvent
         PeriodoAcademicoId = periodoAcademicoId;
         FechaLimitePeriodo = fechaLimitePeriodo;
         EntregaTardia = entregaTardia;
+        PostulanteEstudianteId = postulanteEstudianteId;
     }
 
     public Guid ReporteAcademicoId { get; }
@@ -22,4 +24,5 @@ public sealed record class ReporteAcademicoEntregadoEvento : DomainEvent
     public Guid PeriodoAcademicoId { get; }
     public DateOnly FechaLimitePeriodo { get; }
     public bool EntregaTardia { get; }
+    public Guid? PostulanteEstudianteId { get; }
 }

@@ -2,6 +2,7 @@ using Ascenso.Becas.Application.Otorgamiento.Comandos.CicloVidaBeca;
 using Ascenso.Becas.Application.Pausas.Comandos;
 using Ascenso.Becas.Application.SeguimientoAcademico.Comandos.AplicarConsecuenciaPermanencia;
 using Ascenso.Becas.Domain.Otorgamiento.ValueObjects;
+using Ascenso.Becas.Domain.Ports;
 
 namespace Ascenso.Becas.Application.Otorgamiento.Puertos;
 
@@ -20,7 +21,13 @@ public interface IIntencionMovimientoFinancieroStore
     Task<IReadOnlyList<string>> ListarPendientesAsync(int limite, string? despuesDe = null,
         CancellationToken cancellationToken = default);
 
+    Task MarcarOtpIntentadoAsync(string claveIdempotencia,
+        CancellationToken cancellationToken = default);
+
     Task MarcarOtpConsumidoAsync(string claveIdempotencia,
+        CancellationToken cancellationToken = default);
+
+    Task GuardarReciboOtpAsync(string claveIdempotencia, ReciboConsumoOtp recibo,
         CancellationToken cancellationToken = default);
 
     Task EliminarAsync(string claveIdempotencia,
@@ -47,11 +54,21 @@ public sealed record IntencionConfirmacionDesembolso(
     int NumeroCuota,
     Guid AutorizacionOtpId,
     ContextoOperacion Contexto,
-    bool OtpConsumido = false);
+    bool OtpConsumido = false,
+    bool OtpIntentado = false,
+    string? HuellaPayloadOtp = null,
+    string? HuellaVinculacion = null,
+    string? ClaveIdempotencia = null,
+    ReciboConsumoOtp? Recibo = null);
 
 public sealed record IntencionRevocacionBeca(
     Guid BecaId,
     string Justificacion,
     Guid AutorizacionOtpId,
     ContextoOperacion Contexto,
-    bool OtpConsumido = false);
+    bool OtpConsumido = false,
+    bool OtpIntentado = false,
+    string? HuellaPayloadOtp = null,
+    string? HuellaVinculacion = null,
+    string? ClaveIdempotencia = null,
+    ReciboConsumoOtp? Recibo = null);

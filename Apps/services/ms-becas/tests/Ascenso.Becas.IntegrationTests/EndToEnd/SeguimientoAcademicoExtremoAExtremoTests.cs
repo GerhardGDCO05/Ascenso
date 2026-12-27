@@ -14,6 +14,7 @@ using Ascenso.Becas.Domain.Otorgamiento.Agregados;
 using Ascenso.Becas.Domain.Otorgamiento.Eventos;
 using Ascenso.Becas.Domain.Ports;
 using Ascenso.Becas.Domain.SeguimientoAcademico.Eventos;
+using Ascenso.Becas.Domain.Servicios;
 using Ascenso.Becas.Domain.ValueObjects;
 using Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios;
 using Ascenso.Becas.IntegrationTests.Persistencia;
@@ -72,7 +73,19 @@ public sealed class SeguimientoAcademicoExtremoAExtremoTests
         otp.ConsumirAsync(Arg.Any<Guid>(), Arg.Any<Guid>(),
                 Arg.Any<TipoOperacionOTP>(), Arg.Any<string>(), Arg.Any<Guid>(),
                 Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns(new ResultadoConsumoOtp(true));
+            .Returns(call =>
+            {
+                var autorizacion = call.ArgAt<Guid>(0);
+                var usuario = call.ArgAt<Guid>(1);
+                var operacion = call.ArgAt<TipoOperacionOTP>(2);
+                var recursoTipo = call.ArgAt<string>(3);
+                var recurso = call.ArgAt<Guid>(4);
+                var payload = call.ArgAt<string>(5);
+                return new ResultadoConsumoOtp(true, null, Guid.CreateVersion7(), autorizacion,
+                    $"otp-{autorizacion:N}", CalculadorHuellaVinculacionOtp.Calcular(
+                        autorizacion, usuario, operacion, recursoTipo, recurso, payload),
+                    DateTimeOffset.UtcNow);
+            });
         var movimientos = Substitute.For<IMovimientoPresupuestoPrograma>();
         var outbox = new OutboxExtremoAExtremo();
         using var baseFabrica = new FabricaApiExtremoAExtremo(_fixture);

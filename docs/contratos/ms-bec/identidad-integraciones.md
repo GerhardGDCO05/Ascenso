@@ -12,7 +12,7 @@ son:
 
 | Claim | Tipo/uso | Responsable |
 | :--- | :--- | :--- |
-| `roles` | Uno o más roles de realm. Se usan `POSTULANTE`, `BECARIO`, `ENLACE_UNIVERSIDAD`, `COORDINADOR_PROGRAMA` y `DIRECCION`. | Keycloak / MS-PLT |
+| `roles` | Uno o más roles de realm. MS-BEC reconoce los nueve roles base: `DIRECCION`, `COORDINADOR_PROGRAMA`, `MIEMBRO_COMITE`, `ADMIN_FINANCIERO`, `AUDITOR_INTERNO`, `AUDITOR_EXTERNO`, `ENLACE_UNIVERSIDAD`, `POSTULANTE` y `BECARIO`. | Keycloak / MS-PLT |
 | `postulante_id` | UUID de la persona propietaria; requerido para autorizar como postulante/becario. | MS-PLT |
 | `programa_ids` | Lista de UUIDs de programas habilitados para el coordinador. `DIRECCION` tiene alcance global. | MS-PLT |
 | `acr` | Evidencia alternativa de 2FA; por defecto debe ser `urn:ascenso:loa:2fa`. | Keycloak / MS-PLT |
@@ -30,6 +30,19 @@ MS-BEC todavía no dispone de un claim universitario acordado ni de un contrato
 para verificar que esa universidad puede reportar sobre la beca concreta.
 El identificador enviado en el formulario no prueba esa relación.
 
+El estándar de permisos define nueve roles base. Solo los seis roles internos
+`DIRECCION`, `COORDINADOR_PROGRAMA`, `MIEMBRO_COMITE`, `ADMIN_FINANCIERO`,
+`AUDITOR_INTERNO` y `AUDITOR_EXTERNO` exigen segundo factor (`acr`/`amr`);
+`POSTULANTE`, `BECARIO` y `ENLACE_UNIVERSIDAD` no lo exigen por defecto. La
+configuración final del realm, sus mappers y el enrolamiento TOTP pertenecen a
+MS-PLT/identidad y requieren validación conjunta.
+
+MS-PLT es responsable de emitir los tokens, mantener el catálogo PBAC y sus
+asignaciones, administrar los usuarios y credenciales TOTP, y publicar los
+clientes/audiencias S2S. MS-BEC solo valida los claims recibidos, el alcance,
+la audiencia y la evidencia de segundo factor; no administra el realm ni
+asigna roles.
+
 La configuración local del realm sirve para pruebas. MS-PLT debe confirmar
 los nombres finales, el formato de `programa_ids`, los mappers del access
 token, el valor de `acr`/`amr` y la política real de segundo factor.
@@ -38,9 +51,48 @@ token, el valor de `acr`/`amr` y la política real de segundo factor.
 
 MS-BEC obtiene tokens mediante OAuth 2.0 Client Credentials. El cliente
 permitido por defecto es `ms-bec-internal`, con el scope `becas.internal.read`
-y audiencia `ms-bec`. El receptor interno valida el claim `client_id` y el
-scope `scope`; las llamadas no deben usar un token de usuario ni exponer el
-secreto del cliente.
+y las audiencias `ascenso-api` y `ms-bec`, según el destino. El receptor
+interno valida `client_id`, `aud` y `scope`; las llamadas no deben usar un
+token de usuario ni exponer el secreto del cliente.
+
+### Matriz compartida de clientes y audiencias
+
+La siguiente matriz reproduce la convención del estándar de realm. Es una
+referencia de contrato para que cada propietario configure y pruebe su cliente;
+no significa que MS-BEC pueda crear clientes o asignar permisos en Keycloak.
+
+| Cliente | Propietario/uso | Audiencias emitidas | Scopes relevantes |
+| :--- | :--- | :--- | :--- |
+| `ascenso-web` | Cliente de usuario | `ascenso-api`, `ms-bec` | `ascenso-permissions` |
+| `ms-bec` | API pública de MS-BEC | `ascenso-api`, `ms-bec` | `ascenso-permissions` |
+| `ms-bec-internal` | MS-BEC hacia MS-PRG, MS-POS y MS-PLT | `ascenso-api`, `ms-bec` | `becas.internal.read`, `postulaciones.internal.read`, `postulaciones.internal.write`, `ascenso-permissions` |
+| `ms-pos-internal` | MS-POS hacia servicios internos | `ascenso-api`, `ms-bec` | `becas.internal.read`, `ascenso-permissions` |
+| `ms-plt-internal` | MS-PLT hacia servicios internos | `ascenso-api`, `ms-bec` | `postulaciones.internal.read`, `becas.internal.read`, `ascenso-permissions` |
+| `ms-prg-internal` | MS-PRG hacia servicios de plataforma | `ascenso-api` | `ascenso-permissions` |
+
+Los clientes de servicio son confidenciales, usan `client_credentials`, no
+permiten `password grant` y deben emitir `client_id`, `roles`, `permissions` y
+`scope` mediante los mappers aprobados. El secreto se entrega fuera del
+repositorio. El fixture local puede habilitar el flujo de demostración mediante
+su *overlay*, pero eso no sustituye la configuración del realm compartido.
+
+### Evidencia requerida para cerrar la tarea 1.2
+
+MS-BEC debe conservar el registro de la validación, pero la evidencia la deben
+aportar conjuntamente MS-PLT/Identidad y los propietarios de los clientes:
+
+| Campo | Evidencia mínima |
+| :--- | :--- |
+| Realm | `ascenso`, entorno y URL de autoridad usados |
+| Versión | commit/tag o export del realm aplicado |
+| Mappers/RBAC | roles, `permissions`, `programa_ids`, `postulante_id`, `acr`/`amr`, scopes y audiencias |
+| TOTP | enrolamiento por navegador y re-login con token que contenga `acr` o `amr` de 2FA |
+| Tokens reales | ejemplos no sensibles de cada cliente, con `iss`, `aud`, `client_id`, `scope` y resultado HTTP del consumidor |
+| Responsabilidad | fecha, nombre del responsable y aprobación de MS-PLT/Identidad y de los consumidores |
+
+Hasta recibir este registro y los tokens reales, la evidencia local de MS-BEC
+solo demuestra que la API rechaza tokens inválidos y acepta el contrato
+configurado; no cierra la aceptación conjunta.
 
 ## MS-POS: consultar adjudicabilidad
 
@@ -352,7 +404,7 @@ MS-PLT cómo verificar un consumo OTP tras una caída sin reutilizar el código.
 
 | Equipo | Contrato de otorgamiento | Estado |
 | :--- | :--- | :--- |
-| MS-PLT | `GET /internal/v1/periodos-academicos/actual` (`PeriodoAcademicoInternoDto` 1:1) y `service-account-ms-bec-internal` con `ascenso-permissions`. | Validado en `develop` (`RF-38` + overlay Keycloak) |
-| MS-POS | `GET /internal/v1/postulaciones/{id}/adjudicable`, `POST /internal/v1/postulaciones/{id}/otorgar` (`204`, `Idempotency-Key`) y scopes `postulaciones.internal.read/write`. | Validado en `develop` (PR `#115`) |
-| MS-PRG | `GET /internal/v1/programas/{id}/condiciones`, `POST /reservas`, `/confirmar`, `/activar` y `/liberar` (`Idempotency-Key`, PBAC `programas:leer` y `programas:asignar_cupos`). | Validado en `develop` (`contratos-internos-int3-msprg`) |
-| MS-AUD | `DecisionAuditable` (`Ascenso.Auditoria:DecisionAuditable`), `HechoReportable` (`Ascenso.Auditoria:HechoReportable`) y `HechoHistorialBecario`. | Publicado vía Outbox desde `MS-BEC` |
+| MS-PLT | `GET /internal/v1/periodos-academicos/actual` (`PeriodoAcademicoInternoDto` 1:1) y `service-account-ms-bec-internal` con `ascenso-permissions`. | Implementación/documentación local; faltan tokens reales, realm compartido y aceptación conjunta. |
+| MS-POS | `GET /internal/v1/postulaciones/{id}/adjudicable`, `POST /internal/v1/postulaciones/{id}/otorgar` (`204`, `Idempotency-Key`) y scopes `postulaciones.internal.read/write`. | Rutas implementadas; falta validación formal, prueba real, ACK perdido y consulta de estado `OTORGADA`. |
+| MS-PRG | `GET /internal/v1/programas/{id}/condiciones`, `POST /reservas`, `/confirmar`, `/activar` y `/liberar` (`Idempotency-Key`, PBAC `programas:leer` y `programas:asignar_cupos`). | Rutas implementadas; falta aceptación formal, replay/conciliación y pruebas reales. |
+| MS-AUD | `DecisionAuditable` (`Ascenso.Auditoria:DecisionAuditable`), `HechoReportable` (`Ascenso.Auditoria:HechoReportable`) y `HechoHistorialBecario`. | Publicación local vía Outbox; falta evidencia actual de deduplicación y consumidores reales. |

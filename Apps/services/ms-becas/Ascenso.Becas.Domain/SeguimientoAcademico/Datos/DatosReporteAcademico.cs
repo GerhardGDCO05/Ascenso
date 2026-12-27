@@ -20,4 +20,6 @@ public sealed record DatosReporteAcademico(
     DateOnly FechaLimitePeriodo,
     int? HorasServicioCumplidas = null,
     string? UrlComprobanteServicio = null,
-    string? HashComprobanteServicioSha256 = null);
+    string? HashComprobanteServicioSha256 = null,
+    Guid? PostulanteEstudianteId = null,
+    Guid? ProgramaBecaId = null);

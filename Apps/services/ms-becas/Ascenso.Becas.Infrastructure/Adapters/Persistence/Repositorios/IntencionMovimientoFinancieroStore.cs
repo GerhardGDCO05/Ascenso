@@ -1,5 +1,8 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
+using Ascenso.Becas.Domain.Ports;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using NpgsqlTypes;
@@ -35,6 +38,7 @@ public sealed class IntencionMovimientoFinancieroStore : IIntencionMovimientoFin
             throw new ArgumentException("La intención requiere una transición identificable.", nameof(intencion));
         await using var conexion = new NpgsqlConnection(_cadenaConexion);
         await conexion.OpenAsync(cancellationToken);
+        var payload = JsonSerializer.Serialize(intencion, _json);
         await using var comando = new NpgsqlCommand("""
             INSERT INTO becas.intencion_movimiento_financiero
                 (clave_idempotencia, beca_id, payload, creado_en)
@@ -43,11 +47,26 @@ public sealed class IntencionMovimientoFinancieroStore : IIntencionMovimientoFin
             """, conexion);
         comando.Parameters.AddWithValue("clave", intencion.Movimiento.ClaveIdempotencia);
         comando.Parameters.AddWithValue("beca", intencion.Movimiento.BecaId);
-        comando.Parameters.AddWithValue("payload", NpgsqlDbType.Jsonb,
-            JsonSerializer.Serialize(intencion, _json));
+        comando.Parameters.AddWithValue("payload", NpgsqlDbType.Jsonb, payload);
         comando.Parameters.AddWithValue("creado", intencion.Contexto.Fecha);
-        await comando.ExecuteNonQueryAsync(cancellationToken);
+        var afectados = await comando.ExecuteNonQueryAsync(cancellationToken);
+        if (afectados == 0)
+        {
+            await using var existente = new NpgsqlCommand("""
+                SELECT payload FROM becas.intencion_movimiento_financiero
+                WHERE clave_idempotencia = @clave
+                """, conexion);
+            existente.Parameters.AddWithValue("clave", intencion.Movimiento.ClaveIdempotencia);
+            var payloadExistente = (string?)await existente.ExecuteScalarAsync(cancellationToken);
+            if (payloadExistente is null || !MismaHuella(payloadExistente, payload))
+                throw new InvalidOperationException(
+                    "La clave de idempotencia ya fue usada con un payload diferente.");
+        }
     }
+
+    private static bool MismaHuella(string izquierdo, string derecho)
+        => SHA256.HashData(Encoding.UTF8.GetBytes(izquierdo))
+            .AsSpan().SequenceEqual(SHA256.HashData(Encoding.UTF8.GetBytes(derecho)));
 
     public async Task<IntencionMovimientoFinanciero?> ObtenerAsync(string claveIdempotencia,
         CancellationToken cancellationToken = default)
@@ -113,6 +132,73 @@ public sealed class IntencionMovimientoFinancieroStore : IIntencionMovimientoFin
         return claves;
     }
 
+    public async Task MarcarOtpIntentadoAsync(string claveIdempotencia,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(claveIdempotencia);
+        await using var conexion = new NpgsqlConnection(_cadenaConexion);
+        await conexion.OpenAsync(cancellationToken);
+        await using var comando = new NpgsqlCommand("""
+            UPDATE becas.intencion_movimiento_financiero
+            SET payload = CASE
+                WHEN jsonb_typeof(payload->'confirmacionDesembolso') = 'object'
+                    THEN jsonb_set(payload, '{confirmacionDesembolso,otpIntentado}', 'true'::jsonb)
+                WHEN jsonb_typeof(payload->'revocacion') = 'object'
+                    THEN jsonb_set(payload, '{revocacion,otpIntentado}', 'true'::jsonb)
+                ELSE payload
+            END
+            WHERE clave_idempotencia = @clave
+                AND (jsonb_typeof(payload->'confirmacionDesembolso') = 'object'
+                    OR jsonb_typeof(payload->'revocacion') = 'object')
+            """, conexion);
+        comando.Parameters.AddWithValue("clave", claveIdempotencia);
+        if (await comando.ExecuteNonQueryAsync(cancellationToken) != 1)
+            throw new InvalidOperationException(
+                "No se encontró una intención OTP pendiente para marcar el intento.");
+    }
+
+    public async Task GuardarReciboOtpAsync(string claveIdempotencia,
+        ReciboConsumoOtp recibo, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(claveIdempotencia);
+        ArgumentNullException.ThrowIfNull(recibo);
+        await using var conexion = new NpgsqlConnection(_cadenaConexion);
+        await conexion.OpenAsync(cancellationToken);
+        await using var comando = new NpgsqlCommand("""
+            UPDATE becas.intencion_movimiento_financiero
+            SET payload = CASE
+                WHEN jsonb_typeof(payload->'confirmacionDesembolso') = 'object'
+                    THEN jsonb_set(payload, '{confirmacionDesembolso}',
+                        (payload->'confirmacionDesembolso') || jsonb_build_object(
+                            'otpIntentado', true,
+                            'otpConsumido', true,
+                            'recibo', @recibo::jsonb,
+                            'huellaVinculacion', @huella::text,
+                            'fechaConsumoUtc', @fecha::text))
+                WHEN jsonb_typeof(payload->'revocacion') = 'object'
+                    THEN jsonb_set(payload, '{revocacion}',
+                        (payload->'revocacion') || jsonb_build_object(
+                            'otpIntentado', true,
+                            'otpConsumido', true,
+                            'recibo', @recibo::jsonb,
+                            'huellaVinculacion', @huella::text,
+                            'fechaConsumoUtc', @fecha::text))
+                ELSE payload
+            END
+            WHERE clave_idempotencia = @clave
+                AND (jsonb_typeof(payload->'confirmacionDesembolso') = 'object'
+                    OR jsonb_typeof(payload->'revocacion') = 'object')
+            """, conexion);
+        comando.Parameters.AddWithValue("clave", claveIdempotencia);
+        comando.Parameters.AddWithValue("recibo", NpgsqlTypes.NpgsqlDbType.Jsonb,
+            JsonSerializer.Serialize(recibo, _json));
+        comando.Parameters.AddWithValue("huella", recibo.HuellaVinculacion);
+        comando.Parameters.AddWithValue("fecha", recibo.FechaConsumoUtc);
+        if (await comando.ExecuteNonQueryAsync(cancellationToken) != 1)
+            throw new InvalidOperationException(
+                "No se encontró una intención OTP para guardar el recibo de consumo.");
+    }
+
     public async Task MarcarOtpConsumidoAsync(string claveIdempotencia,
         CancellationToken cancellationToken = default)
     {
@@ -123,9 +209,9 @@ public sealed class IntencionMovimientoFinancieroStore : IIntencionMovimientoFin
             UPDATE becas.intencion_movimiento_financiero
             SET payload = CASE
                 WHEN jsonb_typeof(payload->'confirmacionDesembolso') = 'object'
-                    THEN jsonb_set(payload, '{confirmacionDesembolso,otpConsumido}', 'true'::jsonb)
+                    THEN jsonb_set(payload, '{confirmacionDesembolso,otpConsumido}', 'true'::jsonb, true)
                 WHEN jsonb_typeof(payload->'revocacion') = 'object'
-                    THEN jsonb_set(payload, '{revocacion,otpConsumido}', 'true'::jsonb)
+                    THEN jsonb_set(payload, '{revocacion,otpConsumido}', 'true'::jsonb, true)
                 ELSE payload
             END
             WHERE clave_idempotencia = @clave
@@ -135,7 +221,7 @@ public sealed class IntencionMovimientoFinancieroStore : IIntencionMovimientoFin
         comando.Parameters.AddWithValue("clave", claveIdempotencia);
         if (await comando.ExecuteNonQueryAsync(cancellationToken) != 1)
             throw new InvalidOperationException(
-                "No se encontró una intención OTP pendiente para marcar como consumida.");
+                "No se encontró una intención OTP para marcar el consumo.");
     }
 
     public async Task EliminarAsync(string claveIdempotencia,

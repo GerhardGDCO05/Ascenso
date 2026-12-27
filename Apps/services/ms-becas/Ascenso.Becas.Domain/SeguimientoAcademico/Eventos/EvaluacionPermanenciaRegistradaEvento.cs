@@ -8,7 +8,8 @@ public sealed record class EvaluacionPermanenciaRegistradaEvento : DomainEvent
     public EvaluacionPermanenciaRegistradaEvento(
         Guid evaluacionPermanenciaId, Guid reporteAcademicoId, Guid becaId,
         bool cumpleCondiciones, ConsecuenciaPermanencia? consecuenciaRecomendada,
-        Guid correlacionId, DateTimeOffset occurredAt)
+        Guid correlacionId, DateTimeOffset occurredAt,
+        Guid? programaBecaId = null)
         : base(correlacionId, occurredAt)
     {
         EvaluacionPermanenciaId = evaluacionPermanenciaId;
@@ -16,6 +17,7 @@ public sealed record class EvaluacionPermanenciaRegistradaEvento : DomainEvent
         BecaId = becaId;
         CumpleCondiciones = cumpleCondiciones;
         ConsecuenciaRecomendada = consecuenciaRecomendada;
+        ProgramaBecaId = programaBecaId;
     }
 
     public Guid EvaluacionPermanenciaId { get; }
@@ -23,4 +25,5 @@ public sealed record class EvaluacionPermanenciaRegistradaEvento : DomainEvent
     public Guid BecaId { get; }
     public bool CumpleCondiciones { get; }
     public ConsecuenciaPermanencia? ConsecuenciaRecomendada { get; }
+    public Guid? ProgramaBecaId { get; }
 }

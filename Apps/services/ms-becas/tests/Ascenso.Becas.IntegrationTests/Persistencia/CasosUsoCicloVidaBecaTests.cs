@@ -9,6 +9,7 @@ using Ascenso.Becas.Domain.Desembolsos.Eventos;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.Eventos;
 using Ascenso.Becas.Domain.Ports;
+using Ascenso.Becas.Domain.Servicios;
 using Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios;
 using Ascenso.Becas.Infrastructure.Adapters.Persistence.UnidadDeTrabajo;
 using Ascenso.Becas.Infrastructure.Adapters.Trabajos;
@@ -437,6 +438,10 @@ public sealed class CasosUsoCicloVidaBecaTests
             }
             return Task.CompletedTask;
         }
+
+        public Task<ResultadoMovimientoPresupuesto?> ConsultarAsync(Guid programaBecaId,
+            string claveIdempotencia, CancellationToken cancellationToken = default)
+            => Task.FromResult<ResultadoMovimientoPresupuesto?>(null);
     }
 
     private sealed class ContextoPrueba : IContextoOperacionActual
@@ -468,8 +473,19 @@ public sealed class CasosUsoCicloVidaBecaTests
             UltimaOperacion = operacion;
             UltimoRecursoTipo = recursoTipo;
             UltimoRecursoId = recursoId;
-            return Task.FromResult(new ResultadoConsumoOtp(codigoError is null, codigoError));
+            if (codigoError is not null)
+                return Task.FromResult(new ResultadoConsumoOtp(false, codigoError));
+            var huella = CalculadorHuellaVinculacionOtp.Calcular(
+                autorizacionOtpId, usuarioId, operacion, recursoTipo, recursoId, huellaPayload);
+            return Task.FromResult(new ResultadoConsumoOtp(true, null, Guid.CreateVersion7(),
+                autorizacionOtpId, $"otp-{autorizacionOtpId:N}", huella,
+                DateTimeOffset.UtcNow));
         }
+
+        public Task<ResultadoConsultaConsumoOtp> ConsultarConsumoAsync(Guid autorizacionOtpId,
+            Guid usuarioId, TipoOperacionOTP operacion, string recursoTipo, Guid recursoId,
+            string huellaPayload, CancellationToken cancellationToken = default)
+            => Task.FromResult(new ResultadoConsultaConsumoOtp(EstadoConciliacionOtp.Pendiente));
     }
 
     private sealed class OutboxPrueba : IOutboxBeca

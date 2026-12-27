@@ -11,6 +11,7 @@ using Ascenso.Becas.Domain.Excepciones;
 using Ascenso.Becas.Domain.Otorgamiento.Datos;
 using Ascenso.Becas.Domain.Otorgamiento.ValueObjects;
 using Ascenso.Becas.Domain.Ports;
+using Ascenso.Becas.Domain.Servicios;
 using Ascenso.Becas.Domain.ValueObjects;
 using Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios;
 using Ascenso.Becas.Infrastructure.Adapters.Persistence.UnidadDeTrabajo;
@@ -288,7 +289,8 @@ public sealed class CasosUsoDesembolsoTests
             NullLogger<ReconciliarMovimientosFinancierosJob>.Instance);
         await job.Ejecutar();
 
-        Assert.Equal([clave, clave], movimientos.Intentos.Select(item => item.ClaveIdempotencia));
+        Assert.Equal([clave, clave], movimientos.Intentos
+            .Select(item => item.ClaveIdempotencia).ToArray());
         Assert.Single(movimientos.Registrados);
         Assert.Equal(1, otp.Consumos);
         Assert.Null(await store.ObtenerAsync(clave));
@@ -346,7 +348,8 @@ public sealed class CasosUsoDesembolsoTests
             NullLogger<ReconciliarMovimientosFinancierosJob>.Instance);
         await job.Ejecutar();
 
-        Assert.Equal([clave, clave], movimientos.Intentos.Select(item => item.ClaveIdempotencia));
+        Assert.Equal([clave, clave], movimientos.Intentos
+            .Select(item => item.ClaveIdempotencia).ToArray());
         Assert.Single(movimientos.Registrados);
         Assert.Equal(1, otp.Consumos);
         Assert.Null(await store.ObtenerAsync(clave));
@@ -514,6 +517,10 @@ public sealed class CasosUsoDesembolsoTests
             }
             return Task.CompletedTask;
         }
+
+        public Task<ResultadoMovimientoPresupuesto?> ConsultarAsync(Guid programaBecaId,
+            string claveIdempotencia, CancellationToken cancellationToken = default)
+            => Task.FromResult<ResultadoMovimientoPresupuesto?>(null);
     }
 
     private sealed class CuentaInstitucionalPrueba : ICuentaInstitucionalPrograma
@@ -577,8 +584,18 @@ public sealed class CasosUsoDesembolsoTests
             UltimaOperacion = operacion;
             if (AntesDeConsumir is not null)
                 await AntesDeConsumir();
-            return new ResultadoConsumoOtp(_codigoError is null, _codigoError);
+            if (_codigoError is not null)
+                return new ResultadoConsumoOtp(false, _codigoError);
+            var huella = CalculadorHuellaVinculacionOtp.Calcular(
+                autorizacionOtpId, usuarioId, operacion, recursoTipo, recursoId, huellaPayload);
+            return new ResultadoConsumoOtp(true, null, Guid.CreateVersion7(), autorizacionOtpId,
+                $"otp-{autorizacionOtpId:N}", huella, DateTimeOffset.UtcNow);
         }
+
+        public Task<ResultadoConsultaConsumoOtp> ConsultarConsumoAsync(Guid autorizacionOtpId,
+            Guid usuarioId, TipoOperacionOTP operacion, string recursoTipo, Guid recursoId,
+            string huellaPayload, CancellationToken cancellationToken = default)
+            => Task.FromResult(new ResultadoConsultaConsumoOtp(EstadoConciliacionOtp.Pendiente));
     }
 
     private sealed class ProgramadorPrueba : IProgramadorExpiracionOfertas
