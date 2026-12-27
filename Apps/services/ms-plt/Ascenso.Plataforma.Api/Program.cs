@@ -57,6 +57,9 @@ builder.Services.AddScoped<INotificadorTiempoRealConsulta, NotificadorTiempoReal
 
 var keycloakAuthority = builder.Configuration["Keycloak:Authority"];
 var keycloakAudience = builder.Configuration["Keycloak:Audience"];
+// En Docker la API descarga las claves por el nombre interno del contenedor, pero
+// Keycloak firma los tokens con la URL pública: Keycloak:Issuer permite indicarla.
+var keycloakIssuer = builder.Configuration["Keycloak:Issuer"];
 var requireHttpsMetadata = builder.Configuration.GetValue<bool?>("Keycloak:RequireHttpsMetadata")
     ?? !builder.Environment.IsDevelopment();
 
@@ -67,22 +70,33 @@ builder.Services
         options.MapInboundClaims = false;
         options.RequireHttpsMetadata = requireHttpsMetadata;
 
-        if (!string.IsNullOrWhiteSpace(keycloakAuthority))
+        var authorityNormalizada = string.IsNullOrWhiteSpace(keycloakAuthority)
+            ? null
+            : keycloakAuthority.Trim();
+        var audienceNormalizada = string.IsNullOrWhiteSpace(keycloakAudience)
+            ? null
+            : keycloakAudience.Trim();
+        var issuerNormalizado = string.IsNullOrWhiteSpace(keycloakIssuer)
+            ? authorityNormalizada
+            : keycloakIssuer.Trim();
+
+        if (authorityNormalizada is not null)
         {
-            options.Authority = keycloakAuthority;
+            options.Authority = authorityNormalizada;
         }
 
-        if (!string.IsNullOrWhiteSpace(keycloakAudience))
+        if (audienceNormalizada is not null)
         {
-            options.Audience = keycloakAudience;
+            options.Audience = audienceNormalizada;
         }
 
         options.TokenValidationParameters = new TokenValidationParameters
         {
             NameClaimType = "sub",
             RoleClaimType = "roles",
-            ValidateIssuer = !string.IsNullOrWhiteSpace(keycloakAuthority),
-            ValidateAudience = !string.IsNullOrWhiteSpace(keycloakAudience)
+            ValidateIssuer = issuerNormalizado is not null,
+            ValidIssuer = issuerNormalizado,
+            ValidateAudience = audienceNormalizada is not null
         };
 
         options.Events = new JwtBearerEvents

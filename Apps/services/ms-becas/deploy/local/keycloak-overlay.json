@@ -31,14 +31,26 @@
           "convocatorias:leer",
           "convocatorias:editar",
           "convocatorias:publicar",
+          "convocatorias:cerrar",
           "programas:leer",
+          "programas:editar",
+          "programas:asignar_cupos",
+          "postulaciones:leer_todas",
           "postulaciones:revisar_documentos",
+          "evaluaciones:aprobar_beca",
+          "evaluaciones:rechazar_beca",
           "rubricas:gestionar",
           "comites:gestionar",
           "asignaciones:autorizar_excepcion",
           "evaluaciones:leer_resultados",
           "evaluaciones:consolidar",
-          "conflictos_interes:gestionar"
+          "conflictos_interes:gestionar",
+          "mensajeria:atender_postulaciones",
+          "mensajeria:atender_becas",
+          "calendario:gestionar",
+          "historial:leer",
+          "reportes:leer_impacto_donante",
+          "reportes:exportar_impacto_donante"
         ]
       }
     },
@@ -69,9 +81,10 @@
       ],
       "clientRoles": {
         "ascenso-permissions": [
-          "evaluaciones:calificar",
           "convocatorias:leer",
-          "programas:leer"
+          "programas:leer",
+          "evaluaciones:calificar",
+          "evaluaciones:registrar_propia"
         ]
       }
     },
@@ -97,13 +110,129 @@
       ],
       "clientRoles": {
         "ascenso-permissions": [
+          "convocatorias:crear",
+          "convocatorias:leer",
+          "convocatorias:editar",
+          "convocatorias:publicar",
+          "convocatorias:cerrar",
+          "programas:crear",
+          "programas:leer",
+          "programas:editar",
+          "programas:asignar_cupos",
+          "postulaciones:leer_todas",
+          "postulaciones:revisar_documentos",
+          "evaluaciones:aprobar_beca",
+          "evaluaciones:rechazar_beca",
           "rubricas:gestionar",
           "asignaciones:autorizar_excepcion",
           "evaluaciones:leer_resultados",
           "evaluaciones:consolidar",
           "conflictos_interes:gestionar",
+          "desembolsos:confirmar",
+          "mensajeria:atender_postulaciones",
+          "mensajeria:atender_becas",
+          "calendario:gestionar",
+          "calendario:activar_periodo",
+          "auditoria:leer",
+          "roles:gestionar",
+          "usuarios:asignar_roles",
+          "historial:leer",
+          "reportes:leer_institucional",
+          "reportes:leer_impacto_donante",
+          "reportes:exportar_impacto_donante",
+          "auditoria:exportar_externa"
+        ]
+      }
+    },
+    {
+      "username": "admin-financiero.local",
+      "enabled": true,
+      "firstName": "Admin",
+      "lastName": "Financiero",
+      "email": "admin-financiero.local@example.invalid",
+      "emailVerified": true,
+      "realmRoles": [
+        "ADMIN_FINANCIERO"
+      ],
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "AdminFinanciero_Becas_Local_Only_2026!",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "ascenso-permissions": [
           "convocatorias:leer",
-          "programas:leer"
+          "programas:leer",
+          "desembolsos:confirmar",
+          "mensajeria:atender_becas",
+          "calendario:gestionar",
+          "historial:leer",
+          "reportes:leer_impacto_donante",
+          "auditoria:exportar_externa"
+        ]
+      }
+    },
+    {
+      "username": "auditor-interno.local",
+      "enabled": true,
+      "firstName": "Auditor",
+      "lastName": "Interno",
+      "email": "auditor-interno.local@example.invalid",
+      "emailVerified": true,
+      "realmRoles": [
+        "AUDITOR_INTERNO"
+      ],
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "AuditorInterno_Becas_Local_Only_2026!",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "ascenso-permissions": [
+          "convocatorias:leer",
+          "programas:leer",
+          "postulaciones:leer_todas",
+          "evaluaciones:leer_resultados",
+          "auditoria:leer"
+        ]
+      }
+    },
+    {
+      "username": "auditor-externo.local",
+      "enabled": true,
+      "firstName": "Auditor",
+      "lastName": "Externo",
+      "email": "auditor-externo.local@example.invalid",
+      "emailVerified": true,
+      "realmRoles": [
+        "AUDITOR_EXTERNO"
+      ],
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "AuditorExterno_Becas_Local_Only_2026!",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "ascenso-permissions": [
+          "convocatorias:leer",
+          "programas:leer",
+          "auditoria:leer",
+          "auditoria:exportar_externa"
         ]
       }
     },
@@ -131,7 +260,15 @@
           "value": "Postulante_Becas_Local_Only_2026!",
           "temporary": false
         }
-      ]
+      ],
+      "clientRoles": {
+        "ascenso-permissions": [
+          "convocatorias:leer",
+          "programas:leer",
+          "postulaciones:crear",
+          "postulaciones:leer_propias"
+        ]
+      }
     },
     {
       "username": "becario.local",
@@ -157,7 +294,17 @@
           "value": "Becario_Becas_Local_Only_2026!",
           "temporary": false
         }
-      ]
+      ],
+      "clientRoles": {
+        "ascenso-permissions": [
+          "convocatorias:leer",
+          "programas:leer",
+          "postulaciones:leer_propias",
+          "mensajeria:atender_becas",
+          "historial:leer_propio",
+          "consentimiento:gestionar_propio"
+        ]
+      }
     },
     {
       "username": "lector-convocatorias.local",
@@ -194,6 +341,36 @@
       }
     },
     {
+      "username": "service-account-ms-pos-internal",
+      "enabled": true,
+      "serviceAccountClientId": "ms-pos-internal",
+      "clientRoles": {
+        "ascenso-permissions": [
+          "convocatorias:leer",
+          "programas:leer",
+          "universidades:leer"
+        ]
+      }
+    },
+    {
+      "username": "service-account-ms-plt-internal",
+      "enabled": true,
+      "serviceAccountClientId": "ms-plt-internal",
+      "clientRoles": {
+        "ascenso-permissions": [
+          "programas:leer"
+        ]
+      }
+    },
+    {
+      "username": "service-account-ms-prg-internal",
+      "enabled": true,
+      "serviceAccountClientId": "ms-prg-internal",
+      "clientRoles": {
+        "ascenso-permissions": []
+      }
+    },
+    {
       "username": "service-account-ascenso-plt-admin",
       "enabled": true,
       "serviceAccountClientId": "ascenso-plt-admin",
@@ -222,6 +399,15 @@
     },
     "ms-bec-internal": {
       "secret": "ms_bec_internal_local_only"
+    },
+    "ms-pos-internal": {
+      "secret": "ms_pos_internal_local_only"
+    },
+    "ms-plt-internal": {
+      "secret": "ms_plt_internal_local_only"
+    },
+    "ms-prg-internal": {
+      "secret": "ms_prg_internal_local_only"
     },
     "ascenso-plt-admin": {
       "secret": "ascenso_plt_admin_local_only"
