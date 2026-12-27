@@ -94,18 +94,6 @@ public static class DependencyInjection
             services.AddOptions<RankingOptions>();
         }
 
-        services.AddHttpClient<IPeriodoAcademicoClient, PeriodoAcademicoClient>((proveedor, cliente) =>
-        {
-            var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
-            cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
-        });
-
-        services.AddHttpClient<ICatalogoAcademicoClient, CatalogoAcademicoClient>((proveedor, cliente) =>
-        {
-            var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
-            cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
-        });
-
         var opcionesToken = configuration is not null
             ? ServiceTokenOptions.Leer(configuration)
             : new ServiceTokenOptions();
@@ -118,6 +106,28 @@ public static class DependencyInjection
                 opciones);
         });
         services.AddTransient<TokenServicioDelegatingHandler>();
+
+        var periodoAcademicoBuilder = services.AddHttpClient<IPeriodoAcademicoClient, PeriodoAcademicoClient>((proveedor, cliente) =>
+        {
+            var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
+            cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
+        });
+
+        var usaServiceTokenPlataforma = configuration?.GetValue<bool?>(
+            $"{ServiciosExternosOptions.Seccion}:Plataforma:UsaServiceToken")
+            ?? (!string.IsNullOrWhiteSpace(opcionesToken.TokenEndpoint)
+                && !string.IsNullOrWhiteSpace(opcionesToken.ClientId)
+                && !string.IsNullOrWhiteSpace(opcionesToken.ClientSecret));
+        if (usaServiceTokenPlataforma)
+        {
+            periodoAcademicoBuilder.AddHttpMessageHandler<TokenServicioDelegatingHandler>();
+        }
+
+        services.AddHttpClient<ICatalogoAcademicoClient, CatalogoAcademicoClient>((proveedor, cliente) =>
+        {
+            var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
+            cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
+        });
 
         var convocatoriasBuilder = services.AddHttpClient<IConvocatoriasClient, ConvocatoriasClient>((proveedor, cliente) =>
         {

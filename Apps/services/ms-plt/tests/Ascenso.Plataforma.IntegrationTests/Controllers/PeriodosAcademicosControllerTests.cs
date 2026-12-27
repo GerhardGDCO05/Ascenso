@@ -415,6 +415,146 @@ public sealed class PeriodosAcademicosControllerTests
         resp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
+    // RF-38 (Contrato S2S): GET /internal/v1/periodos-academicos/{id} soporta periodos PROGRAMADO (esActual == false) con id == periodoAcademicoId.
+    [Fact]
+    public async Task ObtenerPorIdInterno_PeriodoProgramadoNoActual_Retorna200ConContratoCompleto()
+    {
+        // Arrange
+        await LimpiarPeriodosAsync();
+        var periodoProgramadoId = UuidV7.Nuevo(_ahoraUtc);
+
+        await using (var ctx = _pgFixture.CrearContexto())
+        {
+            var programado = PeriodoAcademico.Crear(
+                periodoProgramadoId,
+                "2027-1",
+                "Primer Semestre 2027",
+                1,
+                new DateOnly(2027, 1, 15),
+                new DateOnly(2027, 6, 30),
+                _ahoraUtc,
+                _actorDireccionId);
+
+            ctx.PeriodosAcademicos.Add(programado);
+            await ctx.GuardarCambiosAsync();
+        }
+
+        using var fabrica = CrearFabrica();
+        using var clienteInterno = CrearClienteServicioInterno(fabrica);
+
+        // Act
+        var resp = await clienteInterno.GetAsync($"/internal/v1/periodos-academicos/{periodoProgramadoId}");
+
+        // Assert
+        resp.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+        doc.RootElement.GetProperty("id").GetGuid().Should().Be(periodoProgramadoId);
+        doc.RootElement.GetProperty("periodoAcademicoId").GetGuid().Should().Be(periodoProgramadoId);
+        doc.RootElement.GetProperty("codigo").GetString().Should().Be("2027-1");
+        doc.RootElement.GetProperty("nombre").GetString().Should().Be("Primer Semestre 2027");
+        doc.RootElement.GetProperty("ordenSecuencia").GetInt32().Should().Be(1);
+        doc.RootElement.GetProperty("fechaInicio").GetString().Should().Be("2027-01-15");
+        doc.RootElement.GetProperty("fechaFin").GetString().Should().Be("2027-06-30");
+        doc.RootElement.GetProperty("estado").GetString().Should().Be("PROGRAMADO");
+        doc.RootElement.GetProperty("esActual").GetBoolean().Should().BeFalse();
+    }
+
+    // RF-38 (Contrato S2S): GET /internal/v1/periodos-academicos/{id} sin token responde 401 Unauthorized.
+    [Fact]
+    public async Task ObtenerPorIdInterno_SinToken_Retorna401Unauthorized()
+    {
+        // Arrange
+        await LimpiarPeriodosAsync();
+        var periodoId = UuidV7.Nuevo(_ahoraUtc);
+        using var fabrica = CrearFabrica();
+        using var clienteAnonimo = fabrica.CreateClient();
+
+        // Act
+        var resp = await clienteAnonimo.GetAsync($"/internal/v1/periodos-academicos/{periodoId}");
+
+        // Assert
+        resp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    // RF-38 (Contrato S2S): Política ServicioInterno con ClientesInternosPermitidos rechaza clientes no permitidos (403) y acepta ms-bec-internal (200) en /{id} y /actual.
+    [Fact]
+    public async Task ContratosInternos_ConClientesInternosPermitidos_Rechaza403AAjenoYAcepta200AMsBecInternal()
+    {
+        // Arrange
+        await LimpiarPeriodosAsync();
+        var periodoVigenteId = UuidV7.Nuevo(_ahoraUtc);
+
+        await using (var ctx = _pgFixture.CrearContexto())
+        {
+            var vigente = PeriodoAcademico.Crear(
+                periodoVigenteId,
+                "2026-2",
+                "Segundo Semestre 2026",
+                1,
+                new DateOnly(2026, 7, 1),
+                new DateOnly(2026, 12, 20),
+                _ahoraUtc,
+                _actorDireccionId);
+            vigente.MarcarComoVigente(_ahoraUtc.AddMinutes(1), _actorDireccionId);
+
+            ctx.PeriodosAcademicos.Add(vigente);
+            await ctx.GuardarCambiosAsync();
+        }
+
+        using var fabrica = CrearFabrica(
+            exigirAuthInternos: true,
+            clientesInternosPermitidos: ["ms-bec-internal"]);
+        using var clienteNoPermitido = PlataformaWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            Guid.Parse("01950000-0000-7000-8000-000000009902"),
+            claimsAdicionales: [new KeyValuePair<string, string>("client_id", "ms-externo-no-autorizado")]);
+        using var clienteBecPermitido = PlataformaWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            Guid.Parse("01950000-0000-7000-8000-000000009903"),
+            claimsAdicionales: [new KeyValuePair<string, string>("client_id", "ms-bec-internal")]);
+
+        // Act
+        var respAjenoPorId = await clienteNoPermitido.GetAsync($"/internal/v1/periodos-academicos/{periodoVigenteId}");
+        var respAjenoActual = await clienteNoPermitido.GetAsync("/internal/v1/periodos-academicos/actual");
+        var respPermitidoPorId = await clienteBecPermitido.GetAsync($"/internal/v1/periodos-academicos/{periodoVigenteId}");
+        var respPermitidoActual = await clienteBecPermitido.GetAsync("/internal/v1/periodos-academicos/actual");
+
+        // Assert
+        respAjenoPorId.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        respAjenoActual.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        respPermitidoPorId.StatusCode.Should().Be(HttpStatusCode.OK);
+        respPermitidoActual.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var dtoPorId = await respPermitidoPorId.Content.ReadFromJsonAsync<PeriodoAcademicoInternoDto>();
+        dtoPorId!.Id.Should().Be(periodoVigenteId);
+        dtoPorId.PeriodoAcademicoId.Should().Be(periodoVigenteId);
+        dtoPorId.Estado.Should().Be("VIGENTE");
+
+        var dtoActual = await respPermitidoActual.Content.ReadFromJsonAsync<PeriodoAcademicoInternoDto>();
+        dtoActual!.Id.Should().Be(periodoVigenteId);
+        dtoActual.EsActual.Should().BeTrue();
+    }
+
+    // RF-38 (Contrato S2S): GET /internal/v1/periodos-academicos/{Guid.Empty} responde 400 Bad Request ProblemDetails sin consultar PostgreSQL.
+    [Fact]
+    public async Task ObtenerPorIdInterno_ConGuidVacio_Retorna400ProblemDetails()
+    {
+        // Arrange
+        await LimpiarPeriodosAsync();
+        using var fabrica = CrearFabrica();
+        using var clienteInterno = CrearClienteServicioInterno(fabrica);
+
+        // Act
+        var resp = await clienteInterno.GetAsync($"/internal/v1/periodos-academicos/{Guid.Empty}");
+
+        // Assert
+        resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        resp.Content.Headers.ContentType?.MediaType.Should().Be("application/problem+json");
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+        doc.RootElement.GetProperty("status").GetInt32().Should().Be(400);
+        doc.RootElement.GetProperty("codigo").GetString().Should().Be("SOLICITUD_INVALIDA");
+    }
+
     [Fact]
     public async Task EstadoActivacion_ConAlertaPreventivaYSinAlerta_NoMutaElPeriodoVigente()
     {
@@ -713,6 +853,7 @@ public sealed class PeriodosAcademicosControllerTests
         IPublicadorEventosPlataforma? publicadorEventos = null,
         IVerificadorUsoPeriodoAcademico? verificadorUso = null,
         bool exigirAuthInternos = false,
+        string[]? clientesInternosPermitidos = null,
         DateTimeOffset? relojUtc = null)
         => PlataformaWebApplicationFactory.Crear(
             _pgFixture.CadenaConexion,
@@ -734,14 +875,15 @@ public sealed class PeriodosAcademicosControllerTests
                     PlataformaWebApplicationFactory.ReemplazarServicio(servicios, verificadorUso);
                 }
 
-                if (exigirAuthInternos)
+                if (exigirAuthInternos || clientesInternosPermitidos is not null)
                 {
                     PlataformaWebApplicationFactory.ReemplazarServicio(
                         servicios,
                         new OpcionesSeguridadPlataforma
                         {
                             Validar2Fa = true,
-                            ExigirAutenticacionContratosInternos = true
+                            ExigirAutenticacionContratosInternos = true,
+                            ClientesInternosPermitidos = clientesInternosPermitidos ?? []
                         });
                 }
             });
