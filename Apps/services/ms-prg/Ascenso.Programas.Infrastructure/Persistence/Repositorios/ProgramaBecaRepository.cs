@@ -279,6 +279,7 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
         Guid usuarioAutorId,
         DateTimeOffset fechaReserva,
         DateTimeOffset expiraEn,
+        Guid? correlacionId = null,
         CancellationToken cancellationToken = default)
     {
         if (programaId == Guid.Empty)
@@ -381,7 +382,8 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
             descripcion,
             usuarioAutorId,
             referenciaExternaId,
-            fechaReservaUtc);
+            fechaReservaUtc,
+            correlacionId);
 
         await _contexto.ReservasPresupuestarias.AddAsync(reserva, cancellationToken);
         await _contexto.MovimientosPresupuestarios.AddAsync(movimiento, cancellationToken);
@@ -583,6 +585,12 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
         await using var transaccion = _contexto.Database.CurrentTransaction is null
             ? await _contexto.Database.BeginTransactionAsync(cancellationToken)
             : null;
+
+        // Adquirir el bloqueo de fila sobre programas_beca antes de actualizar reservas_presupuestarias
+        // para respetar el mismo orden canónico de locks que SaveChangesAsync y evitar deadlocks 40P01.
+        await _contexto.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT id FROM programas.programas_beca WHERE id = {programaId} FOR UPDATE",
+            cancellationToken);
 
         var snapshot = await _contexto.ReservasPresupuestarias
             .AsNoTracking()

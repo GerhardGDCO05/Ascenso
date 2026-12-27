@@ -12,6 +12,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChart3,
+  ScrollText,
   Bell,
   Building2,
   ChevronDown,
@@ -33,6 +34,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
+import { PERMISOS_MODULO_AUDITORIA, resolverHrefAuditoria } from "@/components/auditoria/auditoria-subnav";
 import { limpiarBorradoresConvocatoriaLocal } from "@/components/convocatorias/convocatoria-modal";
 import {
   EVENTO_NOTIFICACIONES_ACTUALIZADAS,
@@ -189,6 +191,14 @@ const NAV_ITEMS: NavItem[] = [
     icon: MessageSquare,
     matchPrefixes: ["/consultas"],
     permisosVisibilidad: PERMISOS_MENSAJERIA,
+  },
+  {
+    href: "/auditoria",
+    label: "Auditoría",
+    icon: ScrollText,
+    matchPrefixes: ["/auditoria"],
+    soloEquipoInterno: true,
+    permisosVisibilidad: PERMISOS_MODULO_AUDITORIA,
   },
   {
     href: "/indicadores",
@@ -444,6 +454,7 @@ export function Topbar() {
   const hrefAdmision = resolverHrefAdmision(permissions);
   const hrefEvaluacionComite = resolverHrefEvaluacionComite(permissions);
   const hrefAdministracion = resolverHrefAdministracion(permissions);
+  const hrefAuditoria = resolverHrefAuditoria(permissions);
   const navItemsVisibles = useMemo(
     () =>
       mostrarPortalPostulante
@@ -493,6 +504,7 @@ export function Topbar() {
               return { ...item, href: hrefEvaluacionComite };
             }
             if (item.label === "Administración") return { ...item, href: hrefAdministracion };
+            if (item.label === "Auditoría") return { ...item, href: hrefAuditoria };
             return item;
           }),
     [
@@ -504,6 +516,7 @@ export function Topbar() {
       hrefAdmision,
       hrefEvaluacionComite,
       hrefAdministracion,
+      hrefAuditoria,
     ],
   );
 

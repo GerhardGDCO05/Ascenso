@@ -1,0 +1,290 @@
+{
+  "asyncapi": "3.0.0",
+  "info": {
+    "title": "Eventos de integración publicados por MS-PRG",
+    "version": "1.0.0",
+    "description": "Contratos de salida publicados por MS-PRG sobre MassTransit/RabbitMQ con Outbox transaccional en PostgreSQL (programas.outbox_message). Semántica at-least-once; eventuales consumidores deben deduplicar por eventId. Decisión formal (DEC-08 DDD V7): MS-BEC usa la respuesta HTTP síncrona de POST /internal/v1/programas/{id}/reservas/{reservaId}/activar y no consume PresupuestoProgramaConfirmado."
+  },
+  "defaultContentType": "application/json",
+  "channels": {
+    "PresupuestoProgramaConfirmado": {
+      "address": "Ascenso.Programas:PresupuestoProgramaConfirmado",
+      "description": "Exchange fanout de RabbitMQ (routing key vacía) publicado atómicamente vía Outbox al activar una reserva presupuestaria (POST /internal/v1/programas/{programaBecaId}/reservas/{reservaId}/activar).",
+      "bindings": {
+        "amqp": {
+          "is": "routingKey",
+          "exchange": {
+            "name": "Ascenso.Programas:PresupuestoProgramaConfirmado",
+            "type": "fanout",
+            "durable": true,
+            "autoDelete": false
+          }
+        }
+      },
+      "messages": {
+        "PresupuestoProgramaConfirmado": {
+          "$ref": "#/components/messages/PresupuestoProgramaConfirmado"
+        }
+      }
+    },
+    "HechoReportable": {
+      "address": "Ascenso.Auditoria:HechoReportable",
+      "description": "Exchange compartido hacia MS-AUD para hechos reportables institucionales sin PII.",
+      "messages": {
+        "HechoReportable": {
+          "$ref": "#/components/messages/HechoReportable"
+        }
+      }
+    },
+    "PresupuestoProgramaReservado": {
+      "address": "Ascenso.Programas.Application.Programas.EventosIntegracion:PresupuestoProgramaReservado",
+      "description": "Evento publicado vía Outbox al crear una reserva atómica de cupo y presupuesto.",
+      "messages": {
+        "PresupuestoProgramaReservado": {
+          "$ref": "#/components/messages/PresupuestoProgramaReservado"
+        }
+      }
+    },
+    "ReservaPresupuestoLiberada": {
+      "address": "Ascenso.Programas.Application.Programas.EventosIntegracion:ReservaPresupuestoLiberada",
+      "description": "Evento publicado vía Outbox al liberar una reserva presupuestaria o al expirarla automáticamente por TTL.",
+      "messages": {
+        "ReservaPresupuestoLiberada": {
+          "$ref": "#/components/messages/ReservaPresupuestoLiberada"
+        }
+      }
+    }
+  },
+  "operations": {
+    "publicarPresupuestoProgramaConfirmado": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/PresupuestoProgramaConfirmado"
+      },
+      "summary": "Publica PresupuestoProgramaConfirmado v1 al activar una reserva presupuestaria",
+      "messages": [
+        {
+          "$ref": "#/channels/PresupuestoProgramaConfirmado/messages/PresupuestoProgramaConfirmado"
+        }
+      ]
+    },
+    "publicarHechoReportable": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/HechoReportable"
+      },
+      "summary": "Publica HechoReportable hacia MS-AUD",
+      "messages": [
+        {
+          "$ref": "#/channels/HechoReportable/messages/HechoReportable"
+        }
+      ]
+    },
+    "publicarPresupuestoProgramaReservado": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/PresupuestoProgramaReservado"
+      },
+      "summary": "Publica PresupuestoProgramaReservado al crear una reserva atómica",
+      "messages": [
+        {
+          "$ref": "#/channels/PresupuestoProgramaReservado/messages/PresupuestoProgramaReservado"
+        }
+      ]
+    },
+    "publicarReservaPresupuestoLiberada": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/ReservaPresupuestoLiberada"
+      },
+      "summary": "Publica ReservaPresupuestoLiberada al liberar o expirar una reserva",
+      "messages": [
+        {
+          "$ref": "#/channels/ReservaPresupuestoLiberada/messages/ReservaPresupuestoLiberada"
+        }
+      ]
+    }
+  },
+  "components": {
+    "messages": {
+      "PresupuestoProgramaConfirmado": {
+        "name": "PresupuestoProgramaConfirmado",
+        "title": "Presupuesto de programa confirmado (v1)",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/PresupuestoProgramaConfirmadoPayload"
+        }
+      },
+      "HechoReportable": {
+        "name": "HechoReportable",
+        "title": "Hecho reportable institucional (Ascenso.Contratos.Auditoria)",
+        "contentType": "application/json",
+        "payload": {
+          "type": "object",
+          "description": "Ver contrato compartido en docs/contratos/ms-aud/eventos.md."
+        }
+      },
+      "PresupuestoProgramaReservado": {
+        "name": "PresupuestoProgramaReservado",
+        "title": "Presupuesto de programa reservado",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/PresupuestoProgramaReservadoPayload"
+        }
+      },
+      "ReservaPresupuestoLiberada": {
+        "name": "ReservaPresupuestoLiberada",
+        "title": "Reserva de presupuesto liberada",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/ReservaPresupuestoLiberadaPayload"
+        }
+      }
+    },
+    "schemas": {
+      "PresupuestoProgramaConfirmadoPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "eventId",
+          "programaBecaId",
+          "reservaId",
+          "referenciaExternaId",
+          "periodoAcademicoId",
+          "montoConfirmado",
+          "presupuestoEjecutadoResultante",
+          "comprometidoBecasActivasResultante",
+          "cuposOcupadosResultantes",
+          "correlationId",
+          "occurredAt",
+          "presupuestoDisponibleResultante",
+          "estadoReserva",
+          "version"
+        ],
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador único del evento (UUIDv7) usado para deduplicación en Inbox."
+          },
+          "programaBecaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reservaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "referenciaExternaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoAcademicoId": {
+            "type": "string",
+            "description": "Identificador del período académico (UUID en formato D en flujo interno)."
+          },
+          "montoConfirmado": {
+            "type": "number",
+            "description": "Monto de la reserva confirmada/activada en USD (2 decimales)."
+          },
+          "presupuestoEjecutadoResultante": {
+            "type": "number",
+            "description": "Saldo real en PresupuestoEjecutado tras la operación."
+          },
+          "comprometidoBecasActivasResultante": {
+            "type": "number",
+            "description": "Saldo real en ComprometidoBecasActivas tras la operación."
+          },
+          "cuposOcupadosResultantes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Correlación propagada desde X-Correlation-Id o generada como UUIDv7."
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "presupuestoDisponibleResultante": {
+            "type": "number",
+            "description": "Saldo disponible resultante del programa tras la operación."
+          },
+          "estadoReserva": {
+            "type": "string",
+            "enum": [
+              "ACTIVADA",
+              "CONFIRMADA"
+            ],
+            "description": "ACTIVADA en el flujo interno oficial POST /activar; CONFIRMADA en el flujo clásico /api/v1."
+          },
+          "version": {
+            "type": "integer",
+            "const": 1,
+            "description": "Versión del esquema del evento."
+          }
+        }
+      },
+      "PresupuestoProgramaReservadoPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "eventId",
+          "programaBecaId",
+          "reservaId",
+          "referenciaExternaId",
+          "periodoAcademicoId",
+          "montoReservado",
+          "presupuestoDisponibleResultante",
+          "cuposDisponiblesResultantes",
+          "correlationId",
+          "occurredAt"
+        ],
+        "properties": {
+          "eventId": { "type": "string", "format": "uuid" },
+          "programaBecaId": { "type": "string", "format": "uuid" },
+          "reservaId": { "type": "string", "format": "uuid" },
+          "referenciaExternaId": { "type": "string", "format": "uuid" },
+          "periodoAcademicoId": { "type": "string" },
+          "montoReservado": { "type": "number" },
+          "presupuestoDisponibleResultante": { "type": "number" },
+          "cuposDisponiblesResultantes": { "type": "integer", "minimum": 0 },
+          "correlationId": { "type": "string", "format": "uuid" },
+          "occurredAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ReservaPresupuestoLiberadaPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "eventId",
+          "programaBecaId",
+          "reservaId",
+          "referenciaExternaId",
+          "periodoAcademicoId",
+          "montoLiberado",
+          "motivo",
+          "presupuestoDisponibleResultante",
+          "cuposDisponiblesResultantes",
+          "correlationId",
+          "occurredAt"
+        ],
+        "properties": {
+          "eventId": { "type": "string", "format": "uuid" },
+          "programaBecaId": { "type": "string", "format": "uuid" },
+          "reservaId": { "type": "string", "format": "uuid" },
+          "referenciaExternaId": { "type": "string", "format": "uuid" },
+          "periodoAcademicoId": { "type": "string" },
+          "montoLiberado": { "type": "number" },
+          "motivo": { "type": "string" },
+          "presupuestoDisponibleResultante": { "type": "number" },
+          "cuposDisponiblesResultantes": { "type": "integer", "minimum": 0 },
+          "correlationId": { "type": "string", "format": "uuid" },
+          "occurredAt": { "type": "string", "format": "date-time" }
+        }
+      }
+    }
+  }
+}

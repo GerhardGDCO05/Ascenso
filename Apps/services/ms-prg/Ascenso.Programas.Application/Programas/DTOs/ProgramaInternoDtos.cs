@@ -178,6 +178,15 @@ public sealed record PoliticaPausaInternaDto(
     int DuracionMaximaPausaPeriodos,
     string Estado);
 
+public sealed record VinculoProgramaUniversidadInternoDto(
+    Guid ProgramaBecaId,
+    Guid UniversidadAliadaId,
+    string ProgramaEstado,
+    bool UniversidadActiva,
+    bool TieneConvenioVigente,
+    bool VinculadaAlPrograma,
+    Guid? UsuarioEnlaceId);
+
 public sealed record ResultadoOperacionInternaDto<T>(
     T Datos,
     bool EsReintento);

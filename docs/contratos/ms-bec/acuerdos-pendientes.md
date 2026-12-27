@@ -160,14 +160,29 @@ transacción distribuida entre MS-BEC y MS-PRG.
 
 ## MS-PRG: vínculo programa–universidad (`ENLACE_UNIVERSIDAD`)
 
-Para destrabar la entrega de reportes académicos por el actor universitario
-(`IUniversidadBecaAutorizacion` en `ReportesAcademicosController`, actualmente
-en fallo cerrado `403`), `MS-PRG` dejó documentada su propuesta contractual en
-[vinculo-programa-universidad.md](../ms-prg/vinculo-programa-universidad.md)
-(`GET /internal/v1/programas/{programaBecaId:guid}/universidades/{universidadAliadaId:guid}/vinculo`
-y extensión aditiva opcional `usuarioEnlaceId` en `UniversidadInternaCatalogoDto`).
-El endpoint aún **no se implementa** y queda pendiente de acuerdo con `MS-PLT`
-(claim `universidad_id` en JWT vs. `sub == usuarioEnlaceId`) y `MS-BEC`.
+`MS-PRG` **ya implementó y expuso** el contrato interno
+`GET /internal/v1/programas/{programaBecaId:guid}/universidades/{universidadAliadaId:guid}/vinculo`
+(token S2S + PBAC `programas:leer`, respuesta `200 OK` con `programaEstado`,
+`universidadActiva`, `tieneConvenioVigente`, `vinculadaAlPrograma` y
+`usuarioEnlaceId` evaluados con fecha UTC del servidor; `400 SOLICITUD_INVALIDA`
+y `404` diferenciado `PROGRAMA_BECA_NO_ENCONTRADO` /
+`UNIVERSIDAD_ALIADA_NO_ENCONTRADA`). El contrato definitivo y la guía de
+handoff están documentados en
+[vinculo-programa-universidad.md](../ms-prg/vinculo-programa-universidad.md).
+
+Pasos pendientes fuera de `MS-PRG` para cerrar el flujo E2E de reportes
+académicos (`POST /api/v1/becas/{becaId}/reportes-academicos`):
+
+- **`MS-PLT` (Opción A confirmada):** emitir el claim `universidad_id` (UUID
+  exacto de `UniversidadAliada` en `MS-PRG`) en el JWT del rol
+  `ENLACE_UNIVERSIDAD` (sin 2FA obligatorio) y mantener coherencia con `sub`
+  cuando se vincule a `UsuarioEnlaceId`.
+- **`MS-BEC`:** reemplazar `UniversidadBecaAutorizacionNoDisponible` por la
+  implementación real de `IUniversidadBecaAutorizacion` consumiendo el endpoint
+  de `MS-PRG`, validando los 4 campos de vigencia/vínculo, contrastando
+  opcionalmente `sub == usuarioEnlaceId`, verificando la pertenencia de la
+  universidad a la beca concreta (`becaId`) y ejecutando el E2E
+  `ENLACE_UNIVERSIDAD → MS-BEC → MS-PRG`.
 
 ## MS-PLT: consumo OTP y recuperación sin reutilizar el código
 
@@ -236,9 +251,13 @@ inmutables, las vistas o las consultas de MS-AUD.
 ## Evidencia para cerrar la integración
 
 Las pruebas WireMock de MS-BEC verifican los esquemas propuestos, los errores
-de respuesta y el fallo cerrado. Siguen pendientes pruebas de contrato con
-cada proveedor real, replay tras ACK perdido y caída entre ACK/commit local,
-la publicación Outbox→RabbitMQ y consumo Inbox, ausencia de duplicados en
-MS-PLT/MS-AUD y un recorrido entre microservicios para 16.14, 17.9 y 21.4.
-Ninguna de estas verificaciones externas se marca como aceptada por este
-documento.
+de respuesta y el fallo cerrado. En `MS-PRG`, el contrato oficial del ciclo de
+reservas (Tarea 1.3), la idempotencia/ACK perdido en PostgreSQL real y el
+contrato v1 + Outbox de `PresupuestoProgramaConfirmado` (Tarea 1.6, con decisión
+formal de consumo síncrono vía `/activar` en `MS-BEC`) ya están publicados y
+verificados en [reservas-internas.md](../ms-prg/reservas-internas.md),
+[eventos.md](../ms-prg/eventos.md), [asyncapi.json](../ms-prg/asyncapi.json) y
+[evidencia-integracion.md](../ms-prg/evidencia-integracion.md). Siguen
+pendientes las pruebas E2E con el resto de proveedores desplegados (movimientos,
+renovación, pausas, OTP y plazos), ausencia de duplicados en MS-PLT/MS-AUD y el
+recorrido entre microservicios para 16.14, 17.9 y 21.4.

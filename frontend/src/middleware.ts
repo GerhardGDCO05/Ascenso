@@ -58,6 +58,7 @@ const RUTAS_SOLO_EQUIPO_INTERNO = [
   "/administracion",
   "/notificaciones",
   "/indicadores",
+  "/auditoria",
 ];
 
 const RUTAS_PORTAL_POSTULANTE = [
@@ -199,6 +200,24 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL(resolverRutaFallbackInterna(permisos), request.url));
   }
 
+  // Auditoría (MS-AUD): fallo cerrado por pestaña.
+  if (coincidePrefijo(pathname, "/auditoria")) {
+    const pestanas = [
+      { ruta: "/auditoria/impacto-donantes", permiso: "reportes:leer_impacto_donante" },
+      { ruta: "/auditoria/externa", permiso: "auditoria:exportar_externa" },
+    ];
+    const pestana = pestanas.find((p) => coincidePrefijo(pathname, p.ruta));
+    const permisoRequerido = pestana?.permiso ?? "auditoria:leer";
+    if (!permisos.includes(permisoRequerido)) {
+      const alternativa = [{ ruta: "/auditoria", permiso: "auditoria:leer" }, ...pestanas].find((p) =>
+        permisos.includes(p.permiso),
+      );
+      return NextResponse.redirect(
+        new URL(alternativa?.ruta ?? resolverRutaFallbackInterna(permisos), request.url),
+      );
+    }
+  }
+
   // Admisión y Evaluación/Comité: guardas PBAC cuando el token trae permisos.
   if (permisos.length > 0) {
     let destinoNoAutorizado: string | null = null;
@@ -269,6 +288,7 @@ export const config = {
     "/administracion/:path*",
     "/notificaciones/:path*",
     "/indicadores/:path*",
+    "/auditoria/:path*",
     "/mi-perfil/:path*",
     "/convocatorias-abiertas/:path*",
     "/mis-postulaciones/:path*",

@@ -33,6 +33,10 @@ public sealed record DatosPlanRenovacionInterno(
     PlanDesembolsoPrograma? Plan,
     CostoMatriculaReferencia? CostoMatriculaVigente);
 
+public sealed record DatosVinculoProgramaUniversidadInterno(
+    ProgramaBeca Programa,
+    UniversidadAliada? Universidad);
+
 /// <summary>
 /// Puerto de lectura optimizada para los contratos internos de programas.
 /// </summary>
@@ -70,5 +74,10 @@ public interface IProgramaInternoReader
     Task<DatosPlanRenovacionInterno?> ObtenerDatosPlanRenovacionAsync(
         Guid programaBecaId,
         Guid periodoSolicitadoId,
+        CancellationToken cancellationToken = default);
+
+    Task<DatosVinculoProgramaUniversidadInterno?> ObtenerDatosVinculoUniversidadAsync(
+        Guid programaBecaId,
+        Guid universidadAliadaId,
         CancellationToken cancellationToken = default);
 }

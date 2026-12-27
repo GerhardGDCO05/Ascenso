@@ -11,4 +11,7 @@ public sealed record PresupuestoProgramaConfirmado(
     decimal ComprometidoBecasActivasResultante,
     int CuposOcupadosResultantes,
     Guid CorrelationId,
-    DateTimeOffset OccurredAt);
+    DateTimeOffset OccurredAt,
+    decimal PresupuestoDisponibleResultante = 0.00m,
+    string EstadoReserva = "ACTIVADA",
+    int Version = 1);

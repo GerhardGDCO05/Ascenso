@@ -8,6 +8,8 @@ namespace Ascenso.Programas.Domain.Programas.Eventos;
 /// </summary>
 public sealed record class PresupuestoProgramaConfirmadoDominioEvent : EventoDominio
 {
+    public const int VersionContrato = 1;
+
     public PresupuestoProgramaConfirmadoDominioEvent(
         Guid programaBecaId,
         Guid reservaId,
@@ -16,9 +18,12 @@ public sealed record class PresupuestoProgramaConfirmadoDominioEvent : EventoDom
         decimal montoConfirmado,
         decimal presupuestoEjecutadoResultante,
         decimal comprometidoBecasActivasResultante,
+        decimal presupuestoDisponibleResultante,
+        string estadoReserva,
         int cuposOcupadosResultantes,
         Guid correlacionId,
-        DateTimeOffset ocurridoEn)
+        DateTimeOffset ocurridoEn,
+        int version = VersionContrato)
         : base(correlacionId, ocurridoEn)
     {
         ProgramaBecaId = programaBecaId;
@@ -28,7 +33,10 @@ public sealed record class PresupuestoProgramaConfirmadoDominioEvent : EventoDom
         MontoConfirmado = montoConfirmado;
         PresupuestoEjecutadoResultante = presupuestoEjecutadoResultante;
         ComprometidoBecasActivasResultante = comprometidoBecasActivasResultante;
+        PresupuestoDisponibleResultante = presupuestoDisponibleResultante;
+        EstadoReserva = estadoReserva;
         CuposOcupadosResultantes = cuposOcupadosResultantes;
+        Version = version;
     }
 
     public Guid ProgramaBecaId { get; }
@@ -45,5 +53,11 @@ public sealed record class PresupuestoProgramaConfirmadoDominioEvent : EventoDom
 
     public decimal ComprometidoBecasActivasResultante { get; }
 
+    public decimal PresupuestoDisponibleResultante { get; }
+
+    public string EstadoReserva { get; }
+
     public int CuposOcupadosResultantes { get; }
+
+    public int Version { get; }
 }
