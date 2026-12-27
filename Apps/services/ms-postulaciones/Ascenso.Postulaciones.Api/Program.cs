@@ -45,6 +45,9 @@ builder.Services.AddScoped<IPermisosUsuarioActual, PermisosUsuarioActualJwt>();
 
 var keycloakAuthority = builder.Configuration["Keycloak:Authority"];
 var keycloakAudience = builder.Configuration["Keycloak:Audience"];
+// En Docker la API descarga las claves por el nombre interno del contenedor, pero
+// Keycloak firma los tokens con la URL pública: Keycloak:Issuer permite indicarla.
+var keycloakIssuer = builder.Configuration["Keycloak:Issuer"];
 var requireHttpsMetadata = builder.Configuration.GetValue<bool?>("Keycloak:RequireHttpsMetadata")
     ?? !builder.Environment.IsDevelopment();
 
@@ -55,22 +58,33 @@ builder.Services
         options.MapInboundClaims = false;
         options.RequireHttpsMetadata = requireHttpsMetadata;
 
-        if (!string.IsNullOrWhiteSpace(keycloakAuthority))
+        var authorityNormalizada = string.IsNullOrWhiteSpace(keycloakAuthority)
+            ? null
+            : keycloakAuthority.Trim();
+        var audienceNormalizada = string.IsNullOrWhiteSpace(keycloakAudience)
+            ? null
+            : keycloakAudience.Trim();
+        var issuerNormalizado = string.IsNullOrWhiteSpace(keycloakIssuer)
+            ? authorityNormalizada
+            : keycloakIssuer.Trim();
+
+        if (authorityNormalizada is not null)
         {
-            options.Authority = keycloakAuthority;
+            options.Authority = authorityNormalizada;
         }
 
-        if (!string.IsNullOrWhiteSpace(keycloakAudience))
+        if (audienceNormalizada is not null)
         {
-            options.Audience = keycloakAudience;
+            options.Audience = audienceNormalizada;
         }
 
         options.TokenValidationParameters = new TokenValidationParameters
         {
             NameClaimType = "sub",
             RoleClaimType = "roles",
-            ValidateIssuer = !string.IsNullOrWhiteSpace(keycloakAuthority),
-            ValidateAudience = !string.IsNullOrWhiteSpace(keycloakAudience)
+            ValidateIssuer = issuerNormalizado is not null,
+            ValidIssuer = issuerNormalizado,
+            ValidateAudience = audienceNormalizada is not null
         };
     });
 
@@ -141,10 +155,12 @@ builder.Services.AddAuthorization(options =>
                 && claim.Value
                     .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                     .Contains(PoliticasAutorizacionConsolidacion.ScopeLecturaInterna, StringComparer.Ordinal))
-            || context.User.Claims.Any(claim =>
-                string.Equals(claim.Type, "permissions", StringComparison.OrdinalIgnoreCase)
-                && (string.Equals(claim.Value, PoliticasAutorizacionConsolidacion.PermisoLecturaInterna, StringComparison.Ordinal)
-                    || string.Equals(claim.Value, PoliticasAutorizacionConsolidacion.PermisoLeerTodas, StringComparison.Ordinal)))));
+            || EvaluadorPermisosPbac.TienePermiso(
+                context.User,
+                PoliticasAutorizacionConsolidacion.PermisoLecturaInterna)
+            || EvaluadorPermisosPbac.TienePermiso(
+                context.User,
+                PoliticasAutorizacionConsolidacion.PermisoLeerTodas)));
 
     options.AddPolicy(
         PoliticasAutorizacionConsolidacion.OtorgamientoPostulacionInterna,
@@ -179,9 +195,9 @@ builder.Services.AddAuthorization(options =>
                 && claim.Value
                     .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                     .Contains(PoliticasAutorizacionListaEspera.ScopeEscrituraInterna, StringComparer.Ordinal))
-            || context.User.Claims.Any(claim =>
-                string.Equals(claim.Type, "permissions", StringComparison.OrdinalIgnoreCase)
-                && string.Equals(claim.Value, PoliticasAutorizacionListaEspera.PermisoEscrituraInterna, StringComparison.Ordinal))));
+            || EvaluadorPermisosPbac.TienePermiso(
+                context.User,
+                PoliticasAutorizacionListaEspera.PermisoEscrituraInterna)));
 
     options.AddPolicy(
         PoliticasAutorizacionConflictosInteres.RegistroConflictoInteres,

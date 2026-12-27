@@ -59,6 +59,9 @@ internal sealed class PeriodoAcademicoRepositoryFake : IPeriodoAcademicoReposito
     public Task<PeriodoAcademico?> ObtenerPorIdAsync(Guid periodoAcademicoId, CancellationToken ct = default)
         => Task.FromResult(_periodos.FirstOrDefault(p => p.Id == periodoAcademicoId));
 
+    public Task<PeriodoAcademico?> ObtenerPorIdSoloLecturaAsync(Guid periodoAcademicoId, CancellationToken ct = default)
+        => Task.FromResult(_periodos.FirstOrDefault(p => p.Id == periodoAcademicoId));
+
     public Task<PeriodoAcademico?> ObtenerActualAsync(CancellationToken ct = default)
         => Task.FromResult(_periodos.FirstOrDefault(p => p.EsActual));
 

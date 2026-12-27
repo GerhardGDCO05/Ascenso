@@ -74,8 +74,14 @@ Todos los clientes de servicio son confidenciales (`publicClient: false`, `stand
 | `ms-prg-internal` | `MS-PRG` → `MS-PLT` | `ascenso-permissions` | `ascenso-api` | `ascenso-permissions`: ninguno (autenticación JWT S2S hacia `/internal/v1/periodos-academicos/*`) |
 | `ascenso-plt-admin` | `MS-PLT` → Keycloak Admin REST API | *(por defecto de Keycloak)* | *(Admin API)* | `realm-management`: `manage-users`, `manage-realm`, `manage-clients`, `view-users`, `query-users`, `query-clients`, `view-clients` |
 
+* **Aprovisionamiento operativo obligatorio en entornos sin overlay local:** `deploy/keycloak/ascenso-realm.json` declara los clientes S2S confidenciales sin secretos ni usuarios `service-account-*` preasignados. Al importar o aplicar el realm compartido en entornos compartidos, staging o producción (donde no se usa `Apps/services/ms-becas/deploy/local/keycloak-overlay.json`), identidad/operaciones debe asignar explícitamente:
+  1. Los secretos reales de cada cliente S2S fuera del repositorio.
+  2. Los client roles mínimos de `ascenso-permissions` sobre cada cuenta de servicio (`service-account-ms-bec-internal`, `service-account-ms-pos-internal`, `service-account-ms-plt-internal`) según la tabla anterior.
+  3. Los roles de `realm-management` indicados arriba sobre `service-account-ascenso-plt-admin` para habilitar la sincronización RBAC de `MS-PLT` contra Keycloak Admin REST API.
+
 ### Vigencia `amr` (`maxAge: 900`) y criterio verificado para primer login con `CONFIGURE_TOTP`
 * Los seis roles internos de `RN-PLT-01` heredan la marca técnica `EXIGE_2FA`. Los flujos `Browser - Conditional OTP` y `Direct Grant - Conditional OTP` exigen OTP cuando el usuario posee esa marca. El flujo `direct grant` permanece deshabilitado en `deploy/keycloak/ascenso-realm.json`; el overlay local lo habilita únicamente en el cliente `ms-bec` para demostraciones locales.
+* **Semántica de `acr` vs. `amr` en Keycloak 26 estándar:** En Keycloak 26 estándar (sin mapeos LoA/ACR personalizados), el claim `acr` se emite con el valor genérico `"1"` incluso tras autenticar con TOTP; por ello, la verificación efectiva de 2FA en la plataforma opera sobre el claim `amr: ["password", "totp"]` con `default.reference.maxAge: "900"` (**15 minutos**). Los microservicios conservan compatibilidad con valores explícitos de `acr` (p. ej. `"2fa"`), pero no deben asumir que Keycloak 26 emitirá `acr != "1"`.
 * Los cuatro authenticators con referencia AMR (`local-password-amr`, `local-totp-amr`, `local-direct-password-amr` y `local-direct-totp-amr`) fijan `default.reference.maxAge: "900"` (**15 minutos**) tanto en el realm compartido como en el fixture local, evitando que el claim `amr` pierda la marca `totp` tras 2 minutos al refrescar tokens dentro de la misma sesión.
 * **Comportamiento verificado en Keycloak 26 para primer login con `CONFIGURE_TOTP`:**
   * En el flujo estándar `Browser - Conditional OTP`, la ejecución `auth-otp-form` (`REQUIRED`, con `local-totp-amr` -> `default.reference.value: "totp"`, `maxAge: "900"`) solo se ejecuta cuando el usuario ya tiene una credencial TOTP registrada.
@@ -85,10 +91,11 @@ Todos los clientes de servicio son confidenciales (`publicClient: false`, `stand
 
 ## 6. Contrato interno de periodo académico (MS-PLT)
 
-MS-PRG consulta por identificador el periodo elegido antes de crear o publicar una convocatoria:
+Contrato completo en `docs/contratos/ms-plt/periodos-academicos.md`. `MS-PRG` consulta por identificador el periodo elegido antes de crear o publicar una convocatoria (`PROGRAMADO`, `VIGENTE` o `FINALIZADO`), mientras `MS-POS` y `MS-BEC` consultan el período vigente actual (`/actual`):
 
 ```http
-GET /internal/v1/periodos-academicos/{id}
+GET /internal/v1/periodos-academicos/{periodoAcademicoId}
+GET /internal/v1/periodos-academicos/actual
 ```
 
 Respuesta `200 OK`:
@@ -96,15 +103,20 @@ Respuesta `200 OK`:
 ```json
 {
   "id": "22222222-2222-2222-2222-222222222222",
+  "periodoAcademicoId": "22222222-2222-2222-2222-222222222222",
+  "codigo": "2026-I",
   "nombre": "2026-I",
-  "estado": "VIGENTE",
+  "ordenSecuencia": 1,
   "fechaInicio": "2026-01-01",
-  "fechaFin": "2026-06-30"
+  "fechaFin": "2026-06-30",
+  "estado": "VIGENTE",
+  "esActual": true
 }
 ```
 
-- Estados esperados: `PROGRAMADO`, `VIGENTE`, `FINALIZADO`.
-- Responder `404 Not Found` cuando el identificador no exista.
-- Si MS-PLT no responde o devuelve una respuesta inválida, MS-PRG falla cerrado con `503 Service Unavailable` y no crea ni publica la convocatoria.
+- `id` y `periodoAcademicoId` siempre coinciden (`id == periodoAcademicoId`).
+- Estados esperados: `PROGRAMADO`, `VIGENTE`, `FINALIZADO` (`GET /{periodoAcademicoId}` soporta períodos no actuales con `esActual: false`).
+- Responde `400 Bad Request` (`SOLICITUD_INVALIDA`) si `periodoAcademicoId` es `00000000-0000-0000-0000-000000000000`, `401`/`403` por política S2S `ServicioInterno` y `404 Not Found` (`PERIODO_ACADEMICO_NO_ENCONTRADO`) cuando el identificador no exista.
+- Si MS-PLT no responde o devuelve una respuesta inválida, el consumidor falla cerrado con `503 Service Unavailable` y no crea ni publica la convocatoria.
 - La URL base se configura en MS-PRG mediante `ServiciosExternos:PeriodoAcademico:UrlBase`; `TimeoutSegundos` configura el tiempo límite.
-- La ruta es interna. Para autenticación S2S con Keycloak, el realm compartido ya provee el cliente confidencial `ms-prg-internal` con audiencia `ascenso-api` y mapper `client_id`.
+- La ruta es interna y protegida por la política S2S `ServicioInterno` (audiencia `ascenso-api`). El realm compartido provee los clientes confidenciales `ms-prg-internal`, `ms-pos-internal` y `ms-bec-internal` con audiencia `ascenso-api` y mapper `client_id`.
