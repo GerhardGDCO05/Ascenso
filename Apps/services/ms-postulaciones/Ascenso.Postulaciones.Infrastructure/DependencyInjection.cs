@@ -16,6 +16,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using AuditoriaContratos = Ascenso.Contratos.Auditoria;
 
 namespace Ascenso.Postulaciones.Infrastructure;
 
@@ -71,7 +72,6 @@ public static class DependencyInjection
         services.AddScoped<IGestorConcurrenciaListaEspera, GestorConcurrenciaListaEsperaPostgreSql>();
         services.AddScoped<IConflictoInteresRepository, ConflictoInteresRepository>();
         services.AddScoped<IConsultaContextoConflictoInteresRepository, ConsultaContextoConflictoInteresRepository>();
-        services.AddScoped<IPublicadorAuditoria, PublicadorAuditoriaSinOperacion>();
         services.AddScoped<IRegistradorFalloAuditoria, RegistradorFalloAuditoriaLogger>();
 
         if (configuration is not null)
@@ -313,16 +313,22 @@ public static class DependencyInjection
                         m.SetEntityName(RutasMensajeriaComite.ExchangeEvaluacionCompletada));
                     cfg.Message<AsignacionEvaluacionDesasignadaPorConflictoMensaje>(m =>
                         m.SetEntityName(RutasMensajeriaComite.ExchangeAsignacionDesasignadaPorConflicto));
+                    cfg.Message<AuditoriaContratos.EventoIntegracion<AuditoriaContratos.DecisionAuditable>>(m =>
+                        m.SetEntityName(RutasMensajeriaAuditoria.ExchangeDecisionAuditable));
+                    cfg.Message<AuditoriaContratos.EventoIntegracion<AuditoriaContratos.HechoReportable>>(m =>
+                        m.SetEntityName(RutasMensajeriaAuditoria.ExchangeHechoReportable));
                 });
             });
 
             services.AddScoped<IPublicadorEventosPostulacion, PublicadorEventosPostulacionMassTransit>();
             services.AddScoped<IPublicadorEventosComite, PublicadorEventosComiteMassTransit>();
+            services.AddScoped<IPublicadorAuditoria, PublicadorAuditoriaMassTransit>();
         }
         else
         {
             services.AddScoped<IPublicadorEventosPostulacion, PublicadorEventosPostulacionSinOperacion>();
             services.AddScoped<IPublicadorEventosComite, PublicadorEventosComiteSinOperacion>();
+            services.AddScoped<IPublicadorAuditoria, PublicadorAuditoriaSinOperacion>();
         }
     }
 
