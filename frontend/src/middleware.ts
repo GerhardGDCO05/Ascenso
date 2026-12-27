@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import {
   esSesionExclusivamenteExterna,
+  evaluarAccesoRutaInternaPorRol,
   resolverRedireccionRutaInternaParaExterno,
 } from "@/lib/auth/roles-portal";
 import { obtenerRolesFuncionales } from "@/lib/auth/token";
@@ -127,6 +128,19 @@ export async function middleware(request: NextRequest) {
       rolesFuncionales,
     );
     return NextResponse.redirect(new URL(destinoExterno, request.url));
+  }
+
+  if (!esSoloExterno) {
+    const fallbackInterno = resolverRutaFallbackInterna(permisos);
+    const destinoPorRol = evaluarAccesoRutaInternaPorRol(
+      pathname,
+      rolesFuncionales,
+      permisos,
+      fallbackInterno,
+    );
+    if (destinoPorRol && !coincidePrefijo(pathname, destinoPorRol)) {
+      return NextResponse.redirect(new URL(destinoPorRol, request.url));
+    }
   }
 
   // Administración: fallo cerrado (sin omisión cuando permissions está vacío).

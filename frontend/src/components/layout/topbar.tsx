@@ -723,7 +723,11 @@ export function Topbar() {
       >
         <div className="flex min-w-0 flex-1 items-center gap-5 lg:gap-7">
           <Link
-            href={mostrarPortalPostulante ? hrefInicioPortal : "/donantes"}
+            href={
+              mostrarPortalPostulante
+                ? hrefInicioPortal
+                : (navItemsVisibles[0]?.href ?? "/programas")
+            }
             className="flex shrink-0 items-center gap-2.5"
           >
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F97316] text-white shadow-xs">
