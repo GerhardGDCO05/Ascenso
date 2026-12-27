@@ -4,6 +4,8 @@ using Ascenso.Postulaciones.Domain.Consolidacion.ObjetosValor;
 using Ascenso.Postulaciones.Domain.Consolidacion.Servicios;
 using Ascenso.Postulaciones.Domain.Enums;
 using Ascenso.Postulaciones.Domain.ListaEspera.Agregados;
+using Ascenso.Postulaciones.Domain.Postulaciones.Agregados;
+using Ascenso.Postulaciones.Domain.Postulantes.Agregados;
 
 namespace Ascenso.Postulaciones.Application.Consolidacion.DTOs;
 
@@ -12,6 +14,10 @@ public static class RankingMapeador
     public const string MotivoRankingNoConfirmado = "RANKING_NO_CONFIRMADO";
 
     public const string MotivoFueraDeCupoEnListaDeEspera = "FUERA_DE_CUPO_EN_LISTA_DE_ESPERA";
+
+    public const string MotivoPostulacionYaOtorgada = "POSTULACION_YA_OTORGADA";
+
+    public const string MotivoPostulacionNoTransicionable = "POSTULACION_NO_TRANSICIONABLE";
 
     public static DisponibilidadRankingDto ADto(this DisponibilidadProgramaRanking disponibilidad)
     {
@@ -227,33 +233,49 @@ public static class RankingMapeador
 
     public static AdjudicabilidadPostulacionDto AAdjudicabilidadDto(
         this ResultadoConsolidadoRanking resultado,
-        EntradaListaEspera? entradaListaEspera = null)
+        EntradaListaEspera? entradaListaEspera = null,
+        Postulacion? postulacion = null,
+        Postulante? postulante = null)
     {
         ArgumentNullException.ThrowIfNull(resultado);
 
         var enListaEsperaConfirmada = EvaluadorAdjudicabilidad.RequiereConsultarListaEspera(resultado);
         var promovidaDeListaEspera = enListaEsperaConfirmada && entradaListaEspera?.EstaPromovida == true;
-        var adjudicable = EvaluadorAdjudicabilidad.EsAdjudicable(resultado, entradaListaEspera);
+        var adjudicable = EvaluadorAdjudicabilidad.EsAdjudicable(
+            resultado,
+            entradaListaEspera,
+            postulacion?.Estado);
         string? motivoNoAdjudicable = null;
 
         if (!adjudicable)
         {
-            motivoNoAdjudicable = resultado.EstadoConfirmacionRanking == EstadoRanking.Provisional
-                ? MotivoRankingNoConfirmado
-                : MotivoFueraDeCupoEnListaDeEspera;
+            if (postulacion?.Estado == EstadoPostulacion.Otorgada)
+            {
+                motivoNoAdjudicable = MotivoPostulacionYaOtorgada;
+            }
+            else if (postulacion is not null && postulacion.Estado != EstadoPostulacion.EnEvaluacion)
+            {
+                motivoNoAdjudicable = MotivoPostulacionNoTransicionable;
+            }
+            else
+            {
+                motivoNoAdjudicable = resultado.EstadoConfirmacionRanking == EstadoRanking.Provisional
+                    ? MotivoRankingNoConfirmado
+                    : MotivoFueraDeCupoEnListaDeEspera;
+            }
         }
 
         string? estadoListaEspera = null;
         int? posicionListaEspera = null;
         DateTimeOffset? fechaPromocionListaEspera = null;
-        Guid? programaBecaId = null;
+        Guid? programaBecaId = postulacion?.ProgramaBecaId;
 
         if (enListaEsperaConfirmada && entradaListaEspera is not null)
         {
             estadoListaEspera = entradaListaEspera.Estado.ACodigo();
             posicionListaEspera = entradaListaEspera.PosicionOrden;
             fechaPromocionListaEspera = promovidaDeListaEspera ? entradaListaEspera.FechaPromocion : null;
-            programaBecaId = entradaListaEspera.ProgramaBecaId;
+            programaBecaId ??= entradaListaEspera.ProgramaBecaId;
         }
 
         return new AdjudicabilidadPostulacionDto(
@@ -270,6 +292,12 @@ public static class RankingMapeador
             EstadoListaEspera: estadoListaEspera,
             PosicionListaEspera: posicionListaEspera,
             FechaPromocionListaEspera: fechaPromocionListaEspera,
-            ProgramaBecaId: programaBecaId);
+            ProgramaBecaId: programaBecaId,
+            PeriodoAcademicoId: postulacion?.PeriodoAcademicoId,
+            UniversidadAliadaId: postulante?.UniversidadAliadaId,
+            CarreraId: postulante?.CarreraId,
+            PostulanteEstudianteId: postulacion?.PostulanteId ?? postulante?.Id,
+            NombreEstudiante: postulante?.NombreCompleto,
+            NumeroDocumentoEstudiante: postulante?.NumeroDocumentoIdentidad);
     }
 }

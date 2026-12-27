@@ -277,6 +277,8 @@ public sealed class RankingPostgreSqlTests
             var adjHandler = new ConsultarAdjudicabilidadPostulacionQueryHandler(
                 new ResultadoConsolidadoRepository(contextoAdjPrevio),
                 new EntradaListaEsperaRepository(contextoAdjPrevio),
+                new PostulacionRepository(contextoAdjPrevio),
+                new PostulanteRepository(contextoAdjPrevio),
                 new ConsultarAdjudicabilidadPostulacionQueryValidator());
             var adjPrevia = await adjHandler.HandleAsync(new ConsultarAdjudicabilidadPostulacionQuery(postulacionDentro1));
             adjPrevia.Adjudicable.Should().BeFalse();
@@ -367,6 +369,8 @@ public sealed class RankingPostgreSqlTests
             var adjHandler = new ConsultarAdjudicabilidadPostulacionQueryHandler(
                 new ResultadoConsolidadoRepository(contextoAdjudicabilidad),
                 new EntradaListaEsperaRepository(contextoAdjudicabilidad),
+                new PostulacionRepository(contextoAdjudicabilidad),
+                new PostulanteRepository(contextoAdjudicabilidad),
                 new ConsultarAdjudicabilidadPostulacionQueryValidator());
 
             var adjDentro = await adjHandler.HandleAsync(new ConsultarAdjudicabilidadPostulacionQuery(postulacionDentro1));
