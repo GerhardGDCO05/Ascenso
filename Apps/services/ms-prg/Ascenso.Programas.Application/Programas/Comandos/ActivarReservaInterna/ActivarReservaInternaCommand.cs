@@ -4,4 +4,5 @@ public sealed record ActivarReservaInternaCommand(
     Guid ProgramaBecaId,
     Guid ReservaId,
     string ClaveIdempotencia,
-    Guid UsuarioModificacionId);
+    Guid UsuarioModificacionId,
+    Guid? CorrelacionId = null);

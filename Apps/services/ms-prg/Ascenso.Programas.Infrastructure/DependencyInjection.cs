@@ -3,6 +3,7 @@ using Ascenso.Programas.Application.Auditoria.Abstracciones;
 using Ascenso.Programas.Application.Convocatorias.Abstracciones;
 using Ascenso.Programas.Application.Donantes.Abstracciones;
 using Ascenso.Programas.Application.Programas.Abstracciones;
+using Ascenso.Programas.Application.Programas.EventosIntegracion;
 using Ascenso.Programas.Application.Universidades.Abstracciones;
 using Ascenso.Programas.Domain.Interfaces;
 using Ascenso.Programas.Infrastructure.Adapters.Consultas;
@@ -126,6 +127,8 @@ public static class DependencyInjection
 
                     configuracion.Message<EventoIntegracion<HechoReportable>>(
                         m => m.SetEntityName("Ascenso.Auditoria:HechoReportable"));
+                    configuracion.Message<PresupuestoProgramaConfirmado>(
+                        m => m.SetEntityName("Ascenso.Programas:PresupuestoProgramaConfirmado"));
 
                     configuracion.ConfigureEndpoints(contexto);
                 });
@@ -136,6 +139,8 @@ public static class DependencyInjection
                 {
                     configuracion.Message<EventoIntegracion<HechoReportable>>(
                         m => m.SetEntityName("Ascenso.Auditoria:HechoReportable"));
+                    configuracion.Message<PresupuestoProgramaConfirmado>(
+                        m => m.SetEntityName("Ascenso.Programas:PresupuestoProgramaConfirmado"));
 
                     configuracion.ConfigureEndpoints(contexto);
                 });

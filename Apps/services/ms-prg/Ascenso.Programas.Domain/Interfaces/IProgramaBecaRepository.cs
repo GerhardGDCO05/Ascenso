@@ -45,6 +45,7 @@ public interface IProgramaBecaRepository
         Guid usuarioAutorId,
         DateTimeOffset fechaReserva,
         DateTimeOffset expiraEn,
+        Guid? correlacionId = null,
         CancellationToken cancellationToken = default);
 
     Task<(IReadOnlyList<MovimientoPresupuestario> Items, int TotalCount)> ConsultarMovimientosPaginadosAsync(

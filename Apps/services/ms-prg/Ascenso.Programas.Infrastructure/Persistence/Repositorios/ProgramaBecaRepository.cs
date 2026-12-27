@@ -279,6 +279,7 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
         Guid usuarioAutorId,
         DateTimeOffset fechaReserva,
         DateTimeOffset expiraEn,
+        Guid? correlacionId = null,
         CancellationToken cancellationToken = default)
     {
         if (programaId == Guid.Empty)
@@ -381,7 +382,8 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
             descripcion,
             usuarioAutorId,
             referenciaExternaId,
-            fechaReservaUtc);
+            fechaReservaUtc,
+            correlacionId);
 
         await _contexto.ReservasPresupuestarias.AddAsync(reserva, cancellationToken);
         await _contexto.MovimientosPresupuestarios.AddAsync(movimiento, cancellationToken);

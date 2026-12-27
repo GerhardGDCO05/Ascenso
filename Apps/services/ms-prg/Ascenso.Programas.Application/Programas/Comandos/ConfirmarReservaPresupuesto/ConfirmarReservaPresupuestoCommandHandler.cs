@@ -61,7 +61,10 @@ public sealed class ConfirmarReservaPresupuestoCommandHandler
                     eventoDominio.ComprometidoBecasActivasResultante,
                     eventoDominio.CuposOcupadosResultantes,
                     eventoDominio.CorrelationId,
-                    eventoDominio.OccurredAt),
+                    eventoDominio.OccurredAt,
+                    eventoDominio.PresupuestoDisponibleResultante,
+                    eventoDominio.EstadoReserva,
+                    eventoDominio.Version),
                 cancellationToken);
         }
 

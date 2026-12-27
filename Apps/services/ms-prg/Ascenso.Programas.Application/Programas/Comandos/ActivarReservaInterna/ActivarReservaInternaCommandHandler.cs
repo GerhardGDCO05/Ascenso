@@ -64,7 +64,8 @@ public sealed class ActivarReservaInternaCommandHandler
                 var (reserva, _) = programa.ActivarReservaInterna(
                     command.ReservaId,
                     command.UsuarioModificacionId,
-                    _reloj.Ahora);
+                    _reloj.Ahora,
+                    command.CorrelacionId);
 
                 var eventoDominio = programa.EventosDominio
                     .OfType<PresupuestoProgramaConfirmadoDominioEvent>()
@@ -84,7 +85,10 @@ public sealed class ActivarReservaInternaCommandHandler
                             eventoDominio.ComprometidoBecasActivasResultante,
                             eventoDominio.CuposOcupadosResultantes,
                             eventoDominio.CorrelationId,
-                            eventoDominio.OccurredAt),
+                            eventoDominio.OccurredAt,
+                            eventoDominio.PresupuestoDisponibleResultante,
+                            eventoDominio.EstadoReserva,
+                            eventoDominio.Version),
                         ct);
                 }
 
