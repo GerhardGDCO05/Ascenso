@@ -19,6 +19,7 @@ using Ascenso.Programas.Application.Programas.Consultas.ObtenerPlanRenovacionInt
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerPoliticaPausaInterna;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerVentanaRenovacionInterna;
 using Ascenso.Programas.Application.Programas.DTOs;
+using Ascenso.Programas.Application.Programas.EventosIntegracion;
 using Ascenso.Programas.Application.Universidades.Abstracciones;
 using Ascenso.Programas.Application.Universidades.Consultas.ConsultarUniversidadesActivasInterno;
 using Ascenso.Programas.Application.Universidades.Consultas.ValidarUniversidadInterno;
@@ -756,8 +757,13 @@ public sealed class ContratosInternosApplicationTests
             requiereNuevaFirma: true,
             urlPlantillaCompromiso: "https://ascenso.edu/plantillas/compromiso-renovacion.pdf");
 
-        _programaReader.ObtenerDatosCalendarioAcademicoAsync(programa.Id, periodo2Id, Arg.Any<CancellationToken>())
-            .Returns(new DatosCalendarioAcademicoInterno(programa, calP2));
+        _programaReader.ObtenerDatosCalendarioAcademicoAsync(programa.Id, Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var pId = call.ArgAt<Guid>(1);
+                var cal = programa.CalendariosAcademicos.SingleOrDefault(c => c.PeriodoAcademicoId == pId);
+                return new DatosCalendarioAcademicoInterno(programa, cal);
+            });
         _programaReader.ObtenerDatosPeriodoSiguienteRenovacionAsync(programa.Id, periodo1Id, Arg.Any<CancellationToken>())
             .Returns(new DatosPeriodoSiguienteRenovacionInterno(programa, calP1, calP2));
         _programaReader.ObtenerDatosPlanRenovacionAsync(programa.Id, periodo2Id, Arg.Any<CancellationToken>())
@@ -818,17 +824,135 @@ public sealed class ContratosInternosApplicationTests
         var montoInvalido = async () => await dispHandler.HandleAsync(new ObtenerDisponibilidadRenovacionInternaQuery(programa.Id, periodo2Id, 0.00m));
         await montoInvalido.Should().ThrowAsync<ArgumentException>();
 
-        // 5. Política de pausa
+        // 5. Política de pausa (valida calendario académico activo para el período)
         var pausaHandler = new ObtenerPoliticaPausaInternaQueryHandler(_programaReader);
         var pausa = await pausaHandler.HandleAsync(new ObtenerPoliticaPausaInternaQuery(programa.Id, periodo1Id));
         pausa.DuracionMaximaPausaPeriodos.Should().Be(2);
         pausa.Estado.Should().Be("ACTIVO");
+
+        // Período sin calendario configurado -> 404 POLITICA_PAUSA_NO_ENCONTRADA
+        var pausaSinCalendario = async () => await pausaHandler.HandleAsync(
+            new ObtenerPoliticaPausaInternaQuery(programa.Id, Guid.NewGuid()));
+        var exSinCal = (await pausaSinCalendario.Should().ThrowAsync<PoliticaPausaNoEncontradaException>()).Which;
+        exSinCal.EstadoHttp.Should().Be(404);
+        exSinCal.Codigo.Should().Be(PoliticaPausaNoEncontradaException.CodigoError);
+
+        // Período con calendario inactivo -> 404 POLITICA_PAUSA_NO_ENCONTRADA
+        var periodoInactivoId = Guid.NewGuid();
+        programa.ConfigurarCalendarioAcademico(
+            periodoInactivoId,
+            new DateOnly(2028, 6, 15),
+            new DateOnly(2028, 6, 1),
+            new DateOnly(2028, 6, 20),
+            activo: false,
+            _actorId,
+            _ahoraFijo);
+        var pausaCalInactivo = async () => await pausaHandler.HandleAsync(
+            new ObtenerPoliticaPausaInternaQuery(programa.Id, periodoInactivoId));
+        var exCalInactivo = (await pausaCalInactivo.Should().ThrowAsync<PoliticaPausaNoEncontradaException>()).Which;
+        exCalInactivo.EstadoHttp.Should().Be(404);
+        exCalInactivo.Codigo.Should().Be(PoliticaPausaNoEncontradaException.CodigoError);
 
         // Política de pausa rechaza programa no ACTIVO con 404 PROGRAMA_BECA_INACTIVO
         programa.CerrarPeriodo(periodo1Id.ToString("D"), "Cierre", true, _actorId, _ahoraFijo);
         var pausaCerrado = async () => await pausaHandler.HandleAsync(new ObtenerPoliticaPausaInternaQuery(programa.Id, periodo1Id));
         (await pausaCerrado.Should().ThrowAsync<ProgramaBecaInactivoException>())
             .Which.EstadoHttp.Should().Be(404);
+    }
+
+    [Fact]
+    public async Task Debe_PublicarSemanticaCorrectaEnPresupuestoProgramaConfirmado_YRechazarConfirmarReservaVencidaAntesDelJob()
+    {
+        var programa = ProgramaBeca.Crear(
+            "BECA-SEM-APP",
+            "Beca Semántica App",
+            "Pruebas de aplicación de evento y reserva vencida",
+            new PoliticaCobertura(ModalidadCobertura.Total, 100.00m, 0.00m, "USD"),
+            4,
+            8,
+            "2026-1",
+            new DateOnly(2026, 1, 1),
+            new DateOnly(2026, 12, 31),
+            false,
+            true,
+            null,
+            _actorId,
+            _ahoraFijo.AddHours(-1));
+        programa.AsignarFondoDonante(Guid.NewGuid(), "2026-1", 10000.00m, _actorId, _ahoraFijo.AddHours(-1));
+        programa.ConfigurarElegibilidadYPermanencia(
+            new CriteriosElegibilidadPrograma(15.00m, 17, 25, 1200.00m, [Guid.NewGuid()], [Guid.NewGuid()]),
+            new CondicionesPermanencia(14.00m, 4, 1, 10, FrecuenciaReporteAcademico.Semestral, ConsecuenciaIncumplimiento.Suspension, 0.50m, 2, true),
+            todasLasUniversidadesTienenConvenioVigente: true,
+            todasLasCarrerasSonElegibles: true,
+            _actorId,
+            _ahoraFijo.AddHours(-1));
+        programa.Activar(_actorId, _ahoraFijo.AddHours(-1));
+
+        var (resVigente, _, _) = programa.ReservarPresupuesto(
+            Guid.NewGuid(),
+            "2026-1",
+            2000.00m,
+            "Reserva vigente",
+            _actorId,
+            _ahoraFijo);
+        programa.ConfirmarReservaInterna(resVigente.Id, _actorId, _ahoraFijo.AddMinutes(1));
+
+        var (resVencida, _, _) = programa.ReservarPresupuesto(
+            Guid.NewGuid(),
+            "2026-1",
+            1500.00m,
+            "Reserva vencida",
+            _actorId,
+            _ahoraFijo.AddMinutes(-10));
+
+        _programaRepository.ObtenerPorIdAsync(programa.Id, Arg.Any<CancellationToken>())
+            .Returns(programa);
+
+        var store = new IdempotenciaStoreEnMemoria();
+
+        var activarHandler = new ActivarReservaInternaCommandHandler(
+            _programaRepository,
+            store,
+            _unitOfWork,
+            _eventPublisher,
+            new RelojFijo(_ahoraFijo.AddMinutes(2)),
+            new ActivarReservaInternaCommandValidator());
+
+        var activada = await activarHandler.HandleAsync(new ActivarReservaInternaCommand(
+            programa.Id,
+            resVigente.Id,
+            "activar-semantica-1",
+            _actorId));
+
+        activada.Datos.Estado.Should().Be("ACTIVADA");
+        await _eventPublisher.Received(1).PublicarAsync(
+            Arg.Is<PresupuestoProgramaConfirmado>(e =>
+                e.ReservaId == resVigente.Id
+                && e.MontoConfirmado == 2000.00m
+                && e.PresupuestoEjecutadoResultante == 0.00m
+                && e.ComprometidoBecasActivasResultante == 2000.00m
+                && e.CuposOcupadosResultantes == 1),
+            Arg.Any<CancellationToken>());
+
+        var confirmarHandler = new ConfirmarReservaInternaCommandHandler(
+            _programaRepository,
+            store,
+            _unitOfWork,
+            new RelojFijo(_ahoraFijo),
+            new ConfirmarReservaInternaCommandValidator());
+
+        var confirmarVencida = async () => await confirmarHandler.HandleAsync(new ConfirmarReservaInternaCommand(
+            programa.Id,
+            resVencida.Id,
+            "confirmar-vencida-1",
+            _actorId));
+
+        var ex = (await confirmarVencida.Should().ThrowAsync<ReservaPresupuestariaExpiradaException>()).Which;
+        ex.EstadoHttp.Should().Be(409);
+        ex.Codigo.Should().Be("RESERVA_EXPIRADA");
+        resVencida.Estado.Should().Be(EstadoReservaPresupuestaria.Reservada);
+        programa.PresupuestoReservado.Should().Be(1500.00m);
+        programa.CuposReservados.Should().Be(1);
     }
 
     private sealed class RelojFijo(DateTimeOffset ahora) : IRelojConvocatorias

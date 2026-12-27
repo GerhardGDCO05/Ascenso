@@ -30,10 +30,13 @@ public sealed class ObtenerPoliticaPausaInternaQueryHandler
             throw new ArgumentException("El identificador del período académico es obligatorio.", nameof(query));
         }
 
-        var programa = await _programaInternoReader.ObtenerProgramaPorIdAsync(
+        var datos = await _programaInternoReader.ObtenerDatosCalendarioAcademicoAsync(
             query.ProgramaBecaId,
+            query.PeriodoAcademicoId,
             cancellationToken)
             ?? throw new ProgramaBecaNoEncontradoException(query.ProgramaBecaId);
+
+        var programa = datos.Programa;
 
         if (programa.Estado != EstadoProgramaBeca.Activo)
         {
@@ -41,14 +44,16 @@ public sealed class ObtenerPoliticaPausaInternaQueryHandler
         }
 
         if (programa.CondicionesPermanencia is null
-            || programa.CondicionesPermanencia.DuracionMaximaPausaPeriodos < 0)
+            || programa.CondicionesPermanencia.DuracionMaximaPausaPeriodos < 0
+            || datos.Calendario is null
+            || !datos.Calendario.Activo)
         {
             throw new PoliticaPausaNoEncontradaException(query.ProgramaBecaId, query.PeriodoAcademicoId);
         }
 
         return new PoliticaPausaInternaDto(
             programa.Id,
-            query.PeriodoAcademicoId,
+            datos.Calendario.PeriodoAcademicoId,
             programa.CondicionesPermanencia.DuracionMaximaPausaPeriodos,
             programa.Estado.ACodigo());
     }

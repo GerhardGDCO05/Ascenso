@@ -58,6 +58,7 @@ public sealed class ConfirmarReservaPresupuestoCommandHandler
                     eventoDominio.PeriodoAcademicoId,
                     eventoDominio.MontoConfirmado,
                     eventoDominio.PresupuestoEjecutadoResultante,
+                    eventoDominio.ComprometidoBecasActivasResultante,
                     eventoDominio.CuposOcupadosResultantes,
                     eventoDominio.CorrelationId,
                     eventoDominio.OccurredAt),

@@ -1121,7 +1121,7 @@ public sealed class ContratosInternosApiIntegrationTests
             (await cliente.SendAsync(reqBad)).StatusCode.Should().Be(HttpStatusCode.BadRequest, $"montoSolicitado={montoMalo}");
         }
 
-        // 5. GET /politica-pausa (200 OK + 400 sin periodoId o Guid.Empty)
+        // 5. GET /politica-pausa (200 OK + 400 sin periodoId o Guid.Empty + 404 sin calendario o calendario inactivo)
         using (var req = CrearSolicitud(HttpMethod.Get, $"/internal/v1/programas/{programa.Id:D}/politica-pausa?periodoId={periodo1Id:D}", "programas:leer"))
         {
             var resp = await cliente.SendAsync(req);
@@ -1131,6 +1131,31 @@ public sealed class ContratosInternosApiIntegrationTests
             json.RootElement.GetProperty("periodoAcademicoId").GetGuid().Should().Be(periodo1Id);
             json.RootElement.GetProperty("duracionMaximaPausaPeriodos").GetInt32().Should().Be(2);
             json.RootElement.GetProperty("estado").GetString().Should().Be("ACTIVO");
+        }
+
+        using (var reqSinCalendario = CrearSolicitud(HttpMethod.Get, $"/internal/v1/programas/{programa.Id:D}/politica-pausa?periodoId={periodoSinConfigId:D}", "programas:leer"))
+        {
+            var resp = await cliente.SendAsync(reqSinCalendario);
+            resp.StatusCode.Should().Be(HttpStatusCode.NotFound);
+            using var json = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync());
+            json.RootElement.GetProperty("codigo").GetString().Should().Be("POLITICA_PAUSA_NO_ENCONTRADA");
+        }
+
+        var periodoPausaInactivoId = Guid.Parse("01966000-0000-7000-8000-000000000964");
+        programa.ConfigurarCalendarioAcademico(
+            periodoPausaInactivoId,
+            new DateOnly(2028, 6, 15),
+            new DateOnly(2028, 6, 1),
+            new DateOnly(2028, 6, 20),
+            activo: false,
+            _actorId,
+            _ahoraFijo);
+        using (var reqCalInactivo = CrearSolicitud(HttpMethod.Get, $"/internal/v1/programas/{programa.Id:D}/politica-pausa?periodoId={periodoPausaInactivoId:D}", "programas:leer"))
+        {
+            var resp = await cliente.SendAsync(reqCalInactivo);
+            resp.StatusCode.Should().Be(HttpStatusCode.NotFound);
+            using var json = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync());
+            json.RootElement.GetProperty("codigo").GetString().Should().Be("POLITICA_PAUSA_NO_ENCONTRADA");
         }
 
         using (var reqSinPeriodo = CrearSolicitud(HttpMethod.Get, $"/internal/v1/programas/{programa.Id:D}/politica-pausa", "programas:leer"))
@@ -1159,6 +1184,122 @@ public sealed class ContratosInternosApiIntegrationTests
             using var json = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync());
             json.RootElement.GetProperty("codigo").GetString().Should().Be("PLAN_RENOVACION_NO_ENCONTRADO");
         }
+    }
+
+    [Fact]
+    public async Task Debe_RechazarConfirmarReservaVencidaAntesDelJob_YTransicionesSobreReservaExpiradaPorJob()
+    {
+        var programaReader = Substitute.For<IProgramaInternoReader>();
+        var universidadReader = Substitute.For<IUniversidadInternaReader>();
+        var programaRepository = Substitute.For<IProgramaBecaRepository>();
+        var store = new IdempotenciaStoreEnMemoria();
+
+        var periodoId = Guid.Parse("01966000-0000-7000-8000-000000000971");
+        var programa = ProgramaBeca.Crear(
+            "BECA-EXP-API",
+            "Beca Reservas Vencidas API",
+            "Pruebas HTTP de reservas vencidas antes y después del job",
+            new PoliticaCobertura(ModalidadCobertura.Total, 100.00m, 0.00m, "USD"),
+            5,
+            8,
+            periodoId.ToString("D"),
+            new DateOnly(2026, 1, 1),
+            new DateOnly(2026, 12, 31),
+            false,
+            true,
+            null,
+            _actorId,
+            _ahoraFijo.AddHours(-1));
+        programa.AsignarFondoDonante(Guid.NewGuid(), periodoId.ToString("D"), 10000.00m, _actorId, _ahoraFijo.AddHours(-1));
+        programa.ConfigurarElegibilidadYPermanencia(
+            new CriteriosElegibilidadPrograma(15.00m, 17, 25, 1200.00m, [Guid.NewGuid()], [Guid.NewGuid()]),
+            new CondicionesPermanencia(14.00m, 4, 1, 10, FrecuenciaReporteAcademico.Semestral, ConsecuenciaIncumplimiento.Suspension, 0.50m, 2, true),
+            todasLasUniversidadesTienenConvenioVigente: true,
+            todasLasCarrerasSonElegibles: true,
+            _actorId,
+            _ahoraFijo.AddHours(-1));
+        programa.Activar(_actorId, _ahoraFijo.AddHours(-1));
+
+        // Reserva 1: vencida hace 5 minutos, pero el job aún no corrió (sigue en Reservada)
+        var (resVencidaSinJob, _, _) = programa.ReservarPresupuesto(
+            Guid.NewGuid(),
+            periodoId.ToString("D"),
+            2000.00m,
+            "Vencida sin job",
+            _actorId,
+            _ahoraFijo.AddMinutes(-10));
+
+        // Reserva 2: vencida y ya expirada por el job (estado Liberada con EXPIRACION_AUTOMATICA_TTL)
+        var (resExpiradaPorJob, _, _) = programa.ReservarPresupuesto(
+            Guid.NewGuid(),
+            periodoId.ToString("D"),
+            1500.00m,
+            "Expirada por job",
+            _actorId,
+            _ahoraFijo.AddMinutes(-10));
+        programa.ExpirarReservaPendiente(resExpiradaPorJob.Id, _actorId, _ahoraFijo).Should().NotBeNull();
+
+        programaRepository.ObtenerPorIdAsync(programa.Id, Arg.Any<CancellationToken>())
+            .Returns(programa);
+
+        using var factory = CrearFactory(programaReader, universidadReader, programaRepository, store);
+        using var cliente = factory.CreateClient();
+
+        // 1. POST /confirmar sobre reserva vencida antes del job -> 409 RESERVA_EXPIRADA sin mutar saldos ni cupos
+        using (var reqConfirmarVencida = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/reservas/{resVencidaSinJob.Id:D}/confirmar",
+            "programas:asignar_cupos",
+            idempotencyKey: "confirmar-vencida-sin-job"))
+        {
+            var resp = await cliente.SendAsync(reqConfirmarVencida);
+            resp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            using var json = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync());
+            json.RootElement.GetProperty("codigo").GetString().Should().Be("RESERVA_EXPIRADA");
+        }
+
+        resVencidaSinJob.Estado.Should().Be(EstadoReservaPresupuestaria.Reservada);
+        programa.PresupuestoReservado.Should().Be(2000.00m);
+        programa.CuposReservados.Should().Be(1);
+
+        // 2. POST /liberar sobre reserva vencida antes del job -> 200 OK y corrida posterior del job expira 0
+        using (var reqLiberarVencida = CrearSolicitud(
+            HttpMethod.Post,
+            $"/internal/v1/programas/{programa.Id:D}/reservas/{resVencidaSinJob.Id:D}/liberar",
+            "programas:asignar_cupos",
+            new LiberarReservaInternaRequest("Liberación tras TTL"),
+            idempotencyKey: "liberar-vencida-sin-job"))
+        {
+            var resp = await cliente.SendAsync(reqLiberarVencida);
+            resp.StatusCode.Should().Be(HttpStatusCode.OK);
+            using var json = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync());
+            json.RootElement.GetProperty("estado").GetString().Should().Be("LIBERADA");
+        }
+
+        programa.ExpirarReservaPendiente(resVencidaSinJob.Id, _actorId, _ahoraFijo.AddMinutes(1)).Should().BeNull();
+        programa.PresupuestoReservado.Should().Be(0.00m);
+        programa.CuposReservados.Should().Be(0);
+        programa.PresupuestoDisponible.Should().Be(10000.00m);
+        programa.CuposDisponibles.Should().Be(5);
+
+        // 3. POST /confirmar, /activar y /liberar sobre reserva ya expirada por el job -> 409 TRANSICION_ESTADO_RESERVA_INVALIDA
+        foreach (var operacion in new[] { "confirmar", "activar", "liberar" })
+        {
+            using var req = CrearSolicitud(
+                HttpMethod.Post,
+                $"/internal/v1/programas/{programa.Id:D}/reservas/{resExpiradaPorJob.Id:D}/{operacion}",
+                "programas:asignar_cupos",
+                idempotencyKey: $"{operacion}-ya-expirada-job");
+            var resp = await cliente.SendAsync(req);
+            resp.StatusCode.Should().Be(HttpStatusCode.Conflict, operacion);
+            using var json = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync());
+            json.RootElement.GetProperty("codigo").GetString().Should().Be("TRANSICION_ESTADO_RESERVA_INVALIDA", operacion);
+        }
+
+        programa.PresupuestoReservado.Should().Be(0.00m);
+        programa.CuposReservados.Should().Be(0);
+        programa.PresupuestoDisponible.Should().Be(10000.00m);
+        programa.CuposDisponibles.Should().Be(5);
     }
 
     private static WebApplicationFactory<global::Program> CrearFactory(

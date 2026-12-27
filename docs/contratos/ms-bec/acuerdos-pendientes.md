@@ -158,6 +158,17 @@ requiere acordar la consulta de reservas activadas y movimientos huérfanos,
 las reglas de compensación y las métricas de discrepancia; no existe una
 transacción distribuida entre MS-BEC y MS-PRG.
 
+## MS-PRG: vínculo programa–universidad (`ENLACE_UNIVERSIDAD`)
+
+Para destrabar la entrega de reportes académicos por el actor universitario
+(`IUniversidadBecaAutorizacion` en `ReportesAcademicosController`, actualmente
+en fallo cerrado `403`), `MS-PRG` dejó documentada su propuesta contractual en
+[vinculo-programa-universidad.md](../ms-prg/vinculo-programa-universidad.md)
+(`GET /internal/v1/programas/{programaBecaId:guid}/universidades/{universidadAliadaId:guid}/vinculo`
+y extensión aditiva opcional `usuarioEnlaceId` en `UniversidadInternaCatalogoDto`).
+El endpoint aún **no se implementa** y queda pendiente de acuerdo con `MS-PLT`
+(claim `universidad_id` en JWT vs. `sub == usuarioEnlaceId`) y `MS-BEC`.
+
 ## MS-PLT: consumo OTP y recuperación sin reutilizar el código
 
 El DDD fija `POST /internal/v1/otp/consumir` con clave idempotente y liga

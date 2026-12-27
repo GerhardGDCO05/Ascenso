@@ -8,6 +8,7 @@ public sealed record PresupuestoProgramaConfirmado(
     string PeriodoAcademicoId,
     decimal MontoConfirmado,
     decimal PresupuestoEjecutadoResultante,
+    decimal ComprometidoBecasActivasResultante,
     int CuposOcupadosResultantes,
     Guid CorrelationId,
     DateTimeOffset OccurredAt);
