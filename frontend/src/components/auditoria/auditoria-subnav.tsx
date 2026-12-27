@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ScrollText, type LucideIcon } from "lucide-react";
+import { HeartHandshake, ScrollText, type LucideIcon } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { tieneAlgunPermiso } from "@/lib/auth/permissions";
 
@@ -21,7 +21,18 @@ export const AUDITORIA_TABS: readonly AuditoriaTabItem[] = [
     icon: ScrollText,
     permisos: ["auditoria:leer"],
   },
+  {
+    href: "/auditoria/impacto-donantes",
+    label: "Impacto a donantes",
+    icon: HeartHandshake,
+    permisos: ["reportes:leer_impacto_donante"],
+  },
 ];
+
+/** Primera pestaña del módulo que la sesión puede abrir. */
+export function resolverHrefAuditoria(permissions: readonly string[]): string {
+  return AUDITORIA_TABS.find((tab) => tieneAlgunPermiso(permissions, tab.permisos))?.href ?? "/auditoria";
+}
 
 /** Permisos que habilitan al menos una pestaña del módulo. */
 export const PERMISOS_MODULO_AUDITORIA = AUDITORIA_TABS.flatMap((tab) => tab.permisos);

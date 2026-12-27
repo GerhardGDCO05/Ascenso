@@ -28,6 +28,7 @@ import {
   Send,
   SlidersHorizontal,
   Upload,
+  ShieldCheck,
 } from "lucide-react";
 import { usePermisosBeca } from "@/components/becas/beca-session";
 import {
@@ -407,6 +408,15 @@ export function MisBecasView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {becas.length > 0 && (
+            <Link
+              href="/mis-becas/consentimientos"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#475569] transition-colors hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Mis consentimientos
+            </Link>
+          )}
           {becas.length > 0 && (
             <span className="inline-flex h-8 items-center rounded-full border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#475569] tabular-nums">
               {becas.length} {becas.length === 1 ? "beca registrada" : "becas registradas"}
