@@ -241,6 +241,7 @@ public sealed class ContratosInternosApplicationTests
                 _actorId,
                 _ahoraFijo,
                 _ahoraFijo.AddMinutes(5),
+                Arg.Any<Guid?>(),
                 Arg.Any<CancellationToken>())
             .Returns(_ =>
             {
@@ -342,6 +343,7 @@ public sealed class ContratosInternosApplicationTests
                 Arg.Any<Guid>(),
                 Arg.Any<DateTimeOffset>(),
                 Arg.Any<DateTimeOffset>(),
+                Arg.Any<Guid?>(),
                 Arg.Any<CancellationToken>())
             .Returns<ValueTuple<ProgramaBeca, ReservaPresupuestaria, MovimientoPresupuestario>>(
                 _ => throw new SinCupoOPresupuestoException(programa.Id, 50000.00m, 1));
@@ -918,11 +920,13 @@ public sealed class ContratosInternosApplicationTests
             new RelojFijo(_ahoraFijo.AddMinutes(2)),
             new ActivarReservaInternaCommandValidator());
 
+        var correlacionEsperada = Guid.Parse("01966000-0000-7000-8000-000000000977");
         var activada = await activarHandler.HandleAsync(new ActivarReservaInternaCommand(
             programa.Id,
             resVigente.Id,
             "activar-semantica-1",
-            _actorId));
+            _actorId,
+            correlacionEsperada));
 
         activada.Datos.Estado.Should().Be("ACTIVADA");
         await _eventPublisher.Received(1).PublicarAsync(
@@ -931,6 +935,10 @@ public sealed class ContratosInternosApplicationTests
                 && e.MontoConfirmado == 2000.00m
                 && e.PresupuestoEjecutadoResultante == 0.00m
                 && e.ComprometidoBecasActivasResultante == 2000.00m
+                && e.PresupuestoDisponibleResultante == 6500.00m
+                && e.EstadoReserva == "ACTIVADA"
+                && e.Version == 1
+                && e.CorrelationId == correlacionEsperada
                 && e.CuposOcupadosResultantes == 1),
             Arg.Any<CancellationToken>());
 

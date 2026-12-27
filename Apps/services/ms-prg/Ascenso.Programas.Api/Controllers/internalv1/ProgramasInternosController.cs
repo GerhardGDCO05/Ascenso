@@ -312,6 +312,7 @@ public sealed class ProgramasInternosController : ControllerBase
     public async Task<ActionResult<ReservaPresupuestoInternaDto>> Reservar(
         Guid programaBecaId,
         [FromHeader(Name = EncabezadoIdempotencia)] string? claveIdempotencia,
+        [FromHeader(Name = "X-Correlation-Id")] string? correlationId,
         [FromBody] ReservarPresupuestoInternoRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -325,7 +326,8 @@ public sealed class ProgramasInternosController : ControllerBase
             request.PeriodoAcademicoId,
             request.Monto,
             request.Cupos,
-            ResolverActorId());
+            ResolverActorId(),
+            ParsearCorrelacion(correlationId));
 
         var resultado = await _reservarHandler.HandleAsync(comando, cancellationToken);
 
@@ -346,13 +348,15 @@ public sealed class ProgramasInternosController : ControllerBase
         Guid programaBecaId,
         Guid reservaId,
         [FromHeader(Name = EncabezadoIdempotencia)] string? claveIdempotencia,
+        [FromHeader(Name = "X-Correlation-Id")] string? correlationId,
         CancellationToken cancellationToken = default)
     {
         var comando = new ConfirmarReservaInternaCommand(
             programaBecaId,
             reservaId,
             claveIdempotencia ?? string.Empty,
-            ResolverActorId());
+            ResolverActorId(),
+            ParsearCorrelacion(correlationId));
 
         var resultado = await _confirmarHandler.HandleAsync(comando, cancellationToken);
         return Ok(resultado.Datos);
@@ -370,13 +374,15 @@ public sealed class ProgramasInternosController : ControllerBase
         Guid programaBecaId,
         Guid reservaId,
         [FromHeader(Name = EncabezadoIdempotencia)] string? claveIdempotencia,
+        [FromHeader(Name = "X-Correlation-Id")] string? correlationId,
         CancellationToken cancellationToken = default)
     {
         var comando = new ActivarReservaInternaCommand(
             programaBecaId,
             reservaId,
             claveIdempotencia ?? string.Empty,
-            ResolverActorId());
+            ResolverActorId(),
+            ParsearCorrelacion(correlationId));
 
         var resultado = await _activarHandler.HandleAsync(comando, cancellationToken);
         return Ok(resultado.Datos);
@@ -394,6 +400,7 @@ public sealed class ProgramasInternosController : ControllerBase
         Guid programaBecaId,
         Guid reservaId,
         [FromHeader(Name = EncabezadoIdempotencia)] string? claveIdempotencia,
+        [FromHeader(Name = "X-Correlation-Id")] string? correlationId,
         CancellationToken cancellationToken = default)
     {
         var motivo = await LeerMotivoOpcionalAsync(cancellationToken);
@@ -403,7 +410,8 @@ public sealed class ProgramasInternosController : ControllerBase
             reservaId,
             claveIdempotencia ?? string.Empty,
             motivo,
-            ResolverActorId());
+            ResolverActorId(),
+            ParsearCorrelacion(correlationId));
 
         var resultado = await _liberarHandler.HandleAsync(comando, cancellationToken);
         return Ok(resultado.Datos);
@@ -500,6 +508,11 @@ public sealed class ProgramasInternosController : ControllerBase
             return null;
         }
     }
+
+    private static Guid? ParsearCorrelacion(string? correlationId)
+        => Guid.TryParse(correlationId, out var parsed) && parsed != Guid.Empty
+            ? parsed
+            : null;
 
     private Guid ResolverActorId()
     {

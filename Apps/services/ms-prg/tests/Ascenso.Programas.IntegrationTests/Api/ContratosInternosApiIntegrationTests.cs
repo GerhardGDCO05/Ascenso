@@ -184,8 +184,9 @@ public sealed class ContratosInternosApiIntegrationTests
                 _actorId,
                 _ahoraFijo,
                 _ahoraFijo.AddMinutes(5),
+                Arg.Any<Guid?>(),
                 Arg.Any<CancellationToken>())
-            .Returns(_ =>
+            .Returns(call =>
             {
                 var (reserva, mov, _) = programa.ReservarPresupuesto(
                     ofertaId,
@@ -193,7 +194,8 @@ public sealed class ContratosInternosApiIntegrationTests
                     2000.00m,
                     "Reserva API",
                     _actorId,
-                    _ahoraFijo);
+                    _ahoraFijo,
+                    call.ArgAt<Guid?>(10));
                 reservaCreada = reserva;
                 return (programa, reserva, mov);
             });
@@ -256,13 +258,15 @@ public sealed class ContratosInternosApiIntegrationTests
             jsonSinKey.RootElement.GetProperty("codigo").GetString().Should().Be("IDEMPOTENCY_KEY_REQUERIDA");
         }
 
-        // 5. Ciclo completo: Reservar (201) -> Confirmar (200) -> Activar (200) + Reintento idempotente (200)
+        // 5. Ciclo completo: Reservar (201) -> Confirmar (200) -> Activar (200) + Reintento idempotente (200) con X-Correlation-Id
+        var correlacionCiclo = Guid.Parse("01966000-0000-7000-8000-000000000899");
         using var reqReservar = CrearSolicitud(
             HttpMethod.Post,
             $"/internal/v1/programas/{programa.Id:D}/reservas",
             "programas:asignar_cupos",
             new ReservarPresupuestoInternoRequest("OFERTA_BECA", ofertaId, periodoId, 2000.00m, 1),
-            idempotencyKey: $"oferta-{ofertaId}");
+            idempotencyKey: $"oferta-{ofertaId}",
+            correlationId: correlacionCiclo.ToString("D"));
         var respReservar = await cliente.SendAsync(reqReservar);
         respReservar.StatusCode.Should().Be(HttpStatusCode.Created);
         using (var jsonRes = await JsonDocument.ParseAsync(await respReservar.Content.ReadAsStreamAsync()))
@@ -275,7 +279,8 @@ public sealed class ContratosInternosApiIntegrationTests
             HttpMethod.Post,
             $"/internal/v1/programas/{programa.Id:D}/reservas/{reservaCreada!.Id:D}/confirmar",
             "programas:asignar_cupos",
-            idempotencyKey: $"confirmar-{ofertaId}");
+            idempotencyKey: $"confirmar-{ofertaId}",
+            correlationId: correlacionCiclo.ToString("D"));
         var respConfirmar = await cliente.SendAsync(reqConfirmar);
         respConfirmar.StatusCode.Should().Be(HttpStatusCode.OK);
 
@@ -283,13 +288,20 @@ public sealed class ContratosInternosApiIntegrationTests
             HttpMethod.Post,
             $"/internal/v1/programas/{programa.Id:D}/reservas/{reservaCreada.Id:D}/activar",
             "programas:asignar_cupos",
-            idempotencyKey: $"activar-{ofertaId}");
+            idempotencyKey: $"activar-{ofertaId}",
+            correlationId: correlacionCiclo.ToString("D"));
         var respActivar = await cliente.SendAsync(reqActivar);
         respActivar.StatusCode.Should().Be(HttpStatusCode.OK);
         using (var jsonAct = await JsonDocument.ParseAsync(await respActivar.Content.ReadAsStreamAsync()))
         {
             jsonAct.RootElement.GetProperty("estado").GetString().Should().Be("ACTIVADA");
         }
+
+        programa.MovimientosPresupuestarios
+            .Where(m => m.ReferenciaExternaId == ofertaId)
+            .Should()
+            .HaveCount(3)
+            .And.OnlyContain(m => m.CorrelacionId == correlacionCiclo);
 
         programa.PresupuestoDisponible.Should().Be(8000.00m);
         programa.ComprometidoBecasActivas.Should().Be(2000.00m);
@@ -551,6 +563,7 @@ public sealed class ContratosInternosApiIntegrationTests
                 Arg.Any<Guid>(),
                 Arg.Any<DateTimeOffset>(),
                 Arg.Any<DateTimeOffset>(),
+                Arg.Any<Guid?>(),
                 Arg.Any<CancellationToken>())
             .Returns(call =>
             {
@@ -560,7 +573,8 @@ public sealed class ContratosInternosApiIntegrationTests
                     call.ArgAt<decimal>(4),
                     call.ArgAt<string>(6),
                     call.ArgAt<Guid>(7),
-                    call.ArgAt<DateTimeOffset>(8));
+                    call.ArgAt<DateTimeOffset>(8),
+                    call.ArgAt<Guid?>(10));
                 reservaActiva = reserva;
                 return (programa, reserva, mov);
             });
@@ -1603,7 +1617,8 @@ public sealed class ContratosInternosApiIntegrationTests
         string? permiso,
         object? cuerpo = null,
         bool autenticado = true,
-        string? idempotencyKey = null)
+        string? idempotencyKey = null,
+        string? correlationId = null)
     {
         var solicitud = new HttpRequestMessage(metodo, ruta);
         if (autenticado)
@@ -1619,6 +1634,11 @@ public sealed class ContratosInternosApiIntegrationTests
         if (idempotencyKey is not null)
         {
             solicitud.Headers.Add(ProgramasInternosController.EncabezadoIdempotencia, idempotencyKey);
+        }
+
+        if (correlationId is not null)
+        {
+            solicitud.Headers.Add("X-Correlation-Id", correlationId);
         }
 
         if (cuerpo is not null)

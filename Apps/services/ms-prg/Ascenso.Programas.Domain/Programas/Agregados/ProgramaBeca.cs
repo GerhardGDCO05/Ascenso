@@ -597,6 +597,8 @@ public sealed class ProgramaBeca : AggregateRoot
             reserva.Monto,
             PresupuestoEjecutado,
             ComprometidoBecasActivas,
+            PresupuestoDisponible,
+            "CONFIRMADA",
             CuposOcupados,
             correlacionEfectiva,
             fechaEfectiva));
@@ -861,6 +863,8 @@ public sealed class ProgramaBeca : AggregateRoot
             reserva.Monto,
             PresupuestoEjecutado,
             ComprometidoBecasActivas,
+            PresupuestoDisponible,
+            "ACTIVADA",
             CuposOcupados,
             correlacionEfectiva,
             fechaEfectiva));

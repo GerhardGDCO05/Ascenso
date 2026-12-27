@@ -403,6 +403,9 @@ public sealed class ProgramaBecaTests
         eventoActivacion.MontoConfirmado.Should().Be(2000.00m);
         eventoActivacion.PresupuestoEjecutadoResultante.Should().Be(500.00m);
         eventoActivacion.ComprometidoBecasActivasResultante.Should().Be(2500.00m);
+        eventoActivacion.PresupuestoDisponibleResultante.Should().Be(7000.00m);
+        eventoActivacion.EstadoReserva.Should().Be("ACTIVADA");
+        eventoActivacion.Version.Should().Be(1);
         eventoActivacion.CuposOcupadosResultantes.Should().Be(2);
     }
 

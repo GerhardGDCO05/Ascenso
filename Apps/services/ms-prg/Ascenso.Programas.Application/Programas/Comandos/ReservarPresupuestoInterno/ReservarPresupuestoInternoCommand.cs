@@ -8,4 +8,5 @@ public sealed record ReservarPresupuestoInternoCommand(
     Guid PeriodoAcademicoId,
     decimal Monto,
     int Cupos,
-    Guid UsuarioAutorId);
+    Guid UsuarioAutorId,
+    Guid? CorrelacionId = null);

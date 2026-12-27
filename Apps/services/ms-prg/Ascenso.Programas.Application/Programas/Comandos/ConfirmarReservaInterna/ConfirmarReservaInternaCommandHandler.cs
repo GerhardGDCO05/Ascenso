@@ -58,7 +58,8 @@ public sealed class ConfirmarReservaInternaCommandHandler
                 var (reserva, _) = programa.ConfirmarReservaInterna(
                     command.ReservaId,
                     command.UsuarioModificacionId,
-                    _reloj.Ahora);
+                    _reloj.Ahora,
+                    command.CorrelacionId);
 
                 await _unitOfWork.GuardarCambiosAsync(ct);
 
