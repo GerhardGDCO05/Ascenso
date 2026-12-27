@@ -3,7 +3,9 @@ using Ascenso.Programas.Application.Programas.Comandos.RegistrarMovimientoPresup
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerMovimientoPresupuestoPorClave;
 using Ascenso.Programas.Domain.Enums;
 using Ascenso.Programas.Domain.Excepciones;
+using Ascenso.Programas.Domain.Interfaces;
 using Ascenso.Programas.Domain.Programas.Agregados;
+using Ascenso.Programas.Domain.Programas.Entidades;
 using Ascenso.Programas.Domain.Programas.ObjetosValor;
 using Ascenso.Programas.Infrastructure.Adapters.Consultas;
 using Ascenso.Programas.Infrastructure.Persistence;
@@ -341,6 +343,213 @@ public sealed class IdempotenciaMovimientosPostgreSqlTests : IAsyncLifetime
             r => r.ClaveIdempotencia == clave
                 && r.Operacion == RegistrarMovimientoPresupuestoInternoCommandHandler.OperacionIdempotencia))
             .Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Debe_RechazarCon409ConflictoConcurrencia_Cuando_DesembolsoYRevocacionCompitenSobreElMismoPrograma_EnPostgresReal()
+    {
+        var fechaBase = new DateTimeOffset(2026, 10, 5, 10, 0, 0, TimeSpan.Zero);
+        var programa = CrearProgramaConBecaActiva("BECA-MOV-PG-05", 10000.00m, 2000.00m, fechaBase);
+
+        await using (var ctxSeed = CrearContexto())
+        {
+            await ctxSeed.ProgramasBeca.AddAsync(programa);
+            await ctxSeed.GuardarCambiosAsync();
+        }
+
+        var claveDesembolso = $"desembolso-conc-{Guid.NewGuid():N}";
+        var claveRevocacion = $"revocacion-conc-{Guid.NewGuid():N}";
+        var refDesembolso = Guid.Parse("01966000-0000-7000-8000-000000000996");
+        var refRevocacion = Guid.Parse("01966000-0000-7000-8000-000000000997");
+
+        // Barrera determinista: ambos contextos leen el ProgramaBeca en la misma Version;
+        // primero confirma DESEMBOLSO_CONFIRMADO y luego REVOCACION intenta persistir sobre la Version obsoleta.
+        var desembolsoLeyo = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var revocacionLeyo = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var desembolsoConfirmo = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var timeoutDefensivo = TimeSpan.FromSeconds(10);
+
+        var tareaDesembolso = Task.Run(async () =>
+        {
+            await using var ctx = CrearContexto();
+            var reloj = new RelojFijo(fechaBase);
+            var repo = new ProgramaBecaRepositoryConBarrera(
+                new ProgramaBecaRepository(ctx),
+                async () =>
+                {
+                    desembolsoLeyo.TrySetResult();
+                    await revocacionLeyo.Task.WaitAsync(timeoutDefensivo);
+                });
+            var handler = new RegistrarMovimientoPresupuestoInternoCommandHandler(
+                repo,
+                new IdempotenciaOperacionStore(ctx, reloj),
+                ctx,
+                reloj,
+                new RegistrarMovimientoPresupuestoInternoCommandValidator());
+
+            var res = await handler.HandleAsync(new RegistrarMovimientoPresupuestoInternoCommand(
+                programa.Id,
+                claveDesembolso,
+                _becaId,
+                _periodoId,
+                refDesembolso,
+                "DESEMBOLSO_CONFIRMADO",
+                500.00m,
+                _usuarioId));
+
+            desembolsoConfirmo.TrySetResult();
+            return res;
+        });
+
+        var tareaRevocacion = Task.Run(async () =>
+        {
+            await using var ctx = CrearContexto();
+            var reloj = new RelojFijo(fechaBase.AddSeconds(1));
+            var repo = new ProgramaBecaRepositoryConBarrera(
+                new ProgramaBecaRepository(ctx),
+                async () =>
+                {
+                    await desembolsoLeyo.Task.WaitAsync(timeoutDefensivo);
+                    revocacionLeyo.TrySetResult();
+                    await desembolsoConfirmo.Task.WaitAsync(timeoutDefensivo);
+                });
+            var handler = new RegistrarMovimientoPresupuestoInternoCommandHandler(
+                repo,
+                new IdempotenciaOperacionStore(ctx, reloj),
+                ctx,
+                reloj,
+                new RegistrarMovimientoPresupuestoInternoCommandValidator());
+
+            return await handler.HandleAsync(new RegistrarMovimientoPresupuestoInternoCommand(
+                programa.Id,
+                claveRevocacion,
+                _becaId,
+                _periodoId,
+                refRevocacion,
+                "REVOCACION",
+                2000.00m,
+                _usuarioId));
+        });
+
+        var resultadoDesembolso = await tareaDesembolso.WaitAsync(timeoutDefensivo);
+        resultadoDesembolso.EsReintento.Should().BeFalse();
+        resultadoDesembolso.Datos.Estado.Should().Be("REGISTRADO");
+
+        var exConcurrencia = (await FluentActions.Invoking(() => tareaRevocacion.WaitAsync(timeoutDefensivo))
+            .Should().ThrowAsync<ExcepcionConflictoConcurrencia>()).Which;
+        exConcurrencia.EstadoHttp.Should().Be(409);
+        exConcurrencia.Codigo.Should().Be("CONFLICTO_CONCURRENCIA");
+
+        // Verificación directa en PostgreSQL: saldos íntegros y 0 filas residuales para la revocación rechazada
+        await using var ctxVerif = CrearContexto();
+        var progVerif = await ctxVerif.ProgramasBeca.SingleAsync(p => p.Id == programa.Id);
+        progVerif.ComprometidoBecasActivas.Should().Be(1500.00m);
+        progVerif.PresupuestoEjecutado.Should().Be(500.00m);
+        progVerif.PresupuestoDisponible.Should().Be(8000.00m);
+        progVerif.CuposOcupados.Should().Be(1);
+        progVerif.CuposDisponibles.Should().Be(4);
+
+        (await ctxVerif.MovimientosPresupuestarios.CountAsync(
+            m => m.ProgramaBecaId == programa.Id && m.ReferenciaExternaId == refDesembolso)).Should().Be(1);
+        (await ctxVerif.MovimientosPresupuestarios.CountAsync(
+            m => m.ProgramaBecaId == programa.Id && m.ReferenciaExternaId == refRevocacion)).Should().Be(0);
+        (await ctxVerif.RegistrosIdempotencia.CountAsync(
+            r => r.ClaveIdempotencia == claveDesembolso)).Should().Be(1);
+        (await ctxVerif.RegistrosIdempotencia.CountAsync(
+            r => r.ClaveIdempotencia == claveRevocacion)).Should().Be(0);
+    }
+
+    private sealed class ProgramaBecaRepositoryConBarrera(
+        IProgramaBecaRepository interno,
+        Func<Task> despuesDeLeerAsync) : IProgramaBecaRepository
+    {
+        public async Task<ProgramaBeca?> ObtenerPorIdAsync(Guid programaId, CancellationToken cancellationToken = default)
+        {
+            var programa = await interno.ObtenerPorIdAsync(programaId, cancellationToken);
+            await despuesDeLeerAsync();
+            return programa;
+        }
+
+        public Task<bool> ExisteCodigoAsync(string codigo, CancellationToken cancellationToken = default)
+            => interno.ExisteCodigoAsync(codigo, cancellationToken);
+
+        public Task AgregarAsync(ProgramaBeca programa, CancellationToken cancellationToken = default)
+            => interno.AgregarAsync(programa, cancellationToken);
+
+        public Task<(IReadOnlyList<ProgramaBeca> Items, int TotalCount)> ConsultarPaginadoAsync(
+            int pagina,
+            int tamanoPagina,
+            EstadoProgramaBeca? estado,
+            string? periodoInicialId,
+            ModalidadCobertura? modalidadCobertura,
+            string? busqueda,
+            CancellationToken cancellationToken = default)
+            => interno.ConsultarPaginadoAsync(
+                pagina, tamanoPagina, estado, periodoInicialId, modalidadCobertura, busqueda, cancellationToken);
+
+        public Task<(ProgramaBeca Programa, ReservaPresupuestaria Reserva, MovimientoPresupuestario Movimiento, bool YaExistia)> ReservarPresupuestoAtomicoAsync(
+            Guid programaId,
+            Guid referenciaExternaId,
+            string periodoAcademicoId,
+            decimal monto,
+            string descripcion,
+            Guid usuarioAutorId,
+            CancellationToken cancellationToken = default)
+            => interno.ReservarPresupuestoAtomicoAsync(
+                programaId, referenciaExternaId, periodoAcademicoId, monto, descripcion, usuarioAutorId, cancellationToken);
+
+        public Task<(ProgramaBeca Programa, ReservaPresupuestaria Reserva, MovimientoPresupuestario Movimiento)> ReservarPresupuestoInternoAtomicoAsync(
+            Guid programaId,
+            TipoReservaPresupuestaria tipoReserva,
+            Guid referenciaExternaId,
+            string periodoAcademicoId,
+            decimal monto,
+            int cupos,
+            string descripcion,
+            Guid usuarioAutorId,
+            DateTimeOffset fechaReserva,
+            DateTimeOffset expiraEn,
+            Guid? correlacionId = null,
+            CancellationToken cancellationToken = default)
+            => interno.ReservarPresupuestoInternoAtomicoAsync(
+                programaId, tipoReserva, referenciaExternaId, periodoAcademicoId, monto, cupos, descripcion, usuarioAutorId, fechaReserva, expiraEn, correlacionId, cancellationToken);
+
+        public Task<(IReadOnlyList<MovimientoPresupuestario> Items, int TotalCount)> ConsultarMovimientosPaginadosAsync(
+            Guid programaId,
+            int pagina,
+            int tamanoPagina,
+            TipoMovimientoPresupuestario? tipoMovimiento,
+            string? periodoAcademicoId,
+            Guid? referenciaExternaId,
+            CancellationToken cancellationToken = default)
+            => interno.ConsultarMovimientosPaginadosAsync(
+                programaId, pagina, tamanoPagina, tipoMovimiento, periodoAcademicoId, referenciaExternaId, cancellationToken);
+
+        public Task<bool> BecaEstaSuspendidaEnProgramaAsync(Guid programaId, Guid becaId, CancellationToken cancellationToken = default)
+            => interno.BecaEstaSuspendidaEnProgramaAsync(programaId, becaId, cancellationToken);
+
+        public Task<bool> BecaTieneCierreTerminalEnProgramaAsync(Guid programaId, Guid becaId, CancellationToken cancellationToken = default)
+            => interno.BecaTieneCierreTerminalEnProgramaAsync(programaId, becaId, cancellationToken);
+
+        public Task<bool> ReferenciaTieneCierreTerminalEnProgramaAsync(Guid programaId, Guid referenciaExternaId, CancellationToken cancellationToken = default)
+            => interno.ReferenciaTieneCierreTerminalEnProgramaAsync(programaId, referenciaExternaId, cancellationToken);
+
+        public Task<IReadOnlyList<(Guid ReservaId, Guid ProgramaBecaId)>> ObtenerReservasPendientesVencidasAsync(
+            DateTimeOffset ahoraUtc,
+            int limiteLote = 100,
+            CancellationToken cancellationToken = default)
+            => interno.ObtenerReservasPendientesVencidasAsync(ahoraUtc, limiteLote, cancellationToken);
+
+        public Task<ResultadoExpiracionReserva?> ExpirarReservaPendienteAtomicaAsync(
+            Guid programaId,
+            Guid reservaId,
+            DateTimeOffset ahoraUtc,
+            Guid usuarioSistemaId,
+            Guid correlacionId,
+            Func<ResultadoExpiracionReserva, CancellationToken, Task>? alExpirarAsync = null,
+            CancellationToken cancellationToken = default)
+            => interno.ExpirarReservaPendienteAtomicaAsync(
+                programaId, reservaId, ahoraUtc, usuarioSistemaId, correlacionId, alExpirarAsync, cancellationToken);
     }
 
     private sealed record AcuseConcurrentePrueba(Guid MovimientoId, int Ganador);

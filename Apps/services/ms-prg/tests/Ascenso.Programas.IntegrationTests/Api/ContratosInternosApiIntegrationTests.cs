@@ -942,6 +942,22 @@ public sealed class ContratosInternosApiIntegrationTests
         var respPutPlan1 = await cliente.SendAsync(reqPutPlan1);
         respPutPlan1.StatusCode.Should().Be(HttpStatusCode.OK);
 
+        // 2a. GET interno inmediatamente tras configuración inicial MENSUAL / BECARIO -> 200 OK
+        using var reqGetPlanMensual = CrearSolicitud(
+            HttpMethod.Get,
+            $"/internal/v1/programas/{programa.Id:D}/periodos/{periodoId:D}/plan-desembolsos",
+            "programas:leer");
+        var respGetPlanMensual = await cliente.SendAsync(reqGetPlanMensual);
+        respGetPlanMensual.StatusCode.Should().Be(HttpStatusCode.OK);
+        using (var jsonPlanMensual = await JsonDocument.ParseAsync(await respGetPlanMensual.Content.ReadAsStreamAsync()))
+        {
+            jsonPlanMensual.RootElement.GetProperty("programaBecaId").GetGuid().Should().Be(programa.Id);
+            jsonPlanMensual.RootElement.GetProperty("periodoAcademicoId").GetGuid().Should().Be(periodoId);
+            jsonPlanMensual.RootElement.GetProperty("frecuencia").GetString().Should().Be("MENSUAL");
+            jsonPlanMensual.RootElement.GetProperty("destinatario").GetString().Should().Be("BECARIO");
+            jsonPlanMensual.RootElement.GetProperty("cuotas").GetArrayLength().Should().Be(3);
+        }
+
         using var reqPutPlan2 = CrearSolicitud(
             HttpMethod.Put,
             $"/api/v1/programas/{programa.Id:D}/periodos/{periodoId:D}/plan-desembolsos",
@@ -1006,13 +1022,73 @@ public sealed class ContratosInternosApiIntegrationTests
             json.RootElement.GetProperty("codigo").GetString().Should().Be("PLAN_DESEMBOLSOS_NO_ENCONTRADO");
         }
 
-        // 4. Parámetro Guid.Empty -> 400 Bad Request
+        // 4. Parámetro Guid.Empty -> 400 SOLICITUD_INVALIDA en calendario y plan-desembolsos
         using var reqBad = CrearSolicitud(
             HttpMethod.Get,
             $"/internal/v1/programas/{programa.Id:D}/periodos/{Guid.Empty:D}/calendario-academico",
             "programas:leer");
         var respBad = await cliente.SendAsync(reqBad);
         respBad.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        using var reqBadPlanPeriodo = CrearSolicitud(
+            HttpMethod.Get,
+            $"/internal/v1/programas/{programa.Id:D}/periodos/{Guid.Empty:D}/plan-desembolsos",
+            "programas:leer");
+        var respBadPlanPeriodo = await cliente.SendAsync(reqBadPlanPeriodo);
+        respBadPlanPeriodo.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        using (var json = await JsonDocument.ParseAsync(await respBadPlanPeriodo.Content.ReadAsStreamAsync()))
+        {
+            json.RootElement.GetProperty("codigo").GetString().Should().Be("SOLICITUD_INVALIDA");
+        }
+
+        using var reqBadPlanPrograma = CrearSolicitud(
+            HttpMethod.Get,
+            $"/internal/v1/programas/{Guid.Empty:D}/periodos/{periodoId:D}/plan-desembolsos",
+            "programas:leer");
+        var respBadPlanPrograma = await cliente.SendAsync(reqBadPlanPrograma);
+        respBadPlanPrograma.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        using (var json = await JsonDocument.ParseAsync(await respBadPlanPrograma.Content.ReadAsStreamAsync()))
+        {
+            json.RootElement.GetProperty("codigo").GetString().Should().Be("SOLICITUD_INVALIDA");
+        }
+
+        // 4b. Programa inexistente -> 404 PROGRAMA_BECA_NO_ENCONTRADO
+        using var reqPlanProgNoExiste = CrearSolicitud(
+            HttpMethod.Get,
+            $"/internal/v1/programas/{Guid.NewGuid():D}/periodos/{periodoId:D}/plan-desembolsos",
+            "programas:leer");
+        var respPlanProgNoExiste = await cliente.SendAsync(reqPlanProgNoExiste);
+        respPlanProgNoExiste.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        using (var json = await JsonDocument.ParseAsync(await respPlanProgNoExiste.Content.ReadAsStreamAsync()))
+        {
+            json.RootElement.GetProperty("codigo").GetString().Should().Be("PROGRAMA_BECA_NO_ENCONTRADO");
+        }
+
+        // 4c. Plan configurado con activo = false -> 404 PLAN_DESEMBOLSOS_NO_ENCONTRADO
+        var periodoPlanInactivoId = Guid.NewGuid();
+        using var reqPutPlanInactivo = CrearSolicitud(
+            HttpMethod.Put,
+            $"/api/v1/programas/{programa.Id:D}/periodos/{periodoPlanInactivoId:D}/plan-desembolsos",
+            "programas:editar",
+            new ConfigurarPlanDesembolsosRequest(
+                "MENSUAL",
+                "BECARIO",
+                new DateOnly(2027, 7, 1),
+                new DateOnly(2027, 12, 31),
+                [new CuotaPlanDesembolsoInternoDto(1, new DateOnly(2027, 8, 1), 150.00m)],
+                false));
+        (await cliente.SendAsync(reqPutPlanInactivo)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var reqGetPlanInactivo = CrearSolicitud(
+            HttpMethod.Get,
+            $"/internal/v1/programas/{programa.Id:D}/periodos/{periodoPlanInactivoId:D}/plan-desembolsos",
+            "programas:leer");
+        var respGetPlanInactivo = await cliente.SendAsync(reqGetPlanInactivo);
+        respGetPlanInactivo.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        using (var json = await JsonDocument.ParseAsync(await respGetPlanInactivo.Content.ReadAsStreamAsync()))
+        {
+            json.RootElement.GetProperty("codigo").GetString().Should().Be("PLAN_DESEMBOLSOS_NO_ENCONTRADO");
+        }
 
         // 5. Programa cerrado/inactivo -> 404 PROGRAMA_BECA_INACTIVO
         programa.CerrarPeriodo(periodoId.ToString("D"), "Cierre", true, _actorId, _ahoraFijo);

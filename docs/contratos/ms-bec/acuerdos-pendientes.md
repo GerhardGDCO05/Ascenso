@@ -64,21 +64,22 @@ con más de dos decimales. El total sigue limitado por el monto de la beca en
 el agregado local. Se necesita acordar si MS-PRG versiona el plan y cómo
 garantiza una fotografía estable entre emisión y aceptación.
 
-**Límite de autoridad de fechas (16.13):** MS-PRG propone fechas y cuotas del
-plan, pero el dueño del `PeriodoAcademico` institucional (`fechaInicio`,
-`fechaFin`, `estado`, `esActual`) es MS-PLT según el DDD. MS-BEC debe contrastar
+**Límite de autoridad de fechas (16.13) y estado `MS-PRG` (Tarea 2.4):**
+`MS-PRG` **ya cerró y verificó** en PostgreSQL real el contrato oficial de `GET /internal/v1/programas/{programaBecaId}/periodos/{periodoAcademicoId}/plan-desembolsos` (PBAC `programas:leer`, audiencia `ascenso-api`, catálogos cerrados `MENSUAL`/`SEMESTRAL` y `BECARIO`/`INSTITUCION`, cuotas ordenadas e invariantes validadas), documentado en [plan-desembolsos.md](../ms-prg/plan-desembolsos.md) y [evidencia-integracion.md](../ms-prg/evidencia-integracion.md).
+Sin embargo, el dueño del `PeriodoAcademico` institucional (`fechaInicio`,
+`fechaFin`, `estado`, `esActual`) sigue siendo `MS-PLT` según el DDD. MS-BEC debe contrastar
 `fechaInicio`, `fechaFin` y cada `fechaProgramada` del plan con los límites
 oficiales de MS-PLT antes de crear el calendario. Hoy solo está fijada por el
 DDD la ruta de **periodo actual**
 `GET /internal/v1/periodos-academicos/actual`; para renovación y periodos no
 actuales se propone acordar `GET /internal/v1/periodos-academicos/{id}` con
 MS-PLT, respuesta que identifique el periodo y sus fechas. La forma de esa
-ruta aún no está aceptada. `PlanDesembolsosContratoConfirmado` debe permanecer
-en `false` hasta la aceptación externa. El adaptador local ya contrasta ambas
-fuentes bajo pruebas WireMock y solo se registra si también se habilita
-`Clientes:Plataforma:PeriodoPorIdContratoConfirmado`; ambas banderas están
+ruta aún no está aceptada por `MS-PLT`. El adaptador local ya contrasta ambas
+fuentes bajo pruebas WireMock y solo se registra si se habilitan tanto
+`Clientes:Programas:PlanDesembolsosContratoConfirmado` (listo en `MS-PRG`) como
+`Clientes:Plataforma:PeriodoPorIdContratoConfirmado` (pendiente de `MS-PLT`); ambas banderas están
 en `false` por defecto. La mera respuesta de MS-PRG no certifica límites
-institucionales. El contrato real y las pruebas entre servicios siguen
+institucionales. El contrato real con `MS-PLT` y las pruebas E2E entre servicios siguen
 pendientes.
 
 ## MS-PRG: renovación y liberación del cupo ocupado
