@@ -330,25 +330,21 @@ export function RenovacionesView() {
         )}
         onAplicarFiltros={manejarAplicarFiltros}
         aplicandoFiltros={cargandoLista}
-        onAccionPrimaria={abrirModalSolicitar}
-        accionPrimariaDeshabilitada={!esBecario}
+        onAccionPrimaria={esBecario ? abrirModalSolicitar : undefined}
         accionPrimariaTitulo={
-          esBecario
-            ? "Solicitar la renovación de una beca activa"
-            : !cargandoSesion
-              ? "Requiere rol de becario propietario"
-              : undefined
+          esBecario ? "Solicitar la renovación de una beca activa" : undefined
         }
-        accionesExtra={[
-          {
-            label: "Evaluar renovación",
-            onClick: () => abrirModalEvaluar(),
-            disabled: !esCoordinador,
-            title: esCoordinador
-              ? "Registrar la decisión sobre una solicitud de renovación"
-              : "Requiere rol de coordinación de programa",
-          },
-        ]}
+        accionesExtra={
+          esCoordinador
+            ? [
+                {
+                  label: "Evaluar renovación",
+                  onClick: () => abrirModalEvaluar(),
+                  title: "Registrar la decisión sobre una solicitud de renovación",
+                },
+              ]
+            : []
+        }
         avisoSuperior={
           <>
             {mensajeExito && (

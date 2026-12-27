@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Info,
@@ -102,7 +103,15 @@ function subtituloVencimiento(oferta: OfertaResumenDto): {
 }
 
 export function OfertasView() {
-  const { esAdminBeca, cargandoSesion } = usePermisosBeca();
+  const router = useRouter();
+  const { esAdminBeca, esUsuarioExternoPortal, puedeAccederPanelBecas, cargandoSesion } =
+    usePermisosBeca();
+
+  useEffect(() => {
+    if (!cargandoSesion && esUsuarioExternoPortal) {
+      router.replace("/mis-ofertas");
+    }
+  }, [cargandoSesion, esUsuarioExternoPortal, router]);
 
   const [busquedaInput, setBusquedaInput] = useState("");
   const [busquedaAplicada, setBusquedaAplicada] = useState("");
@@ -175,6 +184,10 @@ export function OfertasView() {
   }, [busquedaInput]);
 
   const cargarLista = useCallback(async () => {
+    if (cargandoSesion || esUsuarioExternoPortal || !puedeAccederPanelBecas) {
+      setCargando(false);
+      return;
+    }
     setCargando(true);
     setErrorLista(null);
     try {
@@ -193,7 +206,16 @@ export function OfertasView() {
     } finally {
       setCargando(false);
     }
-  }, [pagina, busquedaAplicada, programaFiltro, periodoFiltro, estadoFiltro]);
+  }, [
+    cargandoSesion,
+    esUsuarioExternoPortal,
+    puedeAccederPanelBecas,
+    pagina,
+    busquedaAplicada,
+    programaFiltro,
+    periodoFiltro,
+    estadoFiltro,
+  ]);
 
   useEffect(() => {
     void cargarLista();

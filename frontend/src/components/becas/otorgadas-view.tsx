@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   Ban,
@@ -173,9 +173,18 @@ function etiquetaDesembolso(beca: BecaDto): { texto: string; clase: string } {
 }
 
 export function OtorgadasView() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const becaIdParam = searchParams.get("becaId");
-  const { esAdminBeca, cargandoSesion } = usePermisosBeca();
+  const { esAdminBeca, esUsuarioExternoPortal, puedeAccederPanelBecas, cargandoSesion } =
+    usePermisosBeca();
+
+  useEffect(() => {
+    if (!cargandoSesion && esUsuarioExternoPortal) {
+      const search = typeof window !== "undefined" ? window.location.search : "";
+      router.replace(`/mis-becas${search}`);
+    }
+  }, [cargandoSesion, esUsuarioExternoPortal, router]);
 
   const [busquedaInput, setBusquedaInput] = useState("");
   const [busquedaAplicada, setBusquedaAplicada] = useState("");
@@ -280,6 +289,10 @@ export function OtorgadasView() {
   }, [busquedaInput]);
 
   const cargarLista = useCallback(async () => {
+    if (cargandoSesion || esUsuarioExternoPortal || !puedeAccederPanelBecas) {
+      setCargandoLista(false);
+      return;
+    }
     setCargandoLista(true);
     setErrorLista(null);
     try {
@@ -299,7 +312,17 @@ export function OtorgadasView() {
     } finally {
       setCargandoLista(false);
     }
-  }, [pagina, busquedaAplicada, programaFiltro, periodoFiltro, estadoFiltro, compromisoFiltro]);
+  }, [
+    cargandoSesion,
+    esUsuarioExternoPortal,
+    puedeAccederPanelBecas,
+    pagina,
+    busquedaAplicada,
+    programaFiltro,
+    periodoFiltro,
+    estadoFiltro,
+    compromisoFiltro,
+  ]);
 
   useEffect(() => {
     void cargarLista();

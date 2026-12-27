@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ClipboardCheck,
@@ -65,7 +66,15 @@ function varianteEstadoPostulacion(estado: EstadoPostulacionCodigo): BadgeVarian
 }
 
 export function OtorgamientoView() {
-  const { esAdminBeca, cargandoSesion } = usePermisosBeca();
+  const router = useRouter();
+  const { esAdminBeca, esUsuarioExternoPortal, puedeAccederPanelBecas, cargandoSesion } =
+    usePermisosBeca();
+
+  useEffect(() => {
+    if (!cargandoSesion && esUsuarioExternoPortal) {
+      router.replace("/mis-becas");
+    }
+  }, [cargandoSesion, esUsuarioExternoPortal, router]);
 
   const [busquedaInput, setBusquedaInput] = useState("");
   const [busquedaAplicada, setBusquedaAplicada] = useState("");
@@ -146,6 +155,10 @@ export function OtorgamientoView() {
   const usaFiltroLocal = Boolean(programaFiltro || periodoFiltro);
 
   const cargarDatos = useCallback(async () => {
+    if (cargandoSesion || esUsuarioExternoPortal || !puedeAccederPanelBecas) {
+      setCargando(false);
+      return;
+    }
     setCargando(true);
     setErrorLista(null);
     setErrorOfertas(false);
@@ -183,7 +196,15 @@ export function OtorgamientoView() {
     } finally {
       setCargando(false);
     }
-  }, [estadoFiltro, busquedaAplicada, pagina, usaFiltroLocal]);
+  }, [
+    cargandoSesion,
+    esUsuarioExternoPortal,
+    puedeAccederPanelBecas,
+    estadoFiltro,
+    busquedaAplicada,
+    pagina,
+    usaFiltroLocal,
+  ]);
 
   useEffect(() => {
     void cargarDatos();
