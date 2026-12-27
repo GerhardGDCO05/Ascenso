@@ -175,6 +175,9 @@ public sealed class CasosUsoDesembolso :
             var movimiento = CrearMovimientoConfirmacion(beca, cuota);
             await ExigirSinOtraIntencionFinancieraAsync(
                 beca.Id, movimiento.ClaveIdempotencia, token);
+            // La compuerta financiera se evalúa antes de crear la intención durable,
+            // consumir OTP o mutar cualquier estado de confirmación.
+            await _movimientos.AsegurarDisponibleAsync(token);
             var payloadOtp = ConstruirPayloadOtp(cuota);
             var huellaPayloadOtp = CalcularHuellaPayloadOtp(payloadOtp);
             var intencion = await ObtenerOCrearIntencionConfirmacionAsync(
@@ -193,7 +196,6 @@ public sealed class CasosUsoDesembolso :
                             autorizacionId, confirmacion.Contexto.UsuarioAutorId,
                             TipoOperacionOTP.ConfirmarDesembolso, "DESEMBOLSO",
                             cuota.Id, huellaPayloadOtp));
-            await _movimientos.AsegurarDisponibleAsync(token);
             if (confirmacion.Recibo is null)
             {
                 try

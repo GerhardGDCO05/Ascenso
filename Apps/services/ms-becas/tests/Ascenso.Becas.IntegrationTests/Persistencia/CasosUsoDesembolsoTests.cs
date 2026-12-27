@@ -234,6 +234,10 @@ public sealed class CasosUsoDesembolsoTests
             (await db.Becas.SingleAsync(item => item.Id == beca.Id)).MontoComprometidoPeriodoActual);
         Assert.Equal(0, otp.Consumos);
         Assert.Empty(movimientos.Registrados);
+        var cuota = await db.Desembolsos.SingleAsync(item =>
+            item.CalendarioDesembolsoId == calendarioId);
+        Assert.Null(await new IntencionMovimientoFinancieroStore(db).ObtenerAsync(
+            $"desembolso-confirmado-{cuota.Id:N}"));
     }
 
     [Fact]

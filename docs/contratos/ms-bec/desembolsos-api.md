@@ -78,3 +78,9 @@ consumidores aún requiere revisión.
 | `EstadoDesembolso` | `PROGRAMADO`, `EN_PROCESO`, `PAGADO_CONFIRMADO`, `FALLIDO`, `DEVUELTO`, `SUSPENDIDO`, `CANCELADO` |
 | `TipoIncidenciaDesembolso` | `FALLO_BANCARIO`, `DEVOLUCION_BANCARIA` |
 | `EstadoIncidencia` | `ABIERTA`, `RESUELTA` |
+
+Estos ocho catálogos también se publican como esquemas `string` con sus
+valores literales en `GET /openapi/v1.json` y
+`GET /swagger/v1/swagger.json`. La revisión de compatibilidad con los
+consumidores (`MS-PRG`, `MS-PLT` y `MS-AUD`) sigue registrada como deuda de
+contrato; esta publicación no sustituye su aceptación formal.

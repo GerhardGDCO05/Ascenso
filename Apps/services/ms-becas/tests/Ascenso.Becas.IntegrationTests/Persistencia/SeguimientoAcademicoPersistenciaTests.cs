@@ -619,7 +619,7 @@ public sealed class SeguimientoAcademicoPersistenciaTests
                 new CalendarioDesembolsoRepository(reintento), movimientos,
                 Substitute.For<IIntencionMovimientoFinancieroStore>(), otp,
                 new IntentoRevocacionAcademicaStore(reintento));
-            await Assert.ThrowsAsync<ConflictoOperacionException>(() =>
+            await Assert.ThrowsAsync<DependenciaNoDisponibleException>(() =>
                 aplicarOtraVez.HandleAsync(
                     new AplicarConsecuenciaPermanenciaCommand(reporte.Id, "654321")));
             await otp.Received(1).ConsumirAsync(Arg.Any<Guid>(), Arg.Any<Guid>(),

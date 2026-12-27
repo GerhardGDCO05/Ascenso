@@ -62,26 +62,26 @@ public sealed class ReconciliarMovimientosFinancierosJob
                 try
                 {
                     if (intencion.Suspension is not null)
-                        await _proveedor.GetRequiredService<CasosUsoCicloVidaBeca>()
+                        await Obtener<CasosUsoCicloVidaBeca>()
                             .HandleAsync(intencion.Suspension, cancellationToken);
                     else if (intencion.Reanudacion is not null)
-                        await _proveedor.GetRequiredService<CasosUsoCicloVidaBeca>()
+                        await Obtener<CasosUsoCicloVidaBeca>()
                             .HandleAsync(intencion.Reanudacion, cancellationToken);
                     else if (intencion.EvaluacionPausa is not null)
-                        await _proveedor.GetRequiredService<CasosUsoPausa>()
+                        await Obtener<CasosUsoPausa>()
                             .HandleAsync(intencion.EvaluacionPausa, cancellationToken);
                     else if (intencion.ReactivacionPausa is not null)
-                        await _proveedor.GetRequiredService<CasosUsoPausa>()
+                        await Obtener<CasosUsoPausa>()
                             .HandleAsync(intencion.ReactivacionPausa, cancellationToken);
                     else if (intencion.ConsecuenciaAcademica is not null)
-                        await _proveedor.GetRequiredService<AplicarConsecuenciaPermanenciaHandler>()
+                        await Obtener<AplicarConsecuenciaPermanenciaHandler>()
                             .HandleAsync(intencion.ConsecuenciaAcademica,
                             cancellationToken);
                     else if (intencion.ConfirmacionDesembolso is { OtpConsumido: true })
-                        await _proveedor.GetRequiredService<CasosUsoDesembolso>()
+                        await Obtener<CasosUsoDesembolso>()
                             .ReconciliarConfirmacionDesembolsoAsync(intencion, cancellationToken);
                     else if (intencion.Revocacion is { OtpConsumido: true })
-                        await _proveedor.GetRequiredService<CasosUsoCicloVidaBeca>()
+                        await Obtener<CasosUsoCicloVidaBeca>()
                             .ReconciliarRevocacionAsync(intencion, cancellationToken);
                 }
                 catch (Exception excepcion) when (excepcion is
@@ -96,4 +96,8 @@ public sealed class ReconciliarMovimientosFinancierosJob
                 break;
         }
     }
+
+    private T Obtener<T>() where T : class
+        => _proveedor.GetService<T>()
+            ?? throw new DependenciaNoDisponibleException($"handler:{typeof(T).Name}");
 }

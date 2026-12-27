@@ -56,15 +56,48 @@ public sealed class DesembolsosControllerTests : IClassFixture<OfertasBecaApiFac
         var becas = "/api/v1/becas";
         var cuotas = becas + "/calendarios-desembolso/{calendarioId}/cuotas";
 
-        Verificar(rutas, becas + "/{becaId}/calendarios-desembolso", "post", "201", "400", "403", "409", "412", "422");
-        Verificar(rutas, becas + "/{becaId}/calendarios-desembolso", "get", "200", "403");
-        Verificar(rutas, becas + "/{becaId}/datos-pago", "post", "201", "400", "403");
-        Verificar(rutas, cuotas, "get", "200", "403");
-        Verificar(rutas, cuotas + "/{numeroCuota}/ejecucion", "post", "200", "409", "412", "422");
-        Verificar(rutas, cuotas + "/{numeroCuota}/incidencias", "post", "201", "409");
-        Verificar(rutas, cuotas + "/{numeroCuota}/incidencias/{incidenciaId}/resolver", "post", "200", "409");
-        Verificar(rutas, cuotas + "/{numeroCuota}/reintentar", "post", "200", "409");
-        Verificar(rutas, cuotas + "/{numeroCuota}/confirmar", "post", "200", "503");
+        Verificar(rutas, becas + "/{becaId}/calendarios-desembolso", "post",
+            "201", "400", "401", "403", "409", "412", "422", "503");
+        Verificar(rutas, becas + "/{becaId}/calendarios-desembolso", "get",
+            "200", "401", "403", "503");
+        Verificar(rutas, becas + "/{becaId}/datos-pago", "post",
+            "201", "400", "401", "403", "409", "412", "422", "503");
+        Verificar(rutas, cuotas, "get", "200", "401", "403", "503");
+        Verificar(rutas, cuotas + "/{numeroCuota}/ejecucion", "post",
+            "200", "400", "401", "403", "409", "412", "422", "503");
+        Verificar(rutas, cuotas + "/{numeroCuota}/incidencias", "post",
+            "201", "400", "401", "403", "409", "412", "422", "503");
+        Verificar(rutas, cuotas + "/{numeroCuota}/incidencias/{incidenciaId}/resolver", "post",
+            "200", "400", "401", "403", "409", "412", "422", "503");
+        Verificar(rutas, cuotas + "/{numeroCuota}/reintentar", "post",
+            "200", "400", "401", "403", "409", "412", "422", "503");
+        Verificar(rutas, cuotas + "/{numeroCuota}/confirmar", "post",
+            "200", "400", "401", "403", "409", "412", "422", "503");
+
+        var esquemas = documento.RootElement.GetProperty("components")
+            .GetProperty("schemas");
+        var enums = new Dictionary<string, string[]>
+        {
+            [nameof(FrecuenciaDesembolso)] = ["MENSUAL", "SEMESTRAL"],
+            [nameof(DestinatarioPago)] = ["BECARIO", "INSTITUCION"],
+            [nameof(MetodoPago)] = ["TRANSFERENCIA_BANCARIA"],
+            [nameof(EstadoPlanDesembolso)] = ["PROGRAMADO", "SUSPENDIDO",
+                "COMPLETADO", "CANCELADO"],
+            [nameof(EstadoDatosPago)] = ["ACTIVO", "REEMPLAZADO"],
+            [nameof(EstadoDesembolso)] = ["PROGRAMADO", "EN_PROCESO",
+                "PAGADO_CONFIRMADO", "FALLIDO", "DEVUELTO", "SUSPENDIDO", "CANCELADO"],
+            [nameof(TipoIncidenciaDesembolso)] = ["FALLO_BANCARIO", "DEVOLUCION_BANCARIA"],
+            [nameof(EstadoIncidencia)] = ["ABIERTA", "RESUELTA"]
+        };
+        foreach (var (nombre, codigos) in enums)
+        {
+            Assert.True(esquemas.TryGetProperty(nombre, out var esquema), nombre);
+            Assert.True(esquema.TryGetProperty("enum", out var valores),
+                $"{nombre}: {esquema}");
+            var publicados = valores.EnumerateArray()
+                .Select(item => item.GetString()).ToArray();
+            Assert.Equal(codigos, publicados);
+        }
     }
 
     [Fact]
@@ -148,6 +181,40 @@ public sealed class DesembolsosControllerTests : IClassFixture<OfertasBecaApiFac
                 cuotas = new[] { new { numeroCuota = 1, fechaProgramada = "2026-09-01", monto = 100m } }
             });
         Assert.Equal(HttpStatusCode.Forbidden, respuesta.StatusCode);
+        await comandos.DidNotReceive().EnviarAsync<ProgramarCalendarioDesembolsoCommand, Guid>(
+            Arg.Any<ProgramarCalendarioDesembolsoCommand>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ComandoAdministrativoSinIdempotencyKeyRecibe400YNoDespacha()
+    {
+        var becaId = Guid.CreateVersion7();
+        var programaId = Guid.CreateVersion7();
+        var comandos = Substitute.For<ICommandDispatcher>();
+        using var fabrica = CrearFabrica(becaId, programaId, comandos);
+        using var cliente = fabrica.CreateClient();
+        cliente.DefaultRequestHeaders.Add("X-Test-Roles", "ADMIN_FINANCIERO");
+        cliente.DefaultRequestHeaders.Add("X-Test-Programas", programaId.ToString());
+        cliente.DefaultRequestHeaders.Add("X-Test-Acr", "urn:ascenso:loa:2fa");
+
+        using var respuesta = await cliente.PostAsJsonAsync(
+            $"/api/v1/becas/{becaId}/calendarios-desembolso",
+            new
+            {
+                periodoAcademicoId = Guid.CreateVersion7(),
+                frecuencia = "MENSUAL",
+                destinatario = "INSTITUCION",
+                montoMaximoAprobadoPeriodo = 100m,
+                fechaInicio = "2026-09-01",
+                fechaFin = "2026-09-01",
+                cuotas = new[] { new { numeroCuota = 1,
+                    fechaProgramada = "2026-09-01", monto = 100m } }
+            });
+
+        Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
+        using var problema = JsonDocument.Parse(await respuesta.Content.ReadAsStringAsync());
+        Assert.Equal("IDEMPOTENCY_KEY_REQUERIDA",
+            problema.RootElement.GetProperty("code").GetString());
         await comandos.DidNotReceive().EnviarAsync<ProgramarCalendarioDesembolsoCommand, Guid>(
             Arg.Any<ProgramarCalendarioDesembolsoCommand>(), Arg.Any<CancellationToken>());
     }

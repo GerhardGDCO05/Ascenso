@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Domain.Ports;
 using Microsoft.EntityFrameworkCore;
@@ -65,8 +66,39 @@ public sealed class IntencionMovimientoFinancieroStore : IIntencionMovimientoFin
     }
 
     private static bool MismaHuella(string izquierdo, string derecho)
-        => SHA256.HashData(Encoding.UTF8.GetBytes(izquierdo))
-            .AsSpan().SequenceEqual(SHA256.HashData(Encoding.UTF8.GetBytes(derecho)));
+    {
+        try
+        {
+            var canonicoIzquierdo = Canonizar(JsonNode.Parse(izquierdo));
+            var canonicoDerecho = Canonizar(JsonNode.Parse(derecho));
+            return JsonNode.DeepEquals(canonicoIzquierdo, canonicoDerecho);
+        }
+        catch (JsonException)
+        {
+            return SHA256.HashData(Encoding.UTF8.GetBytes(izquierdo))
+                .AsSpan().SequenceEqual(SHA256.HashData(Encoding.UTF8.GetBytes(derecho)));
+        }
+    }
+
+    private static JsonNode? Canonizar(JsonNode? nodo)
+    {
+        if (nodo is JsonObject objeto)
+        {
+            var resultado = new JsonObject();
+            foreach (var propiedad in objeto.OrderBy(item => item.Key,
+                         StringComparer.Ordinal))
+                resultado[propiedad.Key] = Canonizar(propiedad.Value);
+            return resultado;
+        }
+        if (nodo is JsonArray arreglo)
+        {
+            var resultado = new JsonArray();
+            foreach (var elemento in arreglo)
+                resultado.Add(Canonizar(elemento));
+            return resultado;
+        }
+        return nodo?.DeepClone();
+    }
 
     public async Task<IntencionMovimientoFinanciero?> ObtenerAsync(string claveIdempotencia,
         CancellationToken cancellationToken = default)
