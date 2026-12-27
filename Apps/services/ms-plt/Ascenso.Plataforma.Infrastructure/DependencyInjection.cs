@@ -149,6 +149,16 @@ public static class DependencyInjection
         {
             services.AddScoped<IVerificadorTitularidadReferenciaClient, VerificadorTitularidadReferenciaSinOperacion>();
         }
+
+        // RF-29 / RF-30: MS-POS indica el usuario dueño de cada expediente de postulante.
+        if (opciones.Postulaciones.Habilitado)
+        {
+            services.AddScoped<IDirectorioPostulantesClient, DirectorioPostulantesHttpClient>();
+        }
+        else
+        {
+            services.AddScoped<IDirectorioPostulantesClient, DirectorioPostulantesSinOperacion>();
+        }
     }
 
     private static void RegistrarCorreo(

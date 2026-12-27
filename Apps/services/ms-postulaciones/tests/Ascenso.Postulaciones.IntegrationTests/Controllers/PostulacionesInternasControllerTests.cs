@@ -392,6 +392,64 @@ public sealed class PostulacionesInternasControllerTests : IClassFixture<WebAppl
         sinPermiso.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
+    // RF-29 / RF-30: MS-PLT resuelve el usuario de identidad dueño del expediente para entregarle sus avisos.
+    [Fact]
+    public async Task UsuarioDePostulante_ConScopeLecturaInterna_Retorna200YElUsuarioOSino404()
+    {
+        // Arrange
+        var usuarioId = Guid.NewGuid();
+        var postulante = Postulante.Crear(
+            personaId: null,
+            usuarioId,
+            "V-30111222",
+            "Lucía",
+            "Rojas",
+            new DatosContacto("lucia@ascenso.local", "+584129998877"),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            CondicionAcademicaIngreso.Matriculado,
+            aceptaTratamientoDatos: true,
+            DateTimeOffset.UtcNow.AddDays(-1));
+        var repoPostulante = Substitute.For<IPostulanteRepository>();
+        repoPostulante.ObtenerPorIdAsync(postulante.Id, Arg.Any<CancellationToken>()).Returns(postulante);
+
+        using var fabrica = CrearFabrica(repoPostulante: repoPostulante);
+        using var cliente = fabrica.CreateClient();
+        cliente.DefaultRequestHeaders.Add(HeaderSub, Guid.NewGuid().ToString());
+        cliente.DefaultRequestHeaders.Add(HeaderScope, "postulaciones.internal.read");
+
+        // Act
+        var respuesta = await cliente.GetAsync($"/internal/v1/postulantes/{postulante.Id}/usuario");
+        var noExiste = await cliente.GetAsync($"/internal/v1/postulantes/{Guid.NewGuid()}/usuario");
+
+        // Assert
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        var json = await respuesta.Content.ReadAsStringAsync();
+        json.Should().Contain(usuarioId.ToString()).And.Contain(postulante.Id.ToString());
+        json.Should().NotContain("lucia@ascenso.local").And.NotContain("V-30111222");
+        noExiste.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task UsuarioDePostulante_SinTokenOComoPostulante_Retorna401Y403()
+    {
+        // Arrange
+        var postulanteId = Guid.NewGuid();
+        using var fabrica = CrearFabrica();
+        using var cliente = fabrica.CreateClient();
+
+        // Act
+        var sinToken = await cliente.GetAsync($"/internal/v1/postulantes/{postulanteId}/usuario");
+        cliente.DefaultRequestHeaders.Add(HeaderSub, Guid.NewGuid().ToString());
+        cliente.DefaultRequestHeaders.Add(HeaderRol, "POSTULANTE");
+        var comoPostulante = await cliente.GetAsync($"/internal/v1/postulantes/{postulanteId}/usuario");
+
+        // Assert
+        sinToken.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        comoPostulante.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
     // RF-15: POST /internal/v1/postulaciones/{id}/otorgar con scope postulaciones.internal.write retorna 204 y persiste historial.
     [Fact]
     public async Task Otorgar_ConScopeEscrituraYPostulacionDentroDeCupo_Retorna204YPersisteHistorial()

@@ -17,4 +17,10 @@ internal sealed class ResolvedorUsuarioPostulanteSinOperacion : IResolvedorUsuar
         Guid usuarioId,
         CancellationToken ct = default) =>
         Task.FromResult<UsuarioPostulanteResuelto?>(null);
+
+    public Task<ResultadoVinculacionPostulante> VincularPostulanteIdAsync(
+        Guid usuarioId,
+        Guid postulanteId,
+        CancellationToken ct = default) =>
+        Task.FromResult(ResultadoVinculacionPostulante.SinProveedorIdentidad);
 }
