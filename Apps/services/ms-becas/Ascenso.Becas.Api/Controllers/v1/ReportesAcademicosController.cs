@@ -8,6 +8,7 @@ using Ascenso.Becas.Application.SeguimientoAcademico.Comandos.AplicarConsecuenci
 using Ascenso.Becas.Application.SeguimientoAcademico.Comandos.ConfirmarEvaluacionPermanencia;
 using Ascenso.Becas.Application.SeguimientoAcademico.Comandos.EvaluarPermanencia;
 using Ascenso.Becas.Application.SeguimientoAcademico.Comandos.RegistrarReporteAcademico;
+using Ascenso.Becas.Application.SeguimientoAcademico.Consultas.ListarReportesAcademicos;
 using Ascenso.Becas.Application.SeguimientoAcademico.Consultas.ObtenerEvaluacionPermanencia;
 using Ascenso.Becas.Application.SeguimientoAcademico.Consultas.ObtenerReporteAcademico;
 using Ascenso.Becas.Application.SeguimientoAcademico.Dtos;
@@ -15,6 +16,7 @@ using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Ports;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace Ascenso.Becas.Api.Controllers.v1;
 
@@ -37,12 +39,14 @@ public sealed class ReportesAcademicosController : ControllerBase
     private readonly IAlmacenamientoArchivos _archivos;
     private readonly IAuthorizationService _autorizacion;
     private readonly IUniversidadBecaAutorizacion _universidades;
+    private readonly AutorizacionOptions _opcionesAutorizacion;
 
     public ReportesAcademicosController(
         ICommandDispatcher comandos, IQueryDispatcher consultas,
         IConsultasBeca becas, IReporteAcademicoRepository reportes,
         IAlmacenamientoArchivos archivos, IAuthorizationService autorizacion,
-        IUniversidadBecaAutorizacion universidades)
+        IUniversidadBecaAutorizacion universidades,
+        IOptions<AutorizacionOptions> opcionesAutorizacion)
     {
         _comandos = comandos ?? throw new ArgumentNullException(nameof(comandos));
         _consultas = consultas ?? throw new ArgumentNullException(nameof(consultas));
@@ -51,6 +55,59 @@ public sealed class ReportesAcademicosController : ControllerBase
         _archivos = archivos ?? throw new ArgumentNullException(nameof(archivos));
         _autorizacion = autorizacion ?? throw new ArgumentNullException(nameof(autorizacion));
         _universidades = universidades ?? throw new ArgumentNullException(nameof(universidades));
+        _opcionesAutorizacion = (opcionesAutorizacion
+            ?? throw new ArgumentNullException(nameof(opcionesAutorizacion))).Value;
+    }
+
+    /// <summary>
+    /// Lista de forma paginada y filtrada los reportes académicos visibles según el rol y alcance.
+    /// </summary>
+    [HttpGet("/api/v1/becas/reportes-academicos")]
+    [Authorize(Roles = PoliticasSeguridad.RolBecario + ","
+        + PoliticasSeguridad.RolCoordinadorPrograma + ","
+        + PoliticasSeguridad.RolDireccion + ","
+        + PoliticasSeguridad.RolEnlaceUniversidad)]
+    [ProducesResponseType(typeof(PaginadoDto<ReporteAcademicoResumenDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PaginadoDto<ReporteAcademicoResumenDto>>> ListarTransversal(
+        [FromQuery] string? busqueda = null,
+        [FromQuery] string? estado = null,
+        [FromQuery] Guid? programaBecaId = null,
+        [FromQuery] Guid? periodoAcademicoId = null,
+        [FromQuery] Guid? becaId = null,
+        [FromQuery] int pagina = 1,
+        [FromQuery] int tamanoPagina = 10,
+        CancellationToken cancellationToken = default)
+    {
+        var alcance = ResolvedorAlcanceListado.ResolverBecarioOEquipo(
+            User,
+            _opcionesAutorizacion,
+            programaBecaId);
+
+        var resultado = await _consultas.ConsultarAsync<
+            ListarReportesAcademicosQuery,
+            PaginadoDto<ReporteAcademicoResumenDto>>(
+            new ListarReportesAcademicosQuery(
+                busqueda,
+                estado,
+                programaBecaId,
+                periodoAcademicoId,
+                becaId,
+                alcance.PostulanteEstudianteId,
+                alcance.ProgramasPermitidos,
+                pagina,
+                tamanoPagina),
+            cancellationToken);
+
+        var itemsConUrl = new List<ReporteAcademicoResumenDto>(resultado.Items.Count);
+        foreach (var item in resultado.Items)
+        {
+            var urlResuelta = await _archivos.ResolverUrlLecturaAsync(
+                item.UrlComprobanteNotasFirebase,
+                cancellationToken);
+            itemsConUrl.Add(item with { UrlComprobanteNotasFirebase = urlResuelta });
+        }
+
+        return Ok(resultado with { Items = itemsConUrl });
     }
 
     [HttpPost]

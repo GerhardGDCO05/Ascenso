@@ -930,6 +930,12 @@ public sealed class GestionUsuariosInternosApplicationTests
             Activaciones.Add(email);
             return Task.CompletedTask;
         }
+
+        public Task<ResultadoAsignacionRolExterno> AsignarRolRealmPorPostulanteIdAsync(
+            Guid postulanteId,
+            string codigoRol,
+            CancellationToken ct = default)
+            => Task.FromResult(ResultadoAsignacionRolExterno.Asignado);
     }
 
     private sealed class SpyPublicadorAuditoria : IPublicadorAuditoria

@@ -15,6 +15,7 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
+import { usePermisosBeca } from "@/components/becas/beca-session";
 
 interface BecaTabItem {
   href: string;
@@ -47,8 +48,17 @@ let ultimaPosicionIndicadorBecas: IndicadorPosicion | null = null;
 
 export function BecasSubnav() {
   const pathname = usePathname();
+  const { esEnlaceUniversidad, esAdminBeca, esAdminFinanciero, esAuditor } =
+    usePermisosBeca();
   const navRef = useRef<HTMLElement | null>(null);
   const linkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
+
+  const soloEnlaceUniversidad =
+    esEnlaceUniversidad && !esAdminBeca && !esAdminFinanciero && !esAuditor;
+
+  const tabsVisibles = soloEnlaceUniversidad
+    ? BECAS_TABS.filter((tab) => tab.href === "/becas/reportes")
+    : BECAS_TABS;
 
   const [indicador, setIndicador] = useState<IndicadorPosicion | null>(
     () => ultimaPosicionIndicadorBecas,
@@ -56,11 +66,11 @@ export function BecasSubnav() {
   const [animar, setAnimar] = useState(false);
 
   const tabActivo =
-    BECAS_TABS.find((tab) =>
+    tabsVisibles.find((tab) =>
       tab.exact
         ? pathname === tab.href
         : pathname === tab.href || pathname.startsWith(`${tab.href}/`),
-    )?.href ?? BECAS_TABS[0]?.href;
+    )?.href ?? tabsVisibles[0]?.href;
 
   useLayoutEffect(() => {
     if (!tabActivo) return;
@@ -118,6 +128,10 @@ export function BecasSubnav() {
     return () => window.removeEventListener("resize", actualizarPosicion);
   }, [tabActivo]);
 
+  if (tabsVisibles.length <= 1) {
+    return null;
+  }
+
   return (
     <nav
       ref={navRef}
@@ -140,7 +154,7 @@ export function BecasSubnav() {
         />
       )}
 
-      {BECAS_TABS.map(({ href, label, icon: Icon }) => {
+      {tabsVisibles.map(({ href, label, icon: Icon }) => {
         const activo = href === tabActivo;
         return (
           <Link

@@ -78,7 +78,8 @@ public sealed record BecaActivada(
     Guid PostulacionId,
     Guid ProgramaBecaId,
     Guid PeriodoAcademicoId,
-    string EstadoBeca);
+    string EstadoBeca,
+    Guid? PostulanteEstudianteId = null);
 
 /// <summary>
 /// Payload de <c>OfertaBecaRechazada</c>.

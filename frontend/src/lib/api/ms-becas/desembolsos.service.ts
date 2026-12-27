@@ -1,5 +1,9 @@
 import { apiGet, apiPost } from "@/lib/api/client";
-import { aCodigoEnum } from "@/lib/api/ms-becas/catalogo";
+import {
+  aCodigoEnum,
+  normalizarDestinatarioPago,
+  normalizarEstadoDesembolso,
+} from "@/lib/api/ms-becas/catalogo";
 import { crearCabecerasComando } from "@/lib/api/ms-becas/http";
 import type { OpcionesComandoBeca } from "@/lib/api/ms-becas/http";
 import type {
@@ -7,6 +11,7 @@ import type {
   CalendarioDesembolsoDto,
   ConfirmarDesembolsoRequest,
   ConsultaDesembolsosQuery,
+  DatosPagoResumenDto,
   DesembolsoDto,
   PaginaDesembolsosDto,
   ProgramarCalendarioRequest,
@@ -177,20 +182,48 @@ export function confirmarDesembolso(
 }
 
 /**
- * Endpoint planificado: listado transversal de desembolsos para la vista
- * operativa. El backend actual solo expone calendarios y cuotas por beca.
+ * Lista de forma paginada y filtrada las cuotas de desembolso visibles según el rol y alcance.
  */
-export function consultarDesembolsos(
+export async function consultarDesembolsos(
   params: ConsultaDesembolsosQuery = {},
 ): Promise<PaginaDesembolsosDto> {
-  return apiGet<PaginaDesembolsosDto>("becas", `${BASE}/desembolsos`, {
+  const dto = await apiGet<PaginaDesembolsosDto>("becas", `${BASE}/desembolsos`, {
     query: {
       pagina: params.pagina ?? 1,
-      tamanoPagina: params.tamanoPagina ?? 20,
+      tamanoPagina: params.tamanoPagina ?? 10,
       busqueda: params.busqueda,
       estado: params.estado,
+      programaBecaId: params.programaBecaId,
       periodoAcademicoId: params.periodoAcademicoId,
       becaId: params.becaId,
     },
   });
+
+  return {
+    ...dto,
+    items: (dto.items ?? []).map((item) => ({
+      ...item,
+      destinatario: normalizarDestinatarioPago(item.destinatario),
+      metodoPago: item.metodoPago ? aCodigoEnum(item.metodoPago) : null,
+      estado: normalizarEstadoDesembolso(item.estado),
+    })),
+  };
+}
+
+/**
+ * Consulta los metadatos seguros de las cuentas de pago de una beca (sin número completo).
+ */
+export async function consultarDatosPagoBeca(
+  becaId: string,
+): Promise<DatosPagoResumenDto[]> {
+  const lista = await apiGet<DatosPagoResumenDto[]>(
+    "becas",
+    `${BASE}/${becaId}/datos-pago`,
+  );
+
+  return (lista ?? []).map((item) => ({
+    ...item,
+    tipoCuenta: aCodigoEnum(item.tipoCuenta),
+    estado: aCodigoEnum(item.estado),
+  }));
 }

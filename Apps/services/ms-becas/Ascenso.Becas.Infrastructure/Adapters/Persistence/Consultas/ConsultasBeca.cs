@@ -1,5 +1,9 @@
+using Ascenso.Becas.Application.Desembolsos.Dtos;
 using Ascenso.Becas.Application.Otorgamiento.Dtos;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
+using Ascenso.Becas.Application.Pausas.Dtos;
+using Ascenso.Becas.Application.Renovacion.Dtos;
+using Ascenso.Becas.Application.SeguimientoAcademico.Dtos;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.Agregados;
 using Ascenso.Becas.Domain.Otorgamiento.Entidades;
@@ -406,6 +410,572 @@ public sealed class ConsultasBeca : IConsultasBeca
             .ToArray();
 
         return new PaginadoDto<BecaResumenDto>(
+            items,
+            filtro.Pagina,
+            filtro.TamanoPagina,
+            totalRegistros);
+    }
+
+    public async Task<PaginadoDto<DesembolsoListadoDto>> ListarDesembolsosAsync(
+        FiltroListadoDesembolsos filtro,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+
+        if (filtro.ProgramasPermitidos is { Count: 0 })
+        {
+            return new PaginadoDto<DesembolsoListadoDto>([], filtro.Pagina, filtro.TamanoPagina, 0);
+        }
+
+        var consulta =
+            from desembolso in _contexto.Desembolsos.AsNoTracking()
+            join calendario in _contexto.CalendariosDesembolso.AsNoTracking()
+                on desembolso.CalendarioDesembolsoId equals calendario.Id
+            join beca in _contexto.Becas.AsNoTracking()
+                on desembolso.BecaId equals beca.Id
+            join datosPago in _contexto.DatosPagoBecarios.AsNoTracking()
+                on desembolso.DatosPagoBecarioId equals datosPago.Id into datosPagoGrupo
+            from datosPago in datosPagoGrupo.DefaultIfEmpty()
+            select new
+            {
+                Desembolso = desembolso,
+                Calendario = calendario,
+                Beca = beca,
+                NombreBanco = datosPago != null ? datosPago.NombreBanco : null
+            };
+
+        if (filtro.ProgramasPermitidos is not null)
+        {
+            var programasPermitidos = filtro.ProgramasPermitidos.ToArray();
+            consulta = consulta.Where(fila => programasPermitidos.Contains(fila.Beca.ProgramaBecaId));
+        }
+
+        if (filtro.ProgramaBecaId.HasValue)
+        {
+            var programaId = filtro.ProgramaBecaId.Value;
+            consulta = consulta.Where(fila => fila.Beca.ProgramaBecaId == programaId);
+        }
+
+        if (filtro.PeriodoAcademicoId.HasValue)
+        {
+            var periodoId = filtro.PeriodoAcademicoId.Value;
+            consulta = consulta.Where(fila => fila.Calendario.PeriodoAcademicoId == periodoId);
+        }
+
+        if (filtro.BecaId.HasValue)
+        {
+            var becaId = filtro.BecaId.Value;
+            consulta = consulta.Where(fila => fila.Beca.Id == becaId);
+        }
+
+        if (filtro.Estado.HasValue)
+        {
+            var estado = filtro.Estado.Value;
+            consulta = consulta.Where(fila => fila.Desembolso.Estado == estado);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filtro.Busqueda))
+        {
+            var patron = $"%{EscaparPatronLike(filtro.Busqueda.Trim())}%";
+            consulta = consulta.Where(fila =>
+                EF.Functions.ILike(fila.Beca.CodigoBeca, patron)
+                || EF.Functions.ILike(fila.Beca.NumeroDocumentoEstudiante, patron)
+                || (fila.Beca.NombreProgramaSnapshot != null
+                    && EF.Functions.ILike(fila.Beca.NombreProgramaSnapshot, patron))
+                || (fila.Desembolso.ReferenciaBancaria != null
+                    && EF.Functions.ILike(fila.Desembolso.ReferenciaBancaria, patron)));
+        }
+
+        var totalRegistros = await consulta.CountAsync(cancellationToken);
+
+        var filas = await consulta
+            .OrderByDescending(fila => fila.Desembolso.FechaProgramada)
+            .ThenBy(fila => fila.Desembolso.NumeroCuota)
+            .ThenByDescending(fila => fila.Desembolso.Id)
+            .Skip((filtro.Pagina - 1) * filtro.TamanoPagina)
+            .Take(filtro.TamanoPagina)
+            .Select(fila => new
+            {
+                fila.Desembolso.Id,
+                fila.Desembolso.CalendarioDesembolsoId,
+                IdBeca = fila.Beca.Id,
+                fila.Beca.CodigoBeca,
+                fila.Beca.PostulanteEstudianteId,
+                fila.Beca.NumeroDocumentoEstudiante,
+                fila.Beca.ProgramaBecaId,
+                fila.Beca.NombreProgramaSnapshot,
+                fila.Calendario.PeriodoAcademicoId,
+                fila.Desembolso.NumeroCuota,
+                fila.Calendario.NumeroCuotas,
+                fila.Desembolso.MontoProgramado,
+                fila.Desembolso.MontoEjecutado,
+                fila.Desembolso.FechaProgramada,
+                fila.Desembolso.FechaEjecucionEfectiva,
+                fila.Desembolso.Destinatario,
+                fila.Desembolso.MetodoPago,
+                fila.Desembolso.ReferenciaBancaria,
+                fila.NombreBanco,
+                fila.Desembolso.Estado,
+                fila.Desembolso.EsVigente,
+                fila.Desembolso.DesembolsoOrigenReintentoId,
+                fila.Desembolso.ObservacionIncidenciaBancaria,
+                IncidenciaAbiertaId = _contexto.IncidenciasDesembolso
+                    .AsNoTracking()
+                    .Where(inc => inc.DesembolsoId == fila.Desembolso.Id
+                        && inc.Estado == EstadoIncidencia.Abierta)
+                    .OrderByDescending(inc => inc.FechaCreacion)
+                    .Select(inc => (Guid?)inc.Id)
+                    .FirstOrDefault()
+            })
+            .ToListAsync(cancellationToken);
+
+        var items = filas
+            .Select(fila => new DesembolsoListadoDto(
+                fila.Id,
+                fila.CalendarioDesembolsoId,
+                fila.IdBeca,
+                fila.CodigoBeca,
+                fila.PostulanteEstudianteId,
+                fila.NumeroDocumentoEstudiante,
+                fila.ProgramaBecaId,
+                fila.NombreProgramaSnapshot,
+                fila.PeriodoAcademicoId,
+                fila.NumeroCuota,
+                fila.NumeroCuotas,
+                fila.MontoProgramado,
+                fila.MontoEjecutado,
+                fila.FechaProgramada,
+                fila.FechaEjecucionEfectiva,
+                fila.Destinatario.ACodigo(),
+                fila.MetodoPago?.ACodigo(),
+                fila.ReferenciaBancaria,
+                fila.NombreBanco,
+                fila.Estado.ACodigo(),
+                fila.EsVigente,
+                fila.DesembolsoOrigenReintentoId,
+                fila.ObservacionIncidenciaBancaria,
+                fila.IncidenciaAbiertaId))
+            .ToArray();
+
+        return new PaginadoDto<DesembolsoListadoDto>(
+            items,
+            filtro.Pagina,
+            filtro.TamanoPagina,
+            totalRegistros);
+    }
+
+    public async Task<IReadOnlyList<DatosPagoResumenDto>> ListarDatosPagoAsync(
+        Guid becaId,
+        CancellationToken cancellationToken = default)
+    {
+        var filas = await _contexto.DatosPagoBecarios
+            .AsNoTracking()
+            .Where(datos => datos.BecaId == becaId)
+            .OrderByDescending(datos => datos.Estado == EstadoDatosPago.Activo)
+            .ThenByDescending(datos => datos.FechaCreacion)
+            .Select(datos => new
+            {
+                datos.Id,
+                datos.BecaId,
+                datos.NombreBanco,
+                datos.CodigoBanco,
+                datos.TipoCuenta,
+                datos.DocumentoTitular,
+                datos.Estado,
+                datos.FechaCreacion
+            })
+            .ToListAsync(cancellationToken);
+
+        return filas
+            .Select(fila => new DatosPagoResumenDto(
+                fila.Id,
+                fila.BecaId,
+                fila.NombreBanco,
+                fila.CodigoBanco,
+                fila.TipoCuenta.ACodigo(),
+                fila.DocumentoTitular,
+                fila.Estado.ACodigo(),
+                fila.FechaCreacion))
+            .ToArray();
+    }
+
+    public async Task<PaginadoDto<RenovacionResumenDto>> ListarRenovacionesAsync(
+        FiltroListadoRenovaciones filtro,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+
+        if (filtro.ProgramasPermitidos is { Count: 0 })
+        {
+            return new PaginadoDto<RenovacionResumenDto>([], filtro.Pagina, filtro.TamanoPagina, 0);
+        }
+
+        var consulta =
+            from solicitud in _contexto.SolicitudesRenovacion.AsNoTracking()
+            join beca in _contexto.Becas.AsNoTracking()
+                on solicitud.BecaId equals beca.Id
+            select new { Solicitud = solicitud, Beca = beca };
+
+        if (filtro.PostulanteEstudianteId.HasValue)
+        {
+            var postulanteId = filtro.PostulanteEstudianteId.Value;
+            consulta = consulta.Where(fila => fila.Beca.PostulanteEstudianteId == postulanteId);
+        }
+
+        if (filtro.ProgramasPermitidos is not null)
+        {
+            var programasPermitidos = filtro.ProgramasPermitidos.ToArray();
+            consulta = consulta.Where(fila => programasPermitidos.Contains(fila.Beca.ProgramaBecaId));
+        }
+
+        if (filtro.ProgramaBecaId.HasValue)
+        {
+            var programaId = filtro.ProgramaBecaId.Value;
+            consulta = consulta.Where(fila => fila.Beca.ProgramaBecaId == programaId);
+        }
+
+        if (filtro.PeriodoAcademicoId.HasValue)
+        {
+            var periodoId = filtro.PeriodoAcademicoId.Value;
+            consulta = consulta.Where(fila =>
+                fila.Solicitud.PeriodoSolicitadoId == periodoId
+                || fila.Solicitud.PeriodoOrigenId == periodoId);
+        }
+
+        if (filtro.BecaId.HasValue)
+        {
+            var becaId = filtro.BecaId.Value;
+            consulta = consulta.Where(fila => fila.Solicitud.BecaId == becaId);
+        }
+
+        if (filtro.Estado.HasValue)
+        {
+            var estado = filtro.Estado.Value;
+            consulta = consulta.Where(fila => fila.Solicitud.Estado == estado);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filtro.Busqueda))
+        {
+            var patron = $"%{EscaparPatronLike(filtro.Busqueda.Trim())}%";
+            consulta = consulta.Where(fila =>
+                EF.Functions.ILike(fila.Beca.CodigoBeca, patron)
+                || EF.Functions.ILike(fila.Beca.NumeroDocumentoEstudiante, patron)
+                || (fila.Beca.NombreProgramaSnapshot != null
+                    && EF.Functions.ILike(fila.Beca.NombreProgramaSnapshot, patron)));
+        }
+
+        var totalRegistros = await consulta.CountAsync(cancellationToken);
+
+        var filas = await consulta
+            .OrderByDescending(fila => fila.Solicitud.FechaSolicitud)
+            .ThenByDescending(fila => fila.Solicitud.Id)
+            .Skip((filtro.Pagina - 1) * filtro.TamanoPagina)
+            .Take(filtro.TamanoPagina)
+            .Select(fila => new
+            {
+                fila.Solicitud.Id,
+                fila.Solicitud.BecaId,
+                fila.Beca.CodigoBeca,
+                fila.Beca.PostulanteEstudianteId,
+                fila.Beca.NumeroDocumentoEstudiante,
+                fila.Beca.ProgramaBecaId,
+                fila.Beca.NombreProgramaSnapshot,
+                fila.Solicitud.PeriodoOrigenId,
+                fila.Solicitud.PeriodoSolicitadoId,
+                fila.Solicitud.FechaSolicitud,
+                fila.Solicitud.FechaLimiteVentanaRenovacion,
+                fila.Solicitud.CumpleRendimientoAcademico,
+                fila.Solicitud.TienePresupuestoDisponible,
+                fila.Solicitud.Estado,
+                fila.Solicitud.MontoSolicitado,
+                fila.Solicitud.MontoReservadoRenovacion,
+                fila.Solicitud.ReservaPresupuestoId,
+                fila.Solicitud.MotivoDecision,
+                fila.Solicitud.FechaDecision
+            })
+            .ToListAsync(cancellationToken);
+
+        var items = filas
+            .Select(fila => new RenovacionResumenDto(
+                fila.Id,
+                fila.BecaId,
+                fila.CodigoBeca,
+                fila.PostulanteEstudianteId,
+                fila.NumeroDocumentoEstudiante,
+                fila.ProgramaBecaId,
+                fila.NombreProgramaSnapshot,
+                fila.PeriodoOrigenId,
+                fila.PeriodoSolicitadoId,
+                fila.FechaSolicitud,
+                fila.FechaLimiteVentanaRenovacion,
+                fila.CumpleRendimientoAcademico,
+                fila.TienePresupuestoDisponible,
+                fila.Estado.ACodigo(),
+                fila.MontoSolicitado,
+                fila.MontoReservadoRenovacion,
+                fila.ReservaPresupuestoId,
+                fila.MotivoDecision,
+                fila.FechaDecision))
+            .ToArray();
+
+        return new PaginadoDto<RenovacionResumenDto>(
+            items,
+            filtro.Pagina,
+            filtro.TamanoPagina,
+            totalRegistros);
+    }
+
+    public async Task<PaginadoDto<PausaResumenDto>> ListarPausasAsync(
+        FiltroListadoPausas filtro,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+
+        if (filtro.ProgramasPermitidos is { Count: 0 })
+        {
+            return new PaginadoDto<PausaResumenDto>([], filtro.Pagina, filtro.TamanoPagina, 0);
+        }
+
+        var consulta =
+            from pausa in _contexto.PausasAplazamientos.AsNoTracking()
+            join beca in _contexto.Becas.AsNoTracking()
+                on pausa.BecaId equals beca.Id
+            select new { Pausa = pausa, Beca = beca };
+
+        if (filtro.PostulanteEstudianteId.HasValue)
+        {
+            var postulanteId = filtro.PostulanteEstudianteId.Value;
+            consulta = consulta.Where(fila => fila.Beca.PostulanteEstudianteId == postulanteId);
+        }
+
+        if (filtro.ProgramasPermitidos is not null)
+        {
+            var programasPermitidos = filtro.ProgramasPermitidos.ToArray();
+            consulta = consulta.Where(fila => programasPermitidos.Contains(fila.Beca.ProgramaBecaId));
+        }
+
+        if (filtro.ProgramaBecaId.HasValue)
+        {
+            var programaId = filtro.ProgramaBecaId.Value;
+            consulta = consulta.Where(fila => fila.Beca.ProgramaBecaId == programaId);
+        }
+
+        if (filtro.BecaId.HasValue)
+        {
+            var becaId = filtro.BecaId.Value;
+            consulta = consulta.Where(fila => fila.Pausa.BecaId == becaId);
+        }
+
+        if (filtro.Estado.HasValue)
+        {
+            var estado = filtro.Estado.Value;
+            consulta = consulta.Where(fila => fila.Pausa.Estado == estado);
+        }
+
+        if (filtro.TipoPausa.HasValue)
+        {
+            var tipo = filtro.TipoPausa.Value;
+            consulta = consulta.Where(fila => fila.Pausa.TipoPausa == tipo);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filtro.Busqueda))
+        {
+            var patron = $"%{EscaparPatronLike(filtro.Busqueda.Trim())}%";
+            consulta = consulta.Where(fila =>
+                EF.Functions.ILike(fila.Pausa.NumeroSolicitud, patron)
+                || EF.Functions.ILike(fila.Beca.CodigoBeca, patron)
+                || EF.Functions.ILike(fila.Beca.NumeroDocumentoEstudiante, patron)
+                || (fila.Beca.NombreProgramaSnapshot != null
+                    && EF.Functions.ILike(fila.Beca.NombreProgramaSnapshot, patron)));
+        }
+
+        var totalRegistros = await consulta.CountAsync(cancellationToken);
+
+        var filas = await consulta
+            .OrderByDescending(fila => fila.Pausa.FechaSolicitud)
+            .ThenByDescending(fila => fila.Pausa.Id)
+            .Skip((filtro.Pagina - 1) * filtro.TamanoPagina)
+            .Take(filtro.TamanoPagina)
+            .Select(fila => new
+            {
+                fila.Pausa.Id,
+                fila.Pausa.NumeroSolicitud,
+                fila.Pausa.BecaId,
+                fila.Beca.CodigoBeca,
+                fila.Beca.PostulanteEstudianteId,
+                fila.Beca.NumeroDocumentoEstudiante,
+                fila.Beca.ProgramaBecaId,
+                fila.Beca.NombreProgramaSnapshot,
+                fila.Pausa.TipoPausa,
+                fila.Pausa.Motivo,
+                fila.Pausa.JustificacionDictamen,
+                fila.Pausa.FechaInicio,
+                fila.Pausa.FechaFinEstimada,
+                fila.Pausa.FechaFinReal,
+                fila.Pausa.FechaRevisionObligatoria,
+                fila.Pausa.DuracionPeriodosSolicitada,
+                fila.Pausa.Estado,
+                fila.Pausa.UrlDocumentoSoporteFirebase,
+                fila.Pausa.TamanioDocumentoSoporteBytes,
+                fila.Pausa.RequisitosReactivacion,
+                fila.Pausa.SuspensionDesembolsoId,
+                fila.Pausa.ReporteAcademicoReactivacionId,
+                fila.Pausa.FechaSolicitud,
+                fila.Pausa.FechaAprobacion
+            })
+            .ToListAsync(cancellationToken);
+
+        var items = filas
+            .Select(fila => new PausaResumenDto(
+                fila.Id,
+                fila.NumeroSolicitud,
+                fila.BecaId,
+                fila.CodigoBeca,
+                fila.PostulanteEstudianteId,
+                fila.NumeroDocumentoEstudiante,
+                fila.ProgramaBecaId,
+                fila.NombreProgramaSnapshot,
+                fila.TipoPausa.ACodigo(),
+                fila.Motivo,
+                fila.JustificacionDictamen,
+                fila.FechaInicio,
+                fila.FechaFinEstimada,
+                fila.FechaFinReal,
+                fila.FechaRevisionObligatoria,
+                fila.DuracionPeriodosSolicitada,
+                fila.Estado.ACodigo(),
+                fila.UrlDocumentoSoporteFirebase,
+                fila.TamanioDocumentoSoporteBytes,
+                fila.RequisitosReactivacion,
+                fila.SuspensionDesembolsoId,
+                fila.ReporteAcademicoReactivacionId,
+                fila.FechaSolicitud,
+                fila.FechaAprobacion))
+            .ToArray();
+
+        return new PaginadoDto<PausaResumenDto>(
+            items,
+            filtro.Pagina,
+            filtro.TamanoPagina,
+            totalRegistros);
+    }
+
+    public async Task<PaginadoDto<ReporteAcademicoResumenDto>> ListarReportesAcademicosAsync(
+        FiltroListadoReportesAcademicos filtro,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+
+        if (filtro.ProgramasPermitidos is { Count: 0 })
+        {
+            return new PaginadoDto<ReporteAcademicoResumenDto>([], filtro.Pagina, filtro.TamanoPagina, 0);
+        }
+
+        var consulta =
+            from reporte in _contexto.ReportesAcademicos.AsNoTracking().Include(r => r.Evaluacion)
+            join beca in _contexto.Becas.AsNoTracking()
+                on reporte.BecaId equals beca.Id
+            select new { Reporte = reporte, Beca = beca };
+
+        if (filtro.PostulanteEstudianteId.HasValue)
+        {
+            var postulanteId = filtro.PostulanteEstudianteId.Value;
+            consulta = consulta.Where(fila => fila.Beca.PostulanteEstudianteId == postulanteId);
+        }
+
+        if (filtro.ProgramasPermitidos is not null)
+        {
+            var programasPermitidos = filtro.ProgramasPermitidos.ToArray();
+            consulta = consulta.Where(fila => programasPermitidos.Contains(fila.Beca.ProgramaBecaId));
+        }
+
+        if (filtro.ProgramaBecaId.HasValue)
+        {
+            var programaId = filtro.ProgramaBecaId.Value;
+            consulta = consulta.Where(fila => fila.Beca.ProgramaBecaId == programaId);
+        }
+
+        if (filtro.PeriodoAcademicoId.HasValue)
+        {
+            var periodoId = filtro.PeriodoAcademicoId.Value;
+            consulta = consulta.Where(fila => fila.Reporte.PeriodoAcademicoId == periodoId);
+        }
+
+        if (filtro.BecaId.HasValue)
+        {
+            var becaId = filtro.BecaId.Value;
+            consulta = consulta.Where(fila => fila.Reporte.BecaId == becaId);
+        }
+
+        if (filtro.Estado.HasValue)
+        {
+            var estado = filtro.Estado.Value;
+            consulta = consulta.Where(fila => fila.Reporte.Estado == estado);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filtro.Busqueda))
+        {
+            var patron = $"%{EscaparPatronLike(filtro.Busqueda.Trim())}%";
+            consulta = consulta.Where(fila =>
+                EF.Functions.ILike(fila.Beca.CodigoBeca, patron)
+                || EF.Functions.ILike(fila.Beca.NumeroDocumentoEstudiante, patron)
+                || (fila.Beca.NombreProgramaSnapshot != null
+                    && EF.Functions.ILike(fila.Beca.NombreProgramaSnapshot, patron)));
+        }
+
+        var totalRegistros = await consulta.CountAsync(cancellationToken);
+
+        var filas = await consulta
+            .OrderByDescending(fila => fila.Reporte.FechaEntrega)
+            .ThenByDescending(fila => fila.Reporte.Id)
+            .Skip((filtro.Pagina - 1) * filtro.TamanoPagina)
+            .Take(filtro.TamanoPagina)
+            .Select(fila => new
+            {
+                fila.Reporte,
+                fila.Beca.CodigoBeca,
+                fila.Beca.PostulanteEstudianteId,
+                fila.Beca.NumeroDocumentoEstudiante,
+                fila.Beca.ProgramaBecaId,
+                fila.Beca.NombreProgramaSnapshot
+            })
+            .ToListAsync(cancellationToken);
+
+        var items = filas
+            .Select(fila => new ReporteAcademicoResumenDto(
+                fila.Reporte.Id,
+                fila.Reporte.BecaId,
+                fila.CodigoBeca,
+                fila.PostulanteEstudianteId,
+                fila.NumeroDocumentoEstudiante,
+                fila.ProgramaBecaId,
+                fila.NombreProgramaSnapshot,
+                fila.Reporte.PeriodoAcademicoId,
+                fila.Reporte.PromedioPeriodo,
+                fila.Reporte.MateriasAprobadas,
+                fila.Reporte.MateriasReprobadas,
+                fila.Reporte.MateriasCursando,
+                fila.Reporte.CreditosAprobados,
+                fila.Reporte.HorasServicioCumplidas,
+                fila.Reporte.EstadoMatricula.ACodigo(),
+                fila.Reporte.UrlComprobanteNotasFirebase,
+                fila.Reporte.HashComprobanteSha256,
+                fila.Reporte.TamanioComprobanteBytes,
+                fila.Reporte.TipoMimeComprobante,
+                fila.Reporte.FuenteEntrega.ACodigo(),
+                fila.Reporte.UniversidadAliadaId,
+                fila.Reporte.FechaEntrega,
+                fila.Reporte.FechaLimitePeriodo,
+                fila.Reporte.EntregaTardia,
+                fila.Reporte.Estado.ACodigo(),
+                fila.Reporte.RevisadoPorUsuarioId,
+                fila.Reporte.FechaRevision,
+                fila.Reporte.Evaluacion is null
+                    ? null
+                    : EvaluacionPermanenciaDto.Desde(fila.Reporte.Evaluacion)))
+            .ToArray();
+
+        return new PaginadoDto<ReporteAcademicoResumenDto>(
             items,
             filtro.Pagina,
             filtro.TamanoPagina,

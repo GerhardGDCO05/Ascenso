@@ -272,6 +272,7 @@ public static class DependencyInjection
                 bus.AddConsumer<AlertaReporteAcademicoTardioConsumidor>();
                 bus.AddConsumer<EvaluacionPermanenciaRegistradaConsumidor>();
                 bus.AddConsumer<ConsecuenciaPermanenciaAplicadaConsumidor>();
+                bus.AddConsumer<BecaActivadaConsumidor>();
 
                 bus.AddEntityFrameworkOutbox<PlataformaDbContext>(outbox => outbox.UsePostgres());
 
@@ -334,6 +335,25 @@ public static class DependencyInjection
                         endpoint.ConfigureConsumer<AlertaReporteAcademicoTardioConsumidor>(contexto);
                         endpoint.ConfigureConsumer<EvaluacionPermanenciaRegistradaConsumidor>(contexto);
                         endpoint.ConfigureConsumer<ConsecuenciaPermanenciaAplicadaConsumidor>(contexto);
+                    });
+
+                    // Exchange declarado por MS-BEC: MS-PLT enlaza su cola dedicada de sincronización de rol BECARIO.
+                    cfg.ReceiveEndpoint(RutasMensajeriaEventosBecasIdentidad.ColaAsignacionRolBecario, endpoint =>
+                    {
+                        endpoint.ConfigureConsumeTopology = false;
+                        endpoint.Bind(RutasMensajeriaEventosBecasIdentidad.ExchangeBecaActivada);
+
+                        endpoint.UseMessageRetry(reintentos =>
+                        {
+                            reintentos.Ignore<ArgumentException>();
+                            reintentos.Exponential(
+                                5,
+                                TimeSpan.FromSeconds(1),
+                                TimeSpan.FromSeconds(30),
+                                TimeSpan.FromSeconds(5));
+                        });
+
+                        endpoint.ConfigureConsumer<BecaActivadaConsumidor>(contexto);
                     });
                 });
             });

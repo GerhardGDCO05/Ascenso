@@ -274,7 +274,8 @@ public sealed class Beca : AggregateRoot
             ProgramaBecaId,
             PeriodoVigenteActualId,
             contexto.CorrelacionId,
-            contexto.Fecha));
+            contexto.Fecha,
+            PostulanteEstudianteId));
     }
 
     public void ValidarAceptacionOferta(Guid ofertaId, ContextoOperacion contexto,

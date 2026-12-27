@@ -29,6 +29,16 @@ public sealed record SolicitudActualizacionUsuarioKeycloak(
 public sealed record ResultadoUsuarioKeycloak(string KeycloakSubjectId);
 
 /// <summary>
+/// Resultado de una asignación aditiva de rol de realm por identificador de postulante en Keycloak.
+/// </summary>
+public enum ResultadoAsignacionRolExterno
+{
+    Asignado = 0,
+    YaTeniaRol = 1,
+    UsuarioNoEncontrado = 2
+}
+
+/// <summary>
 /// Puerto saliente hacia Keycloak Admin API para gestionar el ciclo de vida y atributos de usuarios internos.
 /// </summary>
 public interface ISincronizadorUsuariosKeycloak
@@ -49,5 +59,10 @@ public interface ISincronizadorUsuariosKeycloak
     Task ActivarUsuarioAsync(
         string? keycloakSubjectId,
         string email,
+        CancellationToken ct = default);
+
+    Task<ResultadoAsignacionRolExterno> AsignarRolRealmPorPostulanteIdAsync(
+        Guid postulanteId,
+        string codigoRol,
         CancellationToken ct = default);
 }

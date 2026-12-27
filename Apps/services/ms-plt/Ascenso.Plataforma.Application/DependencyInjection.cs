@@ -22,6 +22,7 @@ using Ascenso.Plataforma.Application.Comunicaciones.Servicios;
 using Ascenso.Plataforma.Application.Identidad.Comandos.ActivarUsuarioInterno;
 using Ascenso.Plataforma.Application.Identidad.Comandos.ActualizarAsignacionesUsuario;
 using Ascenso.Plataforma.Application.Identidad.Comandos.DesactivarUsuarioInterno;
+using Ascenso.Plataforma.Application.Identidad.Comandos.ProcesarBecaActivada;
 using Ascenso.Plataforma.Application.Identidad.Comandos.RegistrarUsuarioInterno;
 using Ascenso.Plataforma.Application.Identidad.Consultas.ListarUsuariosInternos;
 using Ascenso.Plataforma.Application.Identidad.Consultas.ObtenerUsuarioInterno;
@@ -72,6 +73,7 @@ public static class DependencyInjection
         services.AddScoped<ActualizarAsignacionesUsuarioCommandHandler>();
         services.AddScoped<DesactivarUsuarioInternoCommandHandler>();
         services.AddScoped<ActivarUsuarioInternoCommandHandler>();
+        services.AddScoped<ProcesarBecaActivadaCommandHandler>();
 
         services.TryAddSingleton(new OpcionesComunicaciones());
         services.TryAddSingleton<ConstructorMensajeComite>();

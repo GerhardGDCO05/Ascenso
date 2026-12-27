@@ -1,838 +1,768 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Loader2, Search } from "lucide-react";
-import { configuracionesBecas } from "@/components/becas/beca-section-configs";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  BecaSectionShell,
-  crearFiltrosDesdeConfig,
-  type BecaKpiValor,
-} from "@/components/becas/beca-section-shell";
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  ExternalLink,
+  Loader2,
+  RefreshCw,
+  Search,
+  X,
+  XCircle,
+} from "lucide-react";
 import { usePermisosBeca } from "@/components/becas/beca-session";
+import { BecasSubnav } from "@/components/becas/becas-subnav";
 import {
   AvisoExitoBeca,
-  AvisoPendienteContrato,
   AvisoRolBeca,
   CLASE_AREA_BECA,
+  CLASE_BOTON_PELIGRO,
   CLASE_BOTON_PRIMARIO,
   CLASE_BOTON_SECUNDARIO,
-  CLASE_CAMPO_BECA,
-  CLASE_ETIQUETA_BECA,
-  DatoResumenBeca,
 } from "@/components/becas/campos-beca";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
 import { Pagination } from "@/components/ui/pagination";
 import { ProblemAlert } from "@/components/ui/problem-alert";
+import { Skeleton } from "@/components/ui/skeleton";
+import { obtenerBeca } from "@/lib/api/ms-becas/becas.service";
 import { etiquetaCodigo, varianteEstado } from "@/lib/api/ms-becas/catalogo";
 import {
-  esGuidValido,
   formatearFecha,
   formatearFechaHora,
   formatearMonedaUsd,
-  truncarGuid,
 } from "@/lib/api/ms-becas/formatters";
-import {
-  esErrorConsultaPendiente,
-  esErrorServicioNoDisponible,
-  errorVisibleBeca,
-  textoVisibleBeca,
-} from "@/lib/api/ms-becas/http";
 import {
   consultarRenovaciones,
   evaluarRenovacion,
-  listarRenovacionesBeca,
-  obtenerRenovacion,
-  solicitarRenovacion,
 } from "@/lib/api/ms-becas/renovaciones.service";
+import { consultarReportesAcademicos } from "@/lib/api/ms-becas/reportes-academicos.service";
 import type {
-  PaginaRenovacionesDto,
-  PaginadoResponse,
-  SolicitudRenovacionDto,
+  BecaDto,
+  RenovacionResumenDto,
+  ReporteAcademicoResumenDto,
 } from "@/lib/api/ms-becas/types";
+import { listarPeriodosAcademicos } from "@/lib/api/ms-plt/periodos-academicos.service";
+import type { PeriodoAcademicoDto } from "@/lib/api/ms-plt/types";
+import { consultarProgramas } from "@/lib/api/ms-prg/programas.service";
+import type { ProgramaBecaResumenDto } from "@/lib/api/ms-prg/types";
+import { humanizarErrorServidor } from "@/lib/api/problem-details";
+import { validarJustificacion } from "@/lib/validation/becas-form";
 
 const TAMANO_PAGINA = 10;
-const config = configuracionesBecas.renovaciones;
 
-type ModalRenovacion = "solicitar" | "evaluar" | null;
+type FiltroEstadoRenovacion =
+  | ""
+  | "SOLICITADA_EN_CURSO"
+  | "APROBADA"
+  | "RECHAZADA"
+  | "EXPIRADA_CONCLUIDA";
 
-function idFiltro(valor?: string): string | undefined {
-  const limpio = valor?.trim();
-  return limpio ? limpio : undefined;
-}
+const PILLS_ESTADO: ReadonlyArray<{ value: FiltroEstadoRenovacion; label: string }> = [
+  { value: "", label: "Todas" },
+  { value: "SOLICITADA_EN_CURSO", label: "En revisión" },
+  { value: "APROBADA", label: "Aprobadas" },
+  { value: "RECHAZADA", label: "Rechazadas" },
+  { value: "EXPIRADA_CONCLUIDA", label: "Expiradas" },
+];
 
 export function RenovacionesView() {
-  const { esBecario, esCoordinador, esAdminBeca, cargandoSesion } = usePermisosBeca();
+  const { esCoordinador, esDireccion, esAuditor, cargandoSesion } = usePermisosBeca();
 
-  // Listado transversal planificado
+  const [programas, setProgramas] = useState<ProgramaBecaResumenDto[]>([]);
+  const [periodos, setPeriodos] = useState<PeriodoAcademicoDto[]>([]);
+
   const [pagina, setPagina] = useState(1);
-  const [filtros, setFiltros] = useState<Record<string, string>>({});
-  const [filtrosAplicados, setFiltrosAplicados] = useState<Record<string, string>>({});
-  const [datos, setDatos] = useState<PaginadoResponse<SolicitudRenovacionDto> | null>(null);
-  const [cargandoLista, setCargandoLista] = useState(true);
+  const [busqueda, setBusqueda] = useState("");
+  const [periodoFiltro, setPeriodoFiltro] = useState("");
+  const [programaFiltro, setProgramaFiltro] = useState("");
+  const [estadoFiltro, setEstadoFiltro] = useState<FiltroEstadoRenovacion>("");
+
+  const [items, setItems] = useState<RenovacionResumenDto[]>([]);
+  const [totalRegistros, setTotalRegistros] = useState(0);
+  const [cargando, setCargando] = useState(true);
   const [errorLista, setErrorLista] = useState<unknown>(null);
-
-  // Listado real por beca
-  const [becaIdInput, setBecaIdInput] = useState("");
-  const [becaIdConsultada, setBecaIdConsultada] = useState<string | null>(null);
-  const [paginaBeca, setPaginaBeca] = useState(1);
-  const [renovacionesBeca, setRenovacionesBeca] = useState<PaginaRenovacionesDto | null>(null);
-  const [cargandoBeca, setCargandoBeca] = useState(false);
-  const [errorBeca, setErrorBeca] = useState<unknown>(null);
-  const [errorValidacionBeca, setErrorValidacionBeca] = useState<string | null>(null);
-
-  // Detalle por solicitud
-  const [detalleAbierto, setDetalleAbierto] = useState(false);
-  const [detalle, setDetalle] = useState<SolicitudRenovacionDto | null>(null);
-  const [cargandoDetalle, setCargandoDetalle] = useState(false);
-  const [errorDetalle, setErrorDetalle] = useState<unknown>(null);
-
-  // Acciones
-  const [modal, setModal] = useState<ModalRenovacion>(null);
-  const [procesando, setProcesando] = useState(false);
-  const [errorAccion, setErrorAccion] = useState<unknown>(null);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
 
-  // Solicitar renovación
-  const [solicitarBecaId, setSolicitarBecaId] = useState("");
-  const [periodoSolicitadoId, setPeriodoSolicitadoId] = useState("");
-  const [montoSolicitado, setMontoSolicitado] = useState("");
+  const [seleccionadaId, setSeleccionadaId] = useState<string | null>(null);
+  const [detalleBeca, setDetalleBeca] = useState<BecaDto | null>(null);
+  const [ultimoReporte, setUltimoReporte] = useState<ReporteAcademicoResumenDto | null>(null);
+  const [cargandoContexto, setCargandoContexto] = useState(false);
 
-  // Evaluar renovación
-  const [evaluarSolicitudId, setEvaluarSolicitudId] = useState("");
-  const [aprobarRenovacion, setAprobarRenovacion] = useState(true);
   const [motivoDecision, setMotivoDecision] = useState("");
+  const [motivoTocado, setMotivoTocado] = useState(false);
+  const [confirmacionDecision, setConfirmacionDecision] = useState<"aprobar" | "rechazar" | null>(
+    null,
+  );
+  const [procesandoDecision, setProcesandoDecision] = useState(false);
+  const [errorDecision, setErrorDecision] = useState<unknown>(null);
 
-  const cargarLista = useCallback(async () => {
-    setCargandoLista(true);
-    setErrorLista(null);
-    try {
-      const respuesta = await consultarRenovaciones({
-        pagina,
-        tamanoPagina: TAMANO_PAGINA,
-        busqueda: idFiltro(filtrosAplicados["Buscar beca"]),
-        estado: idFiltro(filtrosAplicados["Estado"]),
-        becaId: idFiltro(filtrosAplicados["Beca"]),
-      });
-      setDatos(respuesta);
-    } catch (err) {
-      setDatos(null);
-      setErrorLista(errorVisibleBeca(err));
-    } finally {
-      setCargandoLista(false);
-    }
-  }, [pagina, filtrosAplicados]);
+  const cargarCatalogos = useCallback(async () => {
+    const [progRes, perRes] = await Promise.allSettled([
+      consultarProgramas({ pagina: 1, tamanoPagina: 100 }),
+      listarPeriodosAcademicos(),
+    ]);
+    if (progRes.status === "fulfilled") setProgramas(progRes.value.items ?? []);
+    if (perRes.status === "fulfilled") setPeriodos(perRes.value ?? []);
+  }, []);
 
   useEffect(() => {
-    void cargarLista();
-  }, [cargarLista]);
+    void cargarCatalogos();
+  }, [cargarCatalogos]);
 
-  const cargarRenovacionesBeca = useCallback(async (id: string, objetivoPagina = 1) => {
-    const limpio = id.trim();
-    if (!esGuidValido(limpio)) {
-      setErrorValidacionBeca("Ingresa un identificador de beca válido (UUID).");
+  const cargarRenovaciones = useCallback(async () => {
+    setCargando(true);
+    setErrorLista(null);
+    try {
+      const res = await consultarRenovaciones({
+        pagina,
+        tamanoPagina: TAMANO_PAGINA,
+        busqueda: busqueda.trim() || undefined,
+        programaBecaId: programaFiltro || undefined,
+        periodoAcademicoId: periodoFiltro || undefined,
+        estado: estadoFiltro || undefined,
+      });
+      const lista = res.items ?? [];
+      setItems(lista);
+      setTotalRegistros(res.totalRegistros ?? 0);
+      setSeleccionadaId((prev) =>
+        prev && lista.some((item) => item.id === prev) ? prev : (lista[0]?.id ?? null),
+      );
+    } catch (err) {
+      setItems([]);
+      setTotalRegistros(0);
+      setSeleccionadaId(null);
+      setErrorLista(err);
+    } finally {
+      setCargando(false);
+    }
+  }, [pagina, busqueda, programaFiltro, periodoFiltro, estadoFiltro]);
+
+  useEffect(() => {
+    void cargarRenovaciones();
+  }, [cargarRenovaciones]);
+
+  const seleccionada = useMemo(
+    () => items.find((i) => i.id === seleccionadaId) ?? null,
+    [items, seleccionadaId],
+  );
+
+  useEffect(() => {
+    if (!seleccionada) {
+      setDetalleBeca(null);
+      setUltimoReporte(null);
       return;
     }
 
-    setCargandoBeca(true);
-    setErrorBeca(null);
-    setErrorValidacionBeca(null);
-    try {
-      const respuesta = await listarRenovacionesBeca(limpio, {
-        pagina: objetivoPagina,
-        tamano: TAMANO_PAGINA,
-      });
-      setBecaIdConsultada(limpio);
-      setBecaIdInput(limpio);
-      setPaginaBeca(respuesta.pagina || objetivoPagina);
-      setRenovacionesBeca(respuesta);
-    } catch (err) {
-      setRenovacionesBeca(null);
-      setErrorBeca(errorVisibleBeca(err));
-    } finally {
-      setCargandoBeca(false);
-    }
-  }, []);
-
-  const abrirDetalle = useCallback(async (solicitudId: string) => {
-    setDetalleAbierto(true);
-    setDetalle(null);
-    setErrorDetalle(null);
-    setCargandoDetalle(true);
-    try {
-      const data = await obtenerRenovacion(solicitudId);
-      setDetalle(data);
-    } catch (err) {
-      setErrorDetalle(errorVisibleBeca(err));
-    } finally {
-      setCargandoDetalle(false);
-    }
-  }, []);
-
-  const consultaPendiente = esErrorConsultaPendiente(errorLista);
-  const servicioNoDisponible = esErrorServicioNoDisponible(errorLista);
-  const solicitudes = datos?.items ?? [];
-
-  const listaKpi = datos?.items ?? renovacionesBeca?.elementos ?? null;
-
-  const kpis = useMemo<BecaKpiValor[]>(() => {
-    if (!listaKpi) {
-      return [
-        { value: "—", footer: "Renovaciones registradas" },
-        { value: "—", footer: "Pendientes de decisión" },
-        { value: "—", footer: "Decisiones favorables" },
-        { value: "—", footer: "Motivos registrados" },
-      ];
-    }
-
-    const enCurso = listaKpi.filter((s) => s.estado === "SOLICITADA_EN_CURSO").length;
-    const aprobadas = listaKpi.filter((s) => s.estado === "APROBADA").length;
-    const rechazadas = listaKpi.filter((s) => s.estado === "RECHAZADA").length;
-
-    return [
-      { value: String(listaKpi.length), footer: "Renovaciones en la vista actual" },
-      { value: String(enCurso), footer: "Pendientes de decisión" },
-      { value: String(aprobadas), footer: "Decisiones favorables" },
-      { value: String(rechazadas), footer: "Motivos registrados" },
-    ];
-  }, [listaKpi]);
-
-  function manejarAplicarFiltros() {
-    setPagina(1);
-    setFiltrosAplicados({ ...filtros });
-  }
-
-  function abrirModalSolicitar() {
-    setModal("solicitar");
-    setErrorAccion(null);
-    setSolicitarBecaId(becaIdConsultada ?? becaIdInput.trim());
-    setPeriodoSolicitadoId("");
-    setMontoSolicitado("");
-  }
-
-  function abrirModalEvaluar(solicitudId = "") {
-    setModal("evaluar");
-    setErrorAccion(null);
-    setEvaluarSolicitudId(solicitudId);
-    setAprobarRenovacion(true);
+    let cancelado = false;
+    setCargandoContexto(true);
     setMotivoDecision("");
+    setMotivoTocado(false);
+    setErrorDecision(null);
+
+    void Promise.allSettled([
+      obtenerBeca(seleccionada.becaId),
+      consultarReportesAcademicos({
+        becaId: seleccionada.becaId,
+        pagina: 1,
+        tamanoPagina: 5,
+      }),
+    ]).then(([becaRes, repRes]) => {
+      if (cancelado) return;
+      setDetalleBeca(becaRes.status === "fulfilled" ? becaRes.value : null);
+      setUltimoReporte(
+        repRes.status === "fulfilled" ? (repRes.value.items?.[0] ?? null) : null,
+      );
+      setCargandoContexto(false);
+    });
+
+    return () => {
+      cancelado = true;
+    };
+  }, [seleccionada]);
+
+  const mapaProgramas = useMemo(() => {
+    const mapa = new Map<string, string>();
+    programas.forEach((p) => mapa.set(p.id, p.nombre));
+    return mapa;
+  }, [programas]);
+
+  const mapaPeriodosCodigo = useMemo(() => {
+    const mapa = new Map<string, string>();
+    periodos.forEach((p) => mapa.set(p.id, p.codigo));
+    return mapa;
+  }, [periodos]);
+
+  const mapaNombresErrores = useMemo(() => {
+    const mapa = new Map<string, string>();
+    programas.forEach((p) => mapa.set(p.id, p.nombre));
+    periodos.forEach((p) => mapa.set(p.id, p.codigo));
+    items.forEach((i) => mapa.set(i.becaId, i.codigoBeca));
+    return mapa;
+  }, [programas, periodos, items]);
+
+  const errorMotivo = validarJustificacion(
+    motivoDecision,
+    10,
+    "La justificación de la decisión",
+    500,
+  );
+
+  function intentarAbrirConfirmacion(tipo: "aprobar" | "rechazar") {
+    setMotivoTocado(true);
+    setErrorDecision(null);
+    if (errorMotivo) return;
+    setConfirmacionDecision(tipo);
   }
 
-  async function manejarAccion(event: FormEvent) {
-    event.preventDefault();
-    if (!modal) return;
-
-    setErrorAccion(null);
-    setProcesando(true);
+  async function confirmarEvaluacion() {
+    if (!seleccionada || !confirmacionDecision) return;
+    setProcesandoDecision(true);
+    setErrorDecision(null);
     try {
-      if (modal === "solicitar") {
-        const becaId = solicitarBecaId.trim();
-        const periodoId = periodoSolicitadoId.trim();
-        const monto = Number(montoSolicitado);
-
-        if (!esGuidValido(becaId)) {
-          throw new Error("Ingresa un identificador de beca válido (UUID).");
-        }
-        if (!esGuidValido(periodoId)) {
-          throw new Error("Ingresa un identificador de periodo solicitado válido (UUID).");
-        }
-        if (!Number.isFinite(monto) || monto <= 0) {
-          throw new Error("El monto solicitado debe ser un número mayor a cero.");
-        }
-
-        const resultado = await solicitarRenovacion(becaId, {
-          periodoSolicitadoId: periodoId,
-          montoSolicitado: monto,
-        });
-        setMensajeExito(
-          `Solicitud de renovación registrada. Estado: ${etiquetaCodigo(resultado.estado)}.`,
-        );
-        setModal(null);
-        setDetalle(resultado);
-        setDetalleAbierto(true);
-        setErrorDetalle(null);
-        await cargarRenovacionesBeca(becaId, 1);
-      } else {
-        const solicitudId = evaluarSolicitudId.trim();
-        const motivo = motivoDecision.trim();
-        if (!esGuidValido(solicitudId)) {
-          throw new Error("Ingresa un identificador de solicitud de renovación válido (UUID).");
-        }
-        if (!motivo) {
-          throw new Error("El motivo de la decisión es obligatorio.");
-        }
-        if (motivo.length > 1000) {
-          throw new Error("El motivo de la decisión no puede superar 1000 caracteres.");
-        }
-
-        const resultado = await evaluarRenovacion(solicitudId, {
-          aprobar: aprobarRenovacion,
-          motivoDecision: motivo,
-        });
-        setMensajeExito(
-          `Renovación evaluada. Estado: ${etiquetaCodigo(resultado.estado)}.`,
-        );
-        setModal(null);
-        if (detalle?.id === resultado.id) setDetalle(resultado);
-        if (becaIdConsultada) {
-          await cargarRenovacionesBeca(becaIdConsultada, paginaBeca);
-        }
-        if (!consultaPendiente) {
-          void cargarLista();
-        }
-      }
+      const aprobar = confirmacionDecision === "aprobar";
+      await evaluarRenovacion(seleccionada.id, {
+        aprobar,
+        motivoDecision: motivoDecision.trim(),
+      });
+      setConfirmacionDecision(null);
+      setMensajeExito(
+        aprobar
+          ? `Renovación aprobada para ${seleccionada.codigoBeca}. La beca anterior pasó a estado Renovada y se generó la continuidad.`
+          : `Renovación rechazada para ${seleccionada.codigoBeca}.`,
+      );
+      await cargarRenovaciones();
     } catch (err) {
-      setErrorAccion(errorVisibleBeca(err));
+      setErrorDecision(err);
     } finally {
-      setProcesando(false);
+      setProcesandoDecision(false);
     }
   }
 
-  const avisoLista = errorLista ? (
-    consultaPendiente ? (
-      <AvisoPendienteContrato
-        titulo={
-          servicioNoDisponible
-            ? "No se pudo consultar el listado de renovaciones"
-            : "Listado general de renovaciones pendiente de contrato"
-        }
-        descripcion={
-          servicioNoDisponible
-            ? "El servicio de becas no respondió. Puedes consultar las renovaciones de una beca por identificador cuando el servicio esté disponible."
-            : "El servicio aún no expone el listado transversal de renovaciones. Mientras tanto, consulta las renovaciones de una beca por identificador y evalúa solicitudes."
-        }
-        onReintentar={() => void cargarLista()}
-        reintentando={cargandoLista}
-      />
-    ) : (
-      <ProblemAlert error={errorLista} onDismiss={() => setErrorLista(null)} />
-    )
-  ) : undefined;
+  const errorListaHumanizado = useMemo(
+    () => (errorLista ? humanizarErrorServidor(errorLista, mapaNombresErrores) : null),
+    [errorLista, mapaNombresErrores],
+  );
+  const errorDecisionHumanizado = useMemo(
+    () => (errorDecision ? humanizarErrorServidor(errorDecision, mapaNombresErrores) : null),
+    [errorDecision, mapaNombresErrores],
+  );
+
+  const condiciones = detalleBeca?.oferta?.condicionesSnapshot ?? null;
+  const puedeDecidir =
+    esCoordinador && seleccionada?.estado === "SOLICITADA_EN_CURSO";
 
   return (
-    <>
-      <BecaSectionShell
-        config={config}
-        kpis={kpis}
-        estado={
-          cargandoLista
-            ? { label: "Consultando renovaciones...", variant: "neutral" }
-            : datos
-              ? { label: "Listado conectado", variant: "success" }
-              : consultaPendiente
-                ? { label: "Listado pendiente", variant: "warning" }
-                : errorLista
-                  ? { label: "Error de consulta", variant: "danger" }
-                  : { label: config.status, variant: config.statusVariant }
-        }
-        filtros={crearFiltrosDesdeConfig(config, filtros, (label, valor) =>
-          setFiltros((prev) => ({ ...prev, [label]: valor })),
-        )}
-        onAplicarFiltros={manejarAplicarFiltros}
-        aplicandoFiltros={cargandoLista}
-        onAccionPrimaria={esBecario ? abrirModalSolicitar : undefined}
-        accionPrimariaTitulo={
-          esBecario ? "Solicitar la renovación de una beca activa" : undefined
-        }
-        accionesExtra={
-          esCoordinador
-            ? [
-                {
-                  label: "Evaluar renovación",
-                  onClick: () => abrirModalEvaluar(),
-                  title: "Registrar la decisión sobre una solicitud de renovación",
-                },
-              ]
-            : []
-        }
-        avisoSuperior={
-          <>
-            {mensajeExito && (
-              <AvisoExitoBeca mensaje={mensajeExito} onCerrar={() => setMensajeExito(null)} />
-            )}
-            {!cargandoSesion && !esBecario && !esAdminBeca && (
-              <AvisoRolBeca mensaje="La consulta de renovaciones requiere rol de becario propietario o coordinación con alcance sobre el programa." />
-            )}
-          </>
-        }
-        avisoLista={avisoLista}
-        cargando={cargandoLista}
-        hayRegistros={solicitudes.length > 0}
-        mostrarEstadoVacio={!errorLista}
-        paginacion={
-          datos && solicitudes.length > 0
-            ? {
-                pagina: datos.pagina,
-                tamanoPagina: datos.tamanoPagina,
-                totalRegistros: datos.totalRegistros,
-                onChangePagina: setPagina,
-                etiquetaEntidad: "renovaciones",
-              }
-            : undefined
-        }
-        descripcionTabla="Listado transversal de renovaciones y consulta por beca"
-        despuesTabla={
-          <section className="rounded-xl border border-[#E2E8F0] bg-white p-6 shadow-xs">
-            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
-              <div>
-                <h2 className="font-display text-lg font-semibold text-[#0F172A]">
-                  Renovaciones por beca
-                </h2>
-                <p className="mt-0.5 text-xs text-[#64748B]">
-                  Ingresa el identificador de la beca para consultar sus solicitudes de renovación
-                  y registrar decisiones.
-                </p>
-              </div>
-              <Badge variant="neutral">Consulta directa</Badge>
-            </div>
+    <div className="space-y-6">
+      <BecasSubnav />
 
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void cargarRenovacionesBeca(becaIdInput, 1);
+      <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
+            Solicitudes de Renovación
+          </h1>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-[#475569]">
+            Evalúa el cumplimiento académico de cada becario y decide la continuidad de su beca
+            para el próximo periodo.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void cargarRenovaciones()}
+          disabled={cargando}
+          className={CLASE_BOTON_SECUNDARIO}
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${cargando ? "animate-spin" : ""}`} />
+          Actualizar
+        </button>
+      </section>
+
+      {!cargandoSesion && !esCoordinador && (
+        <AvisoRolBeca
+          mensaje={
+            esDireccion || esAuditor
+              ? "Estás consultando las solicitudes de renovación en modo de solo lectura. La decisión final corresponde a Coordinación de Programa."
+              : "Tu cuenta no tiene permisos para evaluar solicitudes de renovación."
+          }
+        />
+      )}
+
+      {mensajeExito && (
+        <AvisoExitoBeca mensaje={mensajeExito} onCerrar={() => setMensajeExito(null)} />
+      )}
+
+      {/* Filtros */}
+      <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
+            <input
+              type="text"
+              value={busqueda}
+              onChange={(event) => {
+                setBusqueda(event.target.value);
+                setPagina(1);
               }}
-              className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-start"
-            >
-              <div className="flex-1">
-                <label className={CLASE_ETIQUETA_BECA} htmlFor="renovacion-beca-id">
-                  Identificador de la beca
-                </label>
-                <div className="relative mt-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
-                  <input
-                    id="renovacion-beca-id"
-                    type="text"
-                    value={becaIdInput}
-                    onChange={(event) => setBecaIdInput(event.target.value)}
-                    placeholder="UUID de la beca"
-                    className={`${CLASE_CAMPO_BECA} mt-0 pl-9 font-mono`}
-                  />
-                </div>
-                {errorValidacionBeca && (
-                  <p className="mt-1 text-xs font-medium text-[#DC2626]">{errorValidacionBeca}</p>
-                )}
-              </div>
-              <button
-                type="submit"
-                disabled={cargandoBeca}
-                className={`${CLASE_BOTON_PRIMARIO} sm:mt-6`}
-              >
-                {cargandoBeca && <Loader2 className="h-4 w-4 animate-spin" />}
-                Consultar renovaciones
-              </button>
-            </form>
-
-            {Boolean(errorBeca) && (
-              <ProblemAlert
-                error={errorBeca}
-                onDismiss={() => setErrorBeca(null)}
-                className="mt-4"
-              />
-            )}
-
-            {cargandoBeca && (
-              <div className="mt-4 flex items-center gap-2 text-xs text-[#64748B]">
-                <Loader2 className="h-4 w-4 animate-spin text-[#F97316]" />
-                Consultando renovaciones de la beca...
-              </div>
-            )}
-
-            {renovacionesBeca && !cargandoBeca && (
-              <div className="mt-5 space-y-3 border-t border-[#F1F5F9] pt-5">
-                {renovacionesBeca.elementos.length === 0 ? (
-                  <p className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-xs text-[#64748B]">
-                    La beca consultada no tiene solicitudes de renovación registradas.
-                  </p>
-                ) : (
-                  <>
-                    <div className="overflow-x-auto rounded-lg border border-[#E2E8F0]">
-                      <table className="min-w-full text-left text-xs">
-                        <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] uppercase tracking-wide text-[#64748B]">
-                          <tr>
-                            <th className="px-3 py-2.5 font-bold">Solicitud</th>
-                            <th className="px-3 py-2.5 font-bold">Periodo origen</th>
-                            <th className="px-3 py-2.5 font-bold">Nuevo periodo</th>
-                            <th className="px-3 py-2.5 font-bold">Monto solicitado</th>
-                            <th className="px-3 py-2.5 font-bold">Estado</th>
-                            <th className="px-3 py-2.5 font-bold">Acciones</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#F1F5F9] text-[#475569]">
-                          {renovacionesBeca.elementos.map((solicitud) => (
-                            <tr key={solicitud.id} className="hover:bg-[#F8FAFC]">
-                              <td className="px-3 py-3">
-                                <div className="font-mono text-[11px] font-semibold text-[#0F172A]">
-                                  {truncarGuid(solicitud.id)}
-                                </div>
-                                <div className="text-[10px] text-[#64748B]">
-                                  Límite: {formatearFecha(solicitud.fechaLimiteVentanaRenovacion)}
-                                </div>
-                              </td>
-                              <td className="whitespace-nowrap px-3 py-3 font-mono text-[11px]">
-                                {truncarGuid(solicitud.periodoOrigenId)}
-                              </td>
-                              <td className="whitespace-nowrap px-3 py-3 font-mono text-[11px]">
-                                {truncarGuid(solicitud.periodoSolicitadoId)}
-                              </td>
-                              <td className="whitespace-nowrap px-3 py-3 font-medium text-[#0F172A]">
-                                {formatearMonedaUsd(solicitud.montoSolicitado)}
-                              </td>
-                              <td className="whitespace-nowrap px-3 py-3">
-                                <Badge variant={varianteEstado(solicitud.estado)} dot>
-                                  {etiquetaCodigo(solicitud.estado)}
-                                </Badge>
-                              </td>
-                              <td className="px-3 py-3">
-                                <div className="flex flex-wrap gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => void abrirDetalle(solicitud.id)}
-                                    className={CLASE_BOTON_SECUNDARIO}
-                                  >
-                                    Ver detalle
-                                  </button>
-                                  {esCoordinador && (
-                                    <button
-                                      type="button"
-                                      onClick={() => abrirModalEvaluar(solicitud.id)}
-                                      className={CLASE_BOTON_SECUNDARIO}
-                                    >
-                                      Evaluar
-                                    </button>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                    {renovacionesBeca.total > TAMANO_PAGINA && (
-                      <Pagination
-                        pagina={renovacionesBeca.pagina}
-                        tamanoPagina={renovacionesBeca.tamano}
-                        totalRegistros={renovacionesBeca.total}
-                        onChangePagina={(nueva) => {
-                          if (becaIdConsultada) {
-                            void cargarRenovacionesBeca(becaIdConsultada, nueva);
-                          }
-                        }}
-                        etiquetaEntidad="renovaciones"
-                      />
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-          </section>
-        }
-      >
-        {solicitudes.map((item) => (
-          <tr key={item.id} className="hover:bg-[#F8FAFC]">
-            <td className="px-4 py-3">
-              <div className="font-mono text-[11px] font-semibold text-[#0F172A]">
-                {truncarGuid(item.becaId)}
-              </div>
-              <div className="font-mono text-[10px] text-[#64748B]">
-                {truncarGuid(item.id)}
-              </div>
-            </td>
-            <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px]">
-              {truncarGuid(item.periodoOrigenId)}
-            </td>
-            <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px]">
-              {truncarGuid(item.periodoSolicitadoId)}
-            </td>
-            <td className="whitespace-nowrap px-4 py-3 font-medium text-[#0F172A]">
-              {formatearMonedaUsd(item.montoSolicitado)}
-            </td>
-            <td className="whitespace-nowrap px-4 py-3">
-              <Badge variant={varianteEstado(item.estado)} dot>
-                {etiquetaCodigo(item.estado)}
-              </Badge>
-            </td>
-            <td className="whitespace-nowrap px-4 py-3">
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => void abrirDetalle(item.id)}
-                  className={CLASE_BOTON_SECUNDARIO}
-                >
-                  Ver detalle
-                </button>
-                {esCoordinador && (
-                  <button
-                    type="button"
-                    onClick={() => abrirModalEvaluar(item.id)}
-                    className={CLASE_BOTON_SECUNDARIO}
-                  >
-                    Evaluar
-                  </button>
-                )}
-              </div>
-            </td>
-          </tr>
-        ))}
-      </BecaSectionShell>
-
-      <Modal
-        open={detalleAbierto}
-        onClose={() => {
-          if (!cargandoDetalle) setDetalleAbierto(false);
-        }}
-        title="Detalle de la renovación"
-        subtitle={detalle ? truncarGuid(detalle.id) : undefined}
-        eyebrow="Renovación de beca"
-        maxWidthClass="max-w-2xl"
-        footer={
-          <button
-            type="button"
-            onClick={() => setDetalleAbierto(false)}
-            className={CLASE_BOTON_SECUNDARIO}
-          >
-            Cerrar
-          </button>
-        }
-      >
-        {Boolean(errorDetalle) && (
-          <ProblemAlert error={errorDetalle} onDismiss={() => setErrorDetalle(null)} />
-        )}
-        {cargandoDetalle && (
-          <div className="flex items-center gap-2 text-xs text-[#64748B]">
-            <Loader2 className="h-4 w-4 animate-spin text-[#F97316]" />
-            Consultando solicitud...
+              placeholder="Buscar por código de beca o cédula..."
+              className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-white pl-9 pr-3 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#F97316] focus:outline-none"
+            />
           </div>
-        )}
-        {detalle && !cargandoDetalle && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={varianteEstado(detalle.estado)} dot>
-                {etiquetaCodigo(detalle.estado)}
-              </Badge>
-              <span className="text-xs text-[#64748B]">
-                Límite de ventana: {formatearFecha(detalle.fechaLimiteVentanaRenovacion)}
-              </span>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <DatoResumenBeca label="Beca">
-                <span className="font-mono">{detalle.becaId}</span>
-              </DatoResumenBeca>
-              <DatoResumenBeca label="Solicitud">
-                <span className="font-mono">{detalle.id}</span>
-              </DatoResumenBeca>
-              <DatoResumenBeca label="Periodo origen">
-                <span className="font-mono">{detalle.periodoOrigenId}</span>
-              </DatoResumenBeca>
-              <DatoResumenBeca label="Periodo solicitado">
-                <span className="font-mono">{detalle.periodoSolicitadoId}</span>
-              </DatoResumenBeca>
-              <DatoResumenBeca label="Monto solicitado">
-                {formatearMonedaUsd(detalle.montoSolicitado)}
-              </DatoResumenBeca>
-              <DatoResumenBeca label="Monto reservado">
-                {formatearMonedaUsd(detalle.montoReservadoRenovacion)}
-              </DatoResumenBeca>
-              <DatoResumenBeca label="Reserva de presupuesto">
-                <span className="font-mono">
-                  {detalle.reservaPresupuestoId
-                    ? truncarGuid(detalle.reservaPresupuestoId)
-                    : "Sin reserva"}
-                </span>
-              </DatoResumenBeca>
-              <DatoResumenBeca label="Fecha de decisión">
-                {formatearFechaHora(detalle.fechaDecision)}
-              </DatoResumenBeca>
-            </div>
-            {detalle.motivoDecision && (
-              <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
-                  Motivo de la decisión
-                </p>
-                <p className="mt-1 leading-relaxed text-[#0F172A]">
-                  {textoVisibleBeca(detalle.motivoDecision)}
-                </p>
-              </div>
-            )}
-            {esCoordinador && detalle.estado === "SOLICITADA_EN_CURSO" && (
+
+          <select
+            value={periodoFiltro}
+            onChange={(event) => {
+              setPeriodoFiltro(event.target.value);
+              setPagina(1);
+            }}
+            className="h-10 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none"
+            aria-label="Filtrar por periodo solicitado"
+          >
+            <option value="">Todos los periodos</option>
+            {periodos.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.codigo} · {p.nombre}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={programaFiltro}
+            onChange={(event) => {
+              setProgramaFiltro(event.target.value);
+              setPagina(1);
+            }}
+            className="h-10 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none"
+            aria-label="Filtrar por programa de beca"
+          >
+            <option value="">Todos los programas</option>
+            {programas.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nombre}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          {PILLS_ESTADO.map((pill) => {
+            const activo = estadoFiltro === pill.value;
+            return (
               <button
+                key={pill.label}
                 type="button"
                 onClick={() => {
-                  setDetalleAbierto(false);
-                  abrirModalEvaluar(detalle.id);
+                  setEstadoFiltro(pill.value);
+                  setPagina(1);
                 }}
-                className={CLASE_BOTON_PRIMARIO}
+                className={`h-8 rounded-full border px-3 text-xs font-semibold transition-colors ${
+                  activo
+                    ? "border-[#FED7AA] bg-[#FFF7ED] text-[#EA580C]"
+                    : "border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]"
+                }`}
               >
-                Evaluar esta solicitud
+                {pill.label}
               </button>
-            )}
-          </div>
-        )}
-      </Modal>
+            );
+          })}
+        </div>
+      </section>
 
+      {Boolean(errorListaHumanizado) && (
+        <ProblemAlert
+          error={errorListaHumanizado}
+          onDismiss={() => setErrorLista(null)}
+          ocultarMetadatosTecnicos
+        />
+      )}
+
+      {cargando ? (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <Skeleton className="h-96 rounded-xl lg:col-span-7" />
+          <Skeleton className="h-96 rounded-xl lg:col-span-5" />
+        </div>
+      ) : items.length === 0 && !errorLista ? (
+        <div className="rounded-xl border border-[#E2E8F0] bg-white p-6 shadow-xs">
+          <EmptyState
+            icon={<RefreshCw className="h-5 w-5" />}
+            title="No se encontraron solicitudes de renovación"
+            description={
+              busqueda || periodoFiltro || programaFiltro || estadoFiltro
+                ? "Ajusta los filtros de búsqueda, periodo, programa o estado para revisar otras solicitudes."
+                : "Aún no existen solicitudes de renovación registradas dentro del alcance de tu cuenta."
+            }
+          />
+        </div>
+      ) : items.length > 0 ? (
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+          {/* Tabla izquierda */}
+          <section className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-xs lg:col-span-7">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[600px] border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                    <th className="px-4 py-3">Beca / Documento</th>
+                    <th className="px-4 py-3">Periodos</th>
+                    <th className="px-4 py-3">Rendimiento</th>
+                    <th className="px-4 py-3">Monto</th>
+                    <th className="px-4 py-3">Estado</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F5F9] text-sm">
+                  {items.map((item) => {
+                    const activa = item.id === seleccionadaId;
+                    const origen = mapaPeriodosCodigo.get(item.periodoOrigenId) || "Origen";
+                    const destino =
+                      mapaPeriodosCodigo.get(item.periodoSolicitadoId) || "Solicitado";
+                    return (
+                      <tr
+                        key={item.id}
+                        onClick={() => setSeleccionadaId(item.id)}
+                        className={`cursor-pointer transition-colors ${
+                          activa
+                            ? "border-l-4 border-l-[#F97316] bg-[#FFF7ED]/70"
+                            : "border-l-4 border-l-transparent hover:bg-[#F8FAFC]"
+                        }`}
+                      >
+                        <td className="px-4 py-3.5">
+                          <div className="font-semibold text-[#0F172A]">
+                            {item.codigoBeca}
+                          </div>
+                          <div className="text-xs text-[#64748B]">
+                            {item.numeroDocumentoEstudiante || "Documento registrado"}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3.5 text-xs font-medium text-[#475569]">
+                          {origen} → {destino}
+                        </td>
+                        <td className="px-4 py-3.5 text-xs">
+                          <span
+                            className={`inline-flex items-center gap-1 font-semibold ${
+                              item.cumpleRendimientoAcademico
+                                ? "text-[#15803D]"
+                                : "text-[#DC2626]"
+                            }`}
+                          >
+                            {item.cumpleRendimientoAcademico ? (
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                            ) : (
+                              <AlertCircle className="h-3.5 w-3.5" />
+                            )}
+                            {item.cumpleRendimientoAcademico ? "Cumple" : "En alerta"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3.5 text-xs font-semibold text-[#0F172A] tabular-nums">
+                          {formatearMonedaUsd(item.montoSolicitado)}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <Badge variant={varianteEstado(item.estado)}>
+                            {etiquetaCodigo(item.estado)}
+                          </Badge>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <Pagination
+              pagina={pagina}
+              tamanoPagina={TAMANO_PAGINA}
+              totalRegistros={totalRegistros}
+              onChangePagina={setPagina}
+              etiquetaEntidad="solicitudes"
+            />
+          </section>
+
+          {/* Panel derecho: Evaluación de renovación */}
+          <aside className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs lg:sticky lg:top-6 lg:col-span-5">
+            {seleccionada ? (
+              <div className="space-y-5">
+                <div className="flex items-start justify-between gap-3 border-b border-[#F1F5F9] pb-4">
+                  <div>
+                    <h2 className="font-display text-base font-bold text-[#0F172A]">
+                      Evaluación de renovación · {seleccionada.codigoBeca}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-[#64748B]">
+                      {seleccionada.nombrePrograma ||
+                        mapaProgramas.get(seleccionada.programaBecaId) ||
+                        "Programa de beca"}
+                      {seleccionada.numeroDocumentoEstudiante
+                        ? ` · ${seleccionada.numeroDocumentoEstudiante}`
+                        : ""}
+                    </p>
+                  </div>
+                  <span className="inline-flex shrink-0 items-center rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-2.5 py-1 text-[11px] font-semibold text-[#EA580C]">
+                    {mapaPeriodosCodigo.get(seleccionada.periodoOrigenId) || "Origen"} →{" "}
+                    {mapaPeriodosCodigo.get(seleccionada.periodoSolicitadoId) || "Siguiente"}
+                  </span>
+                </div>
+
+                {Boolean(errorDecisionHumanizado) && (
+                  <ProblemAlert
+                    error={errorDecisionHumanizado}
+                    onDismiss={() => setErrorDecision(null)}
+                    ocultarMetadatosTecnicos
+                  />
+                )}
+
+                {/* Resumen de la solicitud */}
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                    <p className="text-[#64748B]">Monto solicitado</p>
+                    <p className="mt-0.5 text-sm font-bold text-[#0F172A] tabular-nums">
+                      {formatearMonedaUsd(seleccionada.montoSolicitado)}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                    <p className="text-[#64748B]">Presupuesto disponible</p>
+                    <p
+                      className={`mt-0.5 text-sm font-bold ${
+                        seleccionada.tienePresupuestoDisponible
+                          ? "text-[#15803D]"
+                          : "text-[#DC2626]"
+                      }`}
+                    >
+                      {seleccionada.tienePresupuestoDisponible ? "Disponible" : "Insuficiente"}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                    <p className="text-[#64748B]">Fecha de solicitud</p>
+                    <p className="mt-0.5 font-semibold text-[#0F172A]">
+                      {formatearFechaHora(seleccionada.fechaSolicitud)}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                    <p className="text-[#64748B]">Límite de ventana</p>
+                    <p className="mt-0.5 font-semibold text-[#0F172A]">
+                      {formatearFecha(seleccionada.fechaLimiteVentanaRenovacion)}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Condiciones de permanencia congeladas */}
+                <div className="space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                    Cumplimiento de permanencia congelada
+                  </p>
+                  {cargandoContexto ? (
+                    <Skeleton className="h-28 w-full rounded-xl" />
+                  ) : (
+                    <div className="space-y-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 font-medium text-[#0F172A]">
+                          {seleccionada.cumpleRendimientoAcademico ? (
+                            <CheckCircle2 className="h-4 w-4 text-[#15803D]" />
+                          ) : (
+                            <AlertCircle className="h-4 w-4 text-[#DC2626]" />
+                          )}
+                          Promedio:{" "}
+                          {ultimoReporte
+                            ? `${ultimoReporte.promedioPeriodo.toFixed(2)} / 20`
+                            : seleccionada.cumpleRendimientoAcademico
+                              ? "Cumple requisito"
+                              : "Pendiente o bajo mínimo"}
+                        </span>
+                        {condiciones && (
+                          <span className="text-[#64748B]">
+                            (mín. {condiciones.promedioMinimoRenovacion.toFixed(2)})
+                          </span>
+                        )}
+                      </div>
+
+                      {condiciones && (
+                        <>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[#0F172A]">
+                              Materias aprobadas:{" "}
+                              {ultimoReporte ? ultimoReporte.materiasAprobadas : "—"}
+                            </span>
+                            <span className="text-[#64748B]">
+                              (mín. {condiciones.materiasMinimasAprobadas})
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[#0F172A]">
+                              Materias reprobadas:{" "}
+                              {ultimoReporte ? ultimoReporte.materiasReprobadas : "—"}
+                            </span>
+                            <span className="text-[#64748B]">
+                              (máx. {condiciones.maximoMateriasReprobadas})
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[#0F172A]">
+                              Servicio comunitario:{" "}
+                              {ultimoReporte?.horasServicioCumplidas ?? "—"} h
+                            </span>
+                            <span className="text-[#64748B]">
+                              (mín. {condiciones.horasServicioPorPeriodo} h)
+                            </span>
+                          </div>
+                        </>
+                      )}
+
+                      {detalleBeca && (
+                        <div className="border-t border-[#E2E8F0] pt-2 text-[#475569]">
+                          Avance actual:{" "}
+                          <strong className="text-[#0F172A]">
+                            {detalleBeca.periodosCursados} /{" "}
+                            {detalleBeca.duracionTotalPeriodos} periodos
+                          </strong>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {ultimoReporte?.urlComprobanteNotasFirebase && (
+                    <a
+                      href={ultimoReporte.urlComprobanteNotasFirebase}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#EA580C] hover:underline"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Ver constancia de notas adjunta (PDF)
+                    </a>
+                  )}
+                </div>
+
+                {/* Decisión o solo lectura */}
+                {puedeDecidir ? (
+                  <div className="space-y-3 border-t border-[#F1F5F9] pt-4">
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <label
+                          htmlFor="motivo-renovacion"
+                          className="text-xs font-semibold text-[#0F172A]"
+                        >
+                          Justificación de la decisión{" "}
+                          <span className="text-[#EF4444]">*</span>
+                        </label>
+                        <span className="text-[11px] text-[#64748B] tabular-nums">
+                          {motivoDecision.length} / 500
+                        </span>
+                      </div>
+                      <textarea
+                        id="motivo-renovacion"
+                        value={motivoDecision}
+                        maxLength={500}
+                        onChange={(event) => setMotivoDecision(event.target.value)}
+                        onBlur={() => setMotivoTocado(true)}
+                        placeholder="Registra las observaciones académicas que respaldan la aprobación o rechazo..."
+                        className={CLASE_AREA_BECA}
+                      />
+                      {motivoTocado && errorMotivo && (
+                        <p className="mt-1 text-xs font-medium text-[#DC2626]">
+                          {errorMotivo}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => intentarAbrirConfirmacion("rechazar")}
+                        className={CLASE_BOTON_PELIGRO}
+                      >
+                        <XCircle className="h-4 w-4" />
+                        Rechazar renovación
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => intentarAbrirConfirmacion("aprobar")}
+                        className={CLASE_BOTON_PRIMARIO}
+                      >
+                        <Check className="h-4 w-4" />
+                        Aprobar renovación
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-[#0F172A]">Estado final</span>
+                      <Badge variant={varianteEstado(seleccionada.estado)}>
+                        {etiquetaCodigo(seleccionada.estado)}
+                      </Badge>
+                    </div>
+                    {seleccionada.fechaDecision && (
+                      <p className="text-[#64748B]">
+                        Decidida el {formatearFechaHora(seleccionada.fechaDecision)}
+                      </p>
+                    )}
+                    {seleccionada.motivoDecision && (
+                      <p className="leading-relaxed text-[#334155]">
+                        {seleccionada.motivoDecision}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-[#64748B]">
+                Selecciona una solicitud de renovación para revisar su detalle.
+              </p>
+            )}
+          </aside>
+        </div>
+      ) : null}
+
+      {/* Modal de confirmación explícita */}
       <Modal
-        open={modal !== null}
-        onClose={() => {
-          if (!procesando) setModal(null);
-        }}
+        open={Boolean(confirmacionDecision)}
+        onClose={() => setConfirmacionDecision(null)}
         title={
-          modal === "solicitar" ? "Iniciar renovación de beca" : "Evaluar solicitud de renovación"
+          confirmacionDecision === "aprobar"
+            ? "Confirmar aprobación de renovación"
+            : "Confirmar rechazo de renovación"
         }
-        subtitle={
-          modal === "solicitar"
-            ? "Solicitud de nuevo periodo para una beca activa"
-            : "Decisión de coordinación con segundo factor activo"
-        }
-        eyebrow="Renovación de beca"
-        maxWidthClass="max-w-xl"
+        maxWidthClass="max-w-md"
         footer={
           <>
             <button
               type="button"
-              onClick={() => setModal(null)}
-              disabled={procesando}
+              onClick={() => setConfirmacionDecision(null)}
               className={CLASE_BOTON_SECUNDARIO}
             >
               Cancelar
             </button>
             <button
-              type="submit"
-              form="form-accion-renovacion"
-              disabled={procesando}
-              className={CLASE_BOTON_PRIMARIO}
+              type="button"
+              onClick={() => void confirmarEvaluacion()}
+              disabled={procesandoDecision}
+              className={
+                confirmacionDecision === "aprobar"
+                  ? CLASE_BOTON_PRIMARIO
+                  : "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#DC2626] px-4 text-sm font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-50"
+              }
             >
-              {procesando && <Loader2 className="h-4 w-4 animate-spin" />}
-              {modal === "solicitar" ? "Registrar solicitud" : "Registrar decisión"}
+              {procesandoDecision ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : confirmacionDecision === "aprobar" ? (
+                <Check className="h-4 w-4" />
+              ) : (
+                <X className="h-4 w-4" />
+              )}
+              {confirmacionDecision === "aprobar"
+                ? "Sí, aprobar renovación"
+                : "Sí, rechazar renovación"}
             </button>
           </>
         }
       >
-        <form
-          id="form-accion-renovacion"
-          onSubmit={(event) => void manejarAccion(event)}
-          className="space-y-4"
-        >
-          {Boolean(errorAccion) && (
-            <ProblemAlert error={errorAccion} onDismiss={() => setErrorAccion(null)} />
-          )}
-
-          {modal === "solicitar" && (
-            <>
-              <div>
-                <label className={CLASE_ETIQUETA_BECA} htmlFor="renovacion-solicitar-beca">
-                  Beca <span className="text-[#EF4444]">*</span>
-                </label>
-                <input
-                  id="renovacion-solicitar-beca"
-                  type="text"
-                  value={solicitarBecaId}
-                  onChange={(event) => setSolicitarBecaId(event.target.value)}
-                  placeholder="UUID de la beca"
-                  className={`${CLASE_CAMPO_BECA} font-mono`}
-                  required
-                />
-              </div>
-              <div>
-                <label className={CLASE_ETIQUETA_BECA} htmlFor="renovacion-periodo-solicitado">
-                  Periodo académico solicitado <span className="text-[#EF4444]">*</span>
-                </label>
-                <input
-                  id="renovacion-periodo-solicitado"
-                  type="text"
-                  value={periodoSolicitadoId}
-                  onChange={(event) => setPeriodoSolicitadoId(event.target.value)}
-                  placeholder="UUID del periodo solicitado"
-                  className={`${CLASE_CAMPO_BECA} font-mono`}
-                  required
-                />
-              </div>
-              <div>
-                <label className={CLASE_ETIQUETA_BECA} htmlFor="renovacion-monto-solicitado">
-                  Monto solicitado <span className="text-[#EF4444]">*</span>
-                </label>
-                <input
-                  id="renovacion-monto-solicitado"
-                  type="number"
-                  min={0.01}
-                  step="0.01"
-                  value={montoSolicitado}
-                  onChange={(event) => setMontoSolicitado(event.target.value)}
-                  placeholder="0.00"
-                  className={CLASE_CAMPO_BECA}
-                  required
-                />
-              </div>
-              <p className="text-[11px] leading-relaxed text-[#64748B]">
-                La solicitud solo se admite para becas activas del becario propietario y está sujeta
-                a la ventana de renovación, elegibilidad académica y disponibilidad presupuestaria.
-              </p>
-            </>
-          )}
-
-          {modal === "evaluar" && (
-            <>
-              <div>
-                <label className={CLASE_ETIQUETA_BECA} htmlFor="renovacion-evaluar-id">
-                  Solicitud de renovación <span className="text-[#EF4444]">*</span>
-                </label>
-                <input
-                  id="renovacion-evaluar-id"
-                  type="text"
-                  value={evaluarSolicitudId}
-                  onChange={(event) => setEvaluarSolicitudId(event.target.value)}
-                  placeholder="UUID de la solicitud"
-                  className={`${CLASE_CAMPO_BECA} font-mono`}
-                  required
-                />
-              </div>
-              <div>
-                <span className={CLASE_ETIQUETA_BECA}>Decisión</span>
-                <div className="mt-2 flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setAprobarRenovacion(true)}
-                    className={
-                      aprobarRenovacion
-                        ? "rounded-lg bg-[#16A34A] px-4 py-2 text-xs font-semibold text-white"
-                        : CLASE_BOTON_SECUNDARIO
-                    }
-                  >
-                    Aprobar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAprobarRenovacion(false)}
-                    className={
-                      !aprobarRenovacion
-                        ? "rounded-lg bg-[#DC2626] px-4 py-2 text-xs font-semibold text-white"
-                        : CLASE_BOTON_SECUNDARIO
-                    }
-                  >
-                    Rechazar
-                  </button>
-                </div>
-              </div>
-              <div>
-                <label className={CLASE_ETIQUETA_BECA} htmlFor="renovacion-motivo-decision">
-                  Motivo de la decisión <span className="text-[#EF4444]">*</span>
-                </label>
-                <textarea
-                  id="renovacion-motivo-decision"
-                  value={motivoDecision}
-                  onChange={(event) => setMotivoDecision(event.target.value)}
-                  maxLength={1000}
-                  placeholder="Sustenta la aprobación o rechazo de la renovación."
-                  className={CLASE_AREA_BECA}
-                  required
-                />
-              </div>
-              <p className="text-[11px] leading-relaxed text-[#64748B]">
-                La evaluación requiere rol de coordinación de programa con alcance y segundo factor
-                activo.
-              </p>
-            </>
-          )}
-        </form>
+        <div className="space-y-3 text-sm text-[#475569]">
+          <p>
+            {confirmacionDecision === "aprobar"
+              ? `Se aprobará la renovación de ${seleccionada?.codigoBeca}. La beca actual pasará a estado Renovada (solo lectura) y se habilitará la continuidad para el periodo solicitado.`
+              : `Se rechazará la solicitud de renovación de ${seleccionada?.codigoBeca} con la justificación registrada.`}
+          </p>
+        </div>
       </Modal>
-    </>
+    </div>
   );
 }

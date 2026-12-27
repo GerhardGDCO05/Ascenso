@@ -9,7 +9,8 @@ public sealed record class BecaActivadaEvento : EventoOfertaBeca
         Guid programaBecaId,
         Guid periodoAcademicoId,
         Guid correlacionId,
-        DateTimeOffset occurredAt)
+        DateTimeOffset occurredAt,
+        Guid? postulanteEstudianteId = null)
         : base(
             becaId,
             ofertaId,
@@ -19,5 +20,10 @@ public sealed record class BecaActivadaEvento : EventoOfertaBeca
             correlacionId,
             occurredAt)
     {
+        PostulanteEstudianteId = postulanteEstudianteId == Guid.Empty
+            ? null
+            : postulanteEstudianteId;
     }
+
+    public Guid? PostulanteEstudianteId { get; }
 }

@@ -5,11 +5,13 @@ using Ascenso.Becas.Application.Otorgamiento.Dtos;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Application.Renovacion.Comandos.EvaluarRenovacion;
 using Ascenso.Becas.Application.Renovacion.Comandos.SolicitarRenovacion;
+using Ascenso.Becas.Application.Renovacion.Consultas.ListarRenovaciones;
 using Ascenso.Becas.Application.Renovacion.Consultas.ListarRenovacionesBeca;
 using Ascenso.Becas.Application.Renovacion.Consultas.ObtenerRenovacion;
 using Ascenso.Becas.Application.Renovacion.Dtos;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace Ascenso.Becas.Api.Controllers.v1;
 
@@ -23,15 +25,63 @@ public sealed class RenovacionesController : ControllerBase
     private readonly IQueryDispatcher _consultas;
     private readonly IConsultasBeca _becas;
     private readonly IAuthorizationService _autorizacion;
+    private readonly AutorizacionOptions _opcionesAutorizacion;
 
     public RenovacionesController(ICommandDispatcher comandos,
         IQueryDispatcher consultas, IConsultasBeca becas,
-        IAuthorizationService autorizacion)
+        IAuthorizationService autorizacion,
+        IOptions<AutorizacionOptions> opcionesAutorizacion)
     {
         _comandos = comandos ?? throw new ArgumentNullException(nameof(comandos));
         _consultas = consultas ?? throw new ArgumentNullException(nameof(consultas));
         _becas = becas ?? throw new ArgumentNullException(nameof(becas));
         _autorizacion = autorizacion ?? throw new ArgumentNullException(nameof(autorizacion));
+        _opcionesAutorizacion = (opcionesAutorizacion
+            ?? throw new ArgumentNullException(nameof(opcionesAutorizacion))).Value;
+    }
+
+    /// <summary>
+    /// Lista de forma paginada y filtrada las solicitudes de renovación visibles según el rol y alcance.
+    /// </summary>
+    [HttpGet("becas/renovaciones")]
+    [Authorize(Roles = PoliticasSeguridad.RolBecario + ","
+        + PoliticasSeguridad.RolCoordinadorPrograma + ","
+        + PoliticasSeguridad.RolDireccion)]
+    [ProducesResponseType(typeof(PaginadoDto<RenovacionResumenDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<PaginadoDto<RenovacionResumenDto>>> ListarTransversal(
+        [FromQuery] string? busqueda = null,
+        [FromQuery] string? estado = null,
+        [FromQuery] Guid? programaBecaId = null,
+        [FromQuery] Guid? periodoAcademicoId = null,
+        [FromQuery] Guid? becaId = null,
+        [FromQuery] int pagina = 1,
+        [FromQuery] int tamanoPagina = 10,
+        CancellationToken cancellationToken = default)
+    {
+        var alcance = ResolvedorAlcanceListado.ResolverBecarioOEquipo(
+            User,
+            _opcionesAutorizacion,
+            programaBecaId);
+
+        var resultado = await _consultas.ConsultarAsync<
+            ListarRenovacionesQuery,
+            PaginadoDto<RenovacionResumenDto>>(
+            new ListarRenovacionesQuery(
+                busqueda,
+                estado,
+                programaBecaId,
+                periodoAcademicoId,
+                becaId,
+                alcance.PostulanteEstudianteId,
+                alcance.ProgramasPermitidos,
+                pagina,
+                tamanoPagina),
+            cancellationToken);
+
+        return Ok(resultado);
     }
 
     [HttpPost("becas/{becaId:guid}/renovaciones")]

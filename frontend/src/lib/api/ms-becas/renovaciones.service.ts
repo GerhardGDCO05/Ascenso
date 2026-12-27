@@ -7,6 +7,7 @@ import type {
   EvaluarRenovacionRequest,
   PaginaRenovacionesDto,
   PaginadoResponse,
+  RenovacionResumenDto,
   SolicitarRenovacionRequest,
   SolicitudRenovacionDto,
 } from "@/lib/api/ms-becas/types";
@@ -85,31 +86,35 @@ export async function listarRenovacionesBeca(
 }
 
 /**
- * Endpoint planificado: listado transversal de renovaciones. El backend
- * actual expone el listado por beca y la consulta por solicitud.
+ * Lista de forma paginada y filtrada las solicitudes de renovación visibles según el rol y alcance.
  */
 export async function consultarRenovaciones(
   params: ConsultaRenovacionesQuery = {},
-): Promise<PaginadoResponse<SolicitudRenovacionDto>> {
-  type RespuestaPlaneada = PaginadoResponse<SolicitudRenovacionDto> & {
-    elementos?: SolicitudRenovacionDto[];
-  };
-
-  const dto = await apiGet<RespuestaPlaneada>("becas", `${BASE}/becas/renovaciones`, {
-    query: {
-      pagina: params.pagina ?? 1,
-      tamanoPagina: params.tamanoPagina ?? 20,
-      busqueda: params.busqueda,
-      estado: params.estado,
-      becaId: params.becaId,
+): Promise<PaginadoResponse<RenovacionResumenDto>> {
+  const dto = await apiGet<PaginadoResponse<RenovacionResumenDto>>(
+    "becas",
+    `${BASE}/becas/renovaciones`,
+    {
+      query: {
+        pagina: params.pagina ?? 1,
+        tamanoPagina: params.tamanoPagina ?? 10,
+        busqueda: params.busqueda,
+        estado: params.estado,
+        programaBecaId: params.programaBecaId,
+        periodoAcademicoId: params.periodoAcademicoId,
+        becaId: params.becaId,
+      },
     },
-  });
+  );
 
-  const elementos = dto.items ?? dto.elementos ?? [];
+  const elementos = dto.items ?? [];
   return {
-    items: elementos.map(normalizarSolicitud),
+    items: elementos.map((item) => ({
+      ...item,
+      estado: normalizarEstadoRenovacion(item.estado),
+    })),
     pagina: dto.pagina ?? 1,
-    tamanoPagina: dto.tamanoPagina ?? params.tamanoPagina ?? 20,
+    tamanoPagina: dto.tamanoPagina ?? params.tamanoPagina ?? 10,
     totalRegistros: dto.totalRegistros ?? elementos.length,
   };
 }

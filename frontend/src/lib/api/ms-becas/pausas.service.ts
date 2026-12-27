@@ -81,8 +81,7 @@ export function reactivarPausa(
 }
 
 /**
- * Endpoint planificado: listado general de pausas y aplazamientos.
- * El backend actual solo expone solicitud, evaluación y reactivación.
+ * Lista de forma paginada y filtrada las solicitudes de pausa y aplazamiento visibles según el rol y alcance.
  */
 export async function consultarPausas(
   params: ConsultaPausasQuery = {},
@@ -90,9 +89,11 @@ export async function consultarPausas(
   const dto = await apiGet<PaginaPausasDto>("becas", "api/v1/pausas", {
     query: {
       pagina: params.pagina ?? 1,
-      tamanoPagina: params.tamanoPagina ?? 20,
+      tamanoPagina: params.tamanoPagina ?? 10,
       busqueda: params.busqueda,
       estado: params.estado,
+      tipoPausa: params.tipoPausa,
+      programaBecaId: params.programaBecaId,
       becaId: params.becaId,
     },
   });

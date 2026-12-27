@@ -2,21 +2,25 @@ using System.Text.Json.Serialization;
 using Ascenso.Becas.Api.Contexto;
 using Ascenso.Becas.Api.Seguridad;
 using Ascenso.Becas.Application.Desembolsos;
+using Ascenso.Becas.Application.Desembolsos.Consultas.ListarDatosPago;
+using Ascenso.Becas.Application.Desembolsos.Consultas.ListarDesembolsos;
+using Ascenso.Becas.Application.Desembolsos.Dtos;
 using Ascenso.Becas.Application.Despacho;
 using Ascenso.Becas.Application.Excepciones;
+using Ascenso.Becas.Application.Otorgamiento.Dtos;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Domain.Desembolsos.Datos;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Ports;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace Ascenso.Becas.Api.Controllers.v1;
 
 /// <summary>Operaciones de desembolsos autorizadas por programa.</summary>
 [ApiController]
-[Authorize(Roles = PoliticasSeguridad.RolAdministradorFinanciero + "," + PoliticasSeguridad.RolCoordinadorPrograma)]
-[Authorize(Policy = PoliticasSeguridad.Requiere2FA)]
+[Authorize]
 [Route("api/v1/becas")]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
@@ -33,19 +37,92 @@ public sealed class DesembolsosController : ControllerBase
     private readonly IConsultasBeca _becas;
     private readonly ICalendarioDesembolsoRepository _calendarios;
     private readonly IAuthorizationService _autorizacion;
+    private readonly AutorizacionOptions _opcionesAutorizacion;
 
     public DesembolsosController(ICommandDispatcher comandos, IQueryDispatcher consultas,
         IConsultasBeca becas, ICalendarioDesembolsoRepository calendarios,
-        IAuthorizationService autorizacion)
+        IAuthorizationService autorizacion, IOptions<AutorizacionOptions> opcionesAutorizacion)
     {
         _comandos = comandos;
         _consultas = consultas;
         _becas = becas;
         _calendarios = calendarios;
         _autorizacion = autorizacion;
+        _opcionesAutorizacion = (opcionesAutorizacion
+            ?? throw new ArgumentNullException(nameof(opcionesAutorizacion))).Value;
+    }
+
+    /// <summary>
+    /// Lista de forma paginada y filtrada las cuotas de desembolso visibles según el rol y alcance.
+    /// </summary>
+    [HttpGet("desembolsos")]
+    [Authorize(Roles = PoliticasSeguridad.RolDireccion + ","
+        + PoliticasSeguridad.RolAdministradorFinanciero + ","
+        + PoliticasSeguridad.RolCoordinadorPrograma)]
+    [ProducesResponseType(typeof(PaginadoDto<DesembolsoListadoDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PaginadoDto<DesembolsoListadoDto>>> ListarDesembolsos(
+        [FromQuery] string? busqueda = null,
+        [FromQuery] string? estado = null,
+        [FromQuery] Guid? programaBecaId = null,
+        [FromQuery] Guid? periodoAcademicoId = null,
+        [FromQuery] Guid? becaId = null,
+        [FromQuery] int pagina = 1,
+        [FromQuery] int tamanoPagina = 10,
+        CancellationToken cancellationToken = default)
+    {
+        var alcance = ResolvedorAlcanceListado.ResolverFinanciero(
+            User,
+            _opcionesAutorizacion,
+            programaBecaId);
+
+        var resultado = await _consultas.ConsultarAsync<
+            ListarDesembolsosQuery,
+            PaginadoDto<DesembolsoListadoDto>>(
+            new ListarDesembolsosQuery(
+                busqueda,
+                estado,
+                programaBecaId,
+                periodoAcademicoId,
+                becaId,
+                alcance.ProgramasPermitidos,
+                pagina,
+                tamanoPagina),
+            cancellationToken);
+
+        return Ok(resultado);
+    }
+
+    /// <summary>
+    /// Devuelve los metadatos seguros de las cuentas de pago de una beca sin exponer datos cifrados ni completos.
+    /// </summary>
+    [HttpGet("{becaId:guid}/datos-pago")]
+    [Authorize(Roles = PoliticasSeguridad.RolDireccion + ","
+        + PoliticasSeguridad.RolAdministradorFinanciero + ","
+        + PoliticasSeguridad.RolCoordinadorPrograma)]
+    [ProducesResponseType(typeof(IReadOnlyList<DatosPagoResumenDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<DatosPagoResumenDto>>> ListarDatosPago(
+        Guid becaId,
+        CancellationToken cancellationToken = default)
+    {
+        var recurso = await _becas.ObtenerRecursoBecaAsync(becaId, cancellationToken)
+            ?? throw new RecursoNoEncontradoException("beca", becaId);
+        ResolvedorAlcanceListado.ResolverFinanciero(
+            User,
+            _opcionesAutorizacion,
+            recurso.ProgramaBecaId);
+
+        var resultado = await _consultas.ConsultarAsync<
+            ListarDatosPagoQuery,
+            IReadOnlyList<DatosPagoResumenDto>>(
+            new ListarDatosPagoQuery(becaId),
+            cancellationToken);
+
+        return Ok(resultado);
     }
 
     [HttpPost("{becaId:guid}/calendarios-desembolso")]
+    [Authorize(Roles = PoliticasSeguridad.RolAdministradorFinanciero + "," + PoliticasSeguridad.RolCoordinadorPrograma)]
+    [Authorize(Policy = PoliticasSeguridad.Requiere2FA)]
     [ProducesResponseType(typeof(Guid), StatusCodes.Status201Created)]
     public async Task<ActionResult<Guid>> Programar(Guid becaId,
         [FromBody] ProgramarCalendarioRequest solicitud, CancellationToken cancellationToken)
@@ -59,6 +136,8 @@ public sealed class DesembolsosController : ControllerBase
     }
 
     [HttpGet("{becaId:guid}/calendarios-desembolso")]
+    [Authorize(Roles = PoliticasSeguridad.RolAdministradorFinanciero + "," + PoliticasSeguridad.RolCoordinadorPrograma)]
+    [Authorize(Policy = PoliticasSeguridad.Requiere2FA)]
     [ProducesResponseType(typeof(IReadOnlyList<CalendarioDesembolsoDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<CalendarioDesembolsoDto>>> ConsultarCalendarios(
         Guid becaId, [FromQuery] int pagina = 1, [FromQuery] int tamanoPagina = 50,
@@ -71,6 +150,8 @@ public sealed class DesembolsosController : ControllerBase
     }
 
     [HttpPost("{becaId:guid}/datos-pago")]
+    [Authorize(Roles = PoliticasSeguridad.RolAdministradorFinanciero + "," + PoliticasSeguridad.RolCoordinadorPrograma)]
+    [Authorize(Policy = PoliticasSeguridad.Requiere2FA)]
     [ProducesResponseType(typeof(Guid), StatusCodes.Status201Created)]
     public async Task<ActionResult<Guid>> ActualizarDatosPago(Guid becaId,
         [FromBody] ActualizarDatosPagoRequest solicitud,
@@ -87,6 +168,8 @@ public sealed class DesembolsosController : ControllerBase
     }
 
     [HttpGet("calendarios-desembolso/{calendarioId:guid}/cuotas")]
+    [Authorize(Roles = PoliticasSeguridad.RolAdministradorFinanciero + "," + PoliticasSeguridad.RolCoordinadorPrograma)]
+    [Authorize(Policy = PoliticasSeguridad.Requiere2FA)]
     [ProducesResponseType(typeof(IReadOnlyList<DesembolsoDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<DesembolsoDto>>> ConsultarCuotas(
         Guid calendarioId, [FromQuery] int pagina = 1, [FromQuery] int tamanoPagina = 50,
@@ -99,6 +182,8 @@ public sealed class DesembolsosController : ControllerBase
     }
 
     [HttpPost("calendarios-desembolso/{calendarioId:guid}/cuotas/{numeroCuota:int}/ejecucion")]
+    [Authorize(Roles = PoliticasSeguridad.RolAdministradorFinanciero + "," + PoliticasSeguridad.RolCoordinadorPrograma)]
+    [Authorize(Policy = PoliticasSeguridad.Requiere2FA)]
     [ProducesResponseType(typeof(DesembolsoDto), StatusCodes.Status200OK)]
     public async Task<ActionResult<DesembolsoDto>> RegistrarEjecucion(Guid calendarioId,
         int numeroCuota, [FromBody] RegistrarEjecucionRequest solicitud,
@@ -114,6 +199,8 @@ public sealed class DesembolsosController : ControllerBase
     }
 
     [HttpPost("calendarios-desembolso/{calendarioId:guid}/cuotas/{numeroCuota:int}/incidencias")]
+    [Authorize(Roles = PoliticasSeguridad.RolAdministradorFinanciero + "," + PoliticasSeguridad.RolCoordinadorPrograma)]
+    [Authorize(Policy = PoliticasSeguridad.Requiere2FA)]
     [ProducesResponseType(typeof(Guid), StatusCodes.Status201Created)]
     public async Task<ActionResult<Guid>> RegistrarIncidencia(Guid calendarioId,
         int numeroCuota, [FromBody] RegistrarIncidenciaRequest solicitud,
@@ -127,6 +214,8 @@ public sealed class DesembolsosController : ControllerBase
     }
 
     [HttpPost("calendarios-desembolso/{calendarioId:guid}/cuotas/{numeroCuota:int}/incidencias/{incidenciaId:guid}/resolver")]
+    [Authorize(Roles = PoliticasSeguridad.RolAdministradorFinanciero + "," + PoliticasSeguridad.RolCoordinadorPrograma)]
+    [Authorize(Policy = PoliticasSeguridad.Requiere2FA)]
     [ProducesResponseType(typeof(DesembolsoDto), StatusCodes.Status200OK)]
     public async Task<ActionResult<DesembolsoDto>> ResolverIncidencia(Guid calendarioId,
         int numeroCuota, Guid incidenciaId, CancellationToken cancellationToken)
@@ -137,6 +226,8 @@ public sealed class DesembolsosController : ControllerBase
     }
 
     [HttpPost("calendarios-desembolso/{calendarioId:guid}/cuotas/{numeroCuota:int}/reintentar")]
+    [Authorize(Roles = PoliticasSeguridad.RolAdministradorFinanciero + "," + PoliticasSeguridad.RolCoordinadorPrograma)]
+    [Authorize(Policy = PoliticasSeguridad.Requiere2FA)]
     [ProducesResponseType(typeof(DesembolsoDto), StatusCodes.Status200OK)]
     public async Task<ActionResult<DesembolsoDto>> Reintentar(Guid calendarioId,
         int numeroCuota, CancellationToken cancellationToken)
@@ -147,6 +238,8 @@ public sealed class DesembolsosController : ControllerBase
     }
 
     [HttpPost("calendarios-desembolso/{calendarioId:guid}/cuotas/{numeroCuota:int}/confirmar")]
+    [Authorize(Roles = PoliticasSeguridad.RolAdministradorFinanciero + "," + PoliticasSeguridad.RolCoordinadorPrograma)]
+    [Authorize(Policy = PoliticasSeguridad.Requiere2FA)]
     [ProducesResponseType(typeof(DesembolsoDto), StatusCodes.Status200OK)]
     public async Task<ActionResult<DesembolsoDto>> Confirmar(Guid calendarioId,
         int numeroCuota, [FromBody] ConfirmarDesembolsoRequest solicitud,
