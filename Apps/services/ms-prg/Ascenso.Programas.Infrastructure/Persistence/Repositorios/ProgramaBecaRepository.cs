@@ -586,6 +586,12 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
             ? await _contexto.Database.BeginTransactionAsync(cancellationToken)
             : null;
 
+        // Adquirir el bloqueo de fila sobre programas_beca antes de actualizar reservas_presupuestarias
+        // para respetar el mismo orden canónico de locks que SaveChangesAsync y evitar deadlocks 40P01.
+        await _contexto.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT id FROM programas.programas_beca WHERE id = {programaId} FOR UPDATE",
+            cancellationToken);
+
         var snapshot = await _contexto.ReservasPresupuestarias
             .AsNoTracking()
             .Where(reserva => reserva.Id == reservaId && reserva.ProgramaBecaId == programaId)
