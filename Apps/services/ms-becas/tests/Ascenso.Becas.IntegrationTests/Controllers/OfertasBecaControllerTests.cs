@@ -9,6 +9,7 @@ using Ascenso.Becas.Application.Otorgamiento.Comandos.AceptarOfertaBeca;
 using Ascenso.Becas.Application.Otorgamiento.Comandos.AnularOfertaBeca;
 using Ascenso.Becas.Application.Otorgamiento.Comandos.EmitirOfertaBeca;
 using Ascenso.Becas.Application.Otorgamiento.Comandos.RechazarOfertaBeca;
+using Ascenso.Becas.Application.Otorgamiento.Consultas.ListarOfertas;
 using Ascenso.Becas.Application.Otorgamiento.Consultas.ObtenerOferta;
 using Ascenso.Becas.Application.Otorgamiento.Dtos;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
@@ -54,6 +55,15 @@ public sealed class OfertasBecaControllerTests : IClassFixture<OfertasBecaApiFac
         using var documento = JsonDocument.Parse(
             await respuesta.Content.ReadAsStringAsync());
         var rutas = documento.RootElement.GetProperty("paths");
+
+        VerificarOperacion(
+            rutas,
+            "/api/v1/becas/ofertas",
+            "get",
+            "200",
+            "400",
+            "401",
+            "403");
 
         VerificarOperacion(
             rutas,
@@ -110,6 +120,137 @@ public sealed class OfertasBecaControllerTests : IClassFixture<OfertasBecaApiFac
             "403",
             "404",
             "409");
+    }
+
+    [Fact]
+    public async Task Debe_ListarOfertas_ConUrlCartaResuelta_Cuando_EsDireccion()
+    {
+        var ofertaResumen = CrearOfertaResumen(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "https://storage.example/carta.pdf");
+        var esperado = new PaginadoDto<OfertaResumenDto>([ofertaResumen], 1, 10, 1);
+
+        var consultas = Substitute.For<IQueryDispatcher>();
+        consultas
+            .ConsultarAsync<ListarOfertasQuery, PaginadoDto<OfertaResumenDto>>(
+                Arg.Any<ListarOfertasQuery>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(esperado));
+
+        var almacenamiento = Substitute.For<IAlmacenamientoArchivos>();
+        almacenamiento
+            .ResolverUrlLecturaAsync(
+                "https://storage.example/carta.pdf",
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult("https://firmada.example/carta.pdf"));
+
+        using var fabrica = CrearFabrica(
+            consultas: consultas,
+            almacenamiento: almacenamiento);
+        using var cliente = fabrica.CreateClient();
+        cliente.DefaultRequestHeaders.Add(EncabezadoRoles, "DIRECCION");
+
+        var respuesta = await cliente.GetAsync("/api/v1/becas/ofertas?pagina=1&tamanoPagina=10");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        var cuerpo = await respuesta.Content.ReadFromJsonAsync<PaginadoDto<OfertaResumenDto>>();
+        cuerpo.Should().NotBeNull();
+        cuerpo!.Items.Should().ContainSingle();
+        cuerpo.Items[0].UrlCartaPdf.Should().Be("https://firmada.example/carta.pdf");
+        await consultas.Received(1).ConsultarAsync<ListarOfertasQuery, PaginadoDto<OfertaResumenDto>>(
+            Arg.Is<ListarOfertasQuery>(q =>
+                q.PostulanteEstudianteId == null
+                && q.ProgramasPermitidos == null),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Debe_ListarOfertas_RestringiendoAProgramasOAFallarCerrado_Cuando_EsCoordinador()
+    {
+        var programaPropio = Guid.NewGuid();
+        var programaAjeno = Guid.NewGuid();
+        var consultas = Substitute.For<IQueryDispatcher>();
+        consultas
+            .ConsultarAsync<ListarOfertasQuery, PaginadoDto<OfertaResumenDto>>(
+                Arg.Any<ListarOfertasQuery>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new PaginadoDto<OfertaResumenDto>([], 1, 10, 0)));
+
+        using var fabrica = CrearFabrica(consultas: consultas);
+
+        using var clienteOk = fabrica.CreateClient();
+        AutenticarComoCoordinador(clienteOk, programaPropio);
+        (await clienteOk.GetAsync($"/api/v1/becas/ofertas?programaBecaId={programaPropio}"))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        await consultas.Received(1).ConsultarAsync<ListarOfertasQuery, PaginadoDto<OfertaResumenDto>>(
+            Arg.Is<ListarOfertasQuery>(q =>
+                q.ProgramasPermitidos != null
+                && q.ProgramasPermitidos.Contains(programaPropio)),
+            Arg.Any<CancellationToken>());
+
+        using var clienteSinProgramas = fabrica.CreateClient();
+        clienteSinProgramas.DefaultRequestHeaders.Add(EncabezadoRoles, "COORDINADOR_PROGRAMA");
+        (await clienteSinProgramas.GetAsync("/api/v1/becas/ofertas"))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var clienteAjeno = fabrica.CreateClient();
+        AutenticarComoCoordinador(clienteAjeno, programaPropio);
+        (await clienteAjeno.GetAsync($"/api/v1/becas/ofertas?programaBecaId={programaAjeno}"))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Debe_ListarOfertas_RestringiendoATitular_YValidarClaimsYParametros()
+    {
+        var postulanteId = Guid.NewGuid();
+        var consultas = Substitute.For<IQueryDispatcher>();
+        consultas
+            .ConsultarAsync<ListarOfertasQuery, PaginadoDto<OfertaResumenDto>>(
+                Arg.Any<ListarOfertasQuery>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new PaginadoDto<OfertaResumenDto>([], 1, 10, 0)));
+
+        using var fabricaMock = CrearFabrica(consultas: consultas);
+
+        using var clientePostulante = fabricaMock.CreateClient();
+        AutenticarComoPostulante(clientePostulante, postulanteId);
+        (await clientePostulante.GetAsync("/api/v1/becas/ofertas"))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        await consultas.Received(1).ConsultarAsync<ListarOfertasQuery, PaginadoDto<OfertaResumenDto>>(
+            Arg.Is<ListarOfertasQuery>(q => q.PostulanteEstudianteId == postulanteId),
+            Arg.Any<CancellationToken>());
+
+        using var clienteSinClaim = fabricaMock.CreateClient();
+        clienteSinClaim.DefaultRequestHeaders.Add(EncabezadoRoles, "POSTULANTE");
+        (await clienteSinClaim.GetAsync("/api/v1/becas/ofertas"))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var fabricaReal = _fabricaBase.WithWebHostBuilder(constructor =>
+        {
+            constructor.ConfigureTestServices(servicios =>
+            {
+                servicios.RemoveAll<IConsultasBeca>();
+                servicios.AddSingleton(Substitute.For<IConsultasBeca>());
+            });
+        });
+
+        using var clienteAnonimo = fabricaReal.CreateClient();
+        (await clienteAnonimo.GetAsync("/api/v1/becas/ofertas"))
+            .StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        using var clienteNoAutorizado = fabricaReal.CreateClient();
+        clienteNoAutorizado.DefaultRequestHeaders.Add(EncabezadoRoles, "ENLACE_UNIVERSIDAD");
+        (await clienteNoAutorizado.GetAsync("/api/v1/becas/ofertas"))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var clienteDireccion = fabricaReal.CreateClient();
+        clienteDireccion.DefaultRequestHeaders.Add(EncabezadoRoles, "DIRECCION");
+        (await clienteDireccion.GetAsync("/api/v1/becas/ofertas?pagina=0"))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await clienteDireccion.GetAsync("/api/v1/becas/ofertas?estado=INVALIDO"))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]
@@ -600,6 +741,32 @@ public sealed class OfertasBecaControllerTests : IClassFixture<OfertasBecaApiFac
             "https://archivos.example.com/carta.pdf",
             DateTimeOffset.UtcNow,
             DateTimeOffset.UtcNow.AddDays(15),
+            null,
+            null);
+
+    private static OfertaResumenDto CrearOfertaResumen(
+        Guid ofertaId,
+        Guid becaId,
+        Guid programaId,
+        string urlCarta)
+        => new(
+            ofertaId,
+            becaId,
+            "BECA-2026-0001",
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "V-25251772",
+            programaId,
+            "Beca Excelencia",
+            Guid.NewGuid(),
+            "PENDIENTE_RESPUESTA",
+            1200m,
+            9600m,
+            8,
+            new CondicionesPermanenciaDto(16m, 4, 1, 20, "SUSPENSION"),
+            urlCarta,
+            new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2026, 12, 25, 12, 0, 0, TimeSpan.Zero),
             null,
             null);
 

@@ -20,6 +20,12 @@ public sealed class ConsultasBecaFalsas : IConsultasBeca
 
     public IReadOnlyList<BecaActivaDto> Activas { get; set; } = [];
 
+    public PaginadoDto<OfertaResumenDto> OfertasPaginadas { get; set; } =
+        new([], 1, 10, 0);
+
+    public PaginadoDto<BecaResumenDto> BecasPaginadas { get; set; } =
+        new([], 1, 10, 0);
+
     public Guid? OfertaSolicitada { get; private set; }
 
     public Guid? RecursoOfertaSolicitado { get; private set; }
@@ -33,6 +39,12 @@ public sealed class ConsultasBecaFalsas : IConsultasBeca
     public Guid? EstudianteSolicitado { get; private set; }
 
     public Guid? PeriodoSolicitado { get; private set; }
+
+    public FiltroListadoOfertas? FiltroOfertasRecibido { get; private set; }
+
+    public FiltroListadoBecas? FiltroBecasRecibido { get; private set; }
+
+    public CancellationToken CancellationTokenRecibido { get; private set; }
 
     public Task<OfertaBecaDto?> ObtenerOfertaAsync(
         Guid ofertaId,
@@ -82,5 +94,23 @@ public sealed class ConsultasBecaFalsas : IConsultasBeca
         EstudianteSolicitado = postulanteEstudianteId;
         PeriodoSolicitado = periodoAcademicoId;
         return Task.FromResult(Activas);
+    }
+
+    public Task<PaginadoDto<OfertaResumenDto>> ListarOfertasAsync(
+        FiltroListadoOfertas filtro,
+        CancellationToken cancellationToken = default)
+    {
+        FiltroOfertasRecibido = filtro;
+        CancellationTokenRecibido = cancellationToken;
+        return Task.FromResult(OfertasPaginadas);
+    }
+
+    public Task<PaginadoDto<BecaResumenDto>> ListarBecasAsync(
+        FiltroListadoBecas filtro,
+        CancellationToken cancellationToken = default)
+    {
+        FiltroBecasRecibido = filtro;
+        CancellationTokenRecibido = cancellationToken;
+        return Task.FromResult(BecasPaginadas);
     }
 }

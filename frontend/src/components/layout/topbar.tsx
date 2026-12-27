@@ -340,11 +340,23 @@ export function Topbar() {
     () => esSesionExclusivamenteExterna(rolesFuncionales, permissions),
     [rolesFuncionales, permissions],
   );
+  const esPostulante = useMemo(
+    () => rolesFuncionales.some((rol) => rol.trim().toUpperCase() === "POSTULANTE"),
+    [rolesFuncionales],
+  );
   const esBecario = useMemo(() => esBecarioEnRoles(rolesFuncionales), [rolesFuncionales]);
   const enRutaPortalPostulante = RUTAS_PORTAL_POSTULANTE.some(
     (ruta) => pathname === ruta || pathname.startsWith(`${ruta}/`),
   );
   const mostrarPortalPostulante = soloExterno;
+  const etiquetaPortalExterno =
+    soloExterno && esBecario && !esPostulante ? "Portal del Becario" : "Portal del Postulante";
+  const rolCortoPortalExterno =
+    soloExterno && esBecario && !esPostulante
+      ? "Becario"
+      : soloExterno && esBecario && esPostulante
+        ? "Postulante y Becario"
+        : "Postulante";
   const hrefInicioPortal = useMemo(
     () => resolverRutaInicioExterna(rolesFuncionales),
     [rolesFuncionales],
@@ -739,7 +751,7 @@ export function Topbar() {
               </span>
               <span className="mt-0.5 inline-flex items-center rounded bg-[#F1F5F9] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#475569]">
                 {mostrarPortalPostulante || enRutaPortalPostulante
-                  ? "Portal del Postulante"
+                  ? etiquetaPortalExterno
                   : "Gestión de Becas"}
               </span>
             </span>
@@ -907,7 +919,7 @@ export function Topbar() {
                 <ShieldCheck className="h-3 w-3 shrink-0 text-[#F97316]" />
                 <span className="truncate">
                   {mostrarPortalPostulante
-                    ? "Postulante"
+                    ? rolCortoPortalExterno
                     : `${rolPrincipalLabel ?? "Sin rol asignado"} · ${permissions.length} perm.`}
                 </span>
               </p>
@@ -970,7 +982,7 @@ export function Topbar() {
               <p className="font-semibold text-[#0F172A]">{nombreMostrar}</p>
               <p className="mt-0.5">
                 {mostrarPortalPostulante
-                  ? "Postulante"
+                  ? rolCortoPortalExterno
                   : `${
                       rolesFuncionales.length > 0
                         ? rolesFuncionales.map(formatearNombreRol).join(", ")

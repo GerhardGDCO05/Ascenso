@@ -1,12 +1,14 @@
 using Ascenso.Becas.Api.Seguridad;
 using Ascenso.Becas.Application.Despacho;
 using Ascenso.Becas.Application.Excepciones;
+using Ascenso.Becas.Application.Otorgamiento.Consultas.ListarBecas;
 using Ascenso.Becas.Application.Otorgamiento.Consultas.ObtenerBeca;
 using Ascenso.Becas.Application.Otorgamiento.Dtos;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Domain.Ports;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace Ascenso.Becas.Api.Controllers.v1;
 
@@ -23,17 +25,62 @@ public sealed class BecasController : ControllerBase
     private readonly IConsultasBeca _consultasBeca;
     private readonly IAuthorizationService _autorizacion;
     private readonly IAlmacenamientoArchivos _almacenamiento;
+    private readonly AutorizacionOptions _opcionesAutorizacion;
 
     public BecasController(
         IQueryDispatcher consultas,
         IConsultasBeca consultasBeca,
         IAuthorizationService autorizacion,
-        IAlmacenamientoArchivos almacenamiento)
+        IAlmacenamientoArchivos almacenamiento,
+        IOptions<AutorizacionOptions> opcionesAutorizacion)
     {
         _consultas = consultas ?? throw new ArgumentNullException(nameof(consultas));
         _consultasBeca = consultasBeca ?? throw new ArgumentNullException(nameof(consultasBeca));
         _autorizacion = autorizacion ?? throw new ArgumentNullException(nameof(autorizacion));
         _almacenamiento = almacenamiento ?? throw new ArgumentNullException(nameof(almacenamiento));
+        _opcionesAutorizacion = (opcionesAutorizacion
+            ?? throw new ArgumentNullException(nameof(opcionesAutorizacion))).Value;
+    }
+
+    /// <summary>
+    /// Lista de forma paginada y filtrada las becas visibles según el rol y alcance del usuario.
+    /// </summary>
+    [HttpGet]
+    [ProducesResponseType(typeof(PaginadoDto<BecaResumenDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<PaginadoDto<BecaResumenDto>>> Listar(
+        [FromQuery] string? busqueda = null,
+        [FromQuery] Guid? programaBecaId = null,
+        [FromQuery] Guid? periodoAcademicoId = null,
+        [FromQuery] string? estado = null,
+        [FromQuery] string? estadoCompromiso = null,
+        [FromQuery] int pagina = 1,
+        [FromQuery] int tamanoPagina = 10,
+        CancellationToken cancellationToken = default)
+    {
+        var alcance = ResolvedorAlcanceListado.Resolver(
+            User,
+            _opcionesAutorizacion,
+            programaBecaId);
+
+        var resultado = await _consultas.ConsultarAsync<
+            ListarBecasQuery,
+            PaginadoDto<BecaResumenDto>>(
+            new ListarBecasQuery(
+                busqueda,
+                programaBecaId,
+                periodoAcademicoId,
+                estado,
+                estadoCompromiso,
+                alcance.PostulanteEstudianteId,
+                alcance.ProgramasPermitidos,
+                pagina,
+                tamanoPagina),
+            cancellationToken);
+
+        return Ok(resultado);
     }
 
     /// <summary>

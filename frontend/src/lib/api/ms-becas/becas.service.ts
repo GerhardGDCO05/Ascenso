@@ -21,17 +21,16 @@ export function obtenerBeca(becaId: string): Promise<BecaDto> {
 }
 
 /**
- * Endpoint planificado en el backend: listado paginado de becas.
- * La vista lo invoca para quedar lista; ante 404/405/501 muestra estado
- * pendiente de contrato sin fabricar registros.
+ * Listado paginado y filtrado de becas según el rol y alcance del usuario.
  */
 export function consultarBecas(params: ConsultaBecasQuery = {}): Promise<PaginaBecasDto> {
   return apiGet<PaginaBecasDto>("becas", BASE, {
     query: {
       pagina: params.pagina ?? 1,
-      tamanoPagina: params.tamanoPagina ?? 20,
+      tamanoPagina: params.tamanoPagina ?? 10,
       busqueda: params.busqueda,
       estado: params.estado,
+      estadoCompromiso: params.estadoCompromiso,
       programaBecaId: params.programaBecaId,
       periodoAcademicoId: params.periodoAcademicoId,
     },

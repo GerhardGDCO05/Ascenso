@@ -282,7 +282,7 @@ export function ConvocatoriasAbiertasView() {
           <Skeleton className="h-52 rounded-xl" />
           <Skeleton className="h-52 rounded-xl" />
         </div>
-      ) : convocatoriasFiltradas.length === 0 ? (
+      ) : convocatoriasFiltradas.length === 0 && Boolean(errorVista) ? null : convocatoriasFiltradas.length === 0 ? (
         <EmptyState
           icon={<GraduationCap className="h-5 w-5" />}
           title={

@@ -188,6 +188,28 @@ export interface OfertaBecaDto {
   motivoRechazoOAnulacion: string | null;
 }
 
+export interface OfertaResumenDto {
+  ofertaId: string;
+  becaId: string;
+  codigoBeca: string;
+  postulacionId: string;
+  postulanteEstudianteId: string;
+  numeroDocumentoEstudiante: string;
+  programaBecaId: string;
+  nombrePrograma: string | null;
+  periodoAcademicoId: string;
+  estado: EstadoOferta | string;
+  montoOfertaPorPeriodo: number;
+  montoTotalEstimadoDuracion: number;
+  duracionPeriodos: number;
+  condicionesSnapshot: CondicionesPermanenciaDto;
+  urlCartaPdf: string;
+  fechaEmision: string;
+  fechaVencimientoAceptacion: string;
+  fechaRespuesta: string | null;
+  motivoRechazoOAnulacion: string | null;
+}
+
 export interface BecaDto {
   becaId: string;
   codigoBeca: string;
@@ -220,6 +242,7 @@ export interface BecaResumenDto {
   becaId: string;
   codigoBeca: string;
   postulanteEstudianteId: string;
+  numeroDocumentoEstudiante: string;
   postulacionOrigenId: string;
   programaBecaId: string;
   nombrePrograma: string | null;
@@ -227,8 +250,15 @@ export interface BecaResumenDto {
   periodosCursados: number;
   duracionTotalPeriodos: number;
   estado: EstadoBeca | string;
+  coberturaModalidad: string;
+  porcentajeCobertura: number;
   montoComprometidoPeriodoActual: number;
   montoDesembolsadoPeriodoActual: number;
+  requiereCompromisoFirmado: boolean;
+  compromisoFirmadoAprobado: boolean;
+  compromisoId: string | null;
+  estadoCompromiso: EstadoCompromiso | string | null;
+  habilitadaParaDesembolso: boolean;
   fechaOtorgamiento: string;
   fechaActivacion: string | null;
   fechaConclusionORevocacion: string | null;
@@ -251,6 +281,7 @@ export interface ConsultaBecasQuery {
   tamanoPagina?: number;
   busqueda?: string;
   estado?: string;
+  estadoCompromiso?: string;
   programaBecaId?: string;
   periodoAcademicoId?: string;
 }
@@ -329,7 +360,7 @@ export interface ConsultaOfertasQuery {
   estado?: string;
 }
 
-export type PaginaOfertasDto = PaginadoResponse<OfertaBecaDto>;
+export type PaginaOfertasDto = PaginadoResponse<OfertaResumenDto>;
 
 // --------------------------- Otorgamiento ---------------------------
 

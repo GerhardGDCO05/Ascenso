@@ -35,7 +35,7 @@ import type {
 } from "@/lib/api/ms-prg/types";
 import { consultarUniversidades } from "@/lib/api/ms-prg/universidades.service";
 import { humanizarErrorServidor } from "@/lib/api/problem-details";
-import { tienePermiso } from "@/lib/auth/permissions";
+import { tienePermiso, tieneRol } from "@/lib/auth/permissions";
 
 const TAMANO_PAGINA = 12;
 
@@ -65,8 +65,13 @@ function renderBadgeEstado(estado: string) {
 }
 
 function ConvocatoriasContenido() {
-  const { data: session } = useSession();
+  const { data: session, status: estadoSesion } = useSession();
   const permisos = session?.user?.permissions ?? [];
+  const roles = session?.user?.roles ?? [];
+  const sinAlcanceProgramas =
+    estadoSesion !== "loading" &&
+    !tieneRol(roles, "DIRECCION") &&
+    !tieneRol(roles, "COORDINADOR_PROGRAMA");
 
   const puedeCrear = tienePermiso(permisos, "convocatorias:crear");
   const puedeEditar = tienePermiso(permisos, "convocatorias:editar");
@@ -434,45 +439,53 @@ function ConvocatoriasContenido() {
             <Skeleton className="h-12 w-full" />
             <Skeleton className="h-12 w-full" />
           </div>
-        ) : paginaData.items.length === 0 ? (
+        ) : paginaData.items.length === 0 && Boolean(errorCarga) ? null : paginaData.items.length === 0 ? (
           <div className="p-6">
-            <EmptyState
-              icon={<Megaphone className="h-5 w-5" />}
-              title={
-                hayFiltrosActivos
-                  ? "No hay convocatorias que coincidan con los filtros"
-                  : "Aún no hay convocatorias registradas"
-              }
-              description={
-                hayFiltrosActivos
-                  ? "Ajusta los filtros de búsqueda, programa o estado para ver otros ciclos."
-                  : "Crea la primera convocatoria en borrador para configurar fechas, criterios y documentos requeridos."
-              }
-              action={
-                hayFiltrosActivos ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBusqueda("");
-                      setFiltroProgramaId("");
-                      setFiltroEstado("");
-                      setPaginaActual(1);
-                    }}
-                    className="rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-                  >
-                    Limpiar filtros
-                  </button>
-                ) : puedeCrear ? (
-                  <button
-                    type="button"
-                    onClick={abrirCrear}
-                    className="rounded-lg bg-[#F97316] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#EA580C]"
-                  >
-                    + Nueva convocatoria
-                  </button>
-                ) : undefined
-              }
-            />
+            {!hayFiltrosActivos && sinAlcanceProgramas ? (
+              <EmptyState
+                icon={<ShieldAlert className="h-5 w-5 text-[#D97706]" />}
+                title="Tu cuenta no tiene alcance de programas asignado"
+                description="Para visualizar o gestionar convocatorias necesitas contar con un rol de Dirección o de Coordinación con programas asignados. Solicita la asignación a un administrador."
+              />
+            ) : (
+              <EmptyState
+                icon={<Megaphone className="h-5 w-5" />}
+                title={
+                  hayFiltrosActivos
+                    ? "No hay convocatorias que coincidan con los filtros"
+                    : "Aún no hay convocatorias registradas"
+                }
+                description={
+                  hayFiltrosActivos
+                    ? "Ajusta los filtros de búsqueda, programa o estado para ver otros ciclos."
+                    : "Crea la primera convocatoria en borrador para configurar fechas, criterios y documentos requeridos."
+                }
+                action={
+                  hayFiltrosActivos ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBusqueda("");
+                        setFiltroProgramaId("");
+                        setFiltroEstado("");
+                        setPaginaActual(1);
+                      }}
+                      className="rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                    >
+                      Limpiar filtros
+                    </button>
+                  ) : puedeCrear ? (
+                    <button
+                      type="button"
+                      onClick={abrirCrear}
+                      className="rounded-lg bg-[#F97316] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#EA580C]"
+                    >
+                      + Nueva convocatoria
+                    </button>
+                  ) : undefined
+                }
+              />
+            )}
           </div>
         ) : (
           <>

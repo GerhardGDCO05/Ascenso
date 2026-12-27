@@ -1,12 +1,19 @@
-import type { Metadata } from "next";
-import { MisBecasView } from "@/components/postulante/mis-becas-view";
-
-export const metadata: Metadata = {
-  title: "Mis Becas | ASCENSO",
-  description:
-    "Consulta el estado de tus becas otorgadas, condiciones de cobertura, historial propio y gestiones del becario.",
-};
+import { Suspense } from "react";
+import { MisBecasView } from "@/components/becas/mis-becas-view";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export default function MisBecasPage() {
-  return <MisBecasView />;
+  return (
+    <Suspense
+      fallback={
+        <div className="space-y-6">
+          <Skeleton className="h-16 w-72 rounded-xl" />
+          <Skeleton className="h-64 w-full rounded-2xl" />
+          <Skeleton className="h-44 w-full rounded-2xl" />
+        </div>
+      }
+    >
+      <MisBecasView />
+    </Suspense>
+  );
 }

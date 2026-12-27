@@ -1,48 +1,46 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
-import { ExternalLink, Loader2, Search } from "lucide-react";
-import { configuracionesBecas } from "@/components/becas/beca-section-configs";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
-  BecaSectionShell,
-  crearFiltrosDesdeConfig,
-  type BecaKpiValor,
-} from "@/components/becas/beca-section-shell";
+  AlertCircle,
+  Ban,
+  Check,
+  CheckCircle2,
+  Clock,
+  Download,
+  Eye,
+  FileCheck2,
+  FileText,
+  GraduationCap,
+  Info,
+  Loader2,
+  PauseCircle,
+  PlayCircle,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
+import { BecasSubnav } from "@/components/becas/becas-subnav";
 import { usePermisosBeca } from "@/components/becas/beca-session";
 import {
   AvisoExitoBeca,
-  AvisoPendienteContrato,
-  AvisoRolBeca,
   CLASE_AREA_BECA,
   CLASE_BOTON_PELIGRO,
   CLASE_BOTON_PRIMARIO,
   CLASE_BOTON_SECUNDARIO,
   CLASE_CAMPO_BECA,
   CLASE_ETIQUETA_BECA,
-  DatoResumenBeca,
-  SelectorPdfBeca,
 } from "@/components/becas/campos-beca";
 import { Badge } from "@/components/ui/badge";
+import { Drawer } from "@/components/ui/drawer";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
+import { Pagination } from "@/components/ui/pagination";
 import { ProblemAlert } from "@/components/ui/problem-alert";
-import { etiquetaCodigo, varianteEstado } from "@/lib/api/ms-becas/catalogo";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
-  esGuidValido,
-  formatearFecha,
-  formatearFechaHora,
-  formatearMonedaUsd,
-  truncarGuid,
-} from "@/lib/api/ms-becas/formatters";
-import {
-  esErrorConsultaPendiente,
-  esErrorServicioNoDisponible,
-  errorVisibleBeca,
-  textoVisibleBeca,
-  validarPdfBeca,
-} from "@/lib/api/ms-becas/http";
-import {
-  cargarCompromiso,
   consultarBecas,
   obtenerBeca,
   reanudarBeca,
@@ -50,89 +48,136 @@ import {
   revocarBeca,
   suspenderBeca,
 } from "@/lib/api/ms-becas/becas.service";
+import { etiquetaCodigo, varianteEstado } from "@/lib/api/ms-becas/catalogo";
+import {
+  formatearFecha,
+  formatearFechaHora,
+  formatearMonedaUsd,
+} from "@/lib/api/ms-becas/formatters";
+import { textoVisibleBeca } from "@/lib/api/ms-becas/http";
 import type {
   BecaDto,
+  BecaResumenDto,
+  HistorialEstadoBecaDto,
   PaginaBecasDto,
 } from "@/lib/api/ms-becas/types";
+import {
+  calcularHuellaRevocacionBeca,
+  solicitarAutorizacionOtp,
+} from "@/lib/api/ms-plt/otp.service";
+import { listarPeriodosAcademicos } from "@/lib/api/ms-plt/periodos-academicos.service";
+import type { PeriodoAcademicoDto } from "@/lib/api/ms-plt/types";
+import { consultarProgramas } from "@/lib/api/ms-prg/programas.service";
+import type { ProgramaBecaResumenDto } from "@/lib/api/ms-prg/types";
+import { humanizarErrorServidor } from "@/lib/api/problem-details";
 
 const TAMANO_PAGINA = 10;
-const config = configuracionesBecas.otorgadas;
+const MIN_TEXTO_JUSTIFICACION = 10;
+const MAX_OBSERVACIONES_COMPROMISO = 1000;
 
-type AccionBeca =
+const TABS_ESTADO_BECA: ReadonlyArray<{ value: string; label: string }> = [
+  { value: "", label: "Todas" },
+  { value: "OTORGADA", label: "Otorgadas" },
+  { value: "ACTIVA", label: "Activas" },
+  { value: "SUSPENDIDA", label: "Suspendidas" },
+  { value: "RENOVADA", label: "Renovadas" },
+  { value: "CONCLUIDA", label: "Concluidas" },
+  { value: "REVOCADA", label: "Revocadas" },
+];
+
+const OPCIONES_COMPROMISO: ReadonlyArray<{ value: string; label: string }> = [
+  { value: "", label: "Todos los compromisos" },
+  { value: "PENDIENTE_CARGA", label: "Pendiente de carga" },
+  { value: "EN_REVISION", label: "En revisión" },
+  { value: "APROBADO", label: "Aprobado" },
+  { value: "RECHAZADO", label: "Rechazado" },
+];
+
+type ModalAccion =
+  | "aprobar-compromiso"
+  | "observar-compromiso"
   | "suspender"
   | "reanudar"
   | "revocar"
-  | "cargar-compromiso"
-  | "revisar-compromiso";
+  | null;
 
-function idFiltro(valor?: string): string | undefined {
-  const limpio = valor?.trim();
-  return limpio ? limpio : undefined;
+function fechaHoyLocalIso(): string {
+  const ahora = new Date();
+  const y = ahora.getFullYear();
+  const m = String(ahora.getMonth() + 1).padStart(2, "0");
+  const d = String(ahora.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
-function etiquetaAccion(accion: AccionBeca | null): string {
-  switch (accion) {
-    case "suspender":
-      return "Suspender beca";
-    case "reanudar":
-      return "Reanudar beca";
-    case "revocar":
-      return "Revocar beca definitivamente";
-    case "cargar-compromiso":
-      return "Cargar compromiso firmado";
-    case "revisar-compromiso":
-      return "Revisar compromiso";
-    default:
-      return "";
+const ESTADOS_BECA_TERMINALES = new Set(["CONCLUIDA", "REVOCADA", "RENOVADA"]);
+
+function resumenEventoHistorial(evento: HistorialEstadoBecaDto): {
+  titulo: string;
+  transicion?: string;
+} {
+  const anterior =
+    evento.tipoEntidad === "OFERTA_BECA"
+      ? evento.estadoOfertaAnterior
+      : evento.tipoEntidad === "COMPROMISO_BECARIO"
+        ? evento.estadoCompromisoAnterior
+        : evento.estadoBecaAnterior;
+  const nuevo =
+    evento.tipoEntidad === "OFERTA_BECA"
+      ? evento.estadoOfertaNuevo
+      : evento.tipoEntidad === "COMPROMISO_BECARIO"
+        ? evento.estadoCompromisoNuevo
+        : evento.estadoBecaNuevo;
+  const transicion =
+    anterior && nuevo && anterior !== nuevo
+      ? `${etiquetaCodigo(anterior)} → ${etiquetaCodigo(nuevo)}`
+      : undefined;
+
+  if (evento.tipoEntidad === "OFERTA_BECA") {
+    return {
+      titulo: nuevo ? `Oferta ${etiquetaCodigo(nuevo).toLowerCase()}` : "Actualización de oferta",
+      transicion,
+    };
   }
+  if (evento.tipoEntidad === "COMPROMISO_BECARIO") {
+    return {
+      titulo: nuevo
+        ? `Compromiso ${etiquetaCodigo(nuevo).toLowerCase()}`
+        : "Actualización de compromiso",
+      transicion,
+    };
+  }
+  return {
+    titulo: nuevo ? `Beca ${etiquetaCodigo(nuevo).toLowerCase()}` : "Cambio de estado",
+    transicion,
+  };
+}
+
+function etiquetaDesembolso(beca: BecaDto): { texto: string; clase: string } {
+  const estado = beca.estado.toUpperCase();
+  if (estado === "OTORGADA") {
+    return { texto: "Pendiente de aceptación", clase: "text-[#1D4ED8]" };
+  }
+  if (estado === "SUSPENDIDA") {
+    return { texto: "Suspendida", clase: "text-[#B45309]" };
+  }
+  if (ESTADOS_BECA_TERMINALES.has(estado)) {
+    return { texto: "Cerrada", clase: "text-[#64748B]" };
+  }
+  if (beca.habilitadaParaDesembolso) {
+    return { texto: "Habilitada", clase: "text-[#15803D]" };
+  }
+  if (beca.requiereCompromisoFirmado && !beca.compromisoFirmadoAprobado) {
+    return { texto: "Pendiente de compromiso", clase: "text-[#B45309]" };
+  }
+  return { texto: "No habilitada", clase: "text-[#475569]" };
 }
 
 export function OtorgadasView() {
   const router = useRouter();
-  const {
-    esAdminBeca,
-    esBecario,
-    esUsuarioExternoPortal,
-    puedeAccederPanelBecas,
-    cargandoSesion,
-  } = usePermisosBeca();
-
-  const [pagina, setPagina] = useState(1);
-  const [filtros, setFiltros] = useState<Record<string, string>>({});
-  const [filtrosAplicados, setFiltrosAplicados] = useState<Record<string, string>>({});
-  const [datos, setDatos] = useState<PaginaBecasDto | null>(null);
-  const [cargandoLista, setCargandoLista] = useState(true);
-  const [errorLista, setErrorLista] = useState<unknown>(null);
-
-  const [becaIdInput, setBecaIdInput] = useState("");
-  const [beca, setBeca] = useState<BecaDto | null>(null);
-  const [buscandoBeca, setBuscandoBeca] = useState(false);
-  const [errorConsultaBeca, setErrorConsultaBeca] = useState<unknown>(null);
-  const [errorValidacionBeca, setErrorValidacionBeca] = useState<string | null>(null);
-
-  const [accionModal, setAccionModal] = useState<AccionBeca | null>(null);
-  const [procesandoAccion, setProcesandoAccion] = useState(false);
-  const [errorAccion, setErrorAccion] = useState<unknown>(null);
-  const [mensajeExito, setMensajeExito] = useState<string | null>(null);
-
-  // Suspender
-  const [motivoSuspension, setMotivoSuspension] = useState("");
-  const [requisitosReanudar, setRequisitosReanudar] = useState("");
-  const [fechaInicioSuspension, setFechaInicioSuspension] = useState("");
-  const [fechaRevisionSuspension, setFechaRevisionSuspension] = useState("");
-  const [esIndefinida, setEsIndefinida] = useState(false);
-  const [justificacionSuspension, setJustificacionSuspension] = useState("");
-
-  // Reanudar / revocar
-  const [justificacionReanudar, setJustificacionReanudar] = useState("");
-  const [justificacionRevocacion, setJustificacionRevocacion] = useState("");
-  const [codigoOtpRevocacion, setCodigoOtpRevocacion] = useState("");
-  const [autorizacionOtpRevocacion, setAutorizacionOtpRevocacion] = useState("");
-
-  // Compromiso
-  const [archivoCompromiso, setArchivoCompromiso] = useState<File | null>(null);
-  const [aprobarCompromiso, setAprobarCompromiso] = useState(true);
-  const [observacionesCompromiso, setObservacionesCompromiso] = useState("");
+  const searchParams = useSearchParams();
+  const becaIdParam = searchParams.get("becaId");
+  const { esAdminBeca, esUsuarioExternoPortal, puedeAccederPanelBecas, cargandoSesion } =
+    usePermisosBeca();
 
   useEffect(() => {
     if (!cargandoSesion && esUsuarioExternoPortal) {
@@ -140,6 +185,108 @@ export function OtorgadasView() {
       router.replace(`/mis-becas${search}`);
     }
   }, [cargandoSesion, esUsuarioExternoPortal, router]);
+
+  const [busquedaInput, setBusquedaInput] = useState("");
+  const [busquedaAplicada, setBusquedaAplicada] = useState("");
+  const [programaFiltro, setProgramaFiltro] = useState("");
+  const [periodoFiltro, setPeriodoFiltro] = useState("");
+  const [estadoFiltro, setEstadoFiltro] = useState("");
+  const [compromisoFiltro, setCompromisoFiltro] = useState("");
+  const [pagina, setPagina] = useState(1);
+
+  const [programas, setProgramas] = useState<ProgramaBecaResumenDto[]>([]);
+  const [periodos, setPeriodos] = useState<PeriodoAcademicoDto[]>([]);
+  const [errorCatalogos, setErrorCatalogos] = useState<string | null>(null);
+
+  const [datos, setDatos] = useState<PaginaBecasDto | null>(null);
+  const [cargandoLista, setCargandoLista] = useState(true);
+  const [errorLista, setErrorLista] = useState<unknown>(null);
+
+  const [drawerAbierto, setDrawerAbierto] = useState(false);
+  const [becaResumenDrawer, setBecaResumenDrawer] = useState<BecaResumenDto | null>(null);
+  const [becaDetalle, setBecaDetalle] = useState<BecaDto | null>(null);
+  const [cargandoDetalle, setCargandoDetalle] = useState(false);
+  const [errorDetalle, setErrorDetalle] = useState<unknown>(null);
+
+  const [modalAccion, setModalAccion] = useState<ModalAccion>(null);
+  const [procesando, setProcesando] = useState(false);
+  const [errorModal, setErrorModal] = useState<unknown>(null);
+  const [mensajeExito, setMensajeExito] = useState<string | null>(null);
+
+  // Compromiso
+  const [observaciones, setObservaciones] = useState("");
+  const [observacionesTocadas, setObservacionesTocadas] = useState(false);
+
+  // Suspensión
+  const [motivoSusp, setMotivoSusp] = useState("");
+  const [motivoSuspTocado, setMotivoSuspTocado] = useState(false);
+  const [requisitosReanudar, setRequisitosReanudar] = useState("");
+  const [requisitosTocados, setRequisitosTocados] = useState(false);
+  const [fechaInicio, setFechaInicio] = useState("");
+  const [fechaInicioTocada, setFechaInicioTocada] = useState(false);
+  const [esIndefinida, setEsIndefinida] = useState(false);
+  const [fechaRevision, setFechaRevision] = useState("");
+  const [fechaRevisionTocada, setFechaRevisionTocada] = useState(false);
+  const [justificacionSusp, setJustificacionSusp] = useState("");
+  const [justificacionSuspTocada, setJustificacionSuspTocada] = useState(false);
+
+  // Reanudación
+  const [justificacionReanudar, setJustificacionReanudar] = useState("");
+  const [justificacionReanudarTocada, setJustificacionReanudarTocada] = useState(false);
+
+  // Revocación definitiva con verificación en dos pasos
+  const [justificacionRevocar, setJustificacionRevocar] = useState("");
+  const [justificacionRevocarTocada, setJustificacionRevocarTocada] = useState(false);
+  const [codigoOtp, setCodigoOtp] = useState("");
+  const [codigoOtpTocado, setCodigoOtpTocado] = useState(false);
+  const [autorizacionOtpId, setAutorizacionOtpId] = useState<string | null>(null);
+  const [solicitandoOtp, setSolicitandoOtp] = useState(false);
+  const [otpSolicitadoAviso, setOtpSolicitadoAviso] = useState<string | null>(null);
+
+  const hoyIso = useMemo(() => fechaHoyLocalIso(), []);
+  const paramAperturaRef = useRef<string | null>(null);
+
+  const cargarCatalogos = useCallback(async () => {
+    setErrorCatalogos(null);
+    const [resProgramas, resPeriodos] = await Promise.allSettled([
+      consultarProgramas({ pagina: 1, tamanoPagina: 50 }),
+      listarPeriodosAcademicos(),
+    ]);
+
+    const fallos: string[] = [];
+    if (resProgramas.status === "fulfilled") {
+      setProgramas(resProgramas.value.items);
+    } else {
+      fallos.push("programas");
+    }
+    if (resPeriodos.status === "fulfilled") {
+      setPeriodos(resPeriodos.value);
+    } else {
+      fallos.push("periodos académicos");
+    }
+
+    if (fallos.length > 0) {
+      setErrorCatalogos(
+        `No se pudo cargar el catálogo de ${fallos.join(" y ")}. Algunos filtros o nombres podrían no estar disponibles.`,
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    void cargarCatalogos();
+  }, [cargarCatalogos]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const limpio = busquedaInput.trim();
+      setBusquedaAplicada((prev) => {
+        if (prev === limpio) return prev;
+        setPagina(1);
+        return limpio;
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [busquedaInput]);
 
   const cargarLista = useCallback(async () => {
     if (cargandoSesion || esUsuarioExternoPortal || !puedeAccederPanelBecas) {
@@ -152,1047 +299,1479 @@ export function OtorgadasView() {
       const respuesta = await consultarBecas({
         pagina,
         tamanoPagina: TAMANO_PAGINA,
-        busqueda: idFiltro(filtrosAplicados["Buscar beca"]),
-        periodoAcademicoId: idFiltro(filtrosAplicados["Periodo académico"]),
-        estado: idFiltro(filtrosAplicados["Estado"]),
+        busqueda: busquedaAplicada || undefined,
+        programaBecaId: programaFiltro || undefined,
+        periodoAcademicoId: periodoFiltro || undefined,
+        estado: estadoFiltro || undefined,
+        estadoCompromiso: compromisoFiltro || undefined,
       });
       setDatos(respuesta);
     } catch (err) {
       setDatos(null);
-      setErrorLista(errorVisibleBeca(err));
+      setErrorLista(err);
     } finally {
       setCargandoLista(false);
     }
-  }, [cargandoSesion, esUsuarioExternoPortal, puedeAccederPanelBecas, pagina, filtrosAplicados]);
+  }, [
+    cargandoSesion,
+    esUsuarioExternoPortal,
+    puedeAccederPanelBecas,
+    pagina,
+    busquedaAplicada,
+    programaFiltro,
+    periodoFiltro,
+    estadoFiltro,
+    compromisoFiltro,
+  ]);
 
   useEffect(() => {
     void cargarLista();
   }, [cargarLista]);
 
-  const cargarBeca = useCallback(async (id: string) => {
-    const limpio = id.trim();
-    if (!esGuidValido(limpio)) {
-      setErrorValidacionBeca("Ingresa un identificador de beca válido (UUID).");
-      return;
-    }
+  const becas = useMemo(() => datos?.items ?? [], [datos]);
 
-    setBuscandoBeca(true);
-    setErrorValidacionBeca(null);
-    setErrorConsultaBeca(null);
+  const mapaProgramas = useMemo(() => {
+    const mapa = new Map<string, string>();
+    programas.forEach((p) => mapa.set(p.id, p.nombre));
+    becas.forEach((b) => {
+      if (b.nombrePrograma && !mapa.has(b.programaBecaId)) {
+        mapa.set(b.programaBecaId, b.nombrePrograma);
+      }
+    });
+    return mapa;
+  }, [programas, becas]);
+
+  const mapaPeriodos = useMemo(() => {
+    const mapa = new Map<string, string>();
+    periodos.forEach((p) => mapa.set(p.id, `${p.codigo} · ${p.nombre}`));
+    return mapa;
+  }, [periodos]);
+
+  const mapaNombresErrores = useMemo(() => {
+    const mapa = new Map<string, string>();
+    mapaProgramas.forEach((v, k) => mapa.set(k, v));
+    mapaPeriodos.forEach((v, k) => mapa.set(k, v));
+    becas.forEach((b) => {
+      mapa.set(b.becaId, b.codigoBeca);
+    });
+    if (becaDetalle) {
+      mapa.set(becaDetalle.becaId, becaDetalle.codigoBeca);
+      if (becaDetalle.compromiso) {
+        mapa.set(becaDetalle.compromiso.compromisoId, "compromiso del becario");
+      }
+    }
+    return mapa;
+  }, [mapaProgramas, mapaPeriodos, becas, becaDetalle]);
+
+  const abrirFicha = useCallback(async (becaId: string, resumen?: BecaResumenDto | null) => {
+    setBecaResumenDrawer(resumen ?? null);
+    setBecaDetalle(null);
+    setErrorDetalle(null);
+    setDrawerAbierto(true);
+    setCargandoDetalle(true);
     try {
-      const data = await obtenerBeca(limpio);
-      setBeca(data);
-      setBecaIdInput(data.becaId);
+      const data = await obtenerBeca(becaId);
+      setBecaDetalle(data);
     } catch (err) {
-      setBeca(null);
-      setErrorConsultaBeca(errorVisibleBeca(err));
+      setErrorDetalle(err);
     } finally {
-      setBuscandoBeca(false);
+      setCargandoDetalle(false);
     }
   }, []);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const becaIdParam = new URLSearchParams(window.location.search).get("becaId")?.trim();
-    if (becaIdParam && esGuidValido(becaIdParam)) {
-      setBecaIdInput(becaIdParam);
-      void cargarBeca(becaIdParam);
-    }
-  }, [cargarBeca]);
+    if (!becaIdParam || paramAperturaRef.current === becaIdParam) return;
+    paramAperturaRef.current = becaIdParam;
+    const encontrada = becas.find((b) => b.becaId === becaIdParam) ?? null;
+    void abrirFicha(becaIdParam, encontrada);
+  }, [becaIdParam, becas, abrirFicha]);
 
-  const consultaPendiente = esErrorConsultaPendiente(errorLista);
-  const servicioNoDisponible = esErrorServicioNoDisponible(errorLista);
-  const becas = useMemo(() => datos?.items ?? [], [datos]);
-
-  const kpis = useMemo<BecaKpiValor[]>(() => {
-    if (!datos) {
-      return [
-        { value: "—", footer: "Se habilitará con el listado de becas" },
-        { value: "—", footer: "Estado vigente" },
-        { value: "—", footer: "Histórico de becas" },
-        { value: "—", footer: "Requieren revisión" },
-      ];
-    }
-
-    const activas = becas.filter((b) => b.estado === "ACTIVA").length;
-    const cerradas = becas.filter(
-      (b) => b.estado === "CONCLUIDA" || b.estado === "REVOCADA",
-    ).length;
-
-    return [
-      { value: String(datos.totalRegistros), footer: "Becas registradas en el servicio" },
-      { value: String(activas), footer: "Activas en la página visible" },
-      { value: String(cerradas), footer: "Concluidas o revocadas en la página" },
-      { value: "—", footer: "Sin indicador de alertas en el contrato actual" },
-    ];
-  }, [datos, becas]);
-
-  function manejarAplicarFiltros() {
-    setPagina(1);
-    setFiltrosAplicados({ ...filtros });
-  }
-
-  function abrirAccion(accion: AccionBeca) {
-    setAccionModal(accion);
-    setErrorAccion(null);
-    setMotivoSuspension("");
+  function abrirModalAccion(accion: ModalAccion) {
+    setErrorModal(null);
+    setObservaciones("");
+    setObservacionesTocadas(false);
+    setMotivoSusp("");
+    setMotivoSuspTocado(false);
     setRequisitosReanudar("");
-    setFechaInicioSuspension("");
-    setFechaRevisionSuspension("");
+    setRequisitosTocados(false);
+    setFechaInicio(hoyIso);
+    setFechaInicioTocada(false);
     setEsIndefinida(false);
-    setJustificacionSuspension("");
+    setFechaRevision("");
+    setFechaRevisionTocada(false);
+    setJustificacionSusp("");
+    setJustificacionSuspTocada(false);
     setJustificacionReanudar("");
-    setJustificacionRevocacion("");
-    setCodigoOtpRevocacion("");
-    setAutorizacionOtpRevocacion("");
-    setArchivoCompromiso(null);
-    setAprobarCompromiso(true);
-    setObservacionesCompromiso("");
+    setJustificacionReanudarTocada(false);
+    setJustificacionRevocar("");
+    setJustificacionRevocarTocada(false);
+    setCodigoOtp("");
+    setCodigoOtpTocado(false);
+    setAutorizacionOtpId(null);
+    setOtpSolicitadoAviso(null);
+    setModalAccion(accion);
   }
 
-  async function manejarAccion(event: FormEvent) {
-    event.preventDefault();
-    if (!beca || !accionModal) return;
+  // Validaciones en vivo
+  const errorObservaciones = useMemo(() => {
+    const len = observaciones.trim().length;
+    if (modalAccion === "observar-compromiso") {
+      if (len === 0) {
+        return observacionesTocadas
+          ? "Debes indicar las observaciones al observar o rechazar el compromiso."
+          : null;
+      }
+      if (len > MAX_OBSERVACIONES_COMPROMISO) {
+        return `Las observaciones no pueden superar ${MAX_OBSERVACIONES_COMPROMISO} caracteres.`;
+      }
+    } else if (modalAccion === "aprobar-compromiso" && len > MAX_OBSERVACIONES_COMPROMISO) {
+      return `Las observaciones no pueden superar ${MAX_OBSERVACIONES_COMPROMISO} caracteres.`;
+    }
+    return null;
+  }, [modalAccion, observaciones, observacionesTocadas]);
 
-    setErrorAccion(null);
-    setProcesandoAccion(true);
+  const errorMotivoSusp = useMemo(() => {
+    if (!motivoSuspTocado) return null;
+    const len = motivoSusp.trim().length;
+    if (len === 0) return "El motivo de la suspensión es obligatorio.";
+    if (len < MIN_TEXTO_JUSTIFICACION) {
+      return `Faltan ${MIN_TEXTO_JUSTIFICACION - len} caracteres para completar el mínimo de ${MIN_TEXTO_JUSTIFICACION}.`;
+    }
+    return null;
+  }, [motivoSusp, motivoSuspTocado]);
 
+  const errorRequisitos = useMemo(() => {
+    if (!requisitosTocados) return null;
+    return requisitosReanudar.trim().length === 0
+      ? "Indica los requisitos para reanudar la beca."
+      : null;
+  }, [requisitosReanudar, requisitosTocados]);
+
+  const errorFechaInicio = useMemo(() => {
+    if (!fechaInicioTocada) return null;
+    if (!fechaInicio) return "Selecciona la fecha de inicio de la suspensión.";
+    if (fechaInicio < hoyIso) return "La fecha de inicio no puede ser anterior a hoy.";
+    return null;
+  }, [fechaInicio, fechaInicioTocada, hoyIso]);
+
+  const errorFechaRevision = useMemo(() => {
+    if (esIndefinida || !fechaRevisionTocada) return null;
+    if (!fechaRevision) {
+      return "Selecciona una fecha de revisión o marca la suspensión como indefinida.";
+    }
+    const minRev = fechaInicio || hoyIso;
+    if (fechaRevision < minRev) {
+      return "La fecha de revisión no puede ser anterior a la fecha de inicio.";
+    }
+    return null;
+  }, [esIndefinida, fechaRevision, fechaRevisionTocada, fechaInicio, hoyIso]);
+
+  const errorJustificacionSusp = useMemo(() => {
+    if (!justificacionSuspTocada) return null;
+    const len = justificacionSusp.trim().length;
+    if (len === 0) return "La justificación es obligatoria.";
+    if (len < MIN_TEXTO_JUSTIFICACION) {
+      return `Faltan ${MIN_TEXTO_JUSTIFICACION - len} caracteres para completar el mínimo de ${MIN_TEXTO_JUSTIFICACION}.`;
+    }
+    return null;
+  }, [justificacionSusp, justificacionSuspTocada]);
+
+  const errorJustificacionReanudar = useMemo(() => {
+    if (!justificacionReanudarTocada) return null;
+    const len = justificacionReanudar.trim().length;
+    if (len === 0) return "La justificación es obligatoria.";
+    if (len < MIN_TEXTO_JUSTIFICACION) {
+      return `Faltan ${MIN_TEXTO_JUSTIFICACION - len} caracteres para completar el mínimo de ${MIN_TEXTO_JUSTIFICACION}.`;
+    }
+    return null;
+  }, [justificacionReanudar, justificacionReanudarTocada]);
+
+  const errorJustificacionRevocar = useMemo(() => {
+    if (!justificacionRevocarTocada) return null;
+    const len = justificacionRevocar.trim().length;
+    if (len === 0) return "La justificación es obligatoria.";
+    if (len < MIN_TEXTO_JUSTIFICACION) {
+      return `Faltan ${MIN_TEXTO_JUSTIFICACION - len} caracteres para completar el mínimo de ${MIN_TEXTO_JUSTIFICACION}.`;
+    }
+    return null;
+  }, [justificacionRevocar, justificacionRevocarTocada]);
+
+  const errorCodigoOtp = useMemo(() => {
+    if (!codigoOtpTocado) return null;
+    if (codigoOtp.length === 0) return "Ingresa el código de verificación de 6 dígitos.";
+    if (codigoOtp.length !== 6) return "El código debe tener exactamente 6 dígitos.";
+    return null;
+  }, [codigoOtp, codigoOtpTocado]);
+
+  const puedeEnviarModal = useMemo(() => {
+    if (procesando) return false;
+    if (modalAccion === "aprobar-compromiso") {
+      return observaciones.trim().length <= MAX_OBSERVACIONES_COMPROMISO;
+    }
+    if (modalAccion === "observar-compromiso") {
+      const len = observaciones.trim().length;
+      return len > 0 && len <= MAX_OBSERVACIONES_COMPROMISO;
+    }
+    if (modalAccion === "suspender") {
+      const okRevision = esIndefinida
+        ? true
+        : Boolean(fechaRevision) && fechaRevision >= (fechaInicio || hoyIso);
+      return (
+        motivoSusp.trim().length >= MIN_TEXTO_JUSTIFICACION &&
+        requisitosReanudar.trim().length > 0 &&
+        Boolean(fechaInicio) &&
+        fechaInicio >= hoyIso &&
+        okRevision &&
+        justificacionSusp.trim().length >= MIN_TEXTO_JUSTIFICACION
+      );
+    }
+    if (modalAccion === "reanudar") {
+      return justificacionReanudar.trim().length >= MIN_TEXTO_JUSTIFICACION;
+    }
+    if (modalAccion === "revocar") {
+      return (
+        justificacionRevocar.trim().length >= MIN_TEXTO_JUSTIFICACION &&
+        Boolean(autorizacionOtpId) &&
+        codigoOtp.length === 6
+      );
+    }
+    return false;
+  }, [
+    procesando,
+    modalAccion,
+    observaciones,
+    esIndefinida,
+    fechaRevision,
+    fechaInicio,
+    hoyIso,
+    motivoSusp,
+    requisitosReanudar,
+    justificacionSusp,
+    justificacionReanudar,
+    justificacionRevocar,
+    autorizacionOtpId,
+    codigoOtp,
+  ]);
+
+  async function manejarSolicitarCodigoRevocacion() {
+    if (!becaDetalle) return;
+    setJustificacionRevocarTocada(true);
+    const limpia = justificacionRevocar.trim();
+    if (limpia.length < MIN_TEXTO_JUSTIFICACION) {
+      return;
+    }
+
+    setSolicitandoOtp(true);
+    setErrorModal(null);
+    setOtpSolicitadoAviso(null);
     try {
-      if (accionModal === "suspender") {
-        const motivo = motivoSuspension.trim();
-        const requisitos = requisitosReanudar.trim();
-        const justificacion = justificacionSuspension.trim();
-        const fechaInicio = fechaInicioSuspension.trim();
-        const fechaRevision = fechaRevisionSuspension.trim();
+      const huellaPayload = await calcularHuellaRevocacionBeca(becaDetalle.becaId, limpia);
+      const respuesta = await solicitarAutorizacionOtp({
+        operacion: "REVOCAR_BECA",
+        recursoTipo: "BECA",
+        recursoId: becaDetalle.becaId,
+        huellaPayload,
+      });
+      setAutorizacionOtpId(respuesta.autorizacionOtpId);
+      setOtpSolicitadoAviso(
+        `Código de verificación emitido. Vence el ${formatearFechaHora(respuesta.fechaExpiracionUtc)}.`,
+      );
+    } catch (err) {
+      setAutorizacionOtpId(null);
+      setErrorModal(err);
+    } finally {
+      setSolicitandoOtp(false);
+    }
+  }
 
-        if (motivo.length < 10) {
-          throw new Error("El motivo de la suspensión debe tener al menos 10 caracteres.");
-        }
-        if (!requisitos) {
-          throw new Error("Indica los requisitos para reanudar la beca.");
-        }
-        if (!fechaInicio) {
-          throw new Error("Indica la fecha de inicio de la suspensión.");
-        }
-        if (esIndefinida && fechaRevision) {
-          throw new Error("Una suspensión indefinida no debe llevar fecha de revisión.");
-        }
-        if (!esIndefinida && !fechaRevision) {
-          throw new Error(
-            "Indica una fecha de revisión o marca la suspensión como indefinida.",
-          );
-        }
-        if (!esIndefinida && fechaRevision < fechaInicio) {
-          throw new Error("La fecha de revisión no puede ser anterior al inicio.");
-        }
-        if (justificacion.length < 10) {
-          throw new Error("La justificación debe tener al menos 10 caracteres.");
-        }
+  async function manejarSubmitModal(event: FormEvent) {
+    event.preventDefault();
+    if (!becaDetalle || !modalAccion) return;
 
-        const suspensionId = await suspenderBeca(beca.becaId, {
-          motivo,
-          requisitosParaReanudar: requisitos,
+    setErrorModal(null);
+
+    if (modalAccion === "aprobar-compromiso" || modalAccion === "observar-compromiso") {
+      setObservacionesTocadas(true);
+      const compromiso = becaDetalle.compromiso;
+      if (!compromiso) return;
+      const aprobar = modalAccion === "aprobar-compromiso";
+      const textoObs = observaciones.trim();
+      if (!aprobar && !textoObs) return;
+      if (textoObs.length > MAX_OBSERVACIONES_COMPROMISO) return;
+
+      setProcesando(true);
+      try {
+        const res = await revisarCompromiso(compromiso.compromisoId, {
+          aprobar,
+          observaciones: textoObs || null,
+        });
+        setModalAccion(null);
+        setMensajeExito(
+          aprobar
+            ? res.habilitadaParaDesembolso
+              ? `Compromiso de ${becaDetalle.codigoBeca} aprobado correctamente. Los desembolsos quedaron habilitados.`
+              : `Compromiso de ${becaDetalle.codigoBeca} aprobado correctamente.`
+            : `Compromiso de ${becaDetalle.codigoBeca} observado. El becario podrá cargar una nueva versión.`,
+        );
+        await Promise.all([abrirFicha(becaDetalle.becaId, becaResumenDrawer), cargarLista()]);
+      } catch (err) {
+        setErrorModal(err);
+      } finally {
+        setProcesando(false);
+      }
+      return;
+    }
+
+    if (modalAccion === "suspender") {
+      setMotivoSuspTocado(true);
+      setRequisitosTocados(true);
+      setFechaInicioTocada(true);
+      setFechaRevisionTocada(true);
+      setJustificacionSuspTocada(true);
+      if (!puedeEnviarModal) return;
+
+      setProcesando(true);
+      try {
+        await suspenderBeca(becaDetalle.becaId, {
+          motivo: motivoSusp.trim(),
+          requisitosParaReanudar: requisitosReanudar.trim(),
           fechaInicio,
           fechaRevision: esIndefinida ? null : fechaRevision,
           esIndefinida,
-          justificacion,
+          justificacion: justificacionSusp.trim(),
         });
-        setMensajeExito(
-          `Beca suspendida correctamente. Identificador de suspensión: ${truncarGuid(suspensionId)}.`,
-        );
-      } else if (accionModal === "reanudar") {
-        const justificacion = justificacionReanudar.trim();
-        if (justificacion.length < 10) {
-          throw new Error("La justificación debe tener al menos 10 caracteres.");
-        }
-        const suspensionId = await reanudarBeca(beca.becaId, { justificacion });
-        setMensajeExito(
-          `Beca reanudada correctamente. Identificador de suspensión: ${truncarGuid(suspensionId)}.`,
-        );
-      } else if (accionModal === "revocar") {
-        const justificacion = justificacionRevocacion.trim();
-        const codigoOtp = codigoOtpRevocacion.trim();
-        const autorizacionOtpId = autorizacionOtpRevocacion.trim();
+        setModalAccion(null);
+        setMensajeExito(`La beca ${becaDetalle.codigoBeca} fue suspendida correctamente.`);
+        await Promise.all([abrirFicha(becaDetalle.becaId, becaResumenDrawer), cargarLista()]);
+      } catch (err) {
+        setErrorModal(err);
+      } finally {
+        setProcesando(false);
+      }
+      return;
+    }
 
-        if (justificacion.length < 10) {
-          throw new Error("La justificación debe tener al menos 10 caracteres.");
-        }
-        if (!codigoOtp) {
-          throw new Error("Ingresa el código OTP de revocación.");
-        }
-        if (!esGuidValido(autorizacionOtpId)) {
-          throw new Error("Ingresa un identificador de autorización OTP válido (UUID).");
-        }
+    if (modalAccion === "reanudar") {
+      setJustificacionReanudarTocada(true);
+      if (justificacionReanudar.trim().length < MIN_TEXTO_JUSTIFICACION) return;
 
+      setProcesando(true);
+      try {
+        await reanudarBeca(becaDetalle.becaId, {
+          justificacion: justificacionReanudar.trim(),
+        });
+        setModalAccion(null);
+        setMensajeExito(`La beca ${becaDetalle.codigoBeca} fue reanudada correctamente.`);
+        await Promise.all([abrirFicha(becaDetalle.becaId, becaResumenDrawer), cargarLista()]);
+      } catch (err) {
+        setErrorModal(err);
+      } finally {
+        setProcesando(false);
+      }
+      return;
+    }
+
+    if (modalAccion === "revocar") {
+      setJustificacionRevocarTocada(true);
+      setCodigoOtpTocado(true);
+      if (!autorizacionOtpId || codigoOtp.length !== 6) return;
+      if (justificacionRevocar.trim().length < MIN_TEXTO_JUSTIFICACION) return;
+
+      setProcesando(true);
+      try {
         await revocarBeca(
-          beca.becaId,
-          { justificacion, codigoOtp },
+          becaDetalle.becaId,
+          { justificacion: justificacionRevocar.trim(), codigoOtp },
           { autorizacionOtpId },
         );
-        setMensajeExito("Beca revocada definitivamente.");
-      } else if (accionModal === "cargar-compromiso") {
-        if (!archivoCompromiso) {
-          throw new Error("Selecciona el compromiso firmado en PDF.");
-        }
-        const errorPdf = await validarPdfBeca(archivoCompromiso);
-        if (errorPdf) {
-          throw new Error(errorPdf);
-        }
-
-        const resultado = await cargarCompromiso(beca.becaId, archivoCompromiso);
-        setMensajeExito(
-          `Compromiso cargado (intento ${resultado.numeroIntentoCarga}). Estado: ${etiquetaCodigo(resultado.estado)}.`,
-        );
-      } else if (accionModal === "revisar-compromiso") {
-        const compromiso = beca.compromiso;
-        if (!compromiso) {
-          throw new Error("La beca no tiene un compromiso disponible para revisar.");
-        }
-        const observaciones = observacionesCompromiso.trim();
-        if (observaciones.length > 1000) {
-          throw new Error("Las observaciones no pueden superar 1000 caracteres.");
-        }
-        if (!aprobarCompromiso && !observaciones) {
-          throw new Error("Debes indicar observaciones al rechazar el compromiso.");
-        }
-
-        const resultado = await revisarCompromiso(compromiso.compromisoId, {
-          aprobar: aprobarCompromiso,
-          observaciones: observaciones || null,
-        });
-        setMensajeExito(
-          `Compromiso revisado. Estado: ${etiquetaCodigo(resultado.estado)} · Desembolso ${resultado.habilitadaParaDesembolso ? "habilitado" : "no habilitado"}.`,
-        );
+        setModalAccion(null);
+        setMensajeExito(`La beca ${becaDetalle.codigoBeca} fue revocada definitivamente.`);
+        await Promise.all([abrirFicha(becaDetalle.becaId, becaResumenDrawer), cargarLista()]);
+      } catch (err) {
+        setErrorModal(err);
+      } finally {
+        setProcesando(false);
       }
-
-      const becaIdActual = beca.becaId;
-      setAccionModal(null);
-      await cargarBeca(becaIdActual);
-      if (!consultaPendiente) {
-        void cargarLista();
-      }
-    } catch (err) {
-      setErrorAccion(errorVisibleBeca(err));
-    } finally {
-      setProcesandoAccion(false);
     }
   }
 
-  const avisoLista = errorLista ? (
-    consultaPendiente ? (
-      <AvisoPendienteContrato
-        titulo={
-          servicioNoDisponible
-            ? "No se pudo consultar el listado de becas"
-            : "Listado general de becas pendiente de contrato"
-        }
-        descripcion={
-          servicioNoDisponible
-            ? "El servicio de becas no respondió. Puedes consultar una beca por identificador cuando el servicio esté disponible."
-            : "El servicio aún no expone el listado paginado de becas. Mientras tanto, consulta una beca por identificador para ver su detalle, compromiso y ciclo de vida."
-        }
-        onReintentar={() => void cargarLista()}
-        reintentando={cargandoLista}
-      />
-    ) : (
-      <ProblemAlert error={errorLista} onDismiss={() => setErrorLista(null)} />
-    )
-  ) : undefined;
+  const errorListaHumanizado = useMemo(
+    () => (errorLista ? humanizarErrorServidor(errorLista, mapaNombresErrores) : null),
+    [errorLista, mapaNombresErrores],
+  );
+  const errorDetalleHumanizado = useMemo(
+    () => (errorDetalle ? humanizarErrorServidor(errorDetalle, mapaNombresErrores) : null),
+    [errorDetalle, mapaNombresErrores],
+  );
+  const errorModalHumanizado = useMemo(
+    () => (errorModal ? humanizarErrorServidor(errorModal, mapaNombresErrores) : null),
+    [errorModal, mapaNombresErrores],
+  );
 
-  const puedeSuspender = Boolean(beca) && esAdminBeca && beca?.estado === "ACTIVA";
-  const puedeReanudar = Boolean(beca) && esAdminBeca && beca?.estado === "SUSPENDIDA";
+  const historialDrawer = useMemo(() => {
+    if (!becaDetalle) return [];
+    return [...becaDetalle.historial]
+      .sort((a, b) => new Date(b.fechaCambio).getTime() - new Date(a.fechaCambio).getTime())
+      .slice(0, 6);
+  }, [becaDetalle]);
+
+  const estadoDrawer = becaDetalle?.estado ?? becaResumenDrawer?.estado ?? "";
+  const codigoDrawer = becaDetalle?.codigoBeca ?? becaResumenDrawer?.codigoBeca ?? "Beca";
+  const programaDrawer =
+    becaDetalle?.nombrePrograma ??
+    becaResumenDrawer?.nombrePrograma ??
+    (becaDetalle
+      ? mapaProgramas.get(becaDetalle.programaBecaId)
+      : becaResumenDrawer
+        ? mapaProgramas.get(becaResumenDrawer.programaBecaId)
+        : undefined) ??
+    "Programa de beca";
+  const periodoDrawer = becaDetalle
+    ? mapaPeriodos.get(becaDetalle.periodoVigenteActualId)
+    : becaResumenDrawer
+      ? mapaPeriodos.get(becaResumenDrawer.periodoVigenteActualId)
+      : undefined;
+  const documentoDrawer = becaResumenDrawer?.numeroDocumentoEstudiante;
+  const estadoDesembolsoDrawer = becaDetalle ? etiquetaDesembolso(becaDetalle) : null;
+
+  const puedeSuspender = Boolean(becaDetalle) && esAdminBeca && becaDetalle?.estado === "ACTIVA";
+  const puedeReanudar =
+    Boolean(becaDetalle) && esAdminBeca && becaDetalle?.estado === "SUSPENDIDA";
   const puedeRevocar =
-    Boolean(beca) &&
+    Boolean(becaDetalle) &&
     esAdminBeca &&
-    (beca?.estado === "OTORGADA" ||
-      beca?.estado === "ACTIVA" ||
-      beca?.estado === "SUSPENDIDA");
-  const compromiso = beca?.compromiso ?? null;
-  const puedeCargarCompromiso =
-    Boolean(beca) &&
-    esBecario &&
-    (compromiso === null ||
-      compromiso.estado === "PENDIENTE_CARGA" ||
-      compromiso.estado === "RECHAZADO");
+    (becaDetalle?.estado === "OTORGADA" ||
+      becaDetalle?.estado === "ACTIVA" ||
+      becaDetalle?.estado === "SUSPENDIDA");
+  const estadoBecaDetalle = becaDetalle?.estado.toUpperCase() ?? "";
+  const compromisoDrawer = becaDetalle?.compromiso ?? null;
   const puedeRevisarCompromiso =
-    Boolean(beca) && esAdminBeca && compromiso?.estado === "EN_REVISION";
+    Boolean(becaDetalle) &&
+    esAdminBeca &&
+    !ESTADOS_BECA_TERMINALES.has(estadoBecaDetalle) &&
+    estadoBecaDetalle !== "OTORGADA" &&
+    compromisoDrawer?.estado === "EN_REVISION";
 
   return (
-    <>
-      <BecaSectionShell
-        config={config}
-        kpis={kpis}
-        estado={
-          cargandoLista
-            ? { label: "Consultando becas...", variant: "neutral" }
-            : datos
-              ? { label: "Listado conectado", variant: "success" }
-              : consultaPendiente
-                ? { label: "Listado pendiente", variant: "warning" }
-                : errorLista
-                  ? { label: "Error de consulta", variant: "danger" }
-                  : { label: config.status, variant: config.statusVariant }
-        }
-        filtros={crearFiltrosDesdeConfig(config, filtros, (label, valor) =>
-          setFiltros((prev) => ({ ...prev, [label]: valor })),
-        )}
-        onAplicarFiltros={manejarAplicarFiltros}
-        aplicandoFiltros={cargandoLista}
-        avisoSuperior={
+    <div className="space-y-6">
+      <BecasSubnav />
+
+      <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
+            Cartera de Becas Otorgadas
+          </h1>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-[#475569]">
+            Supervisa becas vigentes, revisa compromisos firmados y gestiona suspensiones,
+            reanudaciones o cierres.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void cargarLista()}
+          disabled={cargandoLista}
+          className={CLASE_BOTON_SECUNDARIO}
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${cargandoLista ? "animate-spin" : ""}`} />
+          Actualizar
+        </button>
+      </section>
+
+      {mensajeExito && (
+        <AvisoExitoBeca mensaje={mensajeExito} onCerrar={() => setMensajeExito(null)} />
+      )}
+
+      {!cargandoSesion && !esAdminBeca && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-3 text-xs text-[#1E3A8A]">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#2563EB]" />
+          <p className="leading-relaxed">
+            Esta sección es de solo lectura para tu cuenta. La revisión de compromisos y las
+            acciones de ciclo de vida están restringidas a Coordinación y Dirección.
+          </p>
+        </div>
+      )}
+
+      {errorCatalogos && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-xs text-[#92400E]">
+          <span className="inline-flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0 text-[#D97706]" />
+            {errorCatalogos}
+          </span>
+          <button
+            type="button"
+            onClick={() => void cargarCatalogos()}
+            className="font-semibold text-[#B45309] hover:underline"
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+
+      {/* Filtros */}
+      <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
+            <input
+              type="search"
+              aria-label="Buscar beca"
+              value={busquedaInput}
+              onChange={(event) => setBusquedaInput(event.target.value)}
+              placeholder="Buscar por código de beca, cédula o programa..."
+              className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-white pl-9 pr-3 text-xs text-[#0F172A] focus:border-[#F97316] focus:outline-none focus:ring-2 focus:ring-[#F97316]/15"
+            />
+          </div>
+
+          <select
+            aria-label="Filtrar por programa"
+            value={programaFiltro}
+            onChange={(event) => {
+              setProgramaFiltro(event.target.value);
+              setPagina(1);
+            }}
+            className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs text-[#475569] focus:border-[#F97316] focus:outline-none focus:ring-2 focus:ring-[#F97316]/15"
+          >
+            <option value="">Todos los programas</option>
+            {programas.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nombre}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filtrar por periodo académico"
+            value={periodoFiltro}
+            onChange={(event) => {
+              setPeriodoFiltro(event.target.value);
+              setPagina(1);
+            }}
+            className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs text-[#475569] focus:border-[#F97316] focus:outline-none focus:ring-2 focus:ring-[#F97316]/15"
+          >
+            <option value="">Todos los periodos</option>
+            {periodos.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.codigo} · {p.nombre}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filtrar por estado del compromiso"
+            value={compromisoFiltro}
+            onChange={(event) => {
+              setCompromisoFiltro(event.target.value);
+              setPagina(1);
+            }}
+            className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs text-[#475569] focus:border-[#F97316] focus:outline-none focus:ring-2 focus:ring-[#F97316]/15"
+          >
+            {OPCIONES_COMPROMISO.map((op) => (
+              <option key={op.label} value={op.value}>
+                {op.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="tablist"
+          aria-label="Filtrar por estado de la beca"
+        >
+          {TABS_ESTADO_BECA.map((tab) => {
+            const activo = estadoFiltro === tab.value;
+            return (
+              <button
+                key={tab.label}
+                type="button"
+                role="tab"
+                aria-selected={activo}
+                onClick={() => {
+                  setEstadoFiltro(tab.value);
+                  setPagina(1);
+                }}
+                className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                  activo
+                    ? "border-[#FED7AA] bg-[#FFF7ED] text-[#EA580C]"
+                    : "border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {Boolean(errorListaHumanizado) && (
+        <ProblemAlert
+          error={errorListaHumanizado}
+          onDismiss={() => setErrorLista(null)}
+          ocultarMetadatosTecnicos
+        />
+      )}
+
+      {/* Tabla paginada */}
+      {becas.length === 0 && Boolean(errorLista) ? null : (
+        <section className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-xs">
+          {cargandoLista ? (
+            <div className="space-y-3 p-4">
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+            </div>
+          ) : becas.length === 0 ? (
+            <div className="p-6">
+              {!cargandoSesion && !esAdminBeca ? (
+                <EmptyState
+                  icon={<Info className="h-5 w-5" />}
+                  title="Tu cuenta no tiene alcance para consultar la cartera de becas"
+                  description="Para revisar becas otorgadas necesitas contar con un rol de Dirección o de Coordinación con programas asignados. Solicita la asignación a un administrador."
+                />
+              ) : (
+                <EmptyState
+                  icon={<GraduationCap className="h-5 w-5" />}
+                  title="No se encontraron becas otorgadas"
+                  description="Ajusta los filtros de búsqueda, programa, periodo, estado o compromiso para consultar otros registros."
+                />
+              )}
+            </div>
+          ) : (
           <>
-            {mensajeExito && (
-              <AvisoExitoBeca mensaje={mensajeExito} onCerrar={() => setMensajeExito(null)} />
-            )}
-            {!cargandoSesion && !esAdminBeca && !esBecario && (
-              <AvisoRolBeca mensaje="Esta sección es de solo lectura para tu cuenta." />
-            )}
-          </>
-        }
-        avisoLista={avisoLista}
-        cargando={cargandoLista}
-        hayRegistros={becas.length > 0}
-        mostrarEstadoVacio={!errorLista}
-        paginacion={
-          datos && becas.length > 0
-            ? {
-                pagina: datos.pagina,
-                tamanoPagina: datos.tamanoPagina,
-                totalRegistros: datos.totalRegistros,
-                onChangePagina: setPagina,
-                etiquetaEntidad: "becas",
-              }
-            : undefined
-        }
-        descripcionTabla="Cartera de becas y consulta por identificador"
-        despuesTabla={
-          <section className="rounded-xl border border-[#E2E8F0] bg-white p-6 shadow-xs">
-            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
-              <div>
-                <h2 className="font-display text-lg font-semibold text-[#0F172A]">
-                  Consulta de beca
-                </h2>
-                <p className="mt-0.5 text-xs text-[#64748B]">
-                  Ingresa el identificador de la beca para ver su detalle, compromiso y acciones de
-                  ciclo de vida.
-                </p>
-              </div>
-              <Badge variant="neutral">Consulta directa</Badge>
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left text-xs">
+                <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] uppercase tracking-wide text-[#64748B]">
+                  <tr>
+                    <th className="whitespace-nowrap px-4 py-3 font-bold">Documento</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-bold">Código y programa</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-bold">Cobertura y monto</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-bold">Compromiso firmado</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-bold">Estado de beca</th>
+                    <th className="whitespace-nowrap px-4 py-3 text-right font-bold">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F5F9] text-[#475569]">
+                  {becas.map((item) => {
+                    const nombrePrograma =
+                      item.nombrePrograma ??
+                      mapaProgramas.get(item.programaBecaId) ??
+                      "Programa de beca";
+                    const estadoItem = item.estado.toUpperCase();
+                    const compromisoPorRevisar =
+                      esAdminBeca &&
+                      !ESTADOS_BECA_TERMINALES.has(estadoItem) &&
+                      estadoItem !== "OTORGADA" &&
+                      item.estadoCompromiso === "EN_REVISION";
+
+                    return (
+                      <tr key={item.becaId} className="hover:bg-[#F8FAFC]">
+                        <td className="whitespace-nowrap px-4 py-3.5 font-semibold text-[#0F172A]">
+                          {item.numeroDocumentoEstudiante}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <div className="font-mono text-xs font-bold text-[#0F172A]">
+                            {item.codigoBeca}
+                          </div>
+                          <div className="text-[11px] text-[#64748B]">{nombrePrograma}</div>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5">
+                          <div className="font-semibold text-[#0F172A]">
+                            {item.porcentajeCobertura}% {etiquetaCodigo(item.coberturaModalidad)}
+                          </div>
+                          <div className="text-[11px] text-[#64748B] tabular-nums">
+                            {formatearMonedaUsd(item.montoComprometidoPeriodoActual)} / periodo ·{" "}
+                            {item.periodosCursados}/{item.duracionTotalPeriodos} periodos
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5">
+                          {estadoItem === "OTORGADA" ? (
+                            <Badge variant="info">Pendiente de aceptación</Badge>
+                          ) : estadoItem === "REVOCADA" && item.fechaActivacion === null ? (
+                            <Badge variant="neutral">No aplica</Badge>
+                          ) : !item.requiereCompromisoFirmado ? (
+                            <Badge variant="neutral">No requerido</Badge>
+                          ) : (
+                            <Badge
+                              variant={varianteEstado(
+                                item.estadoCompromiso ?? "PENDIENTE_CARGA",
+                              )}
+                            >
+                              {etiquetaCodigo(item.estadoCompromiso ?? "PENDIENTE_CARGA")}
+                            </Badge>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5">
+                          <Badge variant={varianteEstado(item.estado)} dot>
+                            {etiquetaCodigo(item.estado)}
+                          </Badge>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            {compromisoPorRevisar && (
+                              <button
+                                type="button"
+                                onClick={() => void abrirFicha(item.becaId, item)}
+                                className={`${CLASE_BOTON_PRIMARIO} h-8 px-3 text-xs`}
+                              >
+                                Revisar compromiso
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => void abrirFicha(item.becaId, item)}
+                              className={CLASE_BOTON_SECUNDARIO}
+                            >
+                              Ver ficha
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
 
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void cargarBeca(becaIdInput);
-              }}
-              className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-start"
-            >
-              <div className="flex-1">
-                <label className={CLASE_ETIQUETA_BECA} htmlFor="beca-id-consulta">
-                  Identificador de la beca
-                </label>
-                <div className="relative mt-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
-                  <input
-                    id="beca-id-consulta"
-                    type="text"
-                    value={becaIdInput}
-                    onChange={(event) => setBecaIdInput(event.target.value)}
-                    placeholder="UUID de la beca"
-                    className={`${CLASE_CAMPO_BECA} mt-0 pl-9 font-mono`}
-                  />
-                </div>
-                {errorValidacionBeca && (
-                  <p className="mt-1 text-xs font-medium text-[#DC2626]">{errorValidacionBeca}</p>
-                )}
-              </div>
-              <button
-                type="submit"
-                disabled={buscandoBeca}
-                className={`${CLASE_BOTON_PRIMARIO} sm:mt-6`}
-              >
-                {buscandoBeca && <Loader2 className="h-4 w-4 animate-spin" />}
-                Consultar beca
-              </button>
-            </form>
-
-            {Boolean(errorConsultaBeca) && (
-              <ProblemAlert
-                error={errorConsultaBeca}
-                onDismiss={() => setErrorConsultaBeca(null)}
-                className="mt-4"
+            {datos && (
+              <Pagination
+                pagina={datos.pagina}
+                tamanoPagina={datos.tamanoPagina}
+                totalRegistros={datos.totalRegistros}
+                onChangePagina={setPagina}
+                etiquetaEntidad="becas"
               />
             )}
+          </>
+        )}
+      </section>
+      )}
 
-            {beca && !buscandoBeca && (
-              <div className="mt-5 space-y-5 border-t border-[#F1F5F9] pt-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-base font-bold text-[#0F172A]">
-                        {beca.codigoBeca || `Beca ${truncarGuid(beca.becaId)}`}
-                      </h3>
-                      <Badge variant={varianteEstado(beca.estado)} dot>
-                        {etiquetaCodigo(beca.estado)}
-                      </Badge>
-                      {beca.permiteAcumulacion && <Badge variant="info">Acumulable</Badge>}
-                    </div>
-                    <p className="mt-1 font-mono text-[11px] text-[#64748B]">{beca.becaId}</p>
-                  </div>
-                  {beca.oferta?.urlCartaPdf && (
-                    <a
-                      href={beca.oferta.urlCartaPdf}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#EA580C] hover:underline"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      Ver carta de oferta
-                    </a>
-                  )}
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <DatoResumenBeca label="Estudiante">
-                    <span className="font-mono">
-                      {truncarGuid(beca.postulanteEstudianteId)}
-                    </span>
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Programa">
-                    {beca.nombrePrograma ?? truncarGuid(beca.programaBecaId)}
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Periodo vigente">
-                    <span className="font-mono">
-                      {truncarGuid(beca.periodoVigenteActualId)}
-                    </span>
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Avance del programa">
-                    {beca.periodosCursados} de {beca.duracionTotalPeriodos} periodos
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Monto comprometido del periodo">
-                    {formatearMonedaUsd(beca.montoComprometidoPeriodoActual)}
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Monto desembolsado del periodo">
-                    {formatearMonedaUsd(beca.montoDesembolsadoPeriodoActual)}
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Cobertura aplicada">
-                    {beca.coberturaAplicada.modalidad} ·{" "}
-                    {beca.coberturaAplicada.porcentajeCobertura}% ·{" "}
-                    {formatearMonedaUsd(beca.coberturaAplicada.montoFijoPeriodo)}{" "}
-                    {beca.coberturaAplicada.moneda}
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Habilitación de desembolso">
-                    {beca.habilitadaParaDesembolso ? "Habilitada" : "No habilitada"}
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Fecha de otorgamiento">
-                    {formatearFechaHora(beca.fechaOtorgamiento)}
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Fecha de activación">
-                    {formatearFechaHora(beca.fechaActivacion)}
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Conclusión o revocación">
-                    {formatearFechaHora(beca.fechaConclusionORevocacion)}
-                  </DatoResumenBeca>
-                  <DatoResumenBeca label="Tipo de cierre">
-                    {beca.tipoCierre ? etiquetaCodigo(beca.tipoCierre) : "—"}
-                  </DatoResumenBeca>
-                </div>
-
-                {beca.oferta && (
-                  <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
-                      Oferta asociada
-                    </p>
-                    <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                      <span>
-                        Estado:{" "}
-                        <strong className="text-[#0F172A]">
-                          {etiquetaCodigo(beca.oferta.estado)}
-                        </strong>
-                      </span>
-                      <span>
-                        Monto por periodo:{" "}
-                        <strong className="text-[#0F172A]">
-                          {formatearMonedaUsd(beca.oferta.montoOfertaPorPeriodo)}
-                        </strong>
-                      </span>
-                      <span>
-                        Duración:{" "}
-                        <strong className="text-[#0F172A]">
-                          {beca.oferta.duracionPeriodos} periodos
-                        </strong>
-                      </span>
-                      <span>
-                        Vencimiento:{" "}
-                        <strong className="text-[#0F172A]">
-                          {formatearFecha(beca.oferta.fechaVencimientoAceptacion)}
-                        </strong>
-                      </span>
-                      <span>
-                        Promedio mínimo:{" "}
-                        <strong className="text-[#0F172A]">
-                          {beca.oferta.condicionesSnapshot.promedioMinimoRenovacion}
-                        </strong>
-                      </span>
-                      <span>
-                        Materias mínimas:{" "}
-                        <strong className="text-[#0F172A]">
-                          {beca.oferta.condicionesSnapshot.materiasMinimasAprobadas}
-                        </strong>
-                      </span>
-                      <span>
-                        Máximo reprobadas:{" "}
-                        <strong className="text-[#0F172A]">
-                          {beca.oferta.condicionesSnapshot.maximoMateriasReprobadas}
-                        </strong>
-                      </span>
-                      <span>
-                        Consecuencia:{" "}
-                        <strong className="text-[#0F172A]">
-                          {etiquetaCodigo(
-                            beca.oferta.condicionesSnapshot.consecuenciaIncumplimiento,
-                          )}
-                        </strong>
-                      </span>
-                    </div>
-                    {beca.oferta.motivoRechazoOAnulacion && (
-                      <p className="mt-2 text-[#64748B]">
-                        Motivo: {textoVisibleBeca(beca.oferta.motivoRechazoOAnulacion)}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {compromiso && (
-                  <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
-                          Compromiso del becario
-                        </p>
-                        <div className="mt-1 flex flex-wrap items-center gap-2">
-                          <Badge variant={varianteEstado(compromiso.estado)} dot>
-                            {etiquetaCodigo(compromiso.estado)}
-                          </Badge>
-                          <span className="text-[#64748B]">
-                            Intento {compromiso.numeroIntentoCarga}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {compromiso.urlPlantillaGenerada && (
-                          <a
-                            href={compromiso.urlPlantillaGenerada}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] shadow-xs transition-colors hover:bg-[#F8FAFC]"
-                          >
-                            <ExternalLink className="h-3.5 w-3.5 text-[#64748B]" />
-                            Ver plantilla
-                          </a>
-                        )}
-                        {compromiso.urlPdfFirmado && (
-                          <a
-                            href={compromiso.urlPdfFirmado}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#FDBA74] bg-[#FFF7ED] px-3 text-xs font-semibold text-[#C2410C] shadow-xs transition-colors hover:bg-[#FFEDD5]"
-                          >
-                            <ExternalLink className="h-3.5 w-3.5" />
-                            Ver PDF firmado
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                    <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                      <span>
-                        Cargado: <strong>{formatearFechaHora(compromiso.fechaCargaFirma)}</strong>
-                      </span>
-                      <span>
-                        Revisado: <strong>{formatearFechaHora(compromiso.fechaRevision)}</strong>
-                      </span>
-                      <span>
-                        Revisor:{" "}
-                        <strong className="font-mono">
-                          {truncarGuid(compromiso.revisadoPorCoordinadorId)}
-                        </strong>
-                      </span>
-                    </div>
-                    {compromiso.observacionesRevision && (
-                      <p className="mt-2 text-[#64748B]">
-                        Observaciones: {textoVisibleBeca(compromiso.observacionesRevision)}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {(esAdminBeca || esBecario) && (
-                  <div className="flex flex-wrap items-center gap-2 border-t border-[#F1F5F9] pt-4">
-                    {esAdminBeca && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => abrirAccion("suspender")}
-                          disabled={!puedeSuspender}
-                          title={
-                            beca.estado !== "ACTIVA"
-                              ? "Solo disponible para becas activas"
-                              : "Suspender la beca con justificación"
-                          }
-                          className={CLASE_BOTON_SECUNDARIO}
-                        >
-                          Suspender
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => abrirAccion("reanudar")}
-                          disabled={!puedeReanudar}
-                          title={
-                            beca.estado !== "SUSPENDIDA"
-                              ? "Solo disponible para becas suspendidas"
-                              : "Reanudar la beca con justificación"
-                          }
-                          className={CLASE_BOTON_SECUNDARIO}
-                        >
-                          Reanudar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => abrirAccion("revocar")}
-                          disabled={!puedeRevocar}
-                          title="Revocar definitivamente la beca con OTP"
-                          className={`${CLASE_BOTON_PELIGRO} h-10 px-4 text-sm`}
-                        >
-                          Revocar definitivamente
-                        </button>
-                      </>
-                    )}
-                    {esBecario && (
-                      <button
-                        type="button"
-                        onClick={() => abrirAccion("cargar-compromiso")}
-                        disabled={!puedeCargarCompromiso}
-                        title="Cargar el compromiso firmado en PDF"
-                        className={CLASE_BOTON_SECUNDARIO}
-                      >
-                        Cargar compromiso
-                      </button>
-                    )}
-                    {esAdminBeca && (
-                      <button
-                        type="button"
-                        onClick={() => abrirAccion("revisar-compromiso")}
-                        disabled={!puedeRevisarCompromiso}
-                        title={
-                          compromiso?.estado !== "EN_REVISION"
-                            ? "Solo disponible para compromisos en revisión"
-                            : "Aprobar o rechazar el compromiso"
-                        }
-                        className={CLASE_BOTON_SECUNDARIO}
-                      >
-                        Revisar compromiso
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {beca.historial.length > 0 && (
-                  <div className="rounded-lg border border-[#E2E8F0] p-4 text-xs">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
-                      Últimos movimientos
-                    </p>
-                    <ul className="mt-2 space-y-2">
-                      {beca.historial.slice(-4).reverse().map((evento) => (
-                        <li
-                          key={evento.historialId}
-                          className="flex flex-col gap-0.5 border-b border-[#F1F5F9] pb-2 last:border-b-0 last:pb-0"
-                        >
-                          <span className="font-semibold text-[#0F172A]">
-                            {etiquetaCodigo(evento.tipoEntidad)} ·{" "}
-                            {evento.estadoBecaNuevo
-                              ? etiquetaCodigo(evento.estadoBecaNuevo)
-                              : evento.motivo}
-                          </span>
-                          <span className="text-[#64748B]">
-                            {formatearFechaHora(evento.fechaCambio)} ·{" "}
-                            {textoVisibleBeca(evento.justificacionDetallada ?? evento.motivo)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
+      {/* Drawer lateral: Ficha de la Beca */}
+      <Drawer
+        open={drawerAbierto}
+        onClose={() => setDrawerAbierto(false)}
+        title={programaDrawer}
+        subtitle={
+          [documentoDrawer ? `Documento ${documentoDrawer}` : null, periodoDrawer]
+            .filter(Boolean)
+            .join(" · ") || undefined
         }
-      >
-        {becas.map((item) => (
-          <tr key={item.becaId} className="hover:bg-[#F8FAFC]">
-            <td className="px-4 py-3">
-              <div className="font-semibold text-[#0F172A]">
-                {item.codigoBeca || truncarGuid(item.becaId)}
-              </div>
-              <div className="font-mono text-[10px] text-[#64748B]">
-                {truncarGuid(item.postulanteEstudianteId)}
-              </div>
-            </td>
-            <td className="px-4 py-3">
-              <div className="font-medium text-[#0F172A]">
-                {item.nombrePrograma ?? "Programa sin nombre"}
-              </div>
-              <div className="font-mono text-[10px] text-[#64748B]">
-                {truncarGuid(item.programaBecaId)}
-              </div>
-            </td>
-            <td className="whitespace-nowrap px-4 py-3">
-              <div className="font-mono text-[11px]">
-                {truncarGuid(item.periodoVigenteActualId)}
-              </div>
-              <div className="text-[10px] text-[#64748B]">
-                {item.periodosCursados}/{item.duracionTotalPeriodos} periodos
-              </div>
-            </td>
-            <td className="whitespace-nowrap px-4 py-3 font-medium text-[#0F172A]">
-              {formatearMonedaUsd(item.montoComprometidoPeriodoActual)}
-            </td>
-            <td className="whitespace-nowrap px-4 py-3">
-              <Badge variant={varianteEstado(item.estado)} dot>
-                {etiquetaCodigo(item.estado)}
-              </Badge>
-            </td>
-            <td className="whitespace-nowrap px-4 py-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setBecaIdInput(item.becaId);
-                  void cargarBeca(item.becaId);
-                }}
+        eyebrow={codigoDrawer}
+        footer={
+          becaDetalle?.oferta?.urlCartaPdf ? (
+            <div className="flex w-full items-center justify-between gap-2">
+              <a
+                href={becaDetalle.oferta.urlCartaPdf}
+                target="_blank"
+                rel="noopener noreferrer"
                 className={CLASE_BOTON_SECUNDARIO}
               >
-                Ver detalle
-              </button>
-            </td>
-          </tr>
-        ))}
-      </BecaSectionShell>
-
-      <Modal
-        open={accionModal !== null}
-        onClose={() => {
-          if (!procesandoAccion) setAccionModal(null);
-        }}
-        title={etiquetaAccion(accionModal)}
-        subtitle={
-          beca
-            ? `${beca.codigoBeca || truncarGuid(beca.becaId)} · ${etiquetaCodigo(beca.estado)}`
-            : undefined
+                <Download className="h-3.5 w-3.5" />
+                Descargar carta de oferta (PDF)
+              </a>
+            </div>
+          ) : undefined
         }
-        eyebrow="Ciclo de vida de la beca"
-        maxWidthClass="max-w-xl"
+      >
+        <div className="space-y-5">
+          {Boolean(errorDetalleHumanizado) && (
+            <ProblemAlert
+              error={errorDetalleHumanizado}
+              onDismiss={() => setErrorDetalle(null)}
+              ocultarMetadatosTecnicos
+            />
+          )}
+
+          {cargandoDetalle && !becaDetalle ? (
+            <div className="space-y-3">
+              <Skeleton className="h-28 w-full rounded-xl" />
+              <Skeleton className="h-32 w-full rounded-xl" />
+              <Skeleton className="h-24 w-full rounded-xl" />
+            </div>
+          ) : (
+            becaDetalle && (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#64748B]">Estado de la beca</span>
+                  <div className="flex items-center gap-2">
+                    {cargandoDetalle && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#F97316]" />
+                    )}
+                    <Badge variant={varianteEstado(estadoDrawer)} dot>
+                      {etiquetaCodigo(estadoDrawer)}
+                    </Badge>
+                  </div>
+                </div>
+
+                {ESTADOS_BECA_TERMINALES.has(estadoBecaDetalle) && (
+                  <div className="flex items-start gap-2 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2.5 text-xs text-[#334155]">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#475569]" />
+                    <p>
+                      Esta beca está en estado{" "}
+                      <strong className="text-[#0F172A]">
+                        {etiquetaCodigo(becaDetalle.estado)}
+                      </strong>{" "}
+                      y se encuentra en modo solo lectura.
+                    </p>
+                  </div>
+                )}
+
+                {/* Condiciones congeladas */}
+                <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                    Condiciones congeladas de la beca
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="sm:col-span-2">
+                      <p className="text-[11px] text-[#64748B]">Cobertura asignada</p>
+                      <p className="mt-0.5 text-sm font-bold text-[#0F172A]">
+                        {becaDetalle.coberturaAplicada.porcentajeCobertura}%{" "}
+                        {etiquetaCodigo(becaDetalle.coberturaAplicada.modalidad)} ·{" "}
+                        {formatearMonedaUsd(becaDetalle.montoComprometidoPeriodoActual)} / periodo
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-[#64748B]">Desembolsado</p>
+                      <p className="mt-0.5 text-xs font-bold text-[#0F172A] tabular-nums">
+                        {formatearMonedaUsd(becaDetalle.montoDesembolsadoPeriodoActual)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-[#64748B]">Estado de desembolsos</p>
+                      <p className={`mt-0.5 text-xs font-bold ${estadoDesembolsoDrawer?.clase ?? ""}`}>
+                        {estadoDesembolsoDrawer?.texto}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-[#64748B]">Periodos cursados</p>
+                      <p className="mt-0.5 text-xs font-bold text-[#0F172A] tabular-nums">
+                        {becaDetalle.periodosCursados} / {becaDetalle.duracionTotalPeriodos}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-[#64748B]">Promedio mínimo</p>
+                      <p className="mt-0.5 text-xs font-bold text-[#0F172A] tabular-nums">
+                        {becaDetalle.oferta?.condicionesSnapshot
+                          ? `${becaDetalle.oferta.condicionesSnapshot.promedioMinimoRenovacion.toFixed(2)} / 20`
+                          : "—"}
+                      </p>
+                    </div>
+                  </div>
+                </section>
+
+                {/* Compromiso del becario */}
+                {(becaDetalle.requiereCompromisoFirmado || compromisoDrawer !== null) && (
+                  estadoBecaDetalle === "OTORGADA" ? (
+                    <section className="space-y-2 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF]/70 p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F172A]">
+                          <FileCheck2 className="h-4 w-4 text-[#2563EB]" />
+                          Compromiso del becario
+                        </span>
+                        <Badge variant="info">Pendiente de aceptación</Badge>
+                      </div>
+                      <p className="text-xs text-[#1E3A8A]">
+                        El compromiso se habilitará cuando el postulante acepte la oferta oficial.
+                      </p>
+                    </section>
+                  ) : estadoBecaDetalle === "REVOCADA" && becaDetalle.fechaActivacion === null ? (
+                    <section className="space-y-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F172A]">
+                          <FileCheck2 className="h-4 w-4 text-[#64748B]" />
+                          Compromiso del becario
+                        </span>
+                        <Badge variant="neutral">No aplica</Badge>
+                      </div>
+                      <p className="text-xs text-[#475569]">
+                        La oferta fue cerrada antes de activarse la beca.
+                      </p>
+                    </section>
+                  ) : (
+                  <section
+                    className={`space-y-3 rounded-xl border p-4 ${
+                      compromisoDrawer?.estado === "EN_REVISION"
+                        ? "border-[#FDE68A] bg-[#FFFBEB]"
+                        : compromisoDrawer?.estado === "APROBADO"
+                          ? "border-[#BBF7D0] bg-[#F0FDF4]"
+                          : compromisoDrawer?.estado === "RECHAZADO"
+                            ? "border-[#FECACA] bg-[#FEF2F2]"
+                            : "border-[#E2E8F0] bg-white"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F172A]">
+                        <FileCheck2 className="h-4 w-4 text-[#B45309]" />
+                        Compromiso del becario
+                      </span>
+                      <Badge
+                        variant={varianteEstado(compromisoDrawer?.estado ?? "PENDIENTE_CARGA")}
+                      >
+                        {etiquetaCodigo(compromisoDrawer?.estado ?? "PENDIENTE_CARGA")}
+                      </Badge>
+                    </div>
+
+                    {compromisoDrawer?.urlPdfFirmado ? (
+                      <div className="flex items-center justify-between gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2.5">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FEE2E2] text-[#DC2626]">
+                            <FileText className="h-4 w-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-[#0F172A]">
+                              Compromiso firmado · intento #{compromisoDrawer.numeroIntentoCarga}
+                            </p>
+                            {compromisoDrawer.fechaCargaFirma && (
+                              <p className="text-[11px] text-[#64748B]">
+                                Cargado el {formatearFecha(compromisoDrawer.fechaCargaFirma)}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <a
+                            href={compromisoDrawer.urlPdfFirmado}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Ver PDF"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                          </a>
+                          <a
+                            href={compromisoDrawer.urlPdfFirmado}
+                            download
+                            title="Descargar PDF"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                          </a>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-[#64748B]">
+                        El becario aún no ha cargado el compromiso firmado en PDF.
+                      </p>
+                    )}
+
+                    {compromisoDrawer?.observacionesRevision && (
+                      <p className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs text-[#475569]">
+                        <strong className="text-[#0F172A]">Observaciones: </strong>
+                        {textoVisibleBeca(compromisoDrawer.observacionesRevision)}
+                      </p>
+                    )}
+
+                    {puedeRevisarCompromiso && (
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => abrirModalAccion("observar-compromiso")}
+                          className={CLASE_BOTON_SECUNDARIO}
+                        >
+                          Observar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => abrirModalAccion("aprobar-compromiso")}
+                          className={`${CLASE_BOTON_PRIMARIO} h-9 px-3 text-xs`}
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          Aprobar compromiso
+                        </button>
+                      </div>
+                    )}
+                  </section>
+                  )
+                )}
+
+                {/* Acciones de ciclo de vida */}
+                {(puedeSuspender || puedeReanudar || puedeRevocar) && (
+                  <section className="space-y-2.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                      Acciones de ciclo de vida
+                    </p>
+                    <div className="space-y-2">
+                      {puedeSuspender && (
+                        <button
+                          type="button"
+                          onClick={() => abrirModalAccion("suspender")}
+                          className={`${CLASE_BOTON_SECUNDARIO} w-full justify-center`}
+                        >
+                          <PauseCircle className="h-4 w-4" />
+                          Suspender beca
+                        </button>
+                      )}
+                      {puedeReanudar && (
+                        <button
+                          type="button"
+                          onClick={() => abrirModalAccion("reanudar")}
+                          className={`${CLASE_BOTON_PRIMARIO} w-full justify-center`}
+                        >
+                          <PlayCircle className="h-4 w-4" />
+                          Reanudar beca
+                        </button>
+                      )}
+                      {puedeRevocar && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => abrirModalAccion("revocar")}
+                            className={`${CLASE_BOTON_PELIGRO} w-full justify-center`}
+                          >
+                            <Ban className="h-4 w-4" />
+                            Revocar beca
+                          </button>
+                          <p className="text-center text-[11px] text-[#64748B]">
+                            La revocación definitiva solicita un código de verificación en dos
+                            pasos de 6 dígitos.
+                          </p>
+                        </>
+                      )}
+                    </div>
+                  </section>
+                )}
+
+                {/* Historial reciente */}
+                <section className="space-y-2.5 border-t border-[#F1F5F9] pt-4">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                    Historial reciente de cambios
+                  </p>
+                  {historialDrawer.length === 0 ? (
+                    <p className="text-xs text-[#64748B]">Sin eventos registrados aún.</p>
+                  ) : (
+                    <ul className="space-y-2.5">
+                      {historialDrawer.map((ev) => {
+                        const info = resumenEventoHistorial(ev);
+                        return (
+                          <li key={ev.historialId} className="flex items-start gap-2.5 text-xs">
+                            <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F1F5F9] text-[#475569]">
+                              {ev.estadoTerminalIrreversible ? (
+                                <ShieldAlert className="h-3.5 w-3.5 text-[#DC2626]" />
+                              ) : (
+                                <Clock className="h-3.5 w-3.5" />
+                              )}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <p className="font-semibold text-[#0F172A]">{info.titulo}</p>
+                                {info.transicion && (
+                                  <span className="rounded bg-[#F1F5F9] px-1.5 py-0.5 text-[10px] font-medium text-[#475569]">
+                                    {info.transicion}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-[#64748B]">
+                                {formatearFechaHora(ev.fechaCambio)}
+                              </p>
+                              {ev.motivo && (
+                                <p className="mt-0.5 text-[11px] text-[#475569]">
+                                  {textoVisibleBeca(ev.motivo)}
+                                </p>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+              </>
+            )
+          )}
+        </div>
+      </Drawer>
+
+      {/* Modales */}
+      <Modal
+        open={modalAccion !== null}
+        onClose={() => {
+          if (!procesando && !solicitandoOtp) setModalAccion(null);
+        }}
+        title={
+          modalAccion === "aprobar-compromiso"
+            ? "Aprobar compromiso del becario"
+            : modalAccion === "observar-compromiso"
+              ? "Observar compromiso del becario"
+              : modalAccion === "suspender"
+                ? "Suspender beca"
+                : modalAccion === "reanudar"
+                  ? "Reanudar beca"
+                  : "Revocar beca definitivamente"
+        }
+        subtitle={`${codigoDrawer} · ${programaDrawer}`}
+        eyebrow={modalAccion === "revocar" ? "Acción irreversible" : "Gestión de beca"}
+        maxWidthClass="max-w-lg"
         footer={
           <div className="flex w-full flex-col gap-3">
-            {Boolean(errorAccion) && (
-              <ProblemAlert error={errorAccion} onDismiss={() => setErrorAccion(null)} />
+            {Boolean(errorModalHumanizado) && (
+              <ProblemAlert
+                error={errorModalHumanizado}
+                onDismiss={() => setErrorModal(null)}
+                ocultarMetadatosTecnicos
+              />
             )}
             <div className="flex items-center justify-end gap-2.5">
               <button
                 type="button"
-                onClick={() => setAccionModal(null)}
-                disabled={procesandoAccion}
+                onClick={() => setModalAccion(null)}
+                disabled={procesando || solicitandoOtp}
                 className={CLASE_BOTON_SECUNDARIO}
               >
                 Cancelar
               </button>
               <button
                 type="submit"
-                form="form-accion-beca"
-                disabled={
-                  procesandoAccion ||
-                  (accionModal === "cargar-compromiso" && !archivoCompromiso) ||
-                  (accionModal === "revisar-compromiso" &&
-                    !aprobarCompromiso &&
-                    observacionesCompromiso.trim().length === 0)
-                }
+                form="form-accion-beca-otorgada"
+                disabled={!puedeEnviarModal}
                 className={
-                  accionModal === "revocar"
-                    ? "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#DC2626] px-4 text-sm font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-60"
+                  modalAccion === "revocar"
+                    ? "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#DC2626] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#B91C1C] disabled:opacity-60"
                     : CLASE_BOTON_PRIMARIO
                 }
               >
-                {procesandoAccion && <Loader2 className="h-4 w-4 animate-spin" />}
-                {accionModal === "suspender"
-                  ? "Confirmar suspensión"
-                  : accionModal === "reanudar"
-                    ? "Confirmar reanudación"
-                    : accionModal === "revocar"
-                      ? "Confirmar revocación"
-                      : accionModal === "cargar-compromiso"
-                        ? "Cargar compromiso"
-                        : "Registrar revisión"}
+                {procesando && <Loader2 className="h-4 w-4 animate-spin" />}
+                {modalAccion === "aprobar-compromiso"
+                  ? "Confirmar aprobación"
+                  : modalAccion === "observar-compromiso"
+                    ? "Enviar observación"
+                    : modalAccion === "suspender"
+                      ? "Confirmar suspensión"
+                      : modalAccion === "reanudar"
+                        ? "Confirmar reanudación"
+                        : "Revocar definitivamente"}
               </button>
             </div>
           </div>
         }
       >
         <form
-          id="form-accion-beca"
-          onSubmit={(event) => void manejarAccion(event)}
+          id="form-accion-beca-otorgada"
+          noValidate
+          onSubmit={(event) => void manejarSubmitModal(event)}
           className="space-y-4"
         >
-
-          {accionModal === "suspender" && (
+          {(modalAccion === "aprobar-compromiso" || modalAccion === "observar-compromiso") && (
             <>
+              <div
+                className={`rounded-lg border px-3.5 py-2.5 text-xs ${
+                  modalAccion === "aprobar-compromiso"
+                    ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]"
+                    : "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
+                }`}
+              >
+                {modalAccion === "aprobar-compromiso"
+                  ? "Al aprobar el compromiso firmado, los desembolsos de la beca quedarán habilitados."
+                  : "Al observar el compromiso, se notificará el motivo y el becario deberá cargar una nueva versión en PDF."}
+              </div>
+
               <div>
-                <label className={CLASE_ETIQUETA_BECA} htmlFor="suspension-motivo">
-                  Motivo <span className="text-[#EF4444]">*</span>
+                <div className="flex items-center justify-between gap-2">
+                  <label className={CLASE_ETIQUETA_BECA} htmlFor="obs-compromiso">
+                    Observaciones{" "}
+                    {modalAccion === "observar-compromiso" ? (
+                      <span className="text-[#EF4444]">*</span>
+                    ) : (
+                      <span className="font-normal text-[#64748B]">(opcional)</span>
+                    )}
+                  </label>
+                  <span className="text-[11px] text-[#64748B] tabular-nums">
+                    {observaciones.length} / {MAX_OBSERVACIONES_COMPROMISO}
+                  </span>
+                </div>
+                <textarea
+                  id="obs-compromiso"
+                  value={observaciones}
+                  onChange={(event) => {
+                    setObservaciones(event.target.value);
+                    if (!observacionesTocadas) setObservacionesTocadas(true);
+                    if (errorModal) setErrorModal(null);
+                  }}
+                  onBlur={() => setObservacionesTocadas(true)}
+                  placeholder={
+                    modalAccion === "observar-compromiso"
+                      ? "Explica qué debe corregir el becario en el documento."
+                      : "Comentario adicional opcional."
+                  }
+                  aria-invalid={Boolean(errorObservaciones)}
+                  className={`${CLASE_AREA_BECA} ${
+                    errorObservaciones
+                      ? "border-[#EF4444] focus:border-[#EF4444] focus:ring-[#EF4444]/15"
+                      : ""
+                  }`}
+                />
+                {errorObservaciones && (
+                  <p className="mt-1 text-xs text-[#DC2626]">{errorObservaciones}</p>
+                )}
+              </div>
+            </>
+          )}
+
+          {modalAccion === "suspender" && (
+            <div className="space-y-3.5">
+              <div>
+                <label className={CLASE_ETIQUETA_BECA} htmlFor="susp-motivo">
+                  Motivo de la suspensión <span className="text-[#EF4444]">*</span>
                 </label>
                 <textarea
-                  id="suspension-motivo"
-                  value={motivoSuspension}
-                  onChange={(event) => setMotivoSuspension(event.target.value)}
-                  minLength={10}
-                  placeholder="Describe el motivo de la suspensión (mínimo 10 caracteres)."
-                  className={CLASE_AREA_BECA}
-                  required
+                  id="susp-motivo"
+                  value={motivoSusp}
+                  onChange={(event) => {
+                    setMotivoSusp(event.target.value);
+                    if (!motivoSuspTocado) setMotivoSuspTocado(true);
+                  }}
+                  onBlur={() => setMotivoSuspTocado(true)}
+                  placeholder="Describe el motivo (mínimo 10 caracteres)."
+                  aria-invalid={Boolean(errorMotivoSusp)}
+                  className={`${CLASE_AREA_BECA} min-h-[72px] ${
+                    errorMotivoSusp ? "border-[#EF4444]" : ""
+                  }`}
                 />
+                {errorMotivoSusp && (
+                  <p className="mt-1 text-xs text-[#DC2626]">{errorMotivoSusp}</p>
+                )}
               </div>
+
               <div>
-                <label className={CLASE_ETIQUETA_BECA} htmlFor="suspension-requisitos">
+                <label className={CLASE_ETIQUETA_BECA} htmlFor="susp-requisitos">
                   Requisitos para reanudar <span className="text-[#EF4444]">*</span>
                 </label>
-                <textarea
-                  id="suspension-requisitos"
+                <input
+                  id="susp-requisitos"
+                  type="text"
                   value={requisitosReanudar}
-                  onChange={(event) => setRequisitosReanudar(event.target.value)}
-                  placeholder="Indica qué debe cumplir el becario para reanudar."
-                  className={CLASE_AREA_BECA}
-                  required
+                  onChange={(event) => {
+                    setRequisitosReanudar(event.target.value);
+                    if (!requisitosTocados) setRequisitosTocados(true);
+                  }}
+                  onBlur={() => setRequisitosTocados(true)}
+                  placeholder="Ej. Consignar constancia de matrícula vigente."
+                  aria-invalid={Boolean(errorRequisitos)}
+                  className={`${CLASE_CAMPO_BECA} ${errorRequisitos ? "border-[#EF4444]" : ""}`}
                 />
+                {errorRequisitos && (
+                  <p className="mt-1 text-xs text-[#DC2626]">{errorRequisitos}</p>
+                )}
               </div>
+
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className={CLASE_ETIQUETA_BECA} htmlFor="suspension-inicio">
+                  <label className={CLASE_ETIQUETA_BECA} htmlFor="susp-inicio">
                     Fecha de inicio <span className="text-[#EF4444]">*</span>
                   </label>
                   <input
-                    id="suspension-inicio"
+                    id="susp-inicio"
                     type="date"
-                    value={fechaInicioSuspension}
-                    onChange={(event) => setFechaInicioSuspension(event.target.value)}
-                    className={CLASE_CAMPO_BECA}
-                    required
+                    min={hoyIso}
+                    value={fechaInicio}
+                    onChange={(event) => {
+                      setFechaInicio(event.target.value);
+                      setFechaInicioTocada(true);
+                    }}
+                    onBlur={() => setFechaInicioTocada(true)}
+                    aria-invalid={Boolean(errorFechaInicio)}
+                    className={`${CLASE_CAMPO_BECA} ${errorFechaInicio ? "border-[#EF4444]" : ""}`}
                   />
+                  {errorFechaInicio && (
+                    <p className="mt-1 text-xs text-[#DC2626]">{errorFechaInicio}</p>
+                  )}
                 </div>
+
                 <div>
-                  <label className={CLASE_ETIQUETA_BECA} htmlFor="suspension-revision">
-                    Fecha de revisión
+                  <label className={CLASE_ETIQUETA_BECA} htmlFor="susp-revision">
+                    Fecha de revisión {!esIndefinida && <span className="text-[#EF4444]">*</span>}
                   </label>
                   <input
-                    id="suspension-revision"
+                    id="susp-revision"
                     type="date"
-                    value={fechaRevisionSuspension}
-                    onChange={(event) => setFechaRevisionSuspension(event.target.value)}
+                    min={fechaInicio || hoyIso}
                     disabled={esIndefinida}
-                    className={`${CLASE_CAMPO_BECA} disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]`}
+                    value={esIndefinida ? "" : fechaRevision}
+                    onChange={(event) => {
+                      setFechaRevision(event.target.value);
+                      setFechaRevisionTocada(true);
+                    }}
+                    onBlur={() => setFechaRevisionTocada(true)}
+                    aria-invalid={Boolean(errorFechaRevision)}
+                    className={`${CLASE_CAMPO_BECA} ${errorFechaRevision ? "border-[#EF4444]" : ""}`}
                   />
+                  {errorFechaRevision && (
+                    <p className="mt-1 text-xs text-[#DC2626]">{errorFechaRevision}</p>
+                  )}
                 </div>
               </div>
-              <label className="flex items-center gap-2 text-xs font-medium text-[#0F172A]">
+
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-[#334155]">
                 <input
                   type="checkbox"
                   checked={esIndefinida}
                   onChange={(event) => {
                     setEsIndefinida(event.target.checked);
-                    if (event.target.checked) setFechaRevisionSuspension("");
+                    if (event.target.checked) setFechaRevision("");
                   }}
                   className="h-4 w-4 rounded border-[#CBD5E1] accent-[#F97316]"
                 />
-                Suspensión indefinida (sin fecha de revisión)
+                Suspensión por tiempo indefinido (sin fecha de revisión programada)
               </label>
+
               <div>
-                <label className={CLASE_ETIQUETA_BECA} htmlFor="suspension-justificacion">
-                  Justificación <span className="text-[#EF4444]">*</span>
+                <label className={CLASE_ETIQUETA_BECA} htmlFor="susp-justificacion">
+                  Justificación institucional <span className="text-[#EF4444]">*</span>
                 </label>
                 <textarea
-                  id="suspension-justificacion"
-                  value={justificacionSuspension}
-                  onChange={(event) => setJustificacionSuspension(event.target.value)}
-                  minLength={10}
-                  placeholder="Justificación institucional (mínimo 10 caracteres)."
-                  className={CLASE_AREA_BECA}
-                  required
+                  id="susp-justificacion"
+                  value={justificacionSusp}
+                  onChange={(event) => {
+                    setJustificacionSusp(event.target.value);
+                    if (!justificacionSuspTocada) setJustificacionSuspTocada(true);
+                  }}
+                  onBlur={() => setJustificacionSuspTocada(true)}
+                  placeholder="Detalle que quedará registrado en el historial (mínimo 10 caracteres)."
+                  aria-invalid={Boolean(errorJustificacionSusp)}
+                  className={`${CLASE_AREA_BECA} min-h-[72px] ${
+                    errorJustificacionSusp ? "border-[#EF4444]" : ""
+                  }`}
                 />
+                {errorJustificacionSusp && (
+                  <p className="mt-1 text-xs text-[#DC2626]">{errorJustificacionSusp}</p>
+                )}
               </div>
-            </>
-          )}
-
-          {accionModal === "reanudar" && (
-            <div>
-              <label className={CLASE_ETIQUETA_BECA} htmlFor="reanudar-justificacion">
-                Justificación <span className="text-[#EF4444]">*</span>
-              </label>
-              <textarea
-                id="reanudar-justificacion"
-                value={justificacionReanudar}
-                onChange={(event) => setJustificacionReanudar(event.target.value)}
-                minLength={10}
-                placeholder="Explica el cumplimiento de los requisitos (mínimo 10 caracteres)."
-                className={CLASE_AREA_BECA}
-                required
-              />
             </div>
           )}
 
-          {accionModal === "revocar" && (
-            <>
+          {modalAccion === "reanudar" && (
+            <div className="space-y-3">
+              <div className="rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3.5 py-2.5 text-xs text-[#166534]">
+                Al reanudar la beca volverá a estado Activa y se levantará la suspensión vigente.
+              </div>
+              <div>
+                <label className={CLASE_ETIQUETA_BECA} htmlFor="reanudar-justificacion">
+                  Justificación de reanudación <span className="text-[#EF4444]">*</span>
+                </label>
+                <textarea
+                  id="reanudar-justificacion"
+                  value={justificacionReanudar}
+                  onChange={(event) => {
+                    setJustificacionReanudar(event.target.value);
+                    if (!justificacionReanudarTocada) setJustificacionReanudarTocada(true);
+                  }}
+                  onBlur={() => setJustificacionReanudarTocada(true)}
+                  placeholder="Explica cómo se cumplieron los requisitos para reactivar (mínimo 10 caracteres)."
+                  aria-invalid={Boolean(errorJustificacionReanudar)}
+                  className={`${CLASE_AREA_BECA} ${
+                    errorJustificacionReanudar ? "border-[#EF4444]" : ""
+                  }`}
+                />
+                {errorJustificacionReanudar && (
+                  <p className="mt-1 text-xs text-[#DC2626]">{errorJustificacionReanudar}</p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {modalAccion === "revocar" && (
+            <div className="space-y-4">
+              <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#991B1B]">
+                Esta acción es permanente e irreversible: cancelará cuotas futuras y cerrará la
+                beca definitivamente.
+              </div>
+
               <div>
                 <label className={CLASE_ETIQUETA_BECA} htmlFor="revocar-justificacion">
-                  Justificación <span className="text-[#EF4444]">*</span>
+                  Justificación de revocación <span className="text-[#EF4444]">*</span>
                 </label>
                 <textarea
                   id="revocar-justificacion"
-                  value={justificacionRevocacion}
-                  onChange={(event) => setJustificacionRevocacion(event.target.value)}
-                  minLength={10}
-                  placeholder="Justificación de la revocación definitiva (mínimo 10 caracteres)."
-                  className={CLASE_AREA_BECA}
-                  required
-                />
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className={CLASE_ETIQUETA_BECA} htmlFor="revocar-otp">
-                    Código OTP <span className="text-[#EF4444]">*</span>
-                  </label>
-                  <input
-                    id="revocar-otp"
-                    type="text"
-                    value={codigoOtpRevocacion}
-                    onChange={(event) => setCodigoOtpRevocacion(event.target.value)}
-                    placeholder="Código OTP"
-                    className={`${CLASE_CAMPO_BECA} font-mono`}
-                    required
-                  />
-                </div>
-                <div>
-                  <label className={CLASE_ETIQUETA_BECA} htmlFor="revocar-autorizacion">
-                    Autorización OTP <span className="text-[#EF4444]">*</span>
-                  </label>
-                  <input
-                    id="revocar-autorizacion"
-                    type="text"
-                    value={autorizacionOtpRevocacion}
-                    onChange={(event) => setAutorizacionOtpRevocacion(event.target.value)}
-                    placeholder="UUID de autorización OTP"
-                    className={`${CLASE_CAMPO_BECA} font-mono`}
-                    required
-                  />
-                </div>
-              </div>
-              <p className="text-[11px] leading-relaxed text-[#64748B]">
-                La revocación definitiva requiere un código OTP y su identificador de autorización.
-                Ambos deben haber sido emitidos por la plataforma institucional para esta operación.
-              </p>
-            </>
-          )}
-
-          {accionModal === "cargar-compromiso" && (
-            <>
-              <SelectorPdfBeca
-                archivo={archivoCompromiso}
-                onCambiar={setArchivoCompromiso}
-                label="Compromiso firmado en PDF"
-                helperText="PDF de hasta 5 MB con firma válida del compromiso."
-              />
-              {beca && !beca.compromiso && (
-                <p className="text-[11px] leading-relaxed text-[#64748B]">
-                  La beca no tiene un compromiso inicializado; el servicio rechazará la carga hasta
-                  que el compromiso esté generado.
-                </p>
-              )}
-            </>
-          )}
-
-          {accionModal === "revisar-compromiso" && (
-            <>
-              {compromiso?.urlPdfFirmado && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#FDBA74] bg-[#FFF7ED] p-3.5">
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#9A3412]">
-                      Documento cargado por el becario
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-[#C2410C]">
-                      Intento {compromiso.numeroIntentoCarga} · Cargado{" "}
-                      {formatearFechaHora(compromiso.fechaCargaFirma)}
-                    </p>
-                  </div>
-                  <a
-                    href={compromiso.urlPdfFirmado}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#EA580C] px-3.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#C2410C]"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    Abrir PDF firmado
-                  </a>
-                </div>
-              )}
-              <div>
-                <span className={CLASE_ETIQUETA_BECA}>Decisión</span>
-                <div className="mt-2 flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setAprobarCompromiso(true)}
-                    className={
-                      aprobarCompromiso
-                        ? "rounded-lg bg-[#16A34A] px-4 py-2 text-xs font-semibold text-white"
-                        : CLASE_BOTON_SECUNDARIO
-                    }
-                  >
-                    Aprobar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAprobarCompromiso(false)}
-                    className={
-                      !aprobarCompromiso
-                        ? "rounded-lg bg-[#DC2626] px-4 py-2 text-xs font-semibold text-white"
-                        : CLASE_BOTON_SECUNDARIO
-                    }
-                  >
-                    Rechazar
-                  </button>
-                </div>
-              </div>
-              <div>
-                <label className={CLASE_ETIQUETA_BECA} htmlFor="revisar-observaciones">
-                  Observaciones {!aprobarCompromiso && <span className="text-[#EF4444]">*</span>}
-                </label>
-                <textarea
-                  id="revisar-observaciones"
-                  value={observacionesCompromiso}
+                  value={justificacionRevocar}
                   onChange={(event) => {
-                    setObservacionesCompromiso(event.target.value);
-                    if (errorAccion) setErrorAccion(null);
+                    setJustificacionRevocar(event.target.value);
+                    if (!justificacionRevocarTocada) setJustificacionRevocarTocada(true);
+                    if (autorizacionOtpId) {
+                      setAutorizacionOtpId(null);
+                      setOtpSolicitadoAviso(null);
+                      setCodigoOtp("");
+                    }
+                    if (errorModal) setErrorModal(null);
                   }}
-                  maxLength={1000}
-                  placeholder={
-                    aprobarCompromiso
-                      ? "Observaciones opcionales (máximo 1000 caracteres)."
-                      : "Indica las observaciones del rechazo (obligatorias)."
-                  }
-                  className={CLASE_AREA_BECA}
+                  onBlur={() => setJustificacionRevocarTocada(true)}
+                  placeholder="Describe la causal definitiva de revocación (mínimo 10 caracteres)."
+                  aria-invalid={Boolean(errorJustificacionRevocar)}
+                  className={`${CLASE_AREA_BECA} ${
+                    errorJustificacionRevocar ? "border-[#EF4444]" : ""
+                  }`}
                 />
-                {!aprobarCompromiso && observacionesCompromiso.trim().length === 0 && (
-                  <p className="mt-1 text-xs text-[#DC2626]">
-                    Indica el motivo del rechazo para que el becario sepa qué corregir.
-                  </p>
+                {errorJustificacionRevocar && (
+                  <p className="mt-1 text-xs text-[#DC2626]">{errorJustificacionRevocar}</p>
                 )}
               </div>
-            </>
+
+              <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F172A]">
+                    <ShieldCheck className="h-4 w-4 text-[#EA580C]" />
+                    Verificación en dos pasos
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void manejarSolicitarCodigoRevocacion()}
+                    disabled={
+                      solicitandoOtp ||
+                      justificacionRevocar.trim().length < MIN_TEXTO_JUSTIFICACION
+                    }
+                    className={CLASE_BOTON_SECUNDARIO}
+                  >
+                    {solicitandoOtp && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    {autorizacionOtpId ? "Reenviar código" : "Solicitar código de verificación"}
+                  </button>
+                </div>
+
+                {otpSolicitadoAviso && (
+                  <p className="flex items-center gap-1.5 text-[11px] font-medium text-[#15803D]">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    {otpSolicitadoAviso}
+                  </p>
+                )}
+
+                <div>
+                  <label className={CLASE_ETIQUETA_BECA} htmlFor="revocar-codigo-otp">
+                    Código de 6 dígitos <span className="text-[#EF4444]">*</span>
+                  </label>
+                  <input
+                    id="revocar-codigo-otp"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={codigoOtp}
+                    disabled={!autorizacionOtpId}
+                    onChange={(event) => {
+                      const soloDigitos = event.target.value.replace(/\D/g, "").slice(0, 6);
+                      setCodigoOtp(soloDigitos);
+                      setCodigoOtpTocado(true);
+                      if (errorModal) setErrorModal(null);
+                    }}
+                    onBlur={() => setCodigoOtpTocado(true)}
+                    placeholder="000000"
+                    aria-invalid={Boolean(errorCodigoOtp)}
+                    className={`${CLASE_CAMPO_BECA} font-mono tracking-[0.25em] ${
+                      errorCodigoOtp ? "border-[#EF4444]" : ""
+                    }`}
+                  />
+                  {errorCodigoOtp ? (
+                    <p className="mt-1 text-xs text-[#DC2626]">{errorCodigoOtp}</p>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-[#64748B]">
+                      {autorizacionOtpId
+                        ? "Ingresa el código de 6 dígitos para confirmar la revocación."
+                        : "Primero escribe la justificación y solicita el código de verificación."}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
           )}
         </form>
       </Modal>
-    </>
+    </div>
   );
 }

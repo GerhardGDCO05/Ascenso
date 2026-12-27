@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Ascenso.Becas.Application.Despacho;
+using Ascenso.Becas.Application.Otorgamiento.Consultas.ListarBecas;
 using Ascenso.Becas.Application.Otorgamiento.Consultas.ObtenerBeca;
 using Ascenso.Becas.Application.Otorgamiento.Dtos;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
@@ -41,6 +42,21 @@ public sealed class BecasControllerTests : IClassFixture<OfertasBecaApiFactory>
         using var documento = JsonDocument.Parse(
             await respuesta.Content.ReadAsStringAsync());
         var rutas = documento.RootElement.GetProperty("paths");
+
+        rutas.TryGetProperty(
+                "/api/v1/becas",
+                out var operacionesLista)
+            .Should().BeTrue("OpenAPI debe exponer la ruta de listado de becas.");
+
+        operacionesLista.TryGetProperty("get", out var operacionLista).Should().BeTrue(
+            "OpenAPI debe exponer el método GET de listado de becas.");
+
+        operacionLista.TryGetProperty("responses", out var respuestasLista).Should().BeTrue();
+        foreach (var codigo in new[] { "200", "400", "401", "403" })
+        {
+            respuestasLista.TryGetProperty(codigo, out _).Should().BeTrue(
+                $"OpenAPI debe declarar el código {codigo} para el listado de becas.");
+        }
 
         rutas.TryGetProperty(
                 "/api/v1/becas/{becaId}",
@@ -235,6 +251,160 @@ public sealed class BecasControllerTests : IClassFixture<OfertasBecaApiFactory>
 
         respuesta.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
+
+    [Fact]
+    public async Task Debe_ListarBecas_ConAlcanceGlobal_Cuando_EsDireccion()
+    {
+        var beca = CrearBecaResumen(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var esperado = new PaginadoDto<BecaResumenDto>([beca], 1, 10, 1);
+
+        var consultas = Substitute.For<IQueryDispatcher>();
+        consultas
+            .ConsultarAsync<ListarBecasQuery, PaginadoDto<BecaResumenDto>>(
+                Arg.Any<ListarBecasQuery>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(esperado));
+
+        using var fabrica = CrearFabrica(consultas: consultas);
+        using var cliente = fabrica.CreateClient();
+        cliente.DefaultRequestHeaders.Add(EncabezadoRoles, "DIRECCION");
+
+        var respuesta = await cliente.GetAsync("/api/v1/becas?pagina=1&tamanoPagina=10");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        var cuerpo = await respuesta.Content.ReadFromJsonAsync<PaginadoDto<BecaResumenDto>>();
+        cuerpo.Should().BeEquivalentTo(esperado);
+        await consultas.Received(1).ConsultarAsync<ListarBecasQuery, PaginadoDto<BecaResumenDto>>(
+            Arg.Is<ListarBecasQuery>(q =>
+                q.PostulanteEstudianteId == null
+                && q.ProgramasPermitidos == null),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Debe_ListarBecas_RestringiendoAProgramas_Cuando_EsCoordinador()
+    {
+        var programaId = Guid.NewGuid();
+        var consultas = Substitute.For<IQueryDispatcher>();
+        consultas
+            .ConsultarAsync<ListarBecasQuery, PaginadoDto<BecaResumenDto>>(
+                Arg.Any<ListarBecasQuery>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new PaginadoDto<BecaResumenDto>([], 1, 10, 0)));
+
+        using var fabrica = CrearFabrica(consultas: consultas);
+        using var cliente = fabrica.CreateClient();
+        AutenticarComoCoordinador(cliente, programaId);
+
+        var respuesta = await cliente.GetAsync($"/api/v1/becas?programaBecaId={programaId}");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        await consultas.Received(1).ConsultarAsync<ListarBecasQuery, PaginadoDto<BecaResumenDto>>(
+            Arg.Is<ListarBecasQuery>(q =>
+                q.ProgramasPermitidos != null
+                && q.ProgramasPermitidos.Contains(programaId)),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Debe_Responder403_AlListarBecas_Cuando_CoordinadorNoTieneAlcanceOEsProgramaAjeno()
+    {
+        var programaPropio = Guid.NewGuid();
+        var programaAjeno = Guid.NewGuid();
+        using var fabrica = CrearFabrica();
+
+        using var clienteSinProgramas = fabrica.CreateClient();
+        clienteSinProgramas.DefaultRequestHeaders.Add(EncabezadoRoles, "COORDINADOR_PROGRAMA");
+        var respSinProgramas = await clienteSinProgramas.GetAsync("/api/v1/becas");
+        respSinProgramas.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var clienteAjeno = fabrica.CreateClient();
+        AutenticarComoCoordinador(clienteAjeno, programaPropio);
+        var respAjeno = await clienteAjeno.GetAsync($"/api/v1/becas?programaBecaId={programaAjeno}");
+        respAjeno.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Debe_ListarBecas_RestringiendoATitular_YFallarCerradoSinClaim_Cuando_EsBecario()
+    {
+        var postulanteId = Guid.NewGuid();
+        var consultas = Substitute.For<IQueryDispatcher>();
+        consultas
+            .ConsultarAsync<ListarBecasQuery, PaginadoDto<BecaResumenDto>>(
+                Arg.Any<ListarBecasQuery>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new PaginadoDto<BecaResumenDto>([], 1, 10, 0)));
+
+        using var fabrica = CrearFabrica(consultas: consultas);
+
+        using var clienteOk = fabrica.CreateClient();
+        clienteOk.DefaultRequestHeaders.Add(EncabezadoRoles, "BECARIO");
+        clienteOk.DefaultRequestHeaders.Add(EncabezadoPostulante, postulanteId.ToString());
+        var respOk = await clienteOk.GetAsync("/api/v1/becas");
+        respOk.StatusCode.Should().Be(HttpStatusCode.OK);
+        await consultas.Received(1).ConsultarAsync<ListarBecasQuery, PaginadoDto<BecaResumenDto>>(
+            Arg.Is<ListarBecasQuery>(q => q.PostulanteEstudianteId == postulanteId),
+            Arg.Any<CancellationToken>());
+
+        using var clienteSinClaim = fabrica.CreateClient();
+        clienteSinClaim.DefaultRequestHeaders.Add(EncabezadoRoles, "BECARIO");
+        var respSinClaim = await clienteSinClaim.GetAsync("/api/v1/becas");
+        respSinClaim.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Debe_Responder401Y403Y400_AlListarBecas_SegunAutenticacionRolYValidacion()
+    {
+        using var fabrica = _fabricaBase.WithWebHostBuilder(constructor =>
+        {
+            constructor.ConfigureTestServices(servicios =>
+            {
+                servicios.RemoveAll<IConsultasBeca>();
+                servicios.AddSingleton(Substitute.For<IConsultasBeca>());
+            });
+        });
+
+        using var clienteAnonimo = fabrica.CreateClient();
+        (await clienteAnonimo.GetAsync("/api/v1/becas")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        using var clienteNoAutorizado = fabrica.CreateClient();
+        clienteNoAutorizado.DefaultRequestHeaders.Add(EncabezadoRoles, "ENLACE_UNIVERSIDAD");
+        (await clienteNoAutorizado.GetAsync("/api/v1/becas")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var clienteDireccion = fabrica.CreateClient();
+        clienteDireccion.DefaultRequestHeaders.Add(EncabezadoRoles, "DIRECCION");
+        (await clienteDireccion.GetAsync("/api/v1/becas?pagina=0")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await clienteDireccion.GetAsync("/api/v1/becas?estadoCompromiso=INVALIDO")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    private static BecaResumenDto CrearBecaResumen(
+        Guid becaId,
+        Guid programaId,
+        Guid postulanteId)
+        => new(
+            becaId,
+            "BEC-2026-0001",
+            postulanteId,
+            "V-25251772",
+            Guid.NewGuid(),
+            programaId,
+            "Beca Excelencia",
+            Guid.NewGuid(),
+            1,
+            8,
+            "ACTIVA",
+            "TOTAL",
+            100m,
+            1500m,
+            0m,
+            true,
+            false,
+            null,
+            null,
+            false,
+            new DateOnly(2026, 12, 10),
+            new DateOnly(2026, 12, 12),
+            null);
 
     private WebApplicationFactory<Program> CrearFabrica(
         IQueryDispatcher? consultas = null,

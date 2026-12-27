@@ -276,6 +276,9 @@ export function normalizarEstadoIncidencia(valor: unknown): EstadoIncidencia | s
 
 const ETIQUETAS: Readonly<Record<string, string>> = {
   // Becas
+  TOTAL: "Total",
+  PARCIAL: "Parcial",
+  MONTO_FIJO: "Monto fijo",
   OTORGADA: "Otorgada",
   ACTIVA: "Activa",
   SUSPENDIDA: "Suspendida",
