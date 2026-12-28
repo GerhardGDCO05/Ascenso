@@ -520,6 +520,7 @@
         "tags": [
           "CicloVidaBeca"
         ],
+        "summary": "Revocar definitivamente una beca con 2FA y OTP.",
         "parameters": [
           {
             "name": "becaId",
@@ -533,6 +534,8 @@
           {
             "name": "X-Autorizacion-OTP-Id",
             "in": "header",
+            "description": "Autorizaci\u00F3n de REVOCAR_BECA vinculada a la beca y a la justificaci\u00F3n.",
+            "required": true,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -7699,7 +7702,10 @@
         "type": "object",
         "properties": {
           "justificacion": {
-            "type": "string"
+            "maxLength": 2000,
+            "minLength": 10,
+            "type": "string",
+            "description": "M\u00EDnimo de 10 caracteres tras quitar espacios iniciales y finales."
           },
           "codigoOtp": {
             "type": "string"

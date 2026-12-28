@@ -304,7 +304,7 @@ dotnet test tests/Ascenso.Becas.IntegrationTests --filter 'FullyQualifiedName~De
 | RF | Camino feliz local | Error o compuerta local | Contrato local / aceptación externa pendiente |
 | --- | --- | --- | --- |
 | RF-21, suspensión y reanudación | `CicloVidaExtremoAExtremoTests`, `CasosUsoCicloVidaBecaTests`, `DetalleSuspensionTests` y `RevisarSuspensionesJobTests` | Dos ciclos con 2FA, bloqueo de pago, recuperación de acuse, avisos y auditoría con reentrega | [Prueba real](#suspension-rf21). [Plazo verificado en MS-PLT](#plazo-rf21). |
-| RF-22, revocación | `Integration/EndToEnd/CicloVidaExtremoAExtremoTests.cs` verifica OTP, cuotas futuras canceladas, saldo y eventos; persistencia cubre ACK incierto sin reconsumir OTP | `Integration/Persistencia/CasosUsoCicloVidaBecaTests.cs` cubre OTP rechazado, compuerta financiera y rollback | Faltan consumo real de MS-PLT y liberación contable de MS-PRG. |
+| RF-22, revocación | `Integration/EndToEnd/CicloVidaExtremoAExtremoTests.cs` verifica OTP, cuotas futuras canceladas, saldo y eventos; persistencia cubre ACK incierto sin reconsumir OTP | `Integration/Persistencia/CasosUsoCicloVidaBecaTests.cs` cubre OTP rechazado, compuerta financiera y rollback | [Revocación real, recuperación y reentrega](#revocacion-rf22). |
 | RF-23, aporte financiero | `Integration/Persistencia/CasosUsoDesembolsoTests.cs` | `Integration/Controllers/DesembolsosControllerTests.cs` | MS-BEC debe registrar movimientos; el panel y exportación pertenecen a MS-PRG/MS-AUD. |
 | RF-24, reporte académico | `Integration/EndToEnd/SeguimientoAcademicoExtremoAExtremoTests.cs` cubre reporte tardío | `Integration/Controllers/ReportesAcademicosControllerTests.cs` | Falta calendario oficial de MS-PRG y vínculo universidad-beca verificable para el actor universitario. |
 | RF-25, permanencia | `Integration/EndToEnd/SeguimientoAcademicoExtremoAExtremoTests.cs` recorre evaluación, confirmación y suspensión/revocación | El E2E verifica `403` al becario; `Integration/Persistencia/SeguimientoAcademicoPersistenciaTests.cs` cubre OTP rechazado y fallo financiero | Falta aceptar el acuse de MS-PRG y la conciliación de OTP incierto con MS-PLT. |
@@ -419,3 +419,37 @@ recordatorio preventivo son operaciones distintas.
 
 Este cierre se limita a RF-21. No acredita los demás plazos de RF-30 ni la
 revocación de RF-22. La migración se probó en bases temporales.
+
+<a id="revocacion-rf22"></a>
+## RF-22 · Revocación definitiva, 2026-12-28
+
+Prueba local de 06:47 a 06:49 UTC sobre la base `6575167` con los cambios de RF-22.
+Se usaron bases PostgreSQL aisladas, Keycloak con TOTP, MS-BEC, MS-PLT, MS-PRG,
+MS-AUD, RabbitMQ y Mailpit. La beca activa y la cuota programada eran datos
+sintéticos. La reserva se creó, confirmó y activó por API en MS-PRG.
+La prueba comienza después de la adjudicación, sin una nueva operación de MS-POS.
+Las compuertas se habilitaron solo para estos procesos.
+
+- Beca `01a2bd22-2026-7000-8000-000000000020`, cuota 1 de 1.000 USD.
+- Correlación en historial y MS-PRG `384dea16-b361-4f70-90c3-88cb9213de96`.
+- Clave financiera `revocacion-01a2bd22202670008000000000000020-2`.
+
+| Paso | Evidencia |
+| --- | --- |
+| Autorización | El coordinador consultó la beca (200) y solicitó `REVOCAR_BECA` (201). Se envió una sola revocación por la API con justificación y OTP. |
+| Respuesta de MS-PLT perdida | Un intermediario local descartó el 200 de consumo y el primer 200 de consulta. El siguiente GET recuperó el recibo. Hubo un solo POST de consumo. Dos consultas adicionales devolvieron el mismo recibo `CONSUMIDO`. |
+| Respuesta de MS-PRG perdida | Tras descartar el 200 del registro, la API devolvió 503. MS-BEC mantuvo ACTIVA, cuota PROGRAMADO y una intención con recibo. MS-PRG ya había liberado 1.000 USD y un cupo. |
+| Recuperación automática | Hangfire consultó por clave (200), sin un nuevo POST. La beca pasó de ACTIVA a REVOCADA irreversible, saldo 0, desembolsos deshabilitados, cuota CANCELADO y cero intenciones pendientes. |
+| Idempotencia de MS-PRG | Una prueba independiente repitió el POST `REVOCACION` de 1.000 USD con la misma clave y recuperó el movimiento `01a2bb67-7bb7-7b54-86a9-e87f29eef52f` (200). Con 999 USD recibió 409. Quedó una fila `REVOCACION_BECA`, saldo activo de 1.000 a 0, cupos ocupados de 2 a 1 y ejecutado constante en 2.000 USD. |
+| Reentrega | Se publicaron nuevamente el historial y la decisión con otros `messageId` y el mismo `eventId` `01a2bb67-fadc-75d6-a90b-1897cae80e12`. Los tres consumidores registraron dos acuses cada uno, sin mensajes en espera ni colas de error. |
+| Efectos | MS-AUD persistió un historial terminal y una decisión `REVOCACION` con rol COORDINADOR_PROGRAMA y marca OTP. MS-PLT registró un aviso `BECA_FINALIZADA` por correo y bandeja, un intento de envío. Mailpit permaneció en 15 mensajes al repetir. |
+
+`CasosUsoCicloVidaBecaTests` cubre por separado la caída que impide también
+la consulta inmediata de OTP, su recuperación por el job, la expiración y el
+bloqueo con huella verificada, así como la liberación de 1.400 tras pagar 100
+de 1.500. `MovimientosPresupuestoProgramaClientTests` verifica el contrato HTTP
+con WireMock y `MensajeriaRabbitMqTests` verifica la publicación de
+`BecaRevocadaDefinitivamente`. La ejecución de MS-BEC registró 213 pruebas
+de dominio, 222 de aplicación, 8 de arquitectura y 708 de integración aprobadas.
+Se omitió la prueba opcional de Firebase. Esta evidencia acredita el recorrido
+técnico local, sin atribuir aprobaciones administrativas a otros equipos.

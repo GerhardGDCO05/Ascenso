@@ -1465,10 +1465,16 @@
             "format": "uuid"
           },
           "estadoBeca": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "REVOCADA"
+            ]
           },
           "tipoCierre": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "REVOCACION_DEFINITIVA"
+            ]
           }
         }
       },

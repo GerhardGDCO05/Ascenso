@@ -12,6 +12,9 @@ namespace Ascenso.Becas.IntegrationTests.Clientes;
 
 public sealed class MovimientosPresupuestoProgramaClientTests
 {
+    private static readonly string[] _camposMovimiento =
+        ["becaId", "periodoAcademicoId", "referenciaId", "monto", "tipoMovimiento"];
+
     [Fact]
     public async Task RechazaOperacionMientrasElContratoNoEsteConfirmado()
     {
@@ -24,11 +27,21 @@ public sealed class MovimientosPresupuestoProgramaClientTests
         await accion.Should().ThrowAsync<DependenciaNoDisponibleException>();
     }
 
-    [Fact]
-    public async Task PublicaMovimientoConClaveEstableYExigeAcuseCoincidente()
+    [Theory]
+    [InlineData(TipoMovimientoPresupuestoPrograma.DesembolsoConfirmado, "DESEMBOLSO_CONFIRMADO")]
+    [InlineData(TipoMovimientoPresupuestoPrograma.Revocacion, "REVOCACION")]
+    public async Task PublicaMovimientoConClaveEstableYExigeAcuseCoincidente(
+        TipoMovimientoPresupuestoPrograma tipo, string codigo)
     {
         using var servidor = WireMockServer.Start();
         var movimiento = CrearMovimiento();
+        if (tipo == TipoMovimientoPresupuestoPrograma.Revocacion)
+            movimiento = movimiento with
+            {
+                Tipo = tipo,
+                ReferenciaId = movimiento.BecaId,
+                ClaveIdempotencia = $"revocacion-{movimiento.BecaId:N}-7"
+            };
         servidor.Given(Request.Create()
                 .WithPath($"/internal/v1/programas/{movimiento.ProgramaBecaId}/movimientos-presupuesto")
                 .UsingPost())
@@ -60,8 +73,12 @@ public sealed class MovimientosPresupuestoProgramaClientTests
                 .Should().Be("correlacion-movimiento");
             using var cuerpo = JsonDocument.Parse(peticion.Body!);
             cuerpo.RootElement.GetProperty("becaId").GetGuid().Should().Be(movimiento.BecaId);
-            cuerpo.RootElement.GetProperty("tipoMovimiento").GetString()
-                .Should().Be("DESEMBOLSO_CONFIRMADO");
+            cuerpo.RootElement.GetProperty("periodoAcademicoId").GetGuid().Should().Be(movimiento.PeriodoAcademicoId);
+            cuerpo.RootElement.GetProperty("referenciaId").GetGuid().Should().Be(movimiento.ReferenciaId);
+            cuerpo.RootElement.GetProperty("monto").GetDecimal().Should().Be(movimiento.Monto);
+            cuerpo.RootElement.GetProperty("tipoMovimiento").GetString().Should().Be(codigo);
+            cuerpo.RootElement.EnumerateObject().Select(campo => campo.Name).Should().BeEquivalentTo(
+                _camposMovimiento);
         }
     }
 
@@ -188,6 +205,41 @@ public sealed class MovimientosPresupuestoProgramaClientTests
     }
 
     [Fact]
+    public async Task RevocacionConAcusePerdidoConsultaLaMismaClaveSinLiberarDosVeces()
+    {
+        using var servidor = WireMockServer.Start();
+        var becaId = Guid.CreateVersion7();
+        var movimiento = new MovimientoPresupuestoPrograma(Guid.CreateVersion7(), becaId,
+            Guid.CreateVersion7(), becaId, TipoMovimientoPresupuestoPrograma.Revocacion,
+            250.75m, $"revocacion-{becaId:N}-2");
+        var ruta = $"/internal/v1/programas/{movimiento.ProgramaBecaId}/movimientos-presupuesto";
+        servidor.Given(Request.Create().WithPath(ruta).UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(503));
+        servidor.Given(Request.Create().WithPath($"{ruta}/por-clave/{movimiento.ClaveIdempotencia}").UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(JsonSerializer.Serialize(new
+                {
+                    movimientoId = Guid.CreateVersion7(),
+                    movimiento.ReferenciaId,
+                    movimiento.ClaveIdempotencia,
+                    estado = "REGISTRADO",
+                    huellaPayload = HuellaMovimientoPresupuesto.Calcular(movimiento)
+                })));
+        using var http = CrearHttp(servidor.Url);
+        var cliente = new MovimientosPresupuestoProgramaClient(http, new CorrelacionFija(), true);
+
+        await Assert.ThrowsAsync<DependenciaNoDisponibleException>(() => cliente.RegistrarAsync(movimiento));
+        var acuse = await cliente.ConsultarAsync(movimiento.ProgramaBecaId, movimiento.ClaveIdempotencia);
+        Assert.NotNull(acuse);
+        acuse.ValidarContra(movimiento);
+        Assert.Throws<DependenciaNoDisponibleException>(() =>
+            acuse.ValidarContra(movimiento with { Monto = 250.74m }));
+        Assert.Single(servidor.LogEntries, entrada => entrada.RequestMessage!.Method == "POST");
+        Assert.Single(servidor.LogEntries, entrada => entrada.RequestMessage!.Method == "GET");
+    }
+
+    [Fact]
     public async Task ConsultaMovimientoAusenteDevuelveNuloSinReintentarElPago()
     {
         using var servidor = WireMockServer.Start();
@@ -206,13 +258,16 @@ public sealed class MovimientosPresupuestoProgramaClientTests
         servidor.LogEntries.Single().RequestMessage!.Method.Should().Be("GET");
     }
 
-    [Fact]
-    public async Task PermiteMontoCeroParaTrasladarCupoSinSaldoPendiente()
+    [Theory]
+    [InlineData(TipoMovimientoPresupuestoPrograma.Suspension, "SUSPENSION")]
+    [InlineData(TipoMovimientoPresupuestoPrograma.Revocacion, "REVOCACION")]
+    public async Task PermiteMontoCeroParaTrasladarCupoSinSaldoPendiente(
+        TipoMovimientoPresupuestoPrograma tipo, string codigo)
     {
         using var servidor = WireMockServer.Start();
         var movimiento = CrearMovimiento() with
         {
-            Tipo = TipoMovimientoPresupuestoPrograma.Suspension,
+            Tipo = tipo,
             Monto = 0m
         };
         servidor.Given(Request.Create().UsingPost())
@@ -235,7 +290,7 @@ public sealed class MovimientosPresupuestoProgramaClientTests
         var cuerpo = servidor.LogEntries.Should().ContainSingle().Subject.RequestMessage!.Body!;
         using var json = JsonDocument.Parse(cuerpo);
         json.RootElement.GetProperty("monto").GetDecimal().Should().Be(0m);
-        json.RootElement.GetProperty("tipoMovimiento").GetString().Should().Be("SUSPENSION");
+        json.RootElement.GetProperty("tipoMovimiento").GetString().Should().Be(codigo);
     }
 
     private static HttpClient CrearHttp(string? url)

@@ -176,7 +176,7 @@ public sealed class CasosUsoCicloVidaBeca :
                 throw new ConflictoOperacionException(
                     "La oferta tiene una aceptación pendiente de coordinación.");
             if (string.IsNullOrWhiteSpace(command.Justificacion)
-                || command.Justificacion.Trim().Length < 10)
+                || command.Justificacion.Trim().Length < 10 || command.Justificacion.Length > 2000)
                 throw new SolicitudInvalidaException("La revocación requiere una justificación suficiente.");
 
             var version = beca.Version;
@@ -220,7 +220,7 @@ public sealed class CasosUsoCicloVidaBeca :
             }
 
             (ofertaPendienteId, referenciaJob) = await CompletarRevocacionAsync(
-                beca, calendario, movimiento, revocacion.Contexto, token);
+                beca, calendario, intencion, token);
         }, cancellationToken);
 
         if (ofertaPendienteId.HasValue)
@@ -234,7 +234,7 @@ public sealed class CasosUsoCicloVidaBeca :
         ArgumentNullException.ThrowIfNull(intencion);
         var revocacion = intencion.Revocacion
             ?? throw new ArgumentException("La intención no representa una revocación.", nameof(intencion));
-        if (!revocacion.OtpConsumido)
+        if (!revocacion.OtpConsumido && !revocacion.OtpIntentado)
             return;
 
         Guid? ofertaPendienteId = null;
@@ -242,11 +242,15 @@ public sealed class CasosUsoCicloVidaBeca :
         await _unidadDeTrabajo.EjecutarEnTransaccionAsync(async token =>
         {
             var beca = await ObtenerBecaBloqueadaAsync(revocacion.BecaId, token);
+            // El job pudo leer una intención que ya se resolvió o se sustituyó antes del bloqueo.
+            if (await _intencionesFinancieras.ObtenerAsync(intencion.Movimiento.ClaveIdempotencia, token) != intencion)
+                return;
             if (beca.Estado is not (EstadoBeca.Otorgada or EstadoBeca.Activa or EstadoBeca.Suspendida))
                 throw new ConflictoOperacionException(
                     "La beca no admite revocación definitiva en su estado actual.");
             if (string.IsNullOrWhiteSpace(revocacion.Justificacion)
-                || revocacion.Justificacion.Trim().Length < 10
+                || revocacion.Justificacion.Trim().Length < 10 || revocacion.Justificacion.Length > 2000
+                || revocacion.Justificacion != revocacion.Contexto.Justificacion
                 || revocacion.AutorizacionOtpId != revocacion.Contexto.AutorizacionOtpId)
                 throw new ConflictoOperacionException(
                     "La intención de revocación no contiene una autorización válida.");
@@ -280,15 +284,23 @@ public sealed class CasosUsoCicloVidaBeca :
                     huellaVinculacion);
             else
             {
-                var recibo = await ConsultarOtpConsumidoAsync(
-                    revocacion.AutorizacionOtpId,
-                    revocacion.Contexto.UsuarioAutorId,
-                    beca.Id, huellaPayloadOtp, token);
+                ReciboConsumoOtp recibo;
+                try
+                {
+                    recibo = await ConsultarOtpConsumidoAsync(
+                        revocacion.AutorizacionOtpId, revocacion.Contexto.UsuarioAutorId,
+                        beca.Id, huellaPayloadOtp, token);
+                }
+                catch (OperacionNoPermitidaException) when (!revocacion.OtpConsumido)
+                {
+                    await _intencionesFinancieras.EliminarEnTransaccionAsync(movimiento.ClaveIdempotencia, token);
+                    return;
+                }
                 await _intencionesFinancieras.GuardarReciboOtpAsync(
                     movimiento.ClaveIdempotencia, recibo, token);
             }
             (ofertaPendienteId, referenciaJob) = await CompletarRevocacionAsync(
-                beca, calendario, movimiento, revocacion.Contexto, token);
+                beca, calendario, intencion, token);
         }, cancellationToken);
 
         if (ofertaPendienteId.HasValue)
@@ -320,7 +332,14 @@ public sealed class CasosUsoCicloVidaBeca :
     private async Task AsegurarMovimientoAsync(IntencionMovimientoFinanciero intencion,
         bool reintento, CancellationToken token)
     {
-        var movimiento = intencion.Movimiento;
+        if (!reintento)
+            await _intencionesFinancieras.GuardarAsync(intencion, token);
+        await RegistrarOConciliarAsync(intencion.Movimiento, reintento, token);
+    }
+
+    private async Task RegistrarOConciliarAsync(MovimientoPresupuestoPrograma movimiento,
+        bool reintento, CancellationToken token)
+    {
         if (reintento)
         {
             var acuse = await _movimientos.ConsultarAsync(
@@ -330,10 +349,6 @@ public sealed class CasosUsoCicloVidaBeca :
                 acuse.ValidarContra(movimiento);
                 return;
             }
-        }
-        else
-        {
-            await _intencionesFinancieras.GuardarAsync(intencion, token);
         }
 
         await _movimientos.RegistrarAsync(movimiento, token);
@@ -412,7 +427,8 @@ public sealed class CasosUsoCicloVidaBeca :
                     autorizacionId, contexto.UsuarioAutorId,
                     TipoOperacionOTP.RevocarBeca, "BECA", command.BecaId,
                     huellaPayloadOtp),
-                ClaveIdempotencia: $"otp-{autorizacionId:N}"));
+                ClaveIdempotencia: $"otp-{autorizacionId:N}"),
+            RolAutor: _contextoActual.RolAutor, NombreAutor: _contextoActual.NombreAutor);
         await _intencionesFinancieras.GuardarAsync(intencion, token);
         return intencion;
     }
@@ -466,6 +482,14 @@ public sealed class CasosUsoCicloVidaBeca :
         var estado = await _otp.ConsultarConsumoAsync(
             autorizacionOtpId, usuarioId, TipoOperacionOTP.RevocarBeca,
             "BECA", becaId, huellaPayloadOtp, token);
+        if (estado.Estado is EstadoConciliacionOtp.Expirado or EstadoConciliacionOtp.Bloqueado
+            && estado.AutorizacionOtpId == autorizacionOtpId
+            && estado.ClaveIdempotencia == $"otp-{autorizacionOtpId:N}"
+            && estado.HuellaVinculacion == CalculadorHuellaVinculacionOtp.Calcular(
+                autorizacionOtpId, usuarioId, TipoOperacionOTP.RevocarBeca, "BECA", becaId, huellaPayloadOtp)
+            && estado.ReciboConsumoId is null && estado.FechaConsumoUtc is null)
+            throw new OperacionNoPermitidaException(
+                estado.Estado == EstadoConciliacionOtp.Expirado ? "OTP_EXPIRADO" : "OTP_BLOQUEADO");
         if (!estado.ConsumoConfirmado)
             throw new DependenciaNoDisponibleException("MS-PLT");
         return ValidarRecibo(estado.Recibo, autorizacionOtpId,
@@ -507,11 +531,11 @@ public sealed class CasosUsoCicloVidaBeca :
 
     private async Task<(Guid? OfertaId, string? ReferenciaJob)> CompletarRevocacionAsync(
         Beca beca, CalendarioDesembolso? calendario,
-        MovimientoPresupuestoPrograma movimiento,
-        Domain.Otorgamiento.ValueObjects.ContextoOperacion contexto,
-        CancellationToken token)
+        IntencionMovimientoFinanciero intencion, CancellationToken token)
     {
-        await _movimientos.RegistrarAsync(movimiento, token);
+        var movimiento = intencion.Movimiento;
+        var contexto = intencion.Revocacion!.Contexto;
+        await RegistrarOConciliarAsync(movimiento, intencion.Revocacion.OtpConsumido, token);
         Guid? ofertaId = null;
         string? referenciaJob = null;
         if (beca.Oferta?.Estado == EstadoOferta.PendienteRespuesta)
@@ -522,7 +546,7 @@ public sealed class CasosUsoCicloVidaBeca :
 
         beca.Revocar(contexto);
         calendario?.CancelarCuotasFuturasPorRevocacion(beca.Id, beca.Estado, contexto);
-        await EncolarEventosAsync(beca, calendario, contexto, "REVOCACION", token);
+        await EncolarEventosAsync(beca, calendario, contexto, "REVOCACION", token, intencion);
         await _intencionesFinancieras.EliminarEnTransaccionAsync(
             movimiento.ClaveIdempotencia, token);
         await _unidadDeTrabajo.GuardarCambiosAsync(token);

@@ -188,7 +188,7 @@ public sealed class MensajeriaRabbitMqTests
     }
 
     [Fact]
-    public async Task SuspensionYReanudacionPublicanHistorialYDecisionConElMismoEventId()
+    public async Task SuspensionReanudacionYRevocacionPublicanHistorialYDecisionConElMismoEventId()
     {
         using var host = CrearHostMensajeria();
         await host.StartAsync();
@@ -200,7 +200,8 @@ public sealed class MensajeriaRabbitMqTests
             var cola = (await canal.QueueDeclareAsync()).QueueName;
             var historial = NombresMensajeria.IntercambioSalida(nameof(HechoHistorialBecario));
             const string auditoria = "Ascenso.Auditoria:DecisionAuditable";
-            foreach (var intercambio in new[] { historial, auditoria })
+            var revocacion = NombresMensajeria.IntercambioSalida(nameof(BecaRevocadaDefinitivamente));
+            foreach (var intercambio in new[] { historial, auditoria, revocacion })
             {
                 await canal.ExchangeDeclareAsync(intercambio, ExchangeType.Fanout, durable: true);
                 await canal.QueueBindAsync(cola, intercambio, string.Empty);
@@ -211,7 +212,8 @@ public sealed class MensajeriaRabbitMqTests
             foreach (var (accion, anterior, nuevo) in new[]
             {
                 ("SUSPENSION", "ACTIVA", "SUSPENDIDA"),
-                ("REANUDACION", "SUSPENDIDA", "ACTIVA")
+                ("REANUDACION", "SUSPENDIDA", "ACTIVA"),
+                ("REVOCACION", "ACTIVA", "REVOCADA")
             })
             {
                 await using var alcance = host.Services.CreateAsyncScope();
@@ -225,7 +227,9 @@ public sealed class MensajeriaRabbitMqTests
                     ], "Prueba"))
                 };
                 // El 2FA administrativo no acredita un consumo OTP de negocio.
-                http.Request.Headers[ContextoOperacionHttp.EncabezadoAutorizacionOtp] = Guid.CreateVersion7().ToString();
+                var autorizacionId = Guid.CreateVersion7();
+                http.Request.Headers[ContextoOperacionHttp.EncabezadoAutorizacionOtp] = autorizacionId.ToString();
+                var esRevocacion = accion == "REVOCACION";
                 var casos = CasosUsoCicloVidaBecaTests.CrearCasos(
                     alcance.ServiceProvider.GetRequiredService<BecasDbContext>(),
                     outbox: alcance.ServiceProvider.GetRequiredService<IOutboxBeca>(),
@@ -234,12 +238,15 @@ public sealed class MensajeriaRabbitMqTests
                     await casos.HandleAsync(new SuspenderBecaCommand(becaId, TipoSuspensionBeca.Manual,
                         "Suspensión documentada", "Entregar constancia", new DateOnly(2026, 9, 1),
                         null, true, "Suspensión autorizada por coordinación"));
+                else if (esRevocacion)
+                    await casos.HandleAsync(new RevocarBecaDefinitivamenteCommand(
+                        becaId, "Revocación documentada por dirección", "123456"));
                 else
                     await casos.HandleAsync(new ReanudarBecaCommand(becaId, "Reactivación autorizada por coordinación"));
 
                 var recibidos = new Dictionary<string, JsonElement>();
                 using var espera = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-                while (recibidos.Count < 2)
+                while (recibidos.Count < (esRevocacion ? 3 : 2))
                 {
                     var entrega = await canal.BasicGetAsync(cola, autoAck: true, espera.Token);
                     if (entrega is null)
@@ -263,10 +270,24 @@ public sealed class MensajeriaRabbitMqTests
                 Assert.Equal("BECA", detalle.GetProperty("tipoEntidad").GetString());
                 foreach (var campo in new[] { "postulanteEstudianteId", "programaBecaId", "periodoAcademicoId" })
                     Assert.NotEqual(Guid.Empty, detalle.GetProperty(campo).GetGuid());
-                Assert.False(detalle.TryGetProperty("autorizacionOtpId", out var otp) && otp.ValueKind != JsonValueKind.Null);
+                if (esRevocacion)
+                {
+                    Assert.Equal(autorizacionId, detalle.GetProperty("autorizacionOtpId").GetGuid());
+                    Assert.True(detalle.GetProperty("estadoTerminalIrreversible").GetBoolean());
+                    var cierre = recibidos[revocacion];
+                    Assert.Equal(hecho.GetProperty("correlationId").GetGuid(), cierre.GetProperty("correlationId").GetGuid());
+                    var datosCierre = cierre.GetProperty("payload");
+                    foreach (var campo in new[] { "becaId", "programaBecaId", "periodoAcademicoId" })
+                        Assert.Equal(detalle.GetProperty(campo).GetGuid(), datosCierre.GetProperty(campo).GetGuid());
+                    Assert.Equal("REVOCADA", datosCierre.GetProperty("estadoBeca").GetString());
+                    Assert.Equal("REVOCACION_DEFINITIVA", datosCierre.GetProperty("tipoCierre").GetString());
+                    Assert.False(datosCierre.TryGetProperty("autorizacionOtpId", out _));
+                }
+                else
+                    Assert.False(detalle.TryGetProperty("autorizacionOtpId", out var otp) && otp.ValueKind != JsonValueKind.Null);
                 var auditoriaDatos = decision.GetProperty("payload");
                 Assert.Equal(accion, auditoriaDatos.GetProperty("tipoAccion").GetString());
-                Assert.False(auditoriaDatos.GetProperty("operacionCriticaConOtp").GetBoolean());
+                Assert.Equal(esRevocacion, auditoriaDatos.GetProperty("operacionCriticaConOtp").GetBoolean());
                 Assert.Equal("DIRECCION", auditoriaDatos.GetProperty("rolAutor").GetString());
                 foreach (var mensaje in recibidos.Values)
                 {
@@ -275,6 +296,9 @@ public sealed class MensajeriaRabbitMqTests
                     Assert.DoesNotContain("Entregar constancia", datos.ToString());
                     Assert.DoesNotContain("documentada", datos.ToString());
                     Assert.DoesNotContain("autorizada por", datos.ToString());
+                    Assert.False(datos.TryGetProperty("codigoOtp", out _));
+                    if (datos.TryGetProperty("tipoCierre", out _))
+                        continue;
                     Assert.Equal(anterior, datos.GetProperty("estadoAnterior").GetString());
                     Assert.Equal(nuevo, datos.GetProperty("estadoNuevo").GetString());
                 }

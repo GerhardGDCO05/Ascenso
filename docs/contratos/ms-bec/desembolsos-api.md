@@ -128,8 +128,8 @@ La validación del ciclo de vida se sigue por separado en la sección 3.
 | Revocar | `POST /api/v1/becas/{becaId}/revocar` | `200` |
 
 Las tres rutas requieren `COORDINADOR_PROGRAMA` o `DIRECCION`, 2FA de Keycloak
-y alcance sobre el programa. La revocación requiere además
-`X-Autorizacion-OTP-Id` y `codigoOtp` en el cuerpo. Sus casos de uso exigen
+y alcance sobre el programa. Cada comando exige el encabezado
+`Idempotency-Key`. Sus casos de uso exigen
 movimiento contable confirmado. Con la compuerta desactivada o el acuse
 incierto se devuelve `503` sin transición local.
 
@@ -144,6 +144,43 @@ autorizado, con identificador, motivo, requisitos, inicio, revisión y marca
 indefinida. Tras reanudar no se presenta una suspensión vigente. La respuesta
 usa `Cache-Control: no-store`. El becario accede desde «Mis becas». El texto
 de subsanación y la justificación interna no se transportan por RabbitMQ.
+
+### Revocación definitiva (RF-22)
+
+Solo se puede revocar una beca `OTORGADA`, `ACTIVA` o `SUSPENDIDA`. Si existe
+una aceptación pendiente de coordinación u otra intención financiera para
+la beca, el comando se rechaza con `409` antes de consumir el OTP.
+
+1. Solicitar a [MS-PLT](../ms-plt/otp-consumo.md) la autorización
+   `REVOCAR_BECA` para el recurso `BECA` y su `becaId`. La huella del cuerpo
+   es SHA-256 en hexadecimal mayúsculo sobre el texto UTF-8
+   `{becaId en minúsculas sin guiones}|{justificacion recortada}`.
+2. Enviar el UUID en el encabezado `X-Autorizacion-OTP-Id` y los campos
+   `justificacion` y `codigoOtp` en el cuerpo. La justificación admite hasta
+   2000 caracteres y exige al menos 10 tras recortar espacios en los extremos.
+3. MS-BEC guarda la intención y marca el intento antes de enviar el código.
+   Si la respuesta es incierta, consulta
+   `GET /internal/v1/otp/consumos/otp-{autorizacionOtpId sin guiones}`.
+   El trabajo de conciliación también recoge intentos sin recibo. Nunca
+   reenvía el código. Solo `CONSUMIDO` con recibo, fecha, autorización, clave
+   y huella válidos permite continuar. `PENDIENTE` o una respuesta ambigua
+   conservan la intención. Si MS-PLT confirma `EXPIRADO` o `BLOQUEADO` para
+   el mismo intento sin evidencia de consumo, se descarta la intención sin
+   revocar. Un conflicto de consumo `409` conserva la intención para consulta.
+4. Con el recibo persistido, MS-BEC solicita a [MS-PRG](../ms-prg/movimientos-presupuesto.md)
+   el movimiento `REVOCACION` con `referenciaId = becaId` y el saldo pendiente.
+   Si se pierde el acuse, consulta
+   `GET /internal/v1/programas/{programaBecaId}/movimientos-presupuesto/por-clave/{clave}`
+   antes de repetir el registro. Un acuse `REGISTRADO` con identificadores,
+   clave y huella coincidentes evita otro POST. Ante ausencia del movimiento
+   (`404`) se reintenta con la misma clave `revocacion-{becaId:N}-{version}`
+   y el mismo cuerpo. Un acuse incoherente impide la transición local.
+5. MS-PRG libera un cupo y solo el saldo no ejecutado. MS-BEC deja la beca
+   en `REVOCADA`, anula la oferta pendiente si corresponde y cancela las
+   cuotas vigentes `PROGRAMADO` o `SUSPENDIDO`. Conserva los pagos confirmados
+   sin generar deuda automática. El cierre es irreversible. La transición,
+   los [eventos de salida](eventos.md#revocacion-definitiva-rf-22) y la
+   eliminación de la intención se confirman en la misma transacción local.
 
 Los siguientes códigos de enumeración se usan en los DTO de MS-BEC. Salvo
 `EstadoDesembolso`, son decisiones locales: su compatibilidad con los

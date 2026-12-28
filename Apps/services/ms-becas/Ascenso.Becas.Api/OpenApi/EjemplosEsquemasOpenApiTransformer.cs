@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Ascenso.Becas.Api.Controllers.v1;
 using Ascenso.Becas.Application.Otorgamiento.Dtos;
 using Ascenso.Becas.Domain.Enums;
 using Microsoft.AspNetCore.OpenApi;
@@ -107,6 +108,14 @@ public sealed class EjemplosEsquemasOpenApiTransformer
             schema.Enum = codigos
                 .Select(codigo => (JsonNode)JsonValue.Create(codigo)!)
                 .ToList();
+        }
+
+        if (context.JsonTypeInfo.Type == typeof(CicloVidaBecaController.RevocarBecaRequest)
+            && schema.Properties?["justificacion"] is OpenApiSchema justificacion)
+        {
+            justificacion.MinLength = 10;
+            justificacion.MaxLength = 2000;
+            justificacion.Description = "Mínimo de 10 caracteres tras quitar espacios iniciales y finales.";
         }
 
         if (_ejemplos.TryGetValue(context.JsonTypeInfo.Type, out var ejemplo))

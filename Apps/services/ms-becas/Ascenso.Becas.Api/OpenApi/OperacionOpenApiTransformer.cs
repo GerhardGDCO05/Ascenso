@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Ascenso.Becas.Api.Contexto;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
@@ -130,6 +131,16 @@ public sealed class OperacionOpenApiTransformer : IOpenApiOperationTransformer
 
         switch (ruta)
         {
+            case "api/v1/becas/{becaId}/revocar" when esPost:
+                operation.Summary = "Revocar definitivamente una beca con 2FA y OTP.";
+                if (operation.Parameters?.SingleOrDefault(p =>
+                    p.In == ParameterLocation.Header && p.Name == ContextoOperacionHttp.EncabezadoAutorizacionOtp)
+                    is OpenApiParameter autorizacion)
+                {
+                    autorizacion.Required = true;
+                    autorizacion.Description = "Autorización de REVOCAR_BECA vinculada a la beca y a la justificación.";
+                }
+                break;
             case "api/v1/becas/ofertas" when esPost:
                 EstablecerEjemploRequestBody(operation, EjemploEmision);
                 EstablecerEjemploRespuesta(operation, "201", EjemploRespuestaEmision);
