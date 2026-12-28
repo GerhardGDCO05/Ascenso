@@ -50,6 +50,7 @@ public sealed class ProcesarHitosPostulanteCommandHandler
     private readonly INotificacionRepository _notificacionRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IResolvedorUsuarioPostulante _resolvedorUsuario;
+    private readonly IDirectorioPostulantesClient _directorioPostulantes;
     private readonly ICalendarioProgramaClient _calendarioPrograma;
     private readonly IServicioCorreoElectronico _servicioCorreo;
     private readonly TimeProvider _timeProvider;
@@ -61,6 +62,7 @@ public sealed class ProcesarHitosPostulanteCommandHandler
         INotificacionRepository notificacionRepository,
         IUnitOfWork unitOfWork,
         IResolvedorUsuarioPostulante resolvedorUsuario,
+        IDirectorioPostulantesClient directorioPostulantes,
         ICalendarioProgramaClient calendarioPrograma,
         IServicioCorreoElectronico servicioCorreo,
         TimeProvider timeProvider)
@@ -71,6 +73,7 @@ public sealed class ProcesarHitosPostulanteCommandHandler
         ArgumentNullException.ThrowIfNull(notificacionRepository);
         ArgumentNullException.ThrowIfNull(unitOfWork);
         ArgumentNullException.ThrowIfNull(resolvedorUsuario);
+        ArgumentNullException.ThrowIfNull(directorioPostulantes);
         ArgumentNullException.ThrowIfNull(calendarioPrograma);
         ArgumentNullException.ThrowIfNull(servicioCorreo);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -81,6 +84,7 @@ public sealed class ProcesarHitosPostulanteCommandHandler
         _notificacionRepository = notificacionRepository;
         _unitOfWork = unitOfWork;
         _resolvedorUsuario = resolvedorUsuario;
+        _directorioPostulantes = directorioPostulantes;
         _calendarioPrograma = calendarioPrograma;
         _servicioCorreo = servicioCorreo;
         _timeProvider = timeProvider;
@@ -526,13 +530,32 @@ public sealed class ProcesarHitosPostulanteCommandHandler
         if (postulanteId is { } postulante && postulante != Guid.Empty)
         {
             var resuelto = await _resolvedorUsuario.ResolverPorPostulanteIdAsync(postulante, ct);
-            if (resuelto is null)
+            var usuarioSegunExpediente = resuelto is null
+                ? await _directorioPostulantes.ObtenerUsuarioIdAsync(postulante, ct)
+                : null;
+
+            if (resuelto is null && usuarioSegunExpediente is { } usuarioExpediente && usuarioExpediente != Guid.Empty)
             {
-                // Sin proveedor de identidad (p. ej. entorno local) la bandeja usa el identificador del postulante.
+                // Keycloak aún no tiene postulante_id: MS-POS indica el dueño del expediente y se registra el atributo.
+                resuelto = await _resolvedorUsuario.ResolverPorUsuarioIdAsync(usuarioExpediente, ct);
+                if (resuelto is not null)
+                {
+                    await _resolvedorUsuario.VincularPostulanteIdAsync(resuelto.UsuarioId, postulante, ct);
+                }
+                else
+                {
+                    usuarioId = usuarioExpediente;
+                    advertencia = ResultadoProcesamientoHitoPostulante.AdvertenciaUsuarioSinCorreo;
+                }
+            }
+
+            if (resuelto is null && usuarioId == Guid.Empty)
+            {
+                // Sin proveedor de identidad ni MS-POS (p. ej. entorno local) la bandeja usa el identificador del postulante.
                 usuarioId = postulante;
                 advertencia = ResultadoProcesamientoHitoPostulante.AdvertenciaUsuarioNoResuelto;
             }
-            else
+            else if (resuelto is not null)
             {
                 usuarioId = resuelto.UsuarioId;
                 destinatario = new DestinatarioCorreo(

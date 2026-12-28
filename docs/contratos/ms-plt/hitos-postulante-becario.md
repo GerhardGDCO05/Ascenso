@@ -25,6 +25,8 @@
 ## 2. Destinatario
 
 - El `PostulanteId` se traduce al usuario de Keycloak buscando el atributo `postulante_id` (Keycloak Admin de `MS-PLT`). La bandeja `GET /api/v1/notificaciones/mias` filtra por el `sub` de ese usuario.
+- Si ningún usuario tiene aún ese atributo, `MS-PLT` consulta a `MS-POS` `GET /internal/v1/postulantes/{postulanteId}/usuario` (scope `postulaciones.internal.read`), que responde `{ postulanteId, usuarioId }` o `404`. Con ese `usuarioId` (`sub`) entrega el aviso y registra `postulante_id` en Keycloak, sin sobrescribir un valor distinto ni borrar otros atributos. Desde el siguiente inicio de sesión el token incluye el claim, que usan `MS-BEC` (propiedad del becario) y la asignación del rol `BECARIO`.
+- Si `MS-POS` no responde, el hito se reintenta (no se registra el evento). Si `MS-POS` conoce al dueño pero Keycloak no, el aviso llega a la bandeja con advertencia `USUARIO_SIN_CORREO`.
 - Si no se resuelve, la notificación se guarda con el `PostulanteId`, el correo queda `FALLIDA` y se registra la advertencia `USUARIO_NO_RESUELTO`.
 - La tabla `plataforma.expedientes_destinatario` guarda el titular de cada postulación y beca para los eventos que solo traen `PostulacionId` o `BecaId`. Si aún no existe, se lanza `ExpedienteDestinatarioNoProyectadoException` y el bus reintenta.
 
