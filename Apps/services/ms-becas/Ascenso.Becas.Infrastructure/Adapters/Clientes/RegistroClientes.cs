@@ -70,6 +70,19 @@ public static class RegistroClientes
                 proveedor.GetRequiredKeyedService<HttpClient>(ClienteProgramas),
                 proveedor.GetRequiredService<ICorrelacionContexto>()));
 
+        if (configuracion.GetValue<bool>("Clientes:Programas:CuentaInstitucionalContratoConfirmado")
+            && opciones.Programas.UsaServiceToken)
+        {
+            servicios.AddScoped<ICuentaInstitucionalPrograma>(proveedor =>
+                new CuentaInstitucionalProgramaClient(
+                    proveedor.GetRequiredKeyedService<HttpClient>(ClienteProgramas),
+                    proveedor.GetRequiredService<ICorrelacionContexto>()));
+        }
+        else
+        {
+            servicios.AddScoped<ICuentaInstitucionalPrograma, CuentaInstitucionalProgramaNoDisponible>();
+        }
+
         servicios.AddScoped<IMovimientoPresupuestoPrograma>(proveedor =>
             new MovimientosPresupuestoProgramaClient(
                 proveedor.GetRequiredKeyedService<HttpClient>(ClienteProgramas),

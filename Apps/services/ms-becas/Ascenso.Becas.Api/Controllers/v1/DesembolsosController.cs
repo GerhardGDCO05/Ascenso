@@ -303,9 +303,9 @@ public sealed class DesembolsosController : ControllerBase
     public sealed record RegistrarEjecucionRequest(decimal Monto, DateOnly FechaEjecucion,
         [property: JsonConverter(typeof(CodigoEnumJsonConverter<DestinatarioPago>))]
         DestinatarioPago Destinatario, Guid? DatosPagoBecarioId,
-        string CuentaDestinoCifrada,
         [property: JsonConverter(typeof(CodigoEnumJsonConverter<MetodoPago>))]
-        MetodoPago MetodoPago, string ReferenciaBancaria);
+        MetodoPago MetodoPago, string ReferenciaBancaria,
+        string? CuentaDestinoCifrada = null);
 
     public sealed record RegistrarIncidenciaRequest(
         [property: JsonConverter(typeof(CodigoEnumJsonConverter<EstadoDesembolso>))]

@@ -165,7 +165,7 @@ public sealed class CasosUsoDesembolso :
             var beca = await _becas.ObtenerBecaParaActualizarAsync(calendario.BecaId, token)
                 ?? throw new RecursoNoEncontradoException("beca", calendario.BecaId);
             ExigirHabilitacionDesembolso(beca);
-            var cuentaCifrada = command.CuentaDestinoCifrada;
+            string? cuentaCifrada;
             if (command.Destinatario == DestinatarioPago.Becario)
             {
                 var cuenta = await _datosPago.ObtenerActivoPorBecaAsync(beca.Id, token);
@@ -175,8 +175,11 @@ public sealed class CasosUsoDesembolso :
             }
             else
             {
+                if (command.Destinatario != DestinatarioPago.Institucion || command.DatosPagoBecarioId is not null)
+                    throw new SolicitudInvalidaException("El pago institucional no admite una cuenta del becario.");
                 cuentaCifrada = await _cuentaInstitucional.ObtenerSnapshotCifradoAsync(
-                    beca.ProgramaBecaId, beca.PeriodoVigenteActualId, token);
+                    beca.ProgramaBecaId, beca.PeriodoVigenteActualId,
+                    beca.CostoMatriculaReferenciaSnapshotId, token);
                 if (string.IsNullOrWhiteSpace(cuentaCifrada))
                     throw new ConfiguracionProgramaNoDisponibleException(
                         beca.ProgramaBecaId,
@@ -243,7 +246,7 @@ public sealed class CasosUsoDesembolso :
                     await _intencionesFinancieras.GuardarReciboOtpAsync(
                         movimiento.ClaveIdempotencia, recibo, token);
                 }
-                catch (OperacionNoPermitidaException)
+                catch (OperacionNoPermitidaException) when (!confirmacion.OtpConsumido)
                 {
                     await _intencionesFinancieras.EliminarAsync(movimiento.ClaveIdempotencia, token);
                     throw;
@@ -270,7 +273,7 @@ public sealed class CasosUsoDesembolso :
         ArgumentNullException.ThrowIfNull(intencion);
         var confirmacion = intencion.ConfirmacionDesembolso
             ?? throw new ArgumentException("La intención no representa una confirmación.", nameof(intencion));
-        if (!confirmacion.OtpConsumido)
+        if (!confirmacion.OtpConsumido && !confirmacion.OtpIntentado)
             return;
 
         await _unidadDeTrabajo.EjecutarEnTransaccionAsync(async token =>
@@ -278,6 +281,14 @@ public sealed class CasosUsoDesembolso :
             var calendario = await ObtenerCalendarioAsync(confirmacion.CalendarioId, token);
             var beca = await _becas.ObtenerBecaParaActualizarAsync(calendario.BecaId, token)
                 ?? throw new RecursoNoEncontradoException("beca", calendario.BecaId);
+            // La solicitud original pudo terminar mientras el job esperaba el bloqueo.
+            var vigente = await _intencionesFinancieras.ObtenerAsync(
+                intencion.Movimiento.ClaveIdempotencia, token);
+            if (vigente?.ConfirmacionDesembolso is not { } actual
+                || actual.AutorizacionOtpId != confirmacion.AutorizacionOtpId
+                || vigente.Movimiento != intencion.Movimiento)
+                return;
+            confirmacion = actual;
             ExigirHabilitacionDesembolso(beca);
             var cuota = calendario.ObtenerCuotaVigente(confirmacion.NumeroCuota);
             var movimiento = CrearMovimientoConfirmacion(beca, cuota);
@@ -315,6 +326,15 @@ public sealed class CasosUsoDesembolso :
                     confirmacion.ClaveIdempotencia
                         ?? throw new ConflictoOperacionException(
                             "La intención de OTP no tiene clave de idempotencia."), token);
+                if (recibo is null)
+                {
+                    // Nunca descartar un consumo ya registrado ante evidencia contradictoria.
+                    if (confirmacion.OtpConsumido)
+                        throw new DependenciaNoDisponibleException("MS-PLT");
+                    await _intencionesFinancieras.EliminarEnTransaccionAsync(
+                        movimiento.ClaveIdempotencia, token);
+                    return;
+                }
                 await _intencionesFinancieras.GuardarReciboOtpAsync(
                     movimiento.ClaveIdempotencia, recibo, token);
             }
@@ -453,7 +473,8 @@ public sealed class CasosUsoDesembolso :
         if (consumoIntentado)
             return await ConsultarOtpConsumidoAsync(autorizacionOtpId, usuarioId,
                 operacion, recursoTipo, recursoId, huellaPayload,
-                claveOtp, cancellationToken);
+                claveOtp, cancellationToken)
+                ?? throw new OperacionNoPermitidaException("Se requiere una nueva autorización OTP.");
 
         await _intencionesFinancieras.MarcarOtpIntentadoAsync(
             claveIntencion, cancellationToken);
@@ -468,7 +489,8 @@ public sealed class CasosUsoDesembolso :
         {
             return await ConsultarOtpConsumidoAsync(autorizacionOtpId, usuarioId,
                 operacion, recursoTipo, recursoId, huellaPayload,
-                claveOtp, cancellationToken);
+                claveOtp, cancellationToken)
+                ?? throw new OperacionNoPermitidaException("Se requiere una nueva autorización OTP.");
         }
 
         if (!resultado.Consumido)
@@ -478,7 +500,8 @@ public sealed class CasosUsoDesembolso :
             claveOtp, vinculacion);
     }
 
-    private async Task<ReciboConsumoOtp> ConsultarOtpConsumidoAsync(
+    // Solo un rechazo definitivo sin consumo y vinculado a esta operación devuelve null.
+    private async Task<ReciboConsumoOtp?> ConsultarOtpConsumidoAsync(
         Guid autorizacionOtpId, Guid usuarioId, TipoOperacionOTP operacion,
         string recursoTipo, Guid recursoId, string huellaPayload,
         string claveIdempotencia, CancellationToken cancellationToken)
@@ -489,6 +512,12 @@ public sealed class CasosUsoDesembolso :
         var vinculacion = CalculadorHuellaVinculacionOtp.Calcular(
             autorizacionOtpId, usuarioId, operacion, recursoTipo,
             recursoId, huellaPayload);
+        if (resultado.Estado is EstadoConciliacionOtp.Expirado or EstadoConciliacionOtp.Bloqueado
+            && resultado.AutorizacionOtpId == autorizacionOtpId
+            && resultado.ClaveIdempotencia == claveIdempotencia
+            && resultado.HuellaVinculacion == vinculacion
+            && resultado.ReciboConsumoId is null && resultado.FechaConsumoUtc is null)
+            return null;
         if (!resultado.ConsumoConfirmado)
             throw new DependenciaNoDisponibleException("MS-PLT");
         return ValidarReciboOtp(resultado.Recibo, autorizacionOtpId,

@@ -277,8 +277,73 @@ public sealed class CasosUsoDesembolsoTests
             $"desembolso-confirmado-{cuota.Id:N}"));
     }
 
-    [Fact]
-    public async Task RecuperaConfirmacionTrasAckInciertoConLaMismaClaveSinReconsumirOtp()
+    [Theory]
+    [InlineData(EstadoConciliacionOtp.Expirado, true)]
+    [InlineData(EstadoConciliacionOtp.Bloqueado, true)]
+    [InlineData(EstadoConciliacionOtp.Expirado, false)]
+    [InlineData(EstadoConciliacionOtp.Bloqueado, false)]
+    public async Task SoloLiberaLaIntencionConRechazoDefinitivoVinculado(
+        EstadoConciliacionOtp estado, bool vinculacionCorrecta)
+    {
+        await using var db = _fixture.CrearContexto();
+        var beca = DatosPrueba.CrearBecaActiva(DatosPrueba.CrearDatosBeca(),
+            DatosPrueba.CrearContextoOperacion());
+        db.Becas.Add(beca);
+        await db.SaveChangesAsync();
+        var otp = new OtpPrueba
+        {
+            AntesDeConsumir = () => throw new DependenciaNoDisponibleException("MS-PLT")
+        };
+        var movimientos = new MovimientosPrueba();
+        var casos = CrearCasos(db, otp, movimientos);
+        var fecha = new DateOnly(2026, 9, 1);
+        var id = await casos.HandleAsync(new ProgramarCalendarioDesembolsoCommand(
+            beca.Id, beca.PeriodoVigenteActualId, FrecuenciaDesembolso.Mensual,
+            DestinatarioPago.Institucion, 1500m, fecha, fecha, [new CuotaProgramada(1, fecha, 100m)]));
+        await casos.HandleAsync(new RegistrarEjecucionDesembolsoCommand(id,
+            1, 100m, fecha, DestinatarioPago.Institucion, null, string.Empty,
+            MetodoPago.TransferenciaBancaria, "REF-OTP"));
+        var comando = new ConfirmarDesembolsoCommand(id, 1, "123456");
+        await Assert.ThrowsAsync<DependenciaNoDisponibleException>(() => casos.HandleAsync(comando));
+        db.ChangeTracker.Clear();
+        var store = new IntencionMovimientoFinancieroStore(db);
+        var anterior = Assert.Single(await store.ObtenerPorBecaAsync(beca.Id));
+        otp.EstadoConsulta = estado;
+        otp.VinculacionCorrecta = vinculacionCorrecta;
+        using var proveedor = new ServiceCollection().AddSingleton(casos).BuildServiceProvider();
+        var job = new ReconciliarMovimientosFinancierosJob(store, proveedor,
+            Options.Create(new OpcionesTrabajosHangfire()),
+            NullLogger<ReconciliarMovimientosFinancierosJob>.Instance);
+        await job.Ejecutar();
+        db.ChangeTracker.Clear();
+        Assert.Equal(EstadoDesembolso.EnProceso,
+            (await db.Desembolsos.SingleAsync(x => x.CalendarioDesembolsoId == id)).Estado);
+        Assert.Empty(movimientos.Intentos);
+        Assert.Equal(1, otp.Consumos);
+        var nuevas = await store.ObtenerPorBecaAsync(beca.Id);
+        var nuevo = CrearCasos(db, otp, movimientos);
+        if (!vinculacionCorrecta)
+        {
+            Assert.Single(nuevas);
+            await Assert.ThrowsAsync<ConflictoOperacionException>(() => nuevo.HandleAsync(comando));
+            Assert.Equal(1, otp.Consumos);
+            return;
+        }
+        Assert.Empty(nuevas);
+        otp.AntesDeConsumir = null;
+        await nuevo.HandleAsync(comando);
+        await casos.ReconciliarConfirmacionDesembolsoAsync(anterior);
+        Assert.Single(movimientos.Registrados);
+        Assert.Equal(2, otp.Consumos);
+        Assert.Empty(await store.ObtenerPorBecaAsync(beca.Id));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task RecuperaConfirmacionTrasAckInciertoConLaMismaClaveSinReconsumirOtp(
+        bool perderReciboOtp, bool recuperarAcusePrg)
     {
         await using var db = _fixture.CrearContexto();
         var beca = DatosPrueba.CrearBecaActiva(DatosPrueba.CrearDatosBeca(),
@@ -286,7 +351,11 @@ public sealed class CasosUsoDesembolsoTests
         db.Becas.Add(beca);
         await db.SaveChangesAsync();
         var otp = new OtpPrueba();
-        var movimientos = new MovimientosPrueba { FallarDespuesDeRegistrarSiguiente = true };
+        var movimientos = new MovimientosPrueba
+        {
+            FallarDespuesDeRegistrarSiguiente = !perderReciboOtp,
+            RecuperarAcuse = recuperarAcusePrg
+        };
         var casos = CrearCasos(db, otp, movimientos);
         var fecha = new DateOnly(2026, 9, 1);
         var calendarioId = await casos.HandleAsync(new ProgramarCalendarioDesembolsoCommand(
@@ -304,6 +373,8 @@ public sealed class CasosUsoDesembolsoTests
             var previa = await new IntencionMovimientoFinancieroStore(db).ObtenerAsync(clave);
             Assert.NotNull(previa);
             Assert.False(previa.ConfirmacionDesembolso?.OtpConsumido);
+            if (perderReciboOtp)
+                throw new DependenciaNoDisponibleException("MS-PLT");
         };
 
         await Assert.ThrowsAsync<DependenciaNoDisponibleException>(() =>
@@ -313,7 +384,13 @@ public sealed class CasosUsoDesembolsoTests
         var store = new IntencionMovimientoFinancieroStore(db);
         var pendiente = await store.ObtenerAsync(clave);
         Assert.NotNull(pendiente);
-        Assert.True(pendiente.ConfirmacionDesembolso?.OtpConsumido);
+        Assert.True(pendiente.ConfirmacionDesembolso?.OtpIntentado);
+        Assert.Equal(!perderReciboOtp, pendiente.ConfirmacionDesembolso?.OtpConsumido);
+        if (perderReciboOtp)
+        {
+            Assert.Empty(movimientos.Intentos);
+            otp.ReciboDisponible = true;
+        }
         Assert.Equal(1, otp.Consumos);
         Assert.Equal(EstadoDesembolso.EnProceso,
             (await db.Desembolsos.SingleAsync(item =>
@@ -330,7 +407,8 @@ public sealed class CasosUsoDesembolsoTests
             NullLogger<ReconciliarMovimientosFinancierosJob>.Instance);
         await job.Ejecutar();
 
-        Assert.Equal([clave, clave], movimientos.Intentos
+        await job.Ejecutar();
+        Assert.Equal(perderReciboOtp || recuperarAcusePrg ? new[] { clave } : [clave, clave], movimientos.Intentos
             .Select(item => item.ClaveIdempotencia).ToArray());
         Assert.Single(movimientos.Consultas);
         Assert.Equal(clave, movimientos.Consultas[0].ClaveIdempotencia);
@@ -552,6 +630,7 @@ public sealed class CasosUsoDesembolsoTests
     {
         private readonly HashSet<string> _clavesPersistidas = [];
         public bool Disponible { get; set; } = true;
+        public bool RecuperarAcuse { get; init; }
         public bool FallarDespuesDeRegistrarSiguiente { get; set; }
         public List<MovimientoPresupuestoPrograma> Registrados { get; } = [];
         public List<MovimientoPresupuestoPrograma> Intentos { get; } = [];
@@ -579,6 +658,13 @@ public sealed class CasosUsoDesembolsoTests
             string claveIdempotencia, CancellationToken cancellationToken = default)
         {
             Consultas.Add((programaBecaId, claveIdempotencia));
+            if (RecuperarAcuse)
+            {
+                var registrado = Registrados.Single(m => m.ClaveIdempotencia == claveIdempotencia);
+                return Task.FromResult<ResultadoMovimientoPresupuesto?>(new(
+                    Guid.CreateVersion7(), registrado.ReferenciaId, claveIdempotencia,
+                    "REGISTRADO", HuellaMovimientoPresupuesto.Calcular(registrado)));
+            }
             return Task.FromResult<ResultadoMovimientoPresupuesto?>(null);
         }
     }
@@ -589,7 +675,7 @@ public sealed class CasosUsoDesembolsoTests
             "v1:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA==:AQ==";
 
         public Task<string?> ObtenerSnapshotCifradoAsync(Guid programaBecaId,
-            Guid periodoAcademicoId, CancellationToken cancellationToken = default)
+            Guid periodoAcademicoId, Guid costoMatriculaReferenciaId, CancellationToken cancellationToken = default)
             => Task.FromResult(Snapshot);
     }
 
@@ -635,6 +721,9 @@ public sealed class CasosUsoDesembolsoTests
 
         public TipoOperacionOTP? UltimaOperacion { get; private set; }
 
+        public EstadoConciliacionOtp EstadoConsulta { get; set; } = EstadoConciliacionOtp.Pendiente;
+        public bool VinculacionCorrecta { get; set; } = true;
+        public bool ReciboDisponible { get; set; }
         public Func<Task>? AntesDeConsumir { get; set; }
 
         public async Task<ResultadoConsumoOtp> ConsumirAsync(Guid autorizacionOtpId,
@@ -657,7 +746,16 @@ public sealed class CasosUsoDesembolsoTests
         public Task<ResultadoConsultaConsumoOtp> ConsultarConsumoAsync(Guid autorizacionOtpId,
             Guid usuarioId, TipoOperacionOTP operacion, string recursoTipo, Guid recursoId,
             string huellaPayload, CancellationToken cancellationToken = default)
-            => Task.FromResult(new ResultadoConsultaConsumoOtp(EstadoConciliacionOtp.Pendiente));
+            => Task.FromResult(ReciboDisponible
+                ? new ResultadoConsultaConsumoOtp(EstadoConciliacionOtp.Consumido,
+                    Guid.CreateVersion7(), autorizacionOtpId, $"otp-{autorizacionOtpId:N}",
+                    CalculadorHuellaVinculacionOtp.Calcular(autorizacionOtpId, usuarioId,
+                        operacion, recursoTipo, recursoId, huellaPayload), DateTimeOffset.UtcNow)
+                : new ResultadoConsultaConsumoOtp(EstadoConsulta, null, autorizacionOtpId,
+                    $"otp-{autorizacionOtpId:N}", VinculacionCorrecta
+                        ? CalculadorHuellaVinculacionOtp.Calcular(autorizacionOtpId, usuarioId,
+                            operacion, recursoTipo, recursoId, huellaPayload)
+                        : "otra-huella"));
     }
 
     private sealed class ProgramadorPrueba : IProgramadorExpiracionOfertas

@@ -323,18 +323,15 @@ operación) y `codigo`. La confirmación usa `recursoTipo = DESEMBOLSO` e ID de
 la cuota; el cambio de cuenta usa `recursoTipo = BECA` e ID de la beca. La
 API pública recibe el identificador de la autorización en
 `X-Autorizacion-OTP-Id` y el código en el cuerpo; el contexto HTTP entrega el
-identificador al caso de uso. El endpoint despacha la confirmación, pero el
-adaptador productivo del movimiento contable responde `503` antes de consumir
-el OTP hasta que MS-PRG garantice el contrato de 16.10. La petición
-lleva `Idempotency-Key` derivada del identificador de la autorización OTP,
-que distingue operaciones sucesivas sobre la misma beca. MS-BEC no persiste
-ni registra el código OTP ni el número de cuenta en claro. El consumo remoto
-precede al commit local dentro de la transacción de MS-BEC; ambos servicios
-no comparten una transacción distribuida.
-MS-BEC solo considera confirmado el consumo si MS-PLT responde `204` o `200`
-con JSON válido y `consumido: true`. Un `200` vacío, malformado o sin confirmación
-explícita falla cerrado como dependencia no disponible. El formato final
-de éxito debe validarse con el equipo de MS-PLT.
+identificador al caso de uso. Antes de consumir el OTP de una cuota, MS-BEC comprueba la compuerta
+financiera y guarda la intención durable. La clave de consumo se deriva de la
+autorización. No se persiste el código ni el número de cuenta en claro.
+
+Solo se acepta un `200` con `consumido: true` y recibo completo y coincidente.
+Un `204`, un cuerpo inválido o un timeout no prueban consumo. La conciliación
+de la cuota consulta la clave original según el [contrato OTP](../ms-plt/otp-consumo.md).
+Los errores de identidad S2S se traducen a `503 DEPENDENCIA_NO_DISPONIBLE`.
+Un `403 OTP_BLOQUEADO` es un rechazo de negocio.
 
 La revocación definitiva también exige OTP (`REVOCAR_BECA`, `recursoTipo = BECA`,
 `recursoId = becaId`). Su caso de uso verifica primero la disponibilidad del
@@ -419,7 +416,10 @@ hechos de negocio y no reemplazan estas operaciones REST.
 - `POST /internal/v1/programas/{programaBecaId}/movimientos-presupuesto` (`programas:asignar_cupos`, `Idempotency-Key`) con `{ becaId, periodoAcademicoId, referenciaId, tipoMovimiento, monto }` (`DESEMBOLSO_CONFIRMADO`, `SUSPENSION`, `REANUDACION`, `REVOCACION`) y respuesta durable `200 OK` con `{ movimientoId, referenciaId, claveIdempotencia, estado: "REGISTRADO", huellaPayload }` (`409 IDEMPOTENCY_KEY_CONFLICTO` ante payload divergente).
 - `GET /internal/v1/programas/{programaBecaId}/movimientos-presupuesto/por-clave/{clave}` (`programas:leer`) para reconciliar acuses perdidos (`200 OK` con el mismo DTO o `404 MOVIMIENTO_PRESUPUESTO_NO_ENCONTRADO`).
 
-Del lado de `MS-BEC`, `Clientes:Programas:MovimientosPresupuestoContratoConfirmado` permanece gobernado por el equipo de `MS-BEC` para habilitar la prueba E2E integrada. MS-BEC guarda una intención durable para suspensión y reanudación y reintenta con la misma clave; el código OTP nunca se guarda en esa intención. Confirmación y revocación requieren además acordar con MS-PLT cómo verificar un consumo OTP tras una caída sin reutilizar el código.
+La [evidencia de confirmación](evidencia-rf.md#conciliacion-rf20) registra
+el movimiento y la consulta S2S de su acuse. La bandera
+`Clientes:Programas:MovimientosPresupuestoContratoConfirmado` permanece en
+`false` por defecto. La intención financiera no contiene el código OTP.
 
 ## Validación de contratos con equipos (otorgamiento RF-15 / RF-16)
 

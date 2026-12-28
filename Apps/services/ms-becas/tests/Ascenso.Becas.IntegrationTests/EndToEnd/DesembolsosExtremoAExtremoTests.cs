@@ -2,12 +2,14 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Ascenso.Becas.Application.Correlacion;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Domain.Desembolsos.Agregados;
 using Ascenso.Becas.Domain.Desembolsos.Datos;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Ports;
 using Ascenso.Becas.Domain.Servicios;
+using Ascenso.Becas.Infrastructure.Adapters.Clientes;
 using Ascenso.Becas.Infrastructure.Adapters.Seguridad;
 using Ascenso.Becas.IntegrationTests.Persistencia;
 using Microsoft.AspNetCore.TestHost;
@@ -15,6 +17,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using NSubstitute;
+using WireMock.RequestBuilders;
+using WireMock.ResponseBuilders;
+using WireMock.Server;
 
 namespace Ascenso.Becas.IntegrationTests.EndToEnd;
 
@@ -56,10 +61,21 @@ public sealed class DesembolsosExtremoAExtremoTests
                         autorizacion, usuario, operacion, recursoTipo, recurso, payload),
                     DateTimeOffset.UtcNow);
             });
-        var cuenta = Substitute.For<ICuentaInstitucionalPrograma>();
-        cuenta.ObtenerSnapshotCifradoAsync(Arg.Any<Guid>(), Arg.Any<Guid>(),
-                Arg.Any<CancellationToken>())
-            .Returns("v1:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA==:AQ==");
+        using var prg = WireMockServer.Start();
+        const string snapshot = "v1:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA==:AQ==";
+        prg.Given(Request.Create().UsingGet()
+                .WithPath($"/internal/v1/programas/{beca.ProgramaBecaId}/periodos/{beca.PeriodoVigenteActualId}/cuenta-institucional")
+                .WithParam("costoMatriculaReferenciaId", beca.CostoMatriculaReferenciaSnapshotId.ToString()))
+            .RespondWith(Response.Create().WithStatusCode(200).WithBodyAsJson(new
+            {
+                programaBecaId = beca.ProgramaBecaId,
+                periodoAcademicoId = beca.PeriodoVigenteActualId,
+                costoMatriculaReferenciaId = beca.CostoMatriculaReferenciaSnapshotId,
+                universidadAliadaId = Guid.CreateVersion7(),
+                vigente = true,
+                numeroCuentaCifrado = snapshot
+            }));
+        using var httpPrg = new HttpClient { BaseAddress = new Uri(prg.Url!) };
         var fecha = new DateOnly(2026, 9, 1);
         var techo = beca.Oferta!.MontoOfertaPorPeriodo;
         var planes = Substitute.For<IPlanDesembolsoPrograma>();
@@ -79,7 +95,8 @@ public sealed class DesembolsosExtremoAExtremoTests
                 servicios.RemoveAll<IOtpClient>();
                 servicios.AddSingleton(otp);
                 servicios.RemoveAll<ICuentaInstitucionalPrograma>();
-                servicios.AddSingleton(cuenta);
+                servicios.AddScoped<ICuentaInstitucionalPrograma>(sp =>
+                    new CuentaInstitucionalProgramaClient(httpPrg, sp.GetRequiredService<ICorrelacionContexto>()));
                 servicios.RemoveAll<ICifradorCuentaBancaria>();
                 servicios.AddSingleton<ICifradorCuentaBancaria>(
                     new CifradorCuentaBancariaAesGcm(Convert.ToBase64String(
@@ -134,13 +151,14 @@ public sealed class DesembolsosExtremoAExtremoTests
             await VerificarExcesoAsync(exceso);
         }
 
-        await EjecutarAsync("REF-FALLO");
+        await EjecutarAsync("REF-FALLO", "v1:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA==:Ag==");
         var fallida = await IncidenciaAsync("FALLIDO", "El banco rechazó el abono");
         await ResolverYReintentarAsync(fallida);
-        await EjecutarAsync("REF-DEVOLUCION");
+        await EjecutarAsync("REF-DEVOLUCION", null);
         var devuelta = await IncidenciaAsync("DEVUELTO", "El banco devolvió el abono");
         await ResolverYReintentarAsync(devuelta);
-        await EjecutarAsync("REF-CONFIRMACION");
+        // El formulario de desembolsos envía la cuenta vacía. El destino lo resuelve MS-PRG.
+        await EjecutarAsync("REF-CONFIRMACION", string.Empty);
         var claveConfirmacion = $"e2e-confirmar-{Guid.CreateVersion7():N}";
         using (var confirmacion = await PostAsync(financiero, $"{cuota}/confirmar",
             new { codigoOtp = "123456" }, Guid.CreateVersion7(), claveConfirmacion))
@@ -171,6 +189,7 @@ public sealed class DesembolsosExtremoAExtremoTests
             .Where(item => item.CalendarioDesembolsoId == calendarioId)
             .OrderBy(item => item.IntentosEjecucion).ToListAsync();
         Assert.Equal(3, intentos.Count);
+        Assert.All(intentos, intento => Assert.Equal(snapshot, intento.CuentaBancariaDestinoSnapshot));
         Assert.Equal(EstadoDesembolso.Fallido, intentos[0].Estado);
         Assert.Equal(EstadoDesembolso.Devuelto, intentos[1].Estado);
         Assert.Equal(EstadoDesembolso.PagadoConfirmado, intentos[2].Estado);
@@ -186,21 +205,21 @@ public sealed class DesembolsosExtremoAExtremoTests
             Assert.Equal("EXCEDE_OFERTA", problema.GetProperty("code").GetString());
         }
 
-        Task<HttpResponseMessage> EjecutarCuotaAsync(string referencia, decimal monto)
+        Task<HttpResponseMessage> EjecutarCuotaAsync(string referencia, decimal monto, string? cuentaDestinoCifrada = null)
             => PostAsync(financiero, $"{cuota}/ejecucion", new
             {
                 monto,
                 fechaEjecucion = fecha,
                 destinatario = "INSTITUCION",
                 datosPagoBecarioId = (Guid?)null,
-                cuentaDestinoCifrada = "v1:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA==:AQ==",
+                cuentaDestinoCifrada,
                 metodoPago = "TRANSFERENCIA_BANCARIA",
                 referenciaBancaria = referencia
             });
 
-        async Task EjecutarAsync(string referencia)
+        async Task EjecutarAsync(string referencia, string? cuentaDestinoCifrada)
         {
-            using var respuesta = await EjecutarCuotaAsync(referencia, 100m);
+            using var respuesta = await EjecutarCuotaAsync(referencia, 100m, cuentaDestinoCifrada);
             Assert.True(respuesta.StatusCode == HttpStatusCode.OK,
                 await respuesta.Content.ReadAsStringAsync());
         }
@@ -269,7 +288,7 @@ public sealed class DesembolsosExtremoAExtremoTests
                 servicios.AddSingleton(otp);
                 servicios.RemoveAll<ICuentaInstitucionalPrograma>();
                 var cuenta = Substitute.For<ICuentaInstitucionalPrograma>();
-                cuenta.ObtenerSnapshotCifradoAsync(Arg.Any<Guid>(), Arg.Any<Guid>(),
+                cuenta.ObtenerSnapshotCifradoAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<Guid>(),
                         Arg.Any<CancellationToken>())
                     .Returns("v1:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA==:AQ==");
                 servicios.AddSingleton(cuenta);
@@ -290,7 +309,6 @@ public sealed class DesembolsosExtremoAExtremoTests
             fechaEjecucion = fecha,
             destinatario = "INSTITUCION",
             datosPagoBecarioId = (Guid?)null,
-            cuentaDestinoCifrada = "v1:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA==:AQ==",
             metodoPago = "TRANSFERENCIA_BANCARIA",
             referenciaBancaria = "REF-CONCURRENCIA"
         }))

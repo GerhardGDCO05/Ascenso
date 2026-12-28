@@ -16,7 +16,7 @@ Los errores usan `application/problem+json` con `code` y `correlationId`.
 | Registrar incidencia | `POST /api/v1/becas/calendarios-desembolso/{calendarioId}/cuotas/{numeroCuota}/incidencias` | `201` |
 | Resolver incidencia | `POST /api/v1/becas/calendarios-desembolso/{calendarioId}/cuotas/{numeroCuota}/incidencias/{incidenciaId}/resolver` | `200` |
 | Reintentar cuota | `POST /api/v1/becas/calendarios-desembolso/{calendarioId}/cuotas/{numeroCuota}/reintentar` | `200` |
-| Confirmar cuota | `POST /api/v1/becas/calendarios-desembolso/{calendarioId}/cuotas/{numeroCuota}/confirmar` | `200` con movimiento confirmado; `503` mientras falte la integración idempotente de MS-PRG (16.10) |
+| Confirmar cuota | `POST /api/v1/becas/calendarios-desembolso/{calendarioId}/cuotas/{numeroCuota}/confirmar` | `200` con movimiento confirmado; `503` si la compuerta está deshabilitada o falta un acuse verificable |
 
 El cambio de datos de pago recibe `codigoOtp` en el cuerpo y
 `X-Autorizacion-OTP-Id` con el UUID de la autorización en el encabezado. La
@@ -24,7 +24,7 @@ confirmación acepta la misma cabecera y un cuerpo con `codigoOtp`. El caso de
 uso comprueba primero que el contrato del movimiento contable esté habilitado;
 el cliente HTTP permanece deshabilitado por defecto antes de consumir el OTP o
 modificar datos locales. Una autorización ausente o inválida produce `400`.
-Mientras MS-PRG no acepte el contrato idempotente, la ruta devuelve
+Con la compuerta financiera deshabilitada, la ruta devuelve
 `503 DEPENDENCIA_NO_DISPONIBLE`.
 
 ### Entorno integrado con MS-PRG
@@ -54,8 +54,10 @@ habilita la integración productiva por cambiar la configuración local.
 
 Al registrar una ejecución destinada al becario, MS-BEC toma el número de la
 cuenta activa cifrada que tiene persistida. Para `INSTITUCION`, exige el
-snapshot cifrado de una fuente institucional autorizada: no confía en el valor
-enviado por la petición HTTP. Si esa fuente no está disponible, falla cerrado
+snapshot cifrado de la [cuenta oficial de MS-PRG](cuenta-institucional.md).
+El campo de entrada `cuentaDestinoCifrada` es opcional por compatibilidad.
+Puede omitirse, ser `null` o contener una cadena vacía. MS-BEC ignora cualquier
+valor enviado por el operador, incluso si tiene formato de cuenta cifrada. Si esa fuente no está disponible, falla cerrado
 sin registrar la ejecución. La aceptación de una oferta también exige un plan
 oficial de cuotas, frecuencia, destinatario y fechas cuando está disponible; si
 el plan aún no está publicado, la beca puede activarse sin inventar cuotas y
@@ -96,16 +98,22 @@ claves de idempotencia estables. El cliente productivo falla cerrado mientras
 la suspensión por consecuencia académica, MS-BEC conserva una
 intención en una conexión independiente antes de llamar a MS-PRG y la elimina
 en el mismo commit que la transición local. Un job reintenta las intenciones
- pendientes con la misma clave tras una caída. Esta recuperación consulta primero
- `GET /por-clave/{clave}` y, si no existe un acuse durable, repite el `POST` con
- la misma clave. MS-BEC valida la huella SHA-256 canónica, la referencia y el
- estado `REGISTRADO` antes de confirmar localmente. La semántica está implementada
- y cubierta con pruebas locales; todavía falta ejecutar el E2E contra un MS-PRG
- desplegado. Confirmación y revocación además consumen un OTP
-de un solo uso: su reejecución tras una caída no es segura sin una respuesta
- idempotente verificable de MS-PLT. Por eso 16.10 permanece abierta únicamente
- por la evidencia E2E real pendiente; 17.6 conserva además la dependencia de
- conciliación OTP y de los movimientos reales del ciclo de vida.
+pendientes con la misma clave tras una caída.
+
+Para confirmar una cuota, MS-BEC guarda la intención antes de consumir el OTP.
+Si pierde la respuesta de MS-PLT, consulta el recibo original por clave sin
+reenviar el código. Un conflicto OTP conocido devuelve `409` y conserva la
+intención. Un estado pendiente, expirado o bloqueado no autoriza el pago.
+Si MS-PLT confirma expiración o bloqueo para la misma autorización, clave y
+huella sin recibo ni fecha de consumo, MS-BEC elimina la intención sin consumo
+y admite una nueva autorización cuando MS-PLT la permita. El bloqueo de
+MS-PLT sigue vigente. Ante datos ambiguos o evidencia de consumo anterior,
+la intención se conserva.
+Tras validar el recibo, la recuperación consulta el movimiento por clave en
+MS-PRG. Un acuse `REGISTRADO` con identificadores y huella coincidentes evita
+otro POST. Si el movimiento no existe, se usa la misma clave y el mismo cuerpo.
+El [recorrido real](evidencia-rf.md#conciliacion-rf20) cubre la confirmación.
+La validación del ciclo de vida se sigue por separado en la sección 3.
 
 ## Ciclo de vida administrativo
 

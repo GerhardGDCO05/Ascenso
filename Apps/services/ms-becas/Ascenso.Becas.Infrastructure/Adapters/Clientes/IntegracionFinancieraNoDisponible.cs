@@ -21,8 +21,8 @@ public sealed class MovimientoPresupuestoProgramaNoDisponible : IMovimientoPresu
 public sealed class CuentaInstitucionalProgramaNoDisponible : ICuentaInstitucionalPrograma
 {
     public Task<string?> ObtenerSnapshotCifradoAsync(Guid programaBecaId,
-        Guid periodoAcademicoId, CancellationToken cancellationToken = default)
-        => Task.FromResult<string?>(null);
+        Guid periodoAcademicoId, Guid costoMatriculaReferenciaId, CancellationToken cancellationToken = default)
+        => throw new DependenciaNoDisponibleException("MS-PRG: cuenta institucional");
 }
 
 /// <summary>Doblez de fallo cerrado mientras MS-PRG no confirme la política.</summary>

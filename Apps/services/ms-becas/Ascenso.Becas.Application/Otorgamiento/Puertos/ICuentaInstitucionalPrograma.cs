@@ -4,5 +4,5 @@ namespace Ascenso.Becas.Application.Otorgamiento.Puertos;
 public interface ICuentaInstitucionalPrograma
 {
     Task<string?> ObtenerSnapshotCifradoAsync(Guid programaBecaId,
-        Guid periodoAcademicoId, CancellationToken cancellationToken = default);
+        Guid periodoAcademicoId, Guid costoMatriculaReferenciaId, CancellationToken cancellationToken = default);
 }

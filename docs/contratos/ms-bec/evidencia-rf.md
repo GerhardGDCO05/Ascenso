@@ -61,7 +61,74 @@ constancias y las pruebas de contrato en verde, la tarea 1.3 queda cerrada.
 | RF-18, historial por persona | `Application/IntegracionEventos/HechoHistorialBecarioTests.cs` | `Domain/Otorgamiento/HistorialEstadoBecaTests.cs` | `Integration/Mensajeria/MensajeriaRabbitMqTests.cs`; la publicación local y los dobles están cubiertos, pero falta evidencia actual de una sola fila ante reentrega y de consumidores reales MS-AUD. |
 | RF-19, calendario | `Integration/Persistencia/CasosUsoDesembolsoTests.cs`, `Integration/Persistencia/GenerarCalendarioInicialTests.cs`, `Integration/Trabajos/ReconciliarCalendariosInicialesJobTests.cs` | `Domain/Desembolsos/CalendarioDesembolsoTests.cs`, plan ausente, discrepancias sin persistencia ni Outbox y reconciliación paginada | `Integration/Clientes/CalendarioYPlanProgramaClientTests.cs` y `Integration/Clientes/PlanNuevoPeriodoProgramaClientTests.cs` verifican ambos identificadores y fechas. [Recorrido real de 2.4](#periodos-24). |
 | RF-19, programación manual y ejecución | `Integration/EndToEnd/DesembolsosExtremoAExtremoTests.cs` | HTTP `409` por discrepancia y `422 EXCEDE_OFERTA` por exceso de máximo, cuotas o ejecución | Regresión local con plan de prueba. No representa otra ejecución contra los proveedores reales. |
-| RF-20, pago y datos de pago | `Integration/EndToEnd/DesembolsosExtremoAExtremoTests.cs` recorre fallo, devolución, reintentos, pago, replay idempotente y carrera confirmación–revocación | `Integration/Persistencia/CasosUsoDesembolsoTests.cs` cubre concurrencia; `Integration/Clientes/MovimientosPresupuestoProgramaClientTests.cs` valida acuse, huella y conciliación local | La integración MS-BEC valida replay/ACK perdido con dobles; falta ejecutar el E2E desplegado con MS-PRG y aceptar el consumo OTP real de MS-PLT. |
+| RF-20, pago y datos de pago | `Integration/EndToEnd/DesembolsosExtremoAExtremoTests.cs` recorre fallo, devolución, reintentos, pago, replay idempotente y carrera confirmación–revocación | `Integration/Persistencia/CasosUsoDesembolsoTests.cs` cubre concurrencia; `Integration/Clientes/MovimientosPresupuestoProgramaClientTests.cs` valida acuse, huella y conciliación local | [Confirmación real y conciliación por clave](#conciliacion-rf20). Las pérdidas de respuesta se simulan localmente. |
+
+<a id="conciliacion-rf20"></a>
+
+### RF-20 — Evidencia de las tareas 2.1 y 2.2 del 2026-12-28
+
+**Integración real previa.** El recorrido 2.5 documentado más abajo registró
+un único pago de 1000 USD para `BECA-E2E-2026-25`. Las consultas S2S posteriores
+devolvieron el recibo `CONSUMIDO` de MS-PLT y el movimiento `REGISTRADO` de
+MS-PRG. Las pruebas directas de contrato verificaron además la repetición sin
+duplicados, la consulta del acuse y el conflicto por cambio de payload en
+MS-PRG. Las pruebas directas usaron datos preparados por SQL. Se distingue
+ese ejercicio del pago confirmado por API con 2FA y OTP.
+
+**2.1 — Movimiento presupuestario.** En PostgreSQL,
+`RecuperaConfirmacionTrasAckInciertoConLaMismaClaveSinReconsumirOtp` verifica
+la intención durable previa al consumo, la cuota en proceso tras el fallo y
+un único pago después de dos ejecuciones del job. Con acuse recuperado no
+se repite el POST. Si falta, se mantiene la clave original. La suite
+`MovimientosPresupuestoProgramaClientTests` contrasta identidad, estado y huella
+con el [contrato financiero](../ms-prg/movimientos-presupuesto.md).
+
+**2.2 — OTP.** La misma prueba simula la pérdida del recibo y una primera
+consulta pendiente. El job solo continúa tras recuperar el recibo vinculado,
+sin un segundo consumo. `ClientesInternosTests` verifica con WireMock los
+cuatro estados del [contrato OTP](../ms-plt/otp-consumo.md), JSON inválido,
+recibos inconsistentes, conflictos, timeout y errores S2S.
+
+**Regresión posterior a los ajustes.** Desde `Apps/services/ms-becas`,
+`dotnet test Ascenso.Becas.sln --no-restore` aprobó 213 pruebas de dominio,
+221 de aplicación, 8 de arquitectura y 678 de integración. Se omitió una
+prueba del emulador de Firebase. Pasó `dotnet format Ascenso.Becas.sln --no-restore --verify-no-changes`.
+Esta ejecución usó dobles de los proveedores y PostgreSQL aislado. No se
+repitió el recorrido real ni se habilitaron las compuertas de producción.
+
+<a id="destino-rf20"></a>
+
+### RF-20 — Cuenta institucional y recuperación de autorizaciones
+
+- **2.10.** `RegistroClientesContratosPropuestosTests` verifica que la cuenta
+  institucional exige contrato habilitado y token de servicio.
+  `CuentaInstitucionalProgramaClientTests` verifica las respuestas inválidas.
+  `DesembolsosExtremoAExtremoTests.FallaDevuelveReintentaYConfirmaSinSuperarLaOferta`
+  usa la API, PostgreSQL y el cliente HTTP de MS-BEC con MS-PRG simulado por
+  WireMock. Verifica los tres intentos y la cuenta cifrada en cada uno.
+- **2.11.** `CasosUsoDesembolsoTests.SoloLiberaLaIntencionConRechazoDefinitivoVinculado`
+  usa PostgreSQL y el job de reconciliación. Cubre expiración y bloqueo,
+  huella correcta y ajena, recuperación con otra autorización y un solo pago.
+- **2.12. Integración real del 28 de diciembre de 2026.** Se verificó el
+  [contrato aprobado por MS-PRG](../ms-prg/cuenta-institucional.md) en la rama
+  `feature/rf20-confirmacion-pagos-otp-ms-beca`, base `d355182` con cambios
+  locales. Se usaron Keycloak, MS-BEC, MS-PRG, MS-PLT, Mailpit, RabbitMQ y
+  copias aisladas de PostgreSQL. El caso `BECA-E2E-RF20` partió de una beca
+  activa y una cuota institucional de prueba. No hubo transferencia bancaria real.
+
+| Paso | Resultado observado |
+| --- | --- |
+| Cuenta de MS-PRG | HTTP 200 con `ms-bec-internal`, 401 sin token, 403 con `ms-pos-internal`, 400 con UUID vacío y 404 con matrícula ajena, cuenta ausente o destino becario. |
+| Reserva y ejecución | Reserva 201, confirmación y activación 200. Ejecución 200 `EN_PROCESO`. El destino almacenado coincidió con la cuenta de MS-PRG y se autenticó con AES-GCM y clave efímera. Se descartó la cuenta sintética distinta enviada en la solicitud. |
+| Vencimiento | Tras 300 segundos, la API autenticada rechazó el primer OTP con 403 `OTP_EXPIRADO`. Sin pago, movimiento, recibo ni intención pendiente. |
+| Recuperación y repetición | Nueva autorización 201. Dos confirmaciones con la misma clave devolvieron 200 `PAGADO_CONFIRMADO`. PostgreSQL registró un pago y un movimiento por 1.000 USD. El saldo comprometido pasó de 1.000 a 0 USD y el ejecutado de 2.000 a 3.000 USD. |
+| Conciliación S2S | MS-PLT devolvió 200 `EXPIRADO` sin recibo y 200 `CONSUMIDO` con recibo coincidente. MS-PRG devolvió 200 `REGISTRADO` con la clave, referencia e identificador correctos. |
+
+El recorrido anterior usó una página temporal. La entrada vacía del formulario
+habitual reveló un 400 por validación redundante. La regresión posterior cubre
+el mismo cuerpo HTTP con `cuentaDestinoCifrada` vacía, nula, omitida o ajena
+en `DesembolsosExtremoAExtremoTests`, con PostgreSQL real y proveedores simulados.
+La prueba local no certifica la custodia de claves de producción.
 
 <a id="cierre-rf-19"></a>
 

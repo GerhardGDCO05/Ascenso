@@ -123,9 +123,9 @@ Al confirmar una cuota, `MS-BEC` SHALL registrar antes del commit local el movim
 
 #### Scenario: Confirmación con movimiento aceptado
 
-- **GIVEN** una cuota `EN_PROCESO`, OTP válido y contrato financiero habilitado
+- **GIVEN** una cuota `EN_PROCESO`, contrato financiero habilitado, intención durable y recibo OTP validado
 - **WHEN** `MS-BEC` registra el movimiento en `MS-PRG` y recibe el acuse coincidente
-- **THEN** consume el OTP y confirma la cuota localmente con el descuento de saldo comprometido y el aumento de desembolsado
+- **THEN** confirma la cuota localmente con el descuento de saldo comprometido y el aumento de desembolsado
 - **AND** encola `DesembolsoConfirmadoConOTP` en la misma transacción local
 
 #### Scenario: Reintento tras ACK perdido sin duplicar movimiento
@@ -164,8 +164,15 @@ Tras un timeout o caída, `MS-BEC` SHALL consultar `GET /internal/v1/otp/consumo
 
 - **GIVEN** una clave de consumo cuyo estado consultado es `PENDIENTE`, `EXPIRADO` o `BLOQUEADO`
 - **WHEN** `MS-BEC` evalúa la conciliación
-- **THEN** no considera confirmado el consumo ni modifica el estado local
-- **AND** exige una nueva autorización OTP cuando corresponda
+- **THEN** no confirma el pago ni modifica el saldo
+- **AND** conserva la intención ante un resultado pendiente, ausente, contradictorio o de otra operación
+
+#### Scenario: Autorización de pago expirada o bloqueada sin consumo
+
+- **GIVEN** que MS-BEC conserva una intención sin consumo registrado después de perder la respuesta
+- **WHEN** MS-PLT confirma `EXPIRADO` o `BLOQUEADO` con la misma autorización, clave y huella, sin recibo ni fecha de consumo
+- **THEN** MS-BEC retira la intención bajo bloqueo de la beca sin registrar movimiento ni reenviar el código
+- **AND** permite una nueva autorización cuando MS-PLT la emita
 
 #### Scenario: Error S2S durante la conciliación
 
@@ -173,6 +180,20 @@ Tras un timeout o caída, `MS-BEC` SHALL consultar `GET /internal/v1/otp/consumo
 - **WHEN** `MS-BEC` intenta conciliar el consumo
 - **THEN** falla cerrado como `503 DEPENDENCIA_NO_DISPONIBLE`
 - **AND** no interpreta el error como ausencia de consumo ni confirma la operación
+
+### Requirement: Cuenta institucional autorizada para RF-20
+
+MS-BEC SHALL obtener la cuenta cifrada para pagos a instituciones mediante un contrato interno autorizado de MS-PRG que vincule programa, periodo y matrícula de la beca. La cuenta enviada por el operador no SHALL determinar el destino.
+
+#### Scenario: Pago institucional con cuenta verificada
+
+- **WHEN** el contrato está habilitado con token S2S y MS-PRG acredita una cuenta vigente para la matrícula solicitada
+- **THEN** MS-BEC conserva el snapshot cifrado de la fuente autorizada en el intento
+
+#### Scenario: Fuente institucional no verificable
+
+- **WHEN** falta el contrato, el token o una respuesta válida con identidad coincidente y cuenta cifrada
+- **THEN** MS-BEC falla cerrado sin registrar la ejecución ni cambiar el saldo
 
 ### Requirement: Superficie administrativa de desembolsos y revisión de enumeraciones
 

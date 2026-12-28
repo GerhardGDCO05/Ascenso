@@ -57,7 +57,6 @@ public static class RegistroPersistencia
         servicios.AddScoped<IPlanNuevoPeriodoPrograma, PlanNuevoPeriodoProgramaNoDisponible>();
         servicios.AddScoped<IPlanDesembolsoPrograma, PlanDesembolsoProgramaNoDisponible>();
         servicios.AddScoped<ILiberacionCupoPrograma, LiberacionCupoProgramaNoDisponible>();
-        servicios.AddScoped<ICuentaInstitucionalPrograma, CuentaInstitucionalProgramaNoDisponible>();
         servicios.AddScoped<EvaluadorElegibilidadRenovacion>();
         servicios.AddScoped<ICalendarioDesembolsoRepository, CalendarioDesembolsoRepository>();
         servicios.AddScoped<IDatosPagoBecarioRepository, DatosPagoBecarioRepository>();

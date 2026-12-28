@@ -74,7 +74,7 @@
 - [x] **RF-16**: Aceptación o rechazo formal de la beca (`cerrar-otorgamiento-rf15-rf16-int3-msbec`, 2026-12-23)
 - [x] **RF-17**: Firma de compromiso del becario (HU-17.1 y HU-17.2 cubiertas con pruebas de dominio, aplicación y API)
 - [x] **RF-19**: Programación de calendarios de desembolsos ([cierre del 2026-12-28](../../docs/contratos/ms-bec/evidencia-rf.md#cierre-rf-19))
-- [ ] **RF-20**: Registro y confirmación de pagos con OTP
+- [x] **RF-20**: Registro y confirmación de pagos con OTP ([evidencia del 2026-12-28](../../docs/contratos/ms-bec/evidencia-rf.md#destino-rf20))
 - [ ] **RF-21**: Suspensión temporal de desembolsos
 - [ ] **RF-22**: Revocación definitiva de una beca
 - [ ] **RF-24**: Registro de reportes académicos periódicos
@@ -82,7 +82,7 @@
 - [ ] **RF-26**: Solicitud y evaluación de renovación / Cadena de becas
 - [x] **RF-27**: Solicitud de pausa o aplazamiento
 
-**Revisión de cierre MS-BEC** — RF-15, RF-16 y RF-17 están cerrados con integraciones de otorgamiento verificadas (`cerrar-otorgamiento-rf15-rf16-int3-msbec`, 2026-12-23, 995/995 pruebas en verde). RF-19 se cerró con el plan de MS-PRG, el periodo de MS-PLT y la verificación del límite de la oferta. RF-20 mantiene pendientes las tareas 2.1 y 2.2. Las contribuciones de MS-BEC a RF-18 y RF-28 se validan con MS-AUD en la fase de cierre de RF-18.
+**Revisión de cierre MS-BEC** — RF-15, RF-16 y RF-17 están cerrados con integraciones de otorgamiento verificadas (`cerrar-otorgamiento-rf15-rf16-int3-msbec`, 2026-12-23, 995/995 pruebas en verde). RF-19 se cerró con el plan de MS-PRG, el periodo de MS-PLT y la verificación del límite de la oferta. Se verificaron los [movimientos y la conciliación OTP de 2.1 y 2.2](../../docs/contratos/ms-bec/evidencia-rf.md#conciliacion-rf20). Las contribuciones de MS-BEC a RF-18 y RF-28 se validan con MS-AUD en la fase de cierre de RF-18.
 
 ## 📊 MS-AUD (Auditoría y Reportería CQRS)
 

@@ -955,6 +955,7 @@ public sealed class ClientesInternosTests
     [InlineData(200, "{")]
     [InlineData(200, "null")]
     [InlineData(200, "{}")]
+    [InlineData(200, """{"consumido":false,"codigoError":"OTP_INVALIDO"}""")]
     [InlineData(201, "{\"consumido\":true}")]
     public async Task Debe_FallarCerrado_Cuando_MS_PLTNoConfirmaElConsumoOtp(
         int estado, string cuerpo)
@@ -978,25 +979,48 @@ public sealed class ClientesInternosTests
         excepcion.Which.Dependencia.Should().Be("MS-PLT");
     }
 
-    [Fact]
-    public async Task Debe_RechazarElOtp_Cuando_MS_PLTRespondeConsumidoFalso()
+    [Theory]
+    [InlineData(401)]
+    [InlineData(403)]
+    [InlineData(500)]
+    [InlineData(200)]
+    public async Task ConsultaOtpInvalidaNoReenviaElCodigo(int estado)
     {
         using var servidor = WireMockServer.Start();
-        servidor.Given(Request.Create()
-                .WithPath("/internal/v1/otp/consumir").UsingPost())
-            .RespondWith(Response.Create()
-                .WithStatusCode(200)
-                .WithHeader("Content-Type", "application/json")
-                .WithBody("""{"consumido":false,"codigoError":"OTP_INVALIDO"}"""));
-
+        servidor.Given(Request.Create().UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(estado).WithBody("{"));
         using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
-        var resultado = await new OtpClient(cliente, new CorrelacionFija())
-            .ConsumirAsync(Guid.CreateVersion7(), Guid.CreateVersion7(),
+        var accion = () => new OtpClient(cliente, new CorrelacionFija())
+            .ConsultarConsumoAsync(Guid.CreateVersion7(), Guid.CreateVersion7(),
                 TipoOperacionOTP.ConfirmarDesembolso, "DESEMBOLSO", Guid.CreateVersion7(),
-                "huella-payload", "123456");
+                "huella-payload");
 
-        resultado.Consumido.Should().BeFalse();
-        resultado.CodigoError.Should().Be("OTP_INVALIDO");
+        var error = await accion.Should().ThrowAsync<DependenciaNoDisponibleException>();
+        error.Which.EstadoHttp.Should().Be(503);
+        error.Which.Codigo.Should().Be("DEPENDENCIA_NO_DISPONIBLE");
+        servidor.LogEntries.Should().ContainSingle();
+        servidor.LogEntries.Single().RequestMessage!.Method.Should().Be("GET");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TimeoutOtpSeTraduceEnDependenciaNoDisponible(bool consultar)
+    {
+        using var servidor = WireMockServer.Start();
+        servidor.Given(Request.Create().WithPath("/internal/v1/otp/*"))
+            .RespondWith(Response.Create().WithDelay(TimeSpan.FromSeconds(2)).WithStatusCode(200));
+        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromMilliseconds(250));
+        var otp = new OtpClient(cliente, new CorrelacionFija());
+        Func<Task> accion = () => consultar
+            ? otp.ConsultarConsumoAsync(Guid.CreateVersion7(), Guid.CreateVersion7(),
+                TipoOperacionOTP.ConfirmarDesembolso, "DESEMBOLSO", Guid.CreateVersion7(), "huella")
+            : otp.ConsumirAsync(Guid.CreateVersion7(), Guid.CreateVersion7(),
+                TipoOperacionOTP.ConfirmarDesembolso, "DESEMBOLSO", Guid.CreateVersion7(), "huella", "123456");
+
+        var error = await accion.Should().ThrowAsync<DependenciaNoDisponibleException>();
+        error.Which.EstadoHttp.Should().Be(503);
+        error.Which.InnerException.Should().BeNull();
     }
 
     [Fact]
@@ -1021,10 +1045,11 @@ public sealed class ClientesInternosTests
     }
 
     [Theory]
+    [InlineData("CONSUMIDO", EstadoConciliacionOtp.Consumido)]
     [InlineData("PENDIENTE", EstadoConciliacionOtp.Pendiente)]
     [InlineData("EXPIRADO", EstadoConciliacionOtp.Expirado)]
     [InlineData("BLOQUEADO", EstadoConciliacionOtp.Bloqueado)]
-    public async Task Debe_ConciliarEstadoOtpNoConsumido_SinAceptarRecibo(
+    public async Task Debe_ConciliarEstadoOtp_ConReciboSoloParaConsumido(
         string estado, EstadoConciliacionOtp esperado)
     {
         using var servidor = WireMockServer.Start();
@@ -1032,6 +1057,9 @@ public sealed class ClientesInternosTests
         var usuario = Guid.CreateVersion7();
         var recurso = Guid.CreateVersion7();
         var clave = $"otp-{autorizacion:N}";
+        var consumido = esperado == EstadoConciliacionOtp.Consumido;
+        Guid? reciboConsumoId = consumido ? Guid.CreateVersion7() : null;
+        DateTimeOffset? fechaConsumoUtc = consumido ? DateTimeOffset.UtcNow : null;
         var huella = CalculadorHuellaVinculacionOtp.Calcular(
             autorizacion, usuario, TipoOperacionOTP.ConfirmarDesembolso,
             "DESEMBOLSO", recurso, "huella-payload");
@@ -1042,6 +1070,8 @@ public sealed class ClientesInternosTests
                 .WithBody(JsonSerializer.Serialize(new
                 {
                     estado,
+                    reciboConsumoId,
+                    fechaConsumoUtc,
                     autorizacionOtpId = autorizacion,
                     claveIdempotencia = clave,
                     huellaVinculacion = huella
@@ -1054,7 +1084,12 @@ public sealed class ClientesInternosTests
                 "huella-payload");
 
         resultado.Estado.Should().Be(esperado);
-        resultado.Recibo.Should().BeNull();
+        resultado.ConsumoConfirmado.Should().Be(consumido);
+        resultado.Recibo.Should().Be(consumido
+            ? new ReciboConsumoOtp(reciboConsumoId!.Value, autorizacion, clave, huella, fechaConsumoUtc!.Value)
+            : null);
+        servidor.LogEntries.Should().ContainSingle();
+        servidor.LogEntries.Single().RequestMessage!.Method.Should().Be("GET");
     }
 
     [Fact]
@@ -1142,6 +1177,26 @@ public sealed class ClientesInternosTests
         resultado.CodigoError.Should().Be(codigo);
     }
 
+    [Theory]
+    [InlineData("OTP_YA_CONSUMIDO")]
+    [InlineData("OTP_IDEMPOTENCIA_CONFLICTO")]
+    public async Task ConflictoOtpNoEsUnRechazoQueDescarteLaIntencion(string codigo)
+    {
+        using var servidor = WireMockServer.Start();
+        servidor.Given(Request.Create().WithPath("/internal/v1/otp/consumir").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(409)
+                .WithBody(JsonSerializer.Serialize(new { code = codigo })));
+        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        var accion = () => new OtpClient(cliente, new CorrelacionFija())
+            .ConsumirAsync(Guid.CreateVersion7(), Guid.CreateVersion7(),
+                TipoOperacionOTP.ConfirmarDesembolso, "DESEMBOLSO", Guid.CreateVersion7(),
+                "huella-payload", "123456");
+
+        var error = await accion.Should().ThrowAsync<ConflictoOperacionException>();
+        error.Which.EstadoHttp.Should().Be(409);
+        servidor.LogEntries.Should().ContainSingle();
+    }
+
     [Fact]
     public async Task Debe_UsarClavesDistintas_ParaAutorizacionesDeLaMismaBeca()
     {
@@ -1149,9 +1204,9 @@ public sealed class ClientesInternosTests
         servidor.Given(Request.Create()
                 .WithPath("/internal/v1/otp/consumir").UsingPost())
             .RespondWith(Response.Create()
-                .WithStatusCode(200)
-                .WithHeader("Content-Type", "application/json")
-                .WithBody("""{"consumido":false,"codigoError":"OTP_RECHAZADO"}"""));
+                .WithStatusCode(422)
+                .WithHeader("Content-Type", "application/problem+json")
+                .WithBody("""{"code":"OTP_INVALIDO"}"""));
         using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
         var otp = new OtpClient(cliente, new CorrelacionFija());
         var usuarioId = Guid.CreateVersion7();
