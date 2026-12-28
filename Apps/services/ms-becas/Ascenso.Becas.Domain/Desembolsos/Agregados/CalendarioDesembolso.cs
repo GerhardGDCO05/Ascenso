@@ -3,6 +3,7 @@ using Ascenso.Becas.Domain.Desembolsos.Datos;
 using Ascenso.Becas.Domain.Desembolsos.Entidades;
 using Ascenso.Becas.Domain.Desembolsos.Eventos;
 using Ascenso.Becas.Domain.Enums;
+using Ascenso.Becas.Domain.Excepciones;
 using Ascenso.Becas.Domain.Otorgamiento.ValueObjects;
 
 namespace Ascenso.Becas.Domain.Desembolsos.Agregados;
@@ -65,9 +66,9 @@ public sealed class CalendarioDesembolso : AggregateRoot
             .Where(item => item.EsVigente && item.Id != cuota.Id
                 && item.Estado is EstadoDesembolso.EnProceso or EstadoDesembolso.PagadoConfirmado)
             .Sum(item => item.MontoEjecutado ?? 0m);
-        if (totalEnProcesoOPagado + monto > MontoMaximoAprobadoPeriodo)
+        if (monto > MontoMaximoAprobadoPeriodo - totalEnProcesoOPagado)
         {
-            throw new ArgumentException("EXCEDE_OFERTA: los pagos en proceso o confirmados superan el monto aprobado.", nameof(monto));
+            throw new ExcedeOfertaException(BecaId);
         }
 
         cuota.RegistrarEjecucion(monto, fecha, destinatario, datosPagoBecarioId,
@@ -265,6 +266,7 @@ public sealed class CalendarioDesembolso : AggregateRoot
             throw new ArgumentException("Los números de cuota deben ser positivos y únicos.", nameof(cuotas));
         }
 
+        var total = 0m;
         foreach (var cuota in cuotasMaterializadas)
         {
             ValidarMonto(cuota.Monto, nameof(cuotas));
@@ -272,6 +274,13 @@ public sealed class CalendarioDesembolso : AggregateRoot
             {
                 throw new ArgumentException("Cada cuota debe tener monto positivo y fecha dentro del calendario.", nameof(cuotas));
             }
+
+            if (cuota.Monto > montoMaximoAprobadoPeriodo - total)
+            {
+                throw new ExcedeOfertaException(becaId);
+            }
+
+            total += cuota.Monto;
         }
 
         if (!cuotasMaterializadas.Select(cuota => cuota.NumeroCuota).Order().SequenceEqual(Enumerable.Range(1, cuotasMaterializadas.Length))
@@ -281,12 +290,6 @@ public sealed class CalendarioDesembolso : AggregateRoot
                     .Select(cuota => cuota.FechaProgramada)))
         {
             throw new ArgumentException("Las cuotas deben numerarse desde uno y mantener orden cronológico.", nameof(cuotas));
-        }
-
-        var total = cuotasMaterializadas.Sum(cuota => cuota.Monto);
-        if (total > montoMaximoAprobadoPeriodo)
-        {
-            throw new ArgumentException("EXCEDE_OFERTA: las cuotas superan el monto aprobado.", nameof(cuotas));
         }
 
         var calendarioId = id ?? UuidV7.Nuevo();

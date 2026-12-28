@@ -32,6 +32,43 @@ public sealed class CasosUsoDesembolsoTests
     public CasosUsoDesembolsoTests(PostgreSqlFixture fixture) => _fixture = fixture;
 
     [Fact]
+    public async Task ProgramacionManualExigePlanOficialSinPersistirDiscrepancias()
+    {
+        await using var db = _fixture.CrearContexto();
+        var beca = DatosPrueba.CrearBecaActiva(DatosPrueba.CrearDatosBeca(),
+            DatosPrueba.CrearContextoOperacion());
+        db.Becas.Add(beca);
+        await db.SaveChangesAsync();
+        var fecha = new DateOnly(2026, 9, 1);
+        var solicitud = new ProgramarCalendarioDesembolsoCommand(beca.Id, beca.PeriodoVigenteActualId,
+            FrecuenciaDesembolso.Mensual, DestinatarioPago.Institucion, beca.Oferta!.MontoOfertaPorPeriodo,
+            fecha, fecha, [new CuotaProgramada(1, fecha, 100m)]);
+        var outbox = new OutboxPrueba();
+        var sinPlan = CrearCasos(db, outbox: outbox, planes:
+            new Infrastructure.Adapters.Clientes.PlanDesembolsoProgramaNoDisponible());
+        await Assert.ThrowsAsync<DependenciaNoDisponibleException>(() => sinPlan.HandleAsync(solicitud));
+        var casos = CrearCasos(db, outbox: outbox);
+        foreach (var distinta in new[]
+        {
+            solicitud with { MontoMaximoAprobadoPeriodo = 700m },
+            solicitud with { Frecuencia = FrecuenciaDesembolso.Semestral },
+            solicitud with { Destinatario = DestinatarioPago.Becario },
+            solicitud with { FechaInicio = fecha.AddDays(-1) },
+            solicitud with { FechaFin = fecha.AddDays(1) },
+            solicitud with { Cuotas = [new CuotaProgramada(1, fecha, 99m)] },
+            solicitud with { Cuotas = [new CuotaProgramada(1, fecha, 50m), new CuotaProgramada(2, fecha, 50m)] }
+        })
+            await Assert.ThrowsAsync<ConflictoOperacionException>(() => casos.HandleAsync(distinta));
+
+        Assert.False(await db.CalendariosDesembolso.AnyAsync(c => c.BecaId == beca.Id));
+        Assert.Equal(0, outbox.Encolados);
+        await casos.HandleAsync(solicitud);
+        await Assert.ThrowsAsync<ConflictoOperacionException>(() => casos.HandleAsync(solicitud));
+        Assert.Single(await db.CalendariosDesembolso.Where(c => c.BecaId == beca.Id).ToListAsync());
+        Assert.Equal(1, outbox.Encolados);
+    }
+
+    [Fact]
     public async Task ProgramaEjecutaFallaResuelveYReintentaSinPerderLaCuotaAnterior()
     {
         await using var db = _fixture.CrearContexto();
@@ -44,7 +81,7 @@ public sealed class CasosUsoDesembolsoTests
 
         var calendarioId = await casos.HandleAsync(new ProgramarCalendarioDesembolsoCommand(
             beca.Id, beca.PeriodoVigenteActualId, FrecuenciaDesembolso.Mensual,
-            DestinatarioPago.Becario, 100m, fecha, fecha,
+            DestinatarioPago.Institucion, 1500m, fecha, fecha,
             [new CuotaProgramada(1, fecha, 100m)]));
         Assert.Single(await casos.HandleAsync(new ObtenerCalendarioDesembolsosQuery(beca.Id)));
 
@@ -109,7 +146,7 @@ public sealed class CasosUsoDesembolsoTests
             "Renovación aprobada con reserva confirmada."));
         db.Becas.AddRange(anterior, sucesora);
         await db.SaveChangesAsync();
-        var casos = CrearCasos(db);
+        var casos = CrearCasos(db, planes: new PlanPrueba(DestinatarioPago.Becario, 1600m));
         var fecha = new DateOnly(2026, 9, 1);
 
         var calendarioId = await casos.HandleAsync(
@@ -136,14 +173,14 @@ public sealed class CasosUsoDesembolsoTests
         db.Becas.Add(beca);
         await db.SaveChangesAsync();
         var movimientos = new MovimientosPrueba();
-        var casos = CrearCasos(db, movimientos: movimientos);
+        var casos = CrearCasos(db, movimientos: movimientos, planes: new PlanPrueba(DestinatarioPago.Becario));
         var fecha = new DateOnly(2026, 9, 1);
         var cuentaId = await casos.HandleAsync(new ActualizarDatosPagoBecarioCommand(
             beca.Id, "Banco", "0102", TipoCuentaBancaria.Ahorro,
             "01020000000000000001", "V1234567", "123456"));
         var calendarioId = await casos.HandleAsync(new ProgramarCalendarioDesembolsoCommand(
             beca.Id, beca.PeriodoVigenteActualId, FrecuenciaDesembolso.Mensual,
-            DestinatarioPago.Becario, 100m, fecha, fecha,
+            DestinatarioPago.Becario, 1500m, fecha, fecha,
             [new CuotaProgramada(1, fecha, 100m)]));
         var cuenta = await db.DatosPagoBecarios.SingleAsync(item => item.Id == cuentaId);
         await Assert.ThrowsAsync<ConflictoOperacionException>(() => casos.HandleAsync(
@@ -190,7 +227,7 @@ public sealed class CasosUsoDesembolsoTests
         var fecha = new DateOnly(2026, 9, 1);
         var calendarioId = await casos.HandleAsync(new ProgramarCalendarioDesembolsoCommand(
             beca.Id, beca.PeriodoVigenteActualId, FrecuenciaDesembolso.Mensual,
-            DestinatarioPago.Institucion, 100m, fecha, fecha,
+            DestinatarioPago.Institucion, 1500m, fecha, fecha,
             [new CuotaProgramada(1, fecha, 100m)]));
 
         await Assert.ThrowsAsync<ConfiguracionProgramaNoDisponibleException>(() =>
@@ -218,7 +255,7 @@ public sealed class CasosUsoDesembolsoTests
         var fecha = new DateOnly(2026, 9, 1);
         var calendarioId = await casos.HandleAsync(new ProgramarCalendarioDesembolsoCommand(
             beca.Id, beca.PeriodoVigenteActualId, FrecuenciaDesembolso.Mensual,
-            DestinatarioPago.Institucion, 100m, fecha, fecha,
+            DestinatarioPago.Institucion, 1500m, fecha, fecha,
             [new CuotaProgramada(1, fecha, 100m)]));
         await casos.HandleAsync(new RegistrarEjecucionDesembolsoCommand(calendarioId,
             1, 100m, fecha, DestinatarioPago.Institucion, null, string.Empty,
@@ -254,7 +291,7 @@ public sealed class CasosUsoDesembolsoTests
         var fecha = new DateOnly(2026, 9, 1);
         var calendarioId = await casos.HandleAsync(new ProgramarCalendarioDesembolsoCommand(
             beca.Id, beca.PeriodoVigenteActualId, FrecuenciaDesembolso.Mensual,
-            DestinatarioPago.Institucion, 100m, fecha, fecha,
+            DestinatarioPago.Institucion, 1500m, fecha, fecha,
             [new CuotaProgramada(1, fecha, 100m)]));
         await casos.HandleAsync(new RegistrarEjecucionDesembolsoCommand(calendarioId,
             1, 100m, fecha, DestinatarioPago.Institucion, null, string.Empty,
@@ -295,6 +332,8 @@ public sealed class CasosUsoDesembolsoTests
 
         Assert.Equal([clave, clave], movimientos.Intentos
             .Select(item => item.ClaveIdempotencia).ToArray());
+        Assert.Single(movimientos.Consultas);
+        Assert.Equal(clave, movimientos.Consultas[0].ClaveIdempotencia);
         Assert.Single(movimientos.Registrados);
         Assert.Equal(1, otp.Consumos);
         Assert.Null(await store.ObtenerAsync(clave));
@@ -322,7 +361,7 @@ public sealed class CasosUsoDesembolsoTests
         var fecha = new DateOnly(2026, 9, 1);
         var calendarioId = await casos.HandleAsync(new ProgramarCalendarioDesembolsoCommand(
             beca.Id, beca.PeriodoVigenteActualId, FrecuenciaDesembolso.Mensual,
-            DestinatarioPago.Institucion, 100m, fecha, fecha,
+            DestinatarioPago.Institucion, 1500m, fecha, fecha,
             [new CuotaProgramada(1, fecha, 100m)]));
         await casos.HandleAsync(new RegistrarEjecucionDesembolsoCommand(calendarioId,
             1, 100m, fecha, DestinatarioPago.Institucion, null, string.Empty,
@@ -405,7 +444,7 @@ public sealed class CasosUsoDesembolsoTests
 
         var calendarioId = await casos.HandleAsync(new ProgramarCalendarioDesembolsoCommand(
             beca.Id, beca.PeriodoVigenteActualId, FrecuenciaDesembolso.Mensual,
-            DestinatarioPago.Institucion, 100m, fecha, fecha,
+            DestinatarioPago.Institucion, 1500m, fecha, fecha,
             [new CuotaProgramada(1, fecha, 100m)]));
         await casos.HandleAsync(new RegistrarEjecucionDesembolsoCommand(calendarioId, 1,
             100m, fecha, DestinatarioPago.Institucion, null,
@@ -433,7 +472,7 @@ public sealed class CasosUsoDesembolsoTests
         var casosPreparacion = CrearCasos(preparacion);
         var calendarioId = await casosPreparacion.HandleAsync(new ProgramarCalendarioDesembolsoCommand(
             beca.Id, beca.PeriodoVigenteActualId, FrecuenciaDesembolso.Mensual,
-            DestinatarioPago.Institucion, 100m, fecha, fecha,
+            DestinatarioPago.Institucion, 1500m, fecha, fecha,
             [new CuotaProgramada(1, fecha, 100m)]));
         await casosPreparacion.HandleAsync(new RegistrarEjecucionDesembolsoCommand(calendarioId,
             1, 100m, fecha, DestinatarioPago.Institucion, null,
@@ -482,7 +521,7 @@ public sealed class CasosUsoDesembolsoTests
     private static CasosUsoDesembolso CrearCasos(Infrastructure.Adapters.Persistence.BecasDbContext db,
         IOtpClient? otp = null, IMovimientoPresupuestoPrograma? movimientos = null,
         ICuentaInstitucionalPrograma? cuentaInstitucional = null,
-        IOutboxBeca? outbox = null)
+        IOutboxBeca? outbox = null, IPlanDesembolsoPrograma? planes = null)
         => new(
             new CalendarioDesembolsoRepository(db),
             new DatosPagoBecarioRepository(db),
@@ -494,7 +533,20 @@ public sealed class CasosUsoDesembolsoTests
             otp ?? new OtpPrueba(),
             outbox ?? new OutboxPrueba(), movimientos ?? new MovimientosPrueba(),
             cuentaInstitucional ?? new CuentaInstitucionalPrueba(),
-            new IntencionMovimientoFinancieroStore(db));
+            new IntencionMovimientoFinancieroStore(db), planes ?? new PlanPrueba());
+
+    private sealed class PlanPrueba(DestinatarioPago destinatario = DestinatarioPago.Institucion,
+        decimal monto = 100m) : IPlanDesembolsoPrograma
+    {
+        public Task<PlanDesembolsoPrograma?> ObtenerAsync(Guid programaBecaId, Guid periodoAcademicoId,
+            CancellationToken cancellationToken = default)
+        {
+            var fecha = new DateOnly(2026, 9, 1);
+            return Task.FromResult<PlanDesembolsoPrograma?>(new PlanDesembolsoPrograma(
+                programaBecaId, periodoAcademicoId, FrecuenciaDesembolso.Mensual, destinatario,
+                fecha, fecha, [new CuotaProgramada(1, fecha, monto)]));
+        }
+    }
 
     private sealed class MovimientosPrueba : IMovimientoPresupuestoPrograma
     {
@@ -503,6 +555,7 @@ public sealed class CasosUsoDesembolsoTests
         public bool FallarDespuesDeRegistrarSiguiente { get; set; }
         public List<MovimientoPresupuestoPrograma> Registrados { get; } = [];
         public List<MovimientoPresupuestoPrograma> Intentos { get; } = [];
+        public List<(Guid ProgramaBecaId, string ClaveIdempotencia)> Consultas { get; } = [];
 
         public Task AsegurarDisponibleAsync(CancellationToken cancellationToken = default)
             => Disponible ? Task.CompletedTask
@@ -524,7 +577,10 @@ public sealed class CasosUsoDesembolsoTests
 
         public Task<ResultadoMovimientoPresupuesto?> ConsultarAsync(Guid programaBecaId,
             string claveIdempotencia, CancellationToken cancellationToken = default)
-            => Task.FromResult<ResultadoMovimientoPresupuesto?>(null);
+        {
+            Consultas.Add((programaBecaId, claveIdempotencia));
+            return Task.FromResult<ResultadoMovimientoPresupuesto?>(null);
+        }
     }
 
     private sealed class CuentaInstitucionalPrueba : ICuentaInstitucionalPrograma
@@ -539,6 +595,7 @@ public sealed class CasosUsoDesembolsoTests
 
     private sealed class OutboxPrueba : IOutboxBeca
     {
+        public int Encolados { get; private set; }
         public bool FallarSiguiente { get; set; }
 
         public Task EncolarAsync(IDomainEvent evento, int aggregateVersion = 0,
@@ -550,6 +607,7 @@ public sealed class CasosUsoDesembolsoTests
                 throw new InvalidOperationException("Fallo después del ACK financiero.");
             }
 
+            Encolados++;
             return Task.CompletedTask;
         }
     }

@@ -39,7 +39,8 @@ public sealed class MovimientosPresupuestoProgramaClientTests
                     movimientoId = Guid.CreateVersion7(),
                     movimiento.ReferenciaId,
                     movimiento.ClaveIdempotencia,
-                    estado = "REGISTRADO"
+                    estado = "REGISTRADO",
+                    huellaPayload = HuellaMovimientoPresupuesto.Calcular(movimiento)
                 })));
 
         using var clienteHttp = CrearHttp(servidor.Url);
@@ -109,6 +110,31 @@ public sealed class MovimientosPresupuestoProgramaClientTests
     }
 
     [Fact]
+    public async Task RechazaAcuseConHuellaDePayloadDiferente()
+    {
+        using var servidor = WireMockServer.Start();
+        var movimiento = CrearMovimiento();
+        servidor.Given(Request.Create().UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(JsonSerializer.Serialize(new
+                {
+                    movimientoId = Guid.CreateVersion7(),
+                    movimiento.ReferenciaId,
+                    movimiento.ClaveIdempotencia,
+                    estado = "REGISTRADO",
+                    huellaPayload = new string('0', 64)
+                })));
+        using var clienteHttp = CrearHttp(servidor.Url);
+        var cliente = new MovimientosPresupuestoProgramaClient(clienteHttp,
+            new CorrelacionFija(), true);
+
+        var accion = () => cliente.RegistrarAsync(movimiento);
+
+        await accion.Should().ThrowAsync<DependenciaNoDisponibleException>();
+    }
+
+    [Fact]
     public async Task RechazaClaveReutilizadaConPayloadDiferente()
     {
         using var servidor = WireMockServer.Start();
@@ -132,6 +158,7 @@ public sealed class MovimientosPresupuestoProgramaClientTests
         using var servidor = WireMockServer.Start();
         var movimiento = CrearMovimiento();
         var movimientoId = Guid.CreateVersion7();
+        const string huellaConfirmada = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         servidor.Given(Request.Create()
                 .WithPath($"/internal/v1/programas/{movimiento.ProgramaBecaId}/movimientos-presupuesto/por-clave/{movimiento.ClaveIdempotencia}")
                 .UsingGet())
@@ -143,7 +170,7 @@ public sealed class MovimientosPresupuestoProgramaClientTests
                     referenciaId = movimiento.ReferenciaId,
                     movimiento.ClaveIdempotencia,
                     estado = "REGISTRADO",
-                    huellaPayload = "huella-confirmada"
+                    huellaPayload = huellaConfirmada
                 })));
         using var clienteHttp = CrearHttp(servidor.Url);
         var cliente = new MovimientosPresupuestoProgramaClient(clienteHttp,
@@ -157,7 +184,7 @@ public sealed class MovimientosPresupuestoProgramaClientTests
         resultado.ReferenciaId.Should().Be(movimiento.ReferenciaId);
         resultado.ClaveIdempotencia.Should().Be(movimiento.ClaveIdempotencia);
         resultado.Estado.Should().Be("REGISTRADO");
-        resultado.HuellaPayload.Should().Be("huella-confirmada");
+        resultado.HuellaPayload.Should().Be(huellaConfirmada);
     }
 
     [Fact]
@@ -196,7 +223,8 @@ public sealed class MovimientosPresupuestoProgramaClientTests
                     movimientoId = Guid.CreateVersion7(),
                     movimiento.ReferenciaId,
                     movimiento.ClaveIdempotencia,
-                    estado = "REGISTRADO"
+                    estado = "REGISTRADO",
+                    huellaPayload = HuellaMovimientoPresupuesto.Calcular(movimiento)
                 })));
         using var clienteHttp = CrearHttp(servidor.Url);
         var cliente = new MovimientosPresupuestoProgramaClient(clienteHttp,

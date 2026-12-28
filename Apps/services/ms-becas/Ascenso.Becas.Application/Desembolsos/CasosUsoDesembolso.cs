@@ -40,6 +40,7 @@ public sealed class CasosUsoDesembolso :
     private readonly IMovimientoPresupuestoPrograma _movimientos;
     private readonly ICuentaInstitucionalPrograma _cuentaInstitucional;
     private readonly IIntencionMovimientoFinancieroStore _intencionesFinancieras;
+    private readonly IPlanDesembolsoPrograma _planes;
 
     public CasosUsoDesembolso(
         ICalendarioDesembolsoRepository calendarios,
@@ -52,7 +53,8 @@ public sealed class CasosUsoDesembolso :
         IOtpClient otp,
         IOutboxBeca outbox, IMovimientoPresupuestoPrograma movimientos,
         ICuentaInstitucionalPrograma cuentaInstitucional,
-        IIntencionMovimientoFinancieroStore intencionesFinancieras)
+        IIntencionMovimientoFinancieroStore intencionesFinancieras,
+        IPlanDesembolsoPrograma planes)
     {
         _calendarios = calendarios;
         _datosPago = datosPago;
@@ -67,12 +69,25 @@ public sealed class CasosUsoDesembolso :
         _cuentaInstitucional = cuentaInstitucional ?? throw new ArgumentNullException(nameof(cuentaInstitucional));
         _intencionesFinancieras = intencionesFinancieras
             ?? throw new ArgumentNullException(nameof(intencionesFinancieras));
+        _planes = planes ?? throw new ArgumentNullException(nameof(planes));
     }
 
     public async Task<Guid> HandleAsync(ProgramarCalendarioDesembolsoCommand command,
         CancellationToken cancellationToken = default)
     {
-        var beca = await ObtenerBecaAsync(command.BecaId, cancellationToken);
+        Guid id = default;
+        await _unidadDeTrabajo.EjecutarEnTransaccionAsync(async token =>
+        {
+            id = await ProgramarAsync(command, token);
+        }, cancellationToken);
+        return id;
+    }
+
+    private async Task<Guid> ProgramarAsync(ProgramarCalendarioDesembolsoCommand command,
+        CancellationToken cancellationToken)
+    {
+        var beca = await _becas.ObtenerBecaParaActualizarAsync(command.BecaId, cancellationToken)
+            ?? throw new RecursoNoEncontradoException("beca", command.BecaId);
         if (beca.Estado != EstadoBeca.Activa || beca.PeriodoVigenteActualId != command.PeriodoAcademicoId)
             throw new ConflictoOperacionException("La beca debe estar activa en el periodo solicitado.");
         var techoAprobado = beca.Oferta?.MontoOfertaPorPeriodo
@@ -81,15 +96,31 @@ public sealed class CasosUsoDesembolso :
         if (techoAprobado <= 0m
             || command.MontoMaximoAprobadoPeriodo > techoAprobado)
             throw new ExcedeOfertaException(beca.Id);
+        var disponible = command.MontoMaximoAprobadoPeriodo;
+        foreach (var cuota in command.Cuotas)
+        {
+            if (cuota is null || cuota.Monto <= 0m)
+                throw new SolicitudInvalidaException("Cada cuota debe tener un monto positivo.");
+            if (cuota.Monto > disponible)
+                throw new ExcedeOfertaException(beca.Id);
+            disponible -= cuota.Monto;
+        }
+        if (command.MontoMaximoAprobadoPeriodo != techoAprobado)
+            throw new ConflictoOperacionException("El máximo debe coincidir con el monto aprobado del periodo.");
         if (await _calendarios.ObtenerPorBecaYPeriodoAsync(command.BecaId,
             command.PeriodoAcademicoId, cancellationToken) is not null)
             throw new ConflictoOperacionException("Ya existe un calendario para esta beca y periodo.");
 
-        var calendario = CalendarioDesembolso.Programar(command.BecaId, command.PeriodoAcademicoId,
-            command.Frecuencia, command.Destinatario, command.MontoMaximoAprobadoPeriodo,
-            command.FechaInicio, command.FechaFin, command.Cuotas, Contexto());
-        await _calendarios.AgregarAsync(calendario, cancellationToken);
+        var plan = await _planes.ObtenerAsync(beca.ProgramaBecaId, beca.PeriodoVigenteActualId, cancellationToken)
+            ?? throw new DependenciaNoDisponibleException("MS-PRG: plan de desembolsos");
         var contexto = Contexto();
+        var calendario = PlanificadorCalendarioInicial.CrearDesdePlan(beca, plan, contexto);
+        if (command.Frecuencia != plan.Frecuencia || command.Destinatario != plan.Destinatario
+            || command.FechaInicio != plan.FechaInicio || command.FechaFin != plan.FechaFin
+            || !command.Cuotas.OrderBy(c => c.NumeroCuota).SequenceEqual(plan.Cuotas.OrderBy(c => c.NumeroCuota)))
+            throw new ConflictoOperacionException("El calendario solicitado no coincide con el plan oficial del periodo.");
+
+        await _calendarios.AgregarAsync(calendario, cancellationToken);
         foreach (var cuota in calendario.Desembolsos)
             await _outbox.EncolarAsync(new DesembolsoProgramadoEvento(
                 beca.Id, calendario.Id, cuota.Id, contexto.CorrelacionId, contexto.Fecha),
@@ -287,8 +318,19 @@ public sealed class CasosUsoDesembolso :
                 await _intencionesFinancieras.GuardarReciboOtpAsync(
                     movimiento.ClaveIdempotencia, recibo, token);
             }
+
+            // Primero se consulta el acuse durable de MS-PRG. Solo si no existe
+            // se repite el POST con la misma clave; nunca se crea una operación
+            // financiera distinta para recuperar un ACK perdido.
+            var acuseMovimiento = await _movimientos.ConsultarAsync(
+                movimiento.ProgramaBecaId, movimiento.ClaveIdempotencia, token);
+            var movimientoConciliado = acuseMovimiento is not null;
+            if (movimientoConciliado)
+                ValidarMovimientoConciliado(acuseMovimiento!, movimiento);
+
             await CompletarConfirmacionAsync(calendario, beca, cuota,
-                movimiento, confirmacion.Contexto, confirmacion.AutorizacionOtpId, token);
+                movimiento, confirmacion.Contexto, confirmacion.AutorizacionOtpId, token,
+                movimientoConciliado);
             await _intencionesFinancieras.EliminarEnTransaccionAsync(
                 movimiento.ClaveIdempotencia, token);
         }, cancellationToken);
@@ -529,9 +571,11 @@ public sealed class CasosUsoDesembolso :
         Domain.Otorgamiento.Agregados.Beca beca, Desembolso cuota,
         MovimientoPresupuestoPrograma movimiento,
         Domain.Otorgamiento.ValueObjects.ContextoOperacion contexto,
-        Guid autorizacionId, CancellationToken cancellationToken)
+        Guid autorizacionId, CancellationToken cancellationToken,
+        bool movimientoYaConciliado = false)
     {
-        await _movimientos.RegistrarAsync(movimiento, cancellationToken);
+        if (!movimientoYaConciliado)
+            await _movimientos.RegistrarAsync(movimiento, cancellationToken);
         calendario.Confirmar(cuota.NumeroCuota, autorizacionId, contexto);
         beca.RegistrarDesembolsoConfirmado(
             cuota.MontoEjecutado ?? throw new InvalidOperationException("Falta el monto ejecutado."),
@@ -554,6 +598,23 @@ public sealed class CasosUsoDesembolso :
             cuota.Id, TipoMovimientoPresupuestoPrograma.DesembolsoConfirmado,
             cuota.MontoEjecutado ?? throw new InvalidOperationException("Falta el monto ejecutado."),
             $"desembolso-confirmado-{cuota.Id:N}");
+
+    private static void ValidarMovimientoConciliado(
+        ResultadoMovimientoPresupuesto acuse,
+        MovimientoPresupuestoPrograma movimiento)
+    {
+        if (acuse.MovimientoId == Guid.Empty
+            || acuse.ReferenciaId != movimiento.ReferenciaId
+            || !string.Equals(acuse.ClaveIdempotencia, movimiento.ClaveIdempotencia,
+                StringComparison.Ordinal)
+            || !string.Equals(acuse.Estado, "REGISTRADO", StringComparison.Ordinal)
+            || !string.Equals(acuse.HuellaPayload,
+                HuellaMovimientoPresupuesto.Calcular(movimiento),
+                StringComparison.Ordinal))
+            throw new DependenciaNoDisponibleException("MS-PRG",
+                new InvalidOperationException(
+                    "MS-PRG devolvió un acuse de reconciliación que no coincide con el movimiento."));
+    }
 
     private static void ExigirHabilitacionDesembolso(
         Domain.Otorgamiento.Agregados.Beca beca)

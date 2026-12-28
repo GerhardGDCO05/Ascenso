@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Domain.Desembolsos.Agregados;
 using Ascenso.Becas.Domain.Desembolsos.Datos;
@@ -59,10 +60,20 @@ public sealed class DesembolsosExtremoAExtremoTests
         cuenta.ObtenerSnapshotCifradoAsync(Arg.Any<Guid>(), Arg.Any<Guid>(),
                 Arg.Any<CancellationToken>())
             .Returns("v1:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA==:AQ==");
+        var fecha = new DateOnly(2026, 9, 1);
+        var techo = beca.Oferta!.MontoOfertaPorPeriodo;
+        var planes = Substitute.For<IPlanDesembolsoPrograma>();
+        planes.ObtenerAsync(beca.ProgramaBecaId, beca.PeriodoVigenteActualId,
+                Arg.Any<CancellationToken>())
+            .Returns(new PlanDesembolsoPrograma(beca.ProgramaBecaId,
+                beca.PeriodoVigenteActualId, FrecuenciaDesembolso.Mensual,
+                DestinatarioPago.Institucion, fecha, fecha, [new CuotaProgramada(1, fecha, 100m)]));
         using var fabricaBase = new FabricaApiExtremoAExtremo(_fixture);
         using var fabrica = fabricaBase.WithWebHostBuilder(builder =>
             builder.ConfigureTestServices(servicios =>
             {
+                servicios.RemoveAll<IPlanDesembolsoPrograma>();
+                servicios.AddSingleton(planes);
                 servicios.RemoveAll<IMovimientoPresupuestoPrograma>();
                 servicios.AddSingleton(movimientos);
                 servicios.RemoveAll<IOtpClient>();
@@ -79,43 +90,49 @@ public sealed class DesembolsosExtremoAExtremoTests
         financiero.DefaultRequestHeaders.Add("X-Test-Programas",
             beca.ProgramaBecaId.ToString());
         financiero.DefaultRequestHeaders.Add("X-Test-Acr", "urn:ascenso:loa:2fa");
-        var fecha = new DateOnly(2026, 9, 1);
         var rutaCalendario = $"/api/v1/becas/{beca.Id}/calendarios-desembolso";
 
-        using (var exceso = await PostAsync(financiero, rutaCalendario, new
+        object SolicitudCalendario(decimal maximo, decimal monto) => new
         {
             periodoAcademicoId = beca.PeriodoVigenteActualId,
             frecuencia = "MENSUAL",
             destinatario = "INSTITUCION",
-            montoMaximoAprobadoPeriodo = 1501m,
+            montoMaximoAprobadoPeriodo = maximo,
             fechaInicio = fecha,
             fechaFin = fecha,
-            cuotas = new[]
-            {
-                new { numeroCuota = 1, fechaProgramada = fecha, monto = 1501m }
-            }
-        }))
+            cuotas = new[] { new { numeroCuota = 1, fechaProgramada = fecha, monto } }
+        };
+
+        foreach (var solicitud in new[]
         {
-            Assert.Equal(HttpStatusCode.UnprocessableEntity, exceso.StatusCode);
-            Assert.Contains("EXCEDE_OFERTA", await exceso.Content.ReadAsStringAsync());
+            SolicitudCalendario(techo + 1m, techo + 1m),
+            SolicitudCalendario(techo, techo + 0.01m)
+        })
+        {
+            using var exceso = await PostAsync(financiero, rutaCalendario, solicitud);
+            await VerificarExcesoAsync(exceso);
         }
 
-        using var programacion = await PostAsync(financiero, rutaCalendario, new
+        foreach (var solicitud in new[]
         {
-            periodoAcademicoId = beca.PeriodoVigenteActualId,
-            frecuencia = "MENSUAL",
-            destinatario = "INSTITUCION",
-            montoMaximoAprobadoPeriodo = 100m,
-            fechaInicio = fecha,
-            fechaFin = fecha,
-            cuotas = new[]
-            {
-                new { numeroCuota = 1, fechaProgramada = fecha, monto = 100m }
-            }
-        });
+            SolicitudCalendario(techo - 1m, 100m),
+            SolicitudCalendario(techo, 99m)
+        })
+        {
+            using var conflicto = await PostAsync(financiero, rutaCalendario, solicitud);
+            Assert.Equal(HttpStatusCode.Conflict, conflicto.StatusCode);
+        }
+
+        using var programacion = await PostAsync(financiero, rutaCalendario,
+            SolicitudCalendario(techo, 100m));
         Assert.Equal(HttpStatusCode.Created, programacion.StatusCode);
         var calendarioId = await programacion.Content.ReadFromJsonAsync<Guid>();
         var cuota = $"/api/v1/becas/calendarios-desembolso/{calendarioId}/cuotas/1";
+
+        using (var exceso = await EjecutarCuotaAsync("REF-EXCESO", techo + 0.01m))
+        {
+            await VerificarExcesoAsync(exceso);
+        }
 
         await EjecutarAsync("REF-FALLO");
         var fallida = await IncidenciaAsync("FALLIDO", "El banco rechazó el abono");
@@ -162,11 +179,17 @@ public sealed class DesembolsosExtremoAExtremoTests
         var persistida = await lectura.Becas.SingleAsync(item => item.Id == beca.Id);
         Assert.Equal(100m, persistida.MontoDesembolsadoPeriodoActual);
 
-        async Task EjecutarAsync(string referencia)
+        static async Task VerificarExcesoAsync(HttpResponseMessage respuesta)
         {
-            using var respuesta = await PostAsync(financiero, $"{cuota}/ejecucion", new
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, respuesta.StatusCode);
+            var problema = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("EXCEDE_OFERTA", problema.GetProperty("code").GetString());
+        }
+
+        Task<HttpResponseMessage> EjecutarCuotaAsync(string referencia, decimal monto)
+            => PostAsync(financiero, $"{cuota}/ejecucion", new
             {
-                monto = 100m,
+                monto,
                 fechaEjecucion = fecha,
                 destinatario = "INSTITUCION",
                 datosPagoBecarioId = (Guid?)null,
@@ -174,6 +197,10 @@ public sealed class DesembolsosExtremoAExtremoTests
                 metodoPago = "TRANSFERENCIA_BANCARIA",
                 referenciaBancaria = referencia
             });
+
+        async Task EjecutarAsync(string referencia)
+        {
+            using var respuesta = await EjecutarCuotaAsync(referencia, 100m);
             Assert.True(respuesta.StatusCode == HttpStatusCode.OK,
                 await respuesta.Content.ReadAsStringAsync());
         }

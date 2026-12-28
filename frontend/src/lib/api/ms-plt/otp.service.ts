@@ -66,13 +66,13 @@ export function calcularHuellaDatosPago(
 
 /**
  * Calcula la huella SHA-256 en hexadecimal en mayúsculas para confirmar un
- * desembolso (`{desembolsoId sin guiones}|{montoEjecutado con 2 decimales}|{referenciaBancaria}`).
+ * desembolso. MS-BEC usa el importe decimal sin ceros fraccionarios finales.
  */
 export function calcularHuellaConfirmacionDesembolso(
   desembolsoId: string,
   montoEjecutado: number,
   referenciaBancaria: string,
 ): Promise<string> {
-  const normalizado = `${desembolsoId.replace(/-/g, "").toLowerCase()}|${montoEjecutado.toFixed(2)}|${referenciaBancaria}`;
+  const normalizado = `${desembolsoId.replace(/-/g, "").toLowerCase()}|${montoEjecutado}|${referenciaBancaria}`;
   return calcularSha256HexMayusculas(normalizado);
 }

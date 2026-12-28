@@ -15,6 +15,13 @@ public sealed class AutorizacionCuentaServicioTests
     private const string ClientePermitido = "ms-bec-internal";
     private const string ScopeInterno = "becas.internal.read";
 
+    public static TheoryData<string> ClientesInternosPermitidos =>
+    [
+        "ms-bec-internal",
+        "ms-pos-internal",
+        "ms-plt-internal"
+    ];
+
     [Fact]
     public async Task Debe_Autorizar_AlClientePermitidoConElScopeInterno()
     {
@@ -23,6 +30,20 @@ public sealed class AutorizacionCuentaServicioTests
         var resultado = await AutorizarAsync(
             proveedor,
             CrearUsuario(ClientePermitido, ScopeInterno));
+
+        resultado.Succeeded.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("ms-pos-internal")]
+    [InlineData("ms-plt-internal")]
+    public async Task Debe_Autorizar_ClientesInternosDelRealmCompartido(string cliente)
+    {
+        using var proveedor = CrearProveedor();
+
+        var resultado = await AutorizarAsync(
+            proveedor,
+            CrearUsuario(cliente, ScopeInterno));
 
         resultado.Succeeded.Should().BeTrue();
     }
@@ -56,6 +77,22 @@ public sealed class AutorizacionCuentaServicioTests
     }
 
     [Fact]
+    public async Task Debe_Autorizar_UsandoAzpComoFallbackDeCliente()
+    {
+        using var proveedor = CrearProveedor();
+        var usuario = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim("sub", Guid.NewGuid().ToString()),
+            new Claim("azp", "ms-plt-internal"),
+            new Claim("scope", ScopeInterno)
+        ], "Bearer"));
+
+        var resultado = await AutorizarAsync(proveedor, usuario);
+
+        resultado.Succeeded.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Debe_Rechazar_Cuando_ElClienteNoEstaPermitido()
     {
         using var proveedor = CrearProveedor();
@@ -67,6 +104,19 @@ public sealed class AutorizacionCuentaServicioTests
         resultado.Succeeded.Should().BeFalse();
         resultado.Failure!.FailedRequirements.Should()
             .ContainSingle(requisito => requisito is CuentaServicioRequirement);
+    }
+
+    [Theory]
+    [MemberData(nameof(ClientesInternosPermitidos))]
+    public async Task Debe_Autorizar_AClientesInternosDelRealm(string cliente)
+    {
+        using var proveedor = CrearProveedor();
+
+        var resultado = await AutorizarAsync(
+            proveedor,
+            CrearUsuario(cliente, ScopeInterno));
+
+        resultado.Succeeded.Should().BeTrue();
     }
 
     [Fact]

@@ -135,6 +135,78 @@ public sealed class CalendarioYPlanProgramaClientTests
         await accion.Should().ThrowAsync<DependenciaNoDisponibleException>();
     }
 
+    [Theory]
+    [InlineData("id", true)]
+    [InlineData("id", false)]
+    [InlineData("periodoAcademicoId", true)]
+    [InlineData("periodoAcademicoId", false)]
+    public async Task PlanRechazaIdentificadorInstitucionalAusenteOContradictorio(
+        string campo, bool ausente)
+    {
+        using var servidor = WireMockServer.Start();
+        servidor.Given(Request.Create()
+                .WithPath($"/internal/v1/programas/{_programaId}/periodos/{_periodoId}/plan-desembolsos")
+                .UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(200)
+                .WithBody(PlanJson(_programaId, _periodoId)));
+        var periodo = new Dictionary<string, object>
+        {
+            ["id"] = _periodoId,
+            ["periodoAcademicoId"] = _periodoId,
+            ["fechaInicio"] = "2027-01-01",
+            ["fechaFin"] = "2027-06-30"
+        };
+        if (ausente)
+            periodo.Remove(campo);
+        else
+            periodo[campo] = Guid.CreateVersion7();
+        servidor.Given(Request.Create()
+                .WithPath($"/internal/v1/periodos-academicos/{_periodoId}")
+                .UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(200)
+                .WithBody(JsonSerializer.Serialize(periodo)));
+        using var http = CrearHttp(servidor.Url);
+        var cliente = new PlanDesembolsoProgramaClient(http, http, new CorrelacionFija());
+
+        var accion = () => cliente.ObtenerAsync(_programaId, _periodoId);
+        (await accion.Should().ThrowAsync<DependenciaNoDisponibleException>())
+            .Which.Dependencia.Should().Be("MS-PLT: periodo académico");
+    }
+
+    [Theory]
+    [InlineData("2027-02-01", false)]
+    [InlineData("2027-02-02", true)]
+    public async Task PlanDeUnDiaExigePeriodoInstitucionalConFinPosteriorAlInicio(
+        string finPeriodo, bool valido)
+    {
+        using var servidor = WireMockServer.Start();
+        const string fecha = "2027-02-01";
+        servidor.Given(Request.Create()
+                .WithPath($"/internal/v1/programas/{_programaId}/periodos/{_periodoId}/plan-desembolsos")
+                .UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(200)
+                .WithBody(JsonSerializer.Serialize(new
+                {
+                    programaBecaId = _programaId,
+                    periodoAcademicoId = _periodoId,
+                    frecuencia = "SEMESTRAL",
+                    destinatario = "INSTITUCION",
+                    fechaInicio = fecha,
+                    fechaFin = fecha,
+                    cuotas = new[] { new { numeroCuota = 1, fechaProgramada = fecha, monto = 80m } }
+                })));
+        ConfigurarPeriodo(servidor, _periodoId, fecha, finPeriodo);
+        using var http = CrearHttp(servidor.Url);
+        var cliente = new PlanDesembolsoProgramaClient(http, http, new CorrelacionFija());
+
+        var accion = () => cliente.ObtenerAsync(_programaId, _periodoId);
+        if (valido)
+            (await accion()).Should().NotBeNull();
+        else
+            (await accion.Should().ThrowAsync<DependenciaNoDisponibleException>())
+                .Which.Dependencia.Should().Be("MS-PLT: periodo académico");
+    }
+
     [Fact]
     public async Task PlanFallaCerradoSiMsPltNoConfirmaElPeriodo()
     {
@@ -165,6 +237,7 @@ public sealed class CalendarioYPlanProgramaClientTests
             .RespondWith(Response.Create().WithStatusCode(200)
                 .WithBody(JsonSerializer.Serialize(new
                 {
+                    id = periodoId,
                     periodoAcademicoId = periodoId,
                     fechaInicio = inicio,
                     fechaFin = fin

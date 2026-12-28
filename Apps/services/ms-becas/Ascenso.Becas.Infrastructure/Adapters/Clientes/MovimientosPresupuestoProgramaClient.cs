@@ -7,8 +7,9 @@ using Ascenso.Becas.Application.Otorgamiento.Puertos;
 namespace Ascenso.Becas.Infrastructure.Adapters.Clientes;
 
 /// <summary>
-/// Adaptador de MS-PRG para movimientos contables. El contrato HTTP propuesto
-/// permanece deshabilitado hasta que MS-PRG confirme su solicitud y acuse.
+/// Adaptador de MS-PRG para movimientos contables. El contrato permanece
+/// deshabilitado hasta que el entorno integrado confirme explícitamente la
+/// bandera correspondiente.
 /// </summary>
 public sealed class MovimientosPresupuestoProgramaClient : IMovimientoPresupuestoPrograma
 {
@@ -110,7 +111,10 @@ public sealed class MovimientosPresupuestoProgramaClient : IMovimientoPresupuest
                 || acuse.MovimientoId == Guid.Empty
                 || acuse.ClaveIdempotencia != movimiento.ClaveIdempotencia
                 || acuse.ReferenciaId != movimiento.ReferenciaId
-                || !string.Equals(acuse.Estado, "REGISTRADO", StringComparison.Ordinal))
+                || !string.Equals(acuse.Estado, "REGISTRADO", StringComparison.Ordinal)
+                || !string.Equals(acuse.HuellaPayload,
+                    HuellaMovimientoPresupuesto.Calcular(movimiento),
+                    StringComparison.Ordinal))
             {
                 throw new DependenciaNoDisponibleException("MS-PRG",
                     new InvalidOperationException("MS-PRG no confirmó el movimiento solicitado."));
@@ -167,7 +171,8 @@ public sealed class MovimientosPresupuestoProgramaClient : IMovimientoPresupuest
             if (acuse?.MovimientoId is not { } movimientoId || movimientoId == Guid.Empty
                 || acuse.ReferenciaId is not { } referenciaId || referenciaId == Guid.Empty
                 || !string.Equals(acuse.ClaveIdempotencia, claveIdempotencia, StringComparison.Ordinal)
-                || !string.Equals(acuse.Estado, "REGISTRADO", StringComparison.Ordinal))
+                || !string.Equals(acuse.Estado, "REGISTRADO", StringComparison.Ordinal)
+                || !EsHuellaSha256(acuse.HuellaPayload))
                 throw new DependenciaNoDisponibleException("MS-PRG",
                     new InvalidOperationException("MS-PRG devolvió un acuse de conciliación inconsistente."));
             return new ResultadoMovimientoPresupuesto(movimientoId, referenciaId,
@@ -200,6 +205,10 @@ public sealed class MovimientosPresupuestoProgramaClient : IMovimientoPresupuest
             _ => throw new ArgumentOutOfRangeException(nameof(tipo), tipo,
                 "El tipo de movimiento contable no es válido.")
         };
+
+    private static bool EsHuellaSha256(string? huella)
+        => huella is { Length: 64 }
+            && huella.All(caracter => char.IsAsciiHexDigit(caracter));
 
     private sealed record AcuseMovimiento(Guid? MovimientoId,
         Guid? ReferenciaId, string? ClaveIdempotencia, string? Estado,

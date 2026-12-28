@@ -14,7 +14,15 @@ public sealed class AutorizacionOptions
 
     public string[] RolesAdministrativos { get; set; } = ["COORDINADOR_PROGRAMA", "DIRECCION"];
 
-    public string[] ClientesServicioPermitidos { get; set; } = ["ms-bec-internal"];
+    /// <summary>
+    /// Clientes S2S permitidos por el realm compartido para contratos internos.
+    /// </summary>
+    public string[] ClientesServicioPermitidos { get; set; } =
+    [
+        "ms-bec-internal",
+        "ms-pos-internal",
+        "ms-plt-internal"
+    ];
 
     public string ScopeInterno { get; set; } = "becas.internal.read";
 

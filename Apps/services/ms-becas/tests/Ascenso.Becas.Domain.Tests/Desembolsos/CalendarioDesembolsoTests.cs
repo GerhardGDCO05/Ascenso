@@ -28,8 +28,32 @@ public sealed class CalendarioDesembolsoTests
     [Fact]
     public void RechazaCuotasQueSuperanElTecho()
     {
-        var error = Assert.Throws<ArgumentException>(() => Crear(99.99m, [new(1, _inicio, 40m), new(2, _fin, 60m)]));
-        Assert.Contains("EXCEDE_OFERTA", error.Message);
+        var error = Assert.Throws<ExcedeOfertaException>(() =>
+            Crear(99.99m, [new(1, _inicio, 40m), new(2, _fin, 60m)]));
+        Assert.Equal("EXCEDE_OFERTA", error.Codigo);
+        Assert.Equal(422, error.EstadoHttp);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RechazaEjecucionQueSuperaElSaldoConPagosEnProcesoOConfirmados(bool confirmar)
+    {
+        var calendario = Crear(100m, [new(1, _inicio, 40m), new(2, _fin, 60m)]);
+        var contexto = new ContextoOperacion(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow);
+        calendario.RegistrarEjecucion(1, 40m, _inicio, DestinatarioPago.Becario,
+            Guid.NewGuid(), SnapshotCifrado, MetodoPago.TransferenciaBancaria, "REF-1", contexto);
+        if (confirmar)
+            calendario.Confirmar(1, Guid.NewGuid(), contexto);
+
+        var error = Assert.Throws<ExcedeOfertaException>(() => calendario.RegistrarEjecucion(
+            2, 60.01m, _fin, DestinatarioPago.Becario, Guid.NewGuid(),
+            SnapshotCifrado, MetodoPago.TransferenciaBancaria, "REF-2", contexto));
+
+        Assert.Equal("EXCEDE_OFERTA", error.Codigo);
+        Assert.Equal(422, error.EstadoHttp);
+        Assert.Equal(EstadoDesembolso.Programado, calendario.ObtenerCuotaVigente(2).Estado);
+        Assert.Null(calendario.ObtenerCuotaVigente(2).MontoEjecutado);
     }
 
     [Theory]

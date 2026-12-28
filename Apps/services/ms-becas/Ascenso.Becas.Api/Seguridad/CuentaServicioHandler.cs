@@ -24,9 +24,13 @@ public sealed class CuentaServicioHandler : AuthorizationHandler<CuentaServicioR
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(requirement);
 
+        // Keycloak emite client_id mediante mapper en el realm compartido;
+        // azp se acepta como fallback estándar para tokens donde el mapper
+        // no esté presente, manteniendo la misma allowlist S2S.
         var cliente = LectorClaims.PrimerValor(
             context.User,
-            _opciones.ClaimClientId);
+            _opciones.ClaimClientId)
+            ?? LectorClaims.PrimerValor(context.User, "azp");
 
         if (string.IsNullOrWhiteSpace(cliente)
             || !_opciones.ClientesServicioPermitidos.Any(permitido =>

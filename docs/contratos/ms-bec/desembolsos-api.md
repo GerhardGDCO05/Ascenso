@@ -27,6 +27,31 @@ modificar datos locales. Una autorización ausente o inválida produce `400`.
 Mientras MS-PRG no acepte el contrato idempotente, la ruta devuelve
 `503 DEPENDENCIA_NO_DISPONIBLE`.
 
+### Entorno integrado con MS-PRG
+
+Para solicitar el OTP de confirmación, usar `CONFIRMAR_DESEMBOLSO`, recurso
+`DESEMBOLSO` e ID del intento vigente de la cuota. La huella es SHA-256 en
+hexadecimal mayúsculo del texto UTF-8 `id|montoEjecutado|referenciaBancaria`.
+El ID va en minúsculas sin guiones, el monto usa punto decimal sin ceros
+fraccionarios finales (`1000.00` → `1000`, `10.50` → `10.5`) y la referencia
+es la guardada al ejecutar. Tras un reintento se usa el ID nuevo.
+
+El `compose.yaml` conserva WireMock y las compuertas deshabilitadas por
+defecto. Para ejecutar MS-BEC contra el servicio real de MS-PRG, después de
+validar el realm y los permisos S2S, se inicia el perfil integrado con:
+
+```bash
+BECAS_PROGRAMAS_BASE_URL=http://ms-prg:8080 \
+BECAS_PROGRAMAS_USA_SERVICE_TOKEN=true \
+BECAS_PROGRAMAS_MOVIMIENTOS_CONTRATO_CONFIRMADO=true \
+docker compose --profile ms-prg --profile api up -d ms-prg api
+```
+
+La configuración del entorno integrado exige que el token de `ms-bec-internal`
+contenga la audiencia `ascenso-api` y los permisos `programas:asignar_cupos` y
+`programas:leer`. El valor predeterminado continúa siendo `false`; no se
+habilita la integración productiva por cambiar la configuración local.
+
 Al registrar una ejecución destinada al becario, MS-BEC toma el número de la
 cuenta activa cifrada que tiene persistida. Para `INSTITUCION`, exige el
 snapshot cifrado de una fuente institucional autorizada: no confía en el valor
@@ -44,6 +69,26 @@ configuración o de una dependencia deja esa beca pendiente y no interrumpe el
 resto del lote. El tamaño de página se controla con
 `Hangfire:Trabajos:LimiteCalendariosPorReconciliacion` (500 por defecto).
 
+### Programación manual y límite de RF-19
+
+La programación manual utiliza el mismo plan oficial de MS-PRG que la automática.
+El máximo solicitado debe coincidir con el monto aprobado de la oferta o, para
+una sucesora, con el compromiso de su periodo. Se comparan frecuencia,
+destinatario, fechas y cada cuota por número, fecha y monto.
+
+- Un máximo inferior al aprobado, un calendario duplicado o una discrepancia
+  con el plan devuelve `409 CONFLICTO_OPERACION`.
+- Un máximo superior al aprobado, cuotas que superan el máximo solicitado o
+  una ejecución que excede el saldo disponible devuelve `422 EXCEDE_OFERTA`.
+  El saldo descuenta los pagos vigentes en proceso y confirmados.
+- Si falta el plan oficial o falla la validación del periodo de MS-PLT,
+  la programación manual devuelve `503`. No se guardan calendario ni eventos.
+
+En el plan inicial y en la renovación, MS-PLT debe devolver `id` y
+`periodoAcademicoId` iguales al ID solicitado. El periodo institucional debe
+tener inicio anterior al fin y contener todas las fechas del plan. Se admiten
+periodos no actuales y planes de un solo día dentro de un periodo válido.
+
 Suspensión, reanudación y revocación usan un puerto de movimiento contable con
 claves de idempotencia estables. El cliente productivo falla cerrado mientras
 `Clientes:Programas:MovimientosPresupuestoContratoConfirmado` sea `false`
@@ -51,11 +96,16 @@ claves de idempotencia estables. El cliente productivo falla cerrado mientras
 la suspensión por consecuencia académica, MS-BEC conserva una
 intención en una conexión independiente antes de llamar a MS-PRG y la elimina
 en el mismo commit que la transición local. Un job reintenta las intenciones
-pendientes con la misma clave tras una caída. Esta recuperación presupone que
-MS-PRG deduplica la clave y responde el mismo acuse; queda pendiente validar
-esa semántica con su equipo. Confirmación y revocación además consumen un OTP
+ pendientes con la misma clave tras una caída. Esta recuperación consulta primero
+ `GET /por-clave/{clave}` y, si no existe un acuse durable, repite el `POST` con
+ la misma clave. MS-BEC valida la huella SHA-256 canónica, la referencia y el
+ estado `REGISTRADO` antes de confirmar localmente. La semántica está implementada
+ y cubierta con pruebas locales; todavía falta ejecutar el E2E contra un MS-PRG
+ desplegado. Confirmación y revocación además consumen un OTP
 de un solo uso: su reejecución tras una caída no es segura sin una respuesta
-idempotente verificable de MS-PLT. Por eso 16.10 y 17.6 siguen abiertas.
+ idempotente verificable de MS-PLT. Por eso 16.10 permanece abierta únicamente
+ por la evidencia E2E real pendiente; 17.6 conserva además la dependencia de
+ conciliación OTP y de los movimientos reales del ciclo de vida.
 
 ## Ciclo de vida administrativo
 

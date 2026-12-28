@@ -84,19 +84,16 @@ garantiza una fotografía estable entre emisión y aceptación.
 Sin embargo, el dueño del `PeriodoAcademico` institucional (`fechaInicio`,
 `fechaFin`, `estado`, `esActual`) sigue siendo `MS-PLT` según el DDD. MS-BEC debe contrastar
 `fechaInicio`, `fechaFin` y cada `fechaProgramada` del plan con los límites
-oficiales de MS-PLT antes de crear el calendario. Hoy solo está fijada por el
-DDD la ruta de **periodo actual**
-`GET /internal/v1/periodos-academicos/actual`; para renovación y periodos no
-actuales se propone acordar `GET /internal/v1/periodos-academicos/{id}` con
-MS-PLT, respuesta que identifique el periodo y sus fechas. La forma de esa
-ruta aún no está aceptada por `MS-PLT`. El contrato del plan de desembolsos de
-`MS-PRG` sí está confirmado; el adaptador local ya contrasta ambas fuentes bajo
-pruebas WireMock y solo se registra si se habilitan tanto
-`Clientes:Programas:PlanDesembolsosContratoConfirmado` (listo en `MS-PRG`) como
-`Clientes:Plataforma:PeriodoPorIdContratoConfirmado` (pendiente de `MS-PLT`); ambas banderas están
-en `false` por defecto. La mera respuesta de MS-PRG no certifica límites
-institucionales. El contrato real con `MS-PLT` y las pruebas E2E entre servicios siguen
-pendientes.
+oficiales de MS-PLT antes de crear el calendario. MS-PLT ya publicó el
+[contrato de periodos](../ms-plt/periodos-academicos.md) y se verificó el
+recorrido real con ambos proveedores. La [revisión de 2.4](evidencia-rf.md#periodos-24)
+registra una discrepancia de Content-Type en el 404 por ID inexistente.
+David Yépez (MS-PLT) aceptó el contrato el 28 de diciembre de 2026 para
+el cierre de 2.4. Solo queda la observación de serialización del 404 en
+MS-PLT, sin impacto en el rechazo del periodo por MS-BEC.
+`Clientes:Programas:PlanDesembolsosContratoConfirmado` y
+`Clientes:Plataforma:PeriodoPorIdContratoConfirmado` permanecen en `false`
+por defecto.
 
 ## MS-PRG: renovación y liberación del cupo ocupado
 
@@ -160,7 +157,14 @@ requieren aceptación de MS-PRG; no se declaran definitivas aquí.
 - `POST /internal/v1/programas/{programaBecaId}/movimientos-presupuesto` (`programas:asignar_cupos`, `Idempotency-Key` 1..200 chars, audiencia `ascenso-api`) acepta `{ becaId, periodoAcademicoId, referenciaId, tipoMovimiento, monto }` (`DESEMBOLSO_CONFIRMADO`, `SUSPENSION`, `REANUDACION`, `REVOCACION`) y responde `200 OK` tras commit durable en PostgreSQL con `{ movimientoId, referenciaId, claveIdempotencia, estado: "REGISTRADO", huellaPayload }`. Replay idéntico devuelve `200 OK`; clave reutilizada con payload diferente responde `409 IDEMPOTENCY_KEY_CONFLICTO`; reglas financieras insuficientes o doble liquidación responden `409`.
 - `GET /internal/v1/programas/{programaBecaId}/movimientos-presupuesto/por-clave/{clave}` (`programas:leer`) permite recuperar el mismo acuse `200 OK` (con `huellaPayload`) tras un ACK perdido, o `404 MOVIMIENTO_PRESUPUESTO_NO_ENCONTRADO` si la clave no existe o pertenece a otro programa.
 
-Pendiente del lado `MS-BEC` / entorno integrado: habilitar `Clientes:Programas:MovimientosPresupuestoContratoConfirmado` y ejecutar la verificación E2E `MS-BEC ↔ MS-PRG` (y la consulta de reservas activadas/compensación transversal si se requiere). No existe una transacción distribuida entre `MS-BEC` y `MS-PRG`.
+La implementación del lado `MS-BEC` ya está completa: conserva la intención
+durable, envía el payload oficial, valida `movimientoId`, `referenciaId`, clave,
+estado y `huellaPayload`, y recupera un ACK perdido mediante `GET /por-clave`
+antes de repetir el POST con la misma clave. Pendiente únicamente en el entorno
+integrado: habilitar `Clientes:Programas:MovimientosPresupuestoContratoConfirmado`
+con el token S2S aceptado y ejecutar la verificación E2E `MS-BEC ↔ MS-PRG` (y la
+consulta de reservas activadas/compensación transversal si se requiere). No
+existe una transacción distribuida entre `MS-BEC` y `MS-PRG`.
 
 ## MS-PRG: vínculo programa–universidad (`ENLACE_UNIVERSIDAD`)
 
