@@ -65,6 +65,7 @@ using Ascenso.Postulaciones.Application.Postulaciones.Consultas.VerificarTitular
 using Ascenso.Postulaciones.Application.Postulantes.Comandos.ActualizarPerfilSocioeconomico;
 using Ascenso.Postulaciones.Application.Postulantes.Comandos.RegistrarPostulante;
 using Ascenso.Postulaciones.Application.Postulantes.Consultas.ObtenerMiPerfil;
+using Ascenso.Postulaciones.Application.Postulantes.Consultas.ObtenerUsuarioDePostulante;
 using Ascenso.Postulaciones.Application.Rubricas.Comandos.AgregarCriterio;
 using Ascenso.Postulaciones.Application.Rubricas.Comandos.BloquearRubrica;
 using Ascenso.Postulaciones.Application.Rubricas.Comandos.ClonarRubrica;
@@ -158,6 +159,7 @@ public static class DependencyInjection
         services.AddScoped<ObtenerMiPostulacionQueryHandler>();
         services.AddScoped<ObtenerVerificacionElegibilidadQueryHandler>();
         services.AddScoped<VerificarTitularidadPostulacionQueryHandler>();
+        services.AddScoped<ObtenerUsuarioDePostulanteQueryHandler>();
 
         return services;
     }

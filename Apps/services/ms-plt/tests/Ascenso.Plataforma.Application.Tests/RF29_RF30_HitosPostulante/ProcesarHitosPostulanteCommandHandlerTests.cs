@@ -5,6 +5,7 @@ using Ascenso.Plataforma.Application.Comunicaciones.Servicios;
 using Ascenso.Plataforma.Domain.Comunicaciones.Agregados;
 using Ascenso.Plataforma.Domain.Comunicaciones.Entidades;
 using Ascenso.Plataforma.Domain.Comunicaciones.Enums;
+using Ascenso.Plataforma.Domain.Excepciones;
 using Ascenso.Plataforma.Domain.Interfaces;
 using FluentAssertions;
 using NSubstitute;
@@ -27,6 +28,7 @@ public sealed class ProcesarHitosPostulanteCommandHandlerTests
     private readonly List<ExpedienteDestinatario> _expedientesCreados = [];
     private readonly List<string> _cuerposCorreo = [];
     private IResolvedorUsuarioPostulante _resolvedor = M.ResolvedorConUsuario();
+    private readonly IDirectorioPostulantesClient _directorio = Substitute.For<IDirectorioPostulantesClient>();
 
     public ProcesarHitosPostulanteCommandHandlerTests()
     {
@@ -51,6 +53,7 @@ public sealed class ProcesarHitosPostulanteCommandHandlerTests
             _notificaciones,
             M.UnitOfWorkTransaccional(),
             _resolvedor,
+            _directorio,
             _calendario,
             _correo,
             new RelojFijo(M.AhoraUtc));
@@ -120,6 +123,68 @@ public sealed class ProcesarHitosPostulanteCommandHandlerTests
         notificacion.TipoHito.Should().Be(TipoHitoNotificacion.PostulacionNoElegible);
         notificacion.Prioridad.Should().Be(PrioridadNotificacion.Alta);
         notificacion.EstadoEnvio.Should().Be(EstadoEnvioNotificacion.Fallida);
+    }
+
+    // HU-29A: sin postulante_id en Keycloak, MS-POS indica el dueño del expediente, se entrega a su sub y se registra el atributo.
+    [Fact]
+    public async Task SinAtributoEnKeycloak_ResuelvePorMsPos_EntregaAlUsuarioYRegistraPostulanteId()
+    {
+        _resolvedor = Substitute.For<IResolvedorUsuarioPostulante>();
+        _resolvedor.ResolverPorUsuarioIdAsync(M.UsuarioSub, Arg.Any<CancellationToken>())
+            .Returns(new UsuarioPostulanteResuelto(M.UsuarioSub, M.Correo, Activo: true));
+        _directorio.ObtenerUsuarioIdAsync(M.PostulanteId, Arg.Any<CancellationToken>()).Returns(M.UsuarioSub);
+
+        var resultado = await CrearSut().EjecutarAsync(new NotificarPostulacionRecibidaCommand(
+            M.EventId, M.CorrelationId, M.PostulacionId, M.Codigo, M.PostulanteId, M.ProgramaId, M.PeriodoId));
+
+        resultado.CodigoAdvertencia.Should().BeNull();
+        var notificacion = _notificacionesCreadas.Should().ContainSingle().Subject;
+        notificacion.UsuarioDestinatarioId.Should().Be(M.UsuarioSub);
+        notificacion.EstadoEnvio.Should().Be(EstadoEnvioNotificacion.Enviada);
+        await _resolvedor.Received(1).VincularPostulanteIdAsync(M.UsuarioSub, M.PostulanteId, Arg.Any<CancellationToken>());
+    }
+
+    // Si Keycloak ya tiene el atributo, no se consulta MS-POS ni se reescribe el usuario.
+    [Fact]
+    public async Task ConAtributoEnKeycloak_NoConsultaMsPosNiVincula()
+    {
+        await CrearSut().EjecutarAsync(new NotificarPostulacionRecibidaCommand(
+            M.EventId, M.CorrelationId, M.PostulacionId, M.Codigo, M.PostulanteId, M.ProgramaId, M.PeriodoId));
+
+        await _directorio.DidNotReceiveWithAnyArgs().ObtenerUsuarioIdAsync(default, default);
+        await _resolvedor.DidNotReceiveWithAnyArgs().VincularPostulanteIdAsync(default, default, default);
+        _notificacionesCreadas.Should().ContainSingle().Which.UsuarioDestinatarioId.Should().Be(M.UsuarioSub);
+    }
+
+    // MS-POS conoce al dueño pero Keycloak no está disponible localmente: la bandeja usa el sub correcto, sin correo.
+    [Fact]
+    public async Task MsPosResuelveYKeycloakNoConoce_EntregaAlSubSinCorreo()
+    {
+        _resolvedor = Substitute.For<IResolvedorUsuarioPostulante>();
+        _directorio.ObtenerUsuarioIdAsync(M.PostulanteId, Arg.Any<CancellationToken>()).Returns(M.UsuarioSub);
+
+        var resultado = await CrearSut().EjecutarAsync(new NotificarPostulacionRecibidaCommand(
+            M.EventId, M.CorrelationId, M.PostulacionId, M.Codigo, M.PostulanteId, M.ProgramaId, M.PeriodoId));
+
+        resultado.CodigoAdvertencia.Should().Be(ResultadoProcesamientoHitoPostulante.AdvertenciaUsuarioSinCorreo);
+        _notificacionesCreadas.Should().ContainSingle().Which.UsuarioDestinatarioId.Should().Be(M.UsuarioSub);
+        await _resolvedor.DidNotReceiveWithAnyArgs().VincularPostulanteIdAsync(default, default, default);
+    }
+
+    // Si MS-POS no responde, el error se propaga para que el bus reintente y no se registra el evento.
+    [Fact]
+    public async Task MsPosNoDisponible_PropagaErrorSinRegistrarEvento()
+    {
+        _resolvedor = Substitute.For<IResolvedorUsuarioPostulante>();
+        _directorio.ObtenerUsuarioIdAsync(M.PostulanteId, Arg.Any<CancellationToken>())
+            .ThrowsAsync(new DependenciaNoDisponibleException("MS-POS caído"));
+
+        var accion = () => CrearSut().EjecutarAsync(new NotificarPostulacionRecibidaCommand(
+            M.EventId, M.CorrelationId, M.PostulacionId, M.Codigo, M.PostulanteId, M.ProgramaId, M.PeriodoId));
+
+        await accion.Should().ThrowAsync<DependenciaNoDisponibleException>();
+        _notificacionesCreadas.Should().BeEmpty();
+        await _eventos.DidNotReceiveWithAnyArgs().AgregarAsync(default!, default);
     }
 
     // HU-29A: un fallo del servidor de correo no revierte la notificación ni propaga el error.

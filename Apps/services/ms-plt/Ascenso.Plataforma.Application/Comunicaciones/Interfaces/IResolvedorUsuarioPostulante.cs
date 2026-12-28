@@ -23,4 +23,24 @@ public interface IResolvedorUsuarioPostulante
     Task<UsuarioPostulanteResuelto?> ResolverPorUsuarioIdAsync(
         Guid usuarioId,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Registra el atributo <c>postulante_id</c> en el usuario de identidad para que su token lo incluya
+    /// (MS-BEC autoriza con ese claim y MS-PLT lo usa para asignar el rol <c>BECARIO</c>).
+    /// Es idempotente y nunca sobrescribe un <c>postulante_id</c> distinto ya registrado.
+    /// </summary>
+    Task<ResultadoVinculacionPostulante> VincularPostulanteIdAsync(
+        Guid usuarioId,
+        Guid postulanteId,
+        CancellationToken ct = default);
+}
+
+/// <summary>Resultado de registrar el atributo <c>postulante_id</c> en el proveedor de identidad.</summary>
+public enum ResultadoVinculacionPostulante
+{
+    Vinculado = 1,
+    YaVinculado = 2,
+    VinculadoAOtroPostulante = 3,
+    UsuarioNoEncontrado = 4,
+    SinProveedorIdentidad = 5
 }
