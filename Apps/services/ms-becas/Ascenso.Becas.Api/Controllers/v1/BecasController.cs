@@ -114,7 +114,8 @@ public sealed class BecasController : ControllerBase
             ? null
             : resultado.Oferta with
             {
-                UrlCartaPdf = await _almacenamiento.ResolverUrlLecturaAsync(
+                UrlCartaPdf = await ResolvedorUrlLecturaSegura.ResolverAsync(
+                    _almacenamiento,
                     resultado.Oferta.UrlCartaPdf,
                     cancellationToken)
             };
@@ -137,14 +138,13 @@ public sealed class BecasController : ControllerBase
         });
     }
 
-    private async Task<string?> ResolverUrlOpcionalAsync(
+    private Task<string?> ResolverUrlOpcionalAsync(
         string? referencia,
         CancellationToken cancellationToken)
-        => string.IsNullOrWhiteSpace(referencia)
-            ? referencia
-            : await _almacenamiento.ResolverUrlLecturaAsync(
-                referencia,
-                cancellationToken);
+        => ResolvedorUrlLecturaSegura.ResolverOpcionalAsync(
+            _almacenamiento,
+            referencia,
+            cancellationToken);
 
     private async Task<RecursoBecaDto> ObtenerRecursoAsync(
         Guid becaId,

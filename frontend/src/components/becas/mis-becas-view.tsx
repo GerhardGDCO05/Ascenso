@@ -690,8 +690,10 @@ export function MisBecasView() {
                         Cobertura
                       </p>
                       <p className="mt-1 text-base font-bold text-[#0F172A]">
-                        {detalle.coberturaAplicada.porcentajeCobertura}%{" "}
-                        {etiquetaCodigo(detalle.coberturaAplicada.modalidad)}
+                        {detalle.coberturaAplicada.modalidad === "MONTO_FIJO" ||
+                        detalle.coberturaAplicada.porcentajeCobertura <= 0
+                          ? etiquetaCodigo(detalle.coberturaAplicada.modalidad)
+                          : `${detalle.coberturaAplicada.porcentajeCobertura}% ${etiquetaCodigo(detalle.coberturaAplicada.modalidad)}`}
                       </p>
                     </div>
                     <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">

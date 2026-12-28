@@ -97,11 +97,10 @@ public sealed class OfertasBecaController : ControllerBase
         var itemsConUrl = new List<OfertaResumenDto>(resultado.Items.Count);
         foreach (var item in resultado.Items)
         {
-            var urlCarta = string.IsNullOrWhiteSpace(item.UrlCartaPdf)
-                ? item.UrlCartaPdf
-                : await _almacenamiento.ResolverUrlLecturaAsync(
-                    item.UrlCartaPdf,
-                    cancellationToken);
+            var urlCarta = await ResolvedorUrlLecturaSegura.ResolverAsync(
+                _almacenamiento,
+                item.UrlCartaPdf,
+                cancellationToken);
 
             itemsConUrl.Add(item with { UrlCartaPdf = urlCarta });
         }
@@ -193,7 +192,8 @@ public sealed class OfertasBecaController : ControllerBase
             new ObtenerOfertaQuery(ofertaId),
             cancellationToken);
 
-        var urlCarta = await _almacenamiento.ResolverUrlLecturaAsync(
+        var urlCarta = await ResolvedorUrlLecturaSegura.ResolverAsync(
+            _almacenamiento,
             resultado.UrlCartaPdf,
             cancellationToken);
 
