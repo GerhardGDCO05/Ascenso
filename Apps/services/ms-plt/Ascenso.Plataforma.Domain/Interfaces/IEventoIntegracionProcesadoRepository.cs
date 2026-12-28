@@ -15,5 +15,7 @@ public interface IEventoIntegracionProcesadoRepository
         string claveDeduplicacionCorrelacion,
         CancellationToken ct = default);
 
+    Task<bool> ExistePorClaveAsync(string clave, CancellationToken ct = default);
+
     Task AgregarAsync(EventoIntegracionProcesado evento, CancellationToken ct = default);
 }

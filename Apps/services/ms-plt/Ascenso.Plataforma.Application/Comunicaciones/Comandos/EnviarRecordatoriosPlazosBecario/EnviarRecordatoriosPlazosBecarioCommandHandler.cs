@@ -12,7 +12,7 @@ namespace Ascenso.Plataforma.Application.Comunicaciones.Comandos.EnviarRecordato
 
 /// <summary>
 /// Barrido diario de recordatorios preventivos de los plazos del postulante y del becario (RF-30 / HU-30A):
-/// subsanación documental, aceptación de oferta, entrega de reporte académico y solicitud de renovación.
+/// subsanación documental, aceptación de oferta, entrega de reporte, renovación y revisión de suspensión.
 /// Los días de anticipación se configuran por programa y tipo de plazo (por defecto 7 y 2 días).
 /// Es idempotente por (tipo, referencia, destinatario, días) y omite los plazos cumplidos (RN-PLT-06).
 /// </summary>
@@ -23,7 +23,8 @@ public sealed class EnviarRecordatoriosPlazosBecarioCommandHandler
         TipoPlazoVencimiento.SubsanacionDocumental,
         TipoPlazoVencimiento.AceptacionOferta,
         TipoPlazoVencimiento.EntregaReporteAcademico,
-        TipoPlazoVencimiento.SolicitudRenovacion
+        TipoPlazoVencimiento.SolicitudRenovacion,
+        TipoPlazoVencimiento.RevisionSuspension
     ];
 
     private readonly IPlazoVigiladoRepository _plazoVigiladoRepository;
@@ -141,7 +142,7 @@ public sealed class EnviarRecordatoriosPlazosBecarioCommandHandler
 
         var mensaje = ConstructorMensajePostulante.Recordatorio(
             plazo.TipoPlazo,
-            plazo.ReferenciaId,
+            plazo.TipoPlazo == TipoPlazoVencimiento.RevisionSuspension ? plazo.BecaId!.Value : plazo.ReferenciaId,
             plazo.CodigoExpediente,
             plazo.FechaLimite,
             diasRestantes);
@@ -173,16 +174,37 @@ public sealed class EnviarRecordatoriosPlazosBecarioCommandHandler
             UuidV7.Nuevo(ahoraUtc),
             ahoraUtc);
 
+        var registrado = false;
         try
         {
             await _unitOfWork.EjecutarEnTransaccionAsync(async token =>
             {
+                if (plazo.TipoPlazo == TipoPlazoVencimiento.RevisionSuspension)
+                {
+                    // El plazo pudo cerrarse mientras se resolvía el destinatario fuera de la transacción.
+                    await _plazoVigiladoRepository.BloquearRevisionSuspensionAsync(plazo.ReferenciaId, token);
+                    var vigente = await _plazoVigiladoRepository.ObtenerPorClaveAsync(
+                        plazo.TipoPlazo, plazo.ReferenciaId, plazo.UsuarioDestinatarioId, token);
+                    if (vigente is not { Cumplido: false } || vigente.Id != plazo.Id
+                        || await _registroRecordatorioRepository.ExisteAsync(
+                            plazo.TipoPlazo, plazo.ReferenciaId, plazo.UsuarioDestinatarioId, diasRestantes, token))
+                    {
+                        return;
+                    }
+                }
+
                 await _notificacionRepository.AgregarAsync(notificacion, token);
                 await _registroRecordatorioRepository.AgregarAsync(registro, token);
                 await _unitOfWork.GuardarCambiosAsync(token);
+                registrado = true;
             }, ct);
         }
         catch (ExcepcionConflictoConcurrencia)
+        {
+            return false;
+        }
+
+        if (!registrado)
         {
             return false;
         }

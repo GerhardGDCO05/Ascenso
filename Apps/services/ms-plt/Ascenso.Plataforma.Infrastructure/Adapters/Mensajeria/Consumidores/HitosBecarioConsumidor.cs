@@ -15,6 +15,8 @@ public sealed partial class HitosBecarioConsumidor
         IConsumer<OfertaBecaEmitidaMensaje>,
         IConsumer<DesembolsoConfirmadoMensaje>,
         IConsumer<DesembolsoFallidoMensaje>,
+        IConsumer<DesembolsosBecaSuspendidosMensaje>,
+        IConsumer<DesembolsosBecaReanudadosMensaje>,
         IConsumer<RenovacionBecaSolicitadaMensaje>
 {
     private readonly ProcesarHitosPostulanteCommandHandler _handler;
@@ -88,6 +90,29 @@ public sealed partial class HitosBecarioConsumidor
     {
         ArgumentNullException.ThrowIfNull(context);
         return ConsumirDesembolsoAsync(context.Message, exitoso: false, context.MessageId, context.CancellationToken);
+    }
+
+    public Task Consume(ConsumeContext<DesembolsosBecaSuspendidosMensaje> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return ProcesarRevisionAsync(context.Message, reanudada: false, context.CancellationToken);
+    }
+
+    public Task Consume(ConsumeContext<DesembolsosBecaReanudadosMensaje> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return ProcesarRevisionAsync(context.Message, reanudada: true, context.CancellationToken);
+    }
+
+    private async Task ProcesarRevisionAsync(
+        SobreEventoBecas<SuspensionBecaPayload> mensaje, bool reanudada, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(mensaje);
+        var p = mensaje.Payload ?? throw new ArgumentException("Falta la suspensión.", nameof(mensaje));
+        Registrar(mensaje.EventId, await _handler.EjecutarAsync(
+            new ProcesarRevisionSuspensionCommand(mensaje.EventId, mensaje.CorrelationId,
+                p.BecaId, p.SuspensionId, p.ProgramaBecaId, p.PeriodoAcademicoId,
+                p.FechaRevisionProgramada, reanudada), ct));
     }
 
     public async Task Consume(ConsumeContext<RenovacionBecaSolicitadaMensaje> context)

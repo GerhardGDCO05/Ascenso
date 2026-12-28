@@ -48,6 +48,7 @@ internal static class ComunicacionesMapeador
         TipoPlazoVencimiento.SubsanacionDocumental => "SUBSANACION_DOCUMENTAL",
         TipoPlazoVencimiento.AceptacionOferta => "ACEPTACION_OFERTA",
         TipoPlazoVencimiento.SolicitudRenovacion => "SOLICITUD_RENOVACION",
+        TipoPlazoVencimiento.RevisionSuspension => "REVISION_SUSPENSION",
         _ => throw new InvalidOperationException($"Tipo de plazo no soportado: {tipo}.")
     };
 

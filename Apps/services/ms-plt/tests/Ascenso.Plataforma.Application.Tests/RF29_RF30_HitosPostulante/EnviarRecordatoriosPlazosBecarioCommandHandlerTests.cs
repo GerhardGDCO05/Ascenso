@@ -71,6 +71,62 @@ public sealed class EnviarRecordatoriosPlazosBecarioCommandHandlerTests
         await _correo.Received(1).EnviarAsync(M.Correo, notificacion.Titulo, Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
+    [Theory]
+    [InlineData(7, PrioridadNotificacion.Normal)]
+    [InlineData(2, PrioridadNotificacion.Alta)]
+    public async Task RevisionDeSuspension_ReferenciaAlPlazoYDirigeALaBeca(int dias, PrioridadNotificacion prioridad)
+    {
+        const TipoPlazoVencimiento tipo = TipoPlazoVencimiento.RevisionSuspension;
+        var plazo = M.PlazoPendiente(tipo, Guid.NewGuid(), M.HoyCaracas.AddDays(dias));
+        ConPendientes(tipo, plazo);
+        _plazos.ObtenerPorClaveAsync(tipo, plazo.ReferenciaId, M.UsuarioSub, Arg.Any<CancellationToken>())
+            .Returns(plazo);
+
+        var resumen = await CrearSut().EjecutarAsync();
+
+        resumen.Enviados.Should().Be(1);
+        var aviso = _notificacionesCreadas.Should().ContainSingle().Subject;
+        aviso.TipoHito.Should().Be(TipoHitoNotificacion.RecordatorioPlazoBecario);
+        aviso.EntidadId.Should().Be(M.BecaId);
+        aviso.UrlAccion.Should().Be("/mis-becas");
+        aviso.Prioridad.Should().Be(prioridad);
+        aviso.Mensaje.Should().Contain($"en {dias} días");
+        aviso.AccionEsperada.Should().Contain("requisitos");
+        _registrosCreados.Should().ContainSingle(r =>
+            r.TipoPlazo == tipo && r.ReferenciaId == plazo.ReferenciaId && r.DiasAnticipacion == dias);
+        await _correo.Received(1).EnviarAsync(M.Correo, aviso.Titulo, Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RevisionDeSuspension_CierreOEnvioConcurrenteOmiteElRecordatorio(bool reanudada)
+    {
+        const TipoPlazoVencimiento tipo = TipoPlazoVencimiento.RevisionSuspension;
+        var plazo = M.PlazoPendiente(tipo, Guid.NewGuid(), M.HoyCaracas.AddDays(2));
+        ConPendientes(tipo, plazo);
+        _plazos.ObtenerPorClaveAsync(tipo, plazo.ReferenciaId, M.UsuarioSub, Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                if (reanudada)
+                {
+                    plazo.MarcarCumplido(M.AhoraUtc);
+                }
+
+                return plazo;
+            });
+        _registros.ExisteAsync(tipo, plazo.ReferenciaId, M.UsuarioSub, 2, Arg.Any<CancellationToken>())
+            .Returns(false, !reanudada);
+
+        var resumen = await CrearSut().EjecutarAsync();
+
+        await _plazos.Received(1).BloquearRevisionSuspensionAsync(plazo.ReferenciaId, Arg.Any<CancellationToken>());
+        resumen.Enviados.Should().Be(0);
+        _notificacionesCreadas.Should().BeEmpty();
+        _registrosCreados.Should().BeEmpty();
+        await _correo.DidNotReceiveWithAnyArgs().EnviarAsync(default!, default!, default!, default);
+    }
+
     [Fact]
     public async Task PlazoADosDias_EnviaConPrioridadAlta()
     {

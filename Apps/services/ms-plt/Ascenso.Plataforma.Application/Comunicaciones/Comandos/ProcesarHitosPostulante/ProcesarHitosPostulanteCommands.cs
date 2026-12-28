@@ -89,3 +89,14 @@ public sealed record RegistrarRenovacionSolicitadaCommand(
     Guid EventId,
     Guid CorrelationId,
     Guid BecaId);
+
+/// <summary>Controla el plazo de revisión, sin repetir la notificación del historial.</summary>
+public sealed record ProcesarRevisionSuspensionCommand(
+    Guid EventId,
+    Guid CorrelationId,
+    Guid BecaId,
+    Guid SuspensionId,
+    Guid ProgramaBecaId,
+    Guid PeriodoAcademicoId,
+    DateOnly? FechaRevisionProgramada,
+    bool Reanudada);

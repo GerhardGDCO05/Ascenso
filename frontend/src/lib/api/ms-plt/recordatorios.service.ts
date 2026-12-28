@@ -13,7 +13,8 @@ export type TipoPlazoRecordatorioRuta =
   | "subsanacion-documental"
   | "aceptacion-oferta"
   | "entrega-reporte-academico"
-  | "solicitud-renovacion";
+  | "solicitud-renovacion"
+  | "revision-suspension";
 
 function construirRutaRecordatorios(
   programaBecaId: string,

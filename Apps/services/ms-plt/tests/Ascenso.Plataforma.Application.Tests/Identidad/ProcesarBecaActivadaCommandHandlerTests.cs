@@ -136,6 +136,9 @@ public sealed class ProcesarBecaActivadaCommandHandlerTests
         public Task<bool> ExistePorEventIdAsync(Guid eventId, CancellationToken ct = default)
             => Task.FromResult(_ids.Contains(eventId) || Guardados.Any(e => e.EventId == eventId));
 
+        public Task<bool> ExistePorClaveAsync(string clave, CancellationToken ct = default)
+            => Task.FromResult(Guardados.Any(e => e.ClaveDeduplicacionCorrelacion == clave));
+
         public Task<bool> ExistePorCorrelacionCicloVidaBecaAsync(
             Guid correlationId,
             Guid becaId,

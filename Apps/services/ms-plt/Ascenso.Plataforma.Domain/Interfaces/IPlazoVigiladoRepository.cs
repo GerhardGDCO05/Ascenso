@@ -8,6 +8,9 @@ namespace Ascenso.Plataforma.Domain.Interfaces;
 /// </summary>
 public interface IPlazoVigiladoRepository
 {
+    /// <summary>Serializa el alta, el cierre y el recordatorio de una suspensión en la transacción actual.</summary>
+    Task BloquearRevisionSuspensionAsync(Guid suspensionId, CancellationToken ct = default);
+
     Task<bool> ExisteAsync(
         TipoPlazoVencimiento tipoPlazo,
         Guid referenciaId,

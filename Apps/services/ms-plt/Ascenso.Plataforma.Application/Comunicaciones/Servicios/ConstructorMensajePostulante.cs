@@ -257,6 +257,15 @@ public static class ConstructorMensajePostulante
                 UrlMisBecas,
                 Notificacion.EntidadTipoBeca,
                 referenciaId),
+            TipoPlazoVencimiento.RevisionSuspension => new(
+                TipoHitoNotificacion.RecordatorioPlazoBecario,
+                Notificacion.CalcularPrioridadRecordatorio(diasRestantes),
+                "Próxima revisión de la suspensión de tus desembolsos",
+                $"La coordinación revisará la suspensión de tus desembolsos {cuando} ({fecha}).",
+                "Consulta el motivo y los requisitos para reanudar los desembolsos en Mis becas.",
+                UrlMisBecas,
+                Notificacion.EntidadTipoBeca,
+                referenciaId),
             TipoPlazoVencimiento.SolicitudRenovacion => new(
                 TipoHitoNotificacion.RecordatorioPlazoBecario,
                 Notificacion.CalcularPrioridadRecordatorio(diasRestantes),

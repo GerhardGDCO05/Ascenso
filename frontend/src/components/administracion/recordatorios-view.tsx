@@ -101,6 +101,14 @@ const TIPOS_PLAZO: readonly MetaTipoPlazo[] = [
     destinatario: "los becarios que aún no solicitan su renovación",
     diasPredeterminados: [7, 2],
   },
+  {
+    clave: "revision-suspension",
+    etiqueta: "Revisión de suspensión",
+    titulo: "Recordatorios de Revisión de Suspensión",
+    plazo: "la fecha de revisión de la suspensión de desembolsos",
+    destinatario: "los becarios con una revisión de suspensión programada",
+    diasPredeterminados: [7, 2],
+  },
 ];
 
 function resolverTipoPlazo(clave?: string | null): MetaTipoPlazo {

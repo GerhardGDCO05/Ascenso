@@ -75,7 +75,7 @@
 - [x] **RF-17**: Firma de compromiso del becario (HU-17.1 y HU-17.2 cubiertas con pruebas de dominio, aplicación y API)
 - [x] **RF-19**: Programación de calendarios de desembolsos ([cierre del 2026-12-28](../../docs/contratos/ms-bec/evidencia-rf.md#cierre-rf-19))
 - [x] **RF-20**: Registro y confirmación de pagos con OTP ([evidencia del 2026-12-28](../../docs/contratos/ms-bec/evidencia-rf.md#destino-rf20))
-- [ ] **RF-21**: Suspensión temporal de desembolsos
+- [x] **RF-21**: Suspensión temporal de desembolsos ([evidencia del 2026-12-28](../../docs/contratos/ms-bec/evidencia-rf.md#suspension-rf21))
 - [ ] **RF-22**: Revocación definitiva de una beca
 - [ ] **RF-24**: Registro de reportes académicos periódicos
 - [ ] **RF-25**: Evaluación de cumplimiento de condiciones de permanencia

@@ -192,7 +192,7 @@ public sealed class PlazoVigilado : EntidadAuditable
 
     /// <summary>
     /// Registra un plazo del postulante o becario vigilado por RF-30 (HU-30A): subsanación documental,
-    /// aceptación de oferta o solicitud de renovación. La entrega de reporte académico usa
+    /// aceptación de oferta, renovación o revisión de suspensión. La entrega de reporte académico usa
     /// <see cref="RegistrarReporteAcademico"/>.
     /// </summary>
     public static PlazoVigilado RegistrarParaPostulante(
@@ -210,7 +210,8 @@ public sealed class PlazoVigilado : EntidadAuditable
     {
         if (tipoPlazo is not (TipoPlazoVencimiento.SubsanacionDocumental
             or TipoPlazoVencimiento.AceptacionOferta
-            or TipoPlazoVencimiento.SolicitudRenovacion))
+            or TipoPlazoVencimiento.SolicitudRenovacion
+            or TipoPlazoVencimiento.RevisionSuspension))
         {
             throw new NotificacionComiteInvalidaException(
                 "El tipo de plazo no corresponde a un plazo del postulante o becario.");
@@ -234,6 +235,13 @@ public sealed class PlazoVigilado : EntidadAuditable
         if (fechaLimite == default)
         {
             throw new NotificacionComiteInvalidaException("La fecha límite del plazo es obligatoria.");
+        }
+
+        if (tipoPlazo == TipoPlazoVencimiento.RevisionSuspension
+            && (becaId.GetValueOrDefault() == Guid.Empty || periodoAcademicoId.GetValueOrDefault() == Guid.Empty))
+        {
+            throw new NotificacionComiteInvalidaException(
+                "La revisión de suspensión requiere una beca y un periodo académico.");
         }
 
         var expediente = string.IsNullOrWhiteSpace(codigoExpediente)
@@ -265,6 +273,12 @@ public sealed class PlazoVigilado : EntidadAuditable
         if (nuevaFechaLimite == default)
         {
             throw new NotificacionComiteInvalidaException("La nueva fecha límite del plazo es obligatoria.");
+        }
+
+        if (TipoPlazo == TipoPlazoVencimiento.RevisionSuspension)
+        {
+            throw new NotificacionComiteInvalidaException(
+                "Cada suspensión tiene una única revisión y no admite reapertura.");
         }
 
         FechaLimite = nuevaFechaLimite;

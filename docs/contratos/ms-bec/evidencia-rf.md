@@ -303,7 +303,7 @@ dotnet test tests/Ascenso.Becas.IntegrationTests --filter 'FullyQualifiedName~De
 
 | RF | Camino feliz local | Error o compuerta local | Contrato local / aceptación externa pendiente |
 | --- | --- | --- | --- |
-| RF-21, suspensión y reanudación | `CicloVidaExtremoAExtremoTests`, `CasosUsoCicloVidaBecaTests`, `DetalleSuspensionTests` y `RevisarSuspensionesJobTests` | Dos ciclos con 2FA, bloqueo de pago, recuperación de acuse, avisos y auditoría con reentrega | [Prueba real](#suspension-rf21). Pendiente el plazo en MS-PLT. |
+| RF-21, suspensión y reanudación | `CicloVidaExtremoAExtremoTests`, `CasosUsoCicloVidaBecaTests`, `DetalleSuspensionTests` y `RevisarSuspensionesJobTests` | Dos ciclos con 2FA, bloqueo de pago, recuperación de acuse, avisos y auditoría con reentrega | [Prueba real](#suspension-rf21). [Plazo verificado en MS-PLT](#plazo-rf21). |
 | RF-22, revocación | `Integration/EndToEnd/CicloVidaExtremoAExtremoTests.cs` verifica OTP, cuotas futuras canceladas, saldo y eventos; persistencia cubre ACK incierto sin reconsumir OTP | `Integration/Persistencia/CasosUsoCicloVidaBecaTests.cs` cubre OTP rechazado, compuerta financiera y rollback | Faltan consumo real de MS-PLT y liberación contable de MS-PRG. |
 | RF-23, aporte financiero | `Integration/Persistencia/CasosUsoDesembolsoTests.cs` | `Integration/Controllers/DesembolsosControllerTests.cs` | MS-BEC debe registrar movimientos; el panel y exportación pertenecen a MS-PRG/MS-AUD. |
 | RF-24, reporte académico | `Integration/EndToEnd/SeguimientoAcademicoExtremoAExtremoTests.cs` cubre reporte tardío | `Integration/Controllers/ReportesAcademicosControllerTests.cs` | Falta calendario oficial de MS-PRG y vínculo universidad-beca verificable para el actor universitario. |
@@ -371,10 +371,9 @@ un intento por aviso. Mailpit pasó de 9 a 13 y se mantuvo en 13 al reenviar.
 La bandeja enlaza a `/mis-becas`. Los correos remiten al detalle privado.
 No quedaron mensajes pendientes, en error o descartados en el consumidor.
 
-**Pendiente de MS-PLT.** En esta versión el consumidor de hitos no procesa
-la apertura y cierre por `suspensionId`. Hubo cero plazos para la beca.
-El job de revisión de MS-BEC registra alertas locales y no demuestra un
-recordatorio de MS-PLT. Se requiere el acuerdo y la prueba de 3.8.
+En la primera corrida, anterior a la implementación de 3.8, hubo cero
+plazos para la beca. La prueba de revisión se realizó por separado tras
+actualizar el consumidor de MS-PLT.
 
 ### Auditoría en recorrido independiente
 
@@ -387,3 +386,36 @@ auditoría e indicadores, con rol DIRECCION y sin OTP. Hubo dos reintentos
 por concurrencia (23505) resueltos por el consumidor. Las tres colas quedaron
 vacías, sin mensajes de error ni descartados. La prueba no acredita el resto
 del catálogo de 7.4 ni constituye aprobación formal de otros equipos.
+
+
+<a id="plazo-rf21"></a>
+### Cierre de 3.8 · Revisión de suspensión, 2026-12-28
+
+El solicitante confirmó la aprobación del equipo de MS-PLT del [contrato de
+revisión](../ms-plt/hitos-postulante-becario.md). Se conserva el identificador
+de suspensión y la fecha comunicada por MS-BEC. El aviso del historial y el
+recordatorio preventivo son operaciones distintas.
+
+- `RevisionSuspensionRabbitMqTests` ejecutó nueve entregas del contrato con
+  el consumidor de MS-PLT, RabbitMQ 4, PostgreSQL 17 migrado y Mailpit en
+  contenedores. Se usaron reloj controlado y un resolvedor de identidad de prueba.
+- Una apertura repetida por identificador de evento y por referencia lógica
+  dejó un único plazo para el sujeto del titular. Dos ejecuciones del trabajo
+  a siete días produjeron un registro, una notificación interna y un único
+  correo. Se verificaron destinatario, asunto y vínculo a `/mis-becas`.
+- Dos entregas de la reanudación cerraron la revisión. A dos días del
+  vencimiento no se envió otro aviso. La apertura tardía, la suspensión
+  indefinida y el cierre anterior a la apertura no dejaron plazos pendientes.
+- En una segunda corrida temporal se sustituyeron los sobres de prueba por
+  publicación MassTransit con los tipos compilados de MS-BEC y se resolvió el
+  destinatario en Keycloak local. Pasaron las mismas comprobaciones. Se
+  preparó la proyección de la beca en el entorno aislado y se invocó
+  directamente el trabajo de producción con reloj controlado. El recorrido
+  de la API de usuario con 2FA se documenta arriba y fue independiente.
+- El controlador permitió cambiar los días y desactivar la revisión para
+  un programa. La suite de MS-PLT pasó 761 pruebas (273 de dominio, 295 de
+  aplicación, 13 de arquitectura y 180 de integración), sin omisiones.
+  TypeScript y ESLint validaron el selector de Administración.
+
+Este cierre se limita a RF-21. No acredita los demás plazos de RF-30 ni la
+revocación de RF-22. La migración se probó en bases temporales.

@@ -88,6 +88,24 @@ public sealed class ComunicacionComiteControllerTests(PostgreSqlFixture pgFixtur
         json2Fa.RootElement.GetProperty("codigo").GetString().Should().Be(SegundoFactorRequeridoException.CodigoError);
     }
 
+    [Fact]
+    public async Task RevisionSuspension_PermiteCambiarAnticipacionYDesactivarPorPrograma()
+    {
+        using var fabrica = CrearFabricaConPostgres();
+        using var cliente = CrearClienteCoordinadorCon2Fa(fabrica);
+        var ruta = $"/api/v1/programas/{Guid.CreateVersion7()}/configuracion-recordatorios/revision-suspension";
+
+        var inicial = await cliente.GetFromJsonAsync<ConfiguracionRecordatorioDto>(ruta);
+        inicial!.TipoPlazo.Should().Be("REVISION_SUSPENSION");
+        inicial.DiasAnticipacion.Should().Equal(7, 2);
+        using var cambio = await cliente.PutAsJsonAsync(ruta, new ConfigurarRecordatoriosComiteRequest([3, 9], false));
+        cambio.StatusCode.Should().Be(HttpStatusCode.OK);
+        var actual = await cliente.GetFromJsonAsync<ConfiguracionRecordatorioDto>(ruta);
+        actual!.DiasAnticipacion.Should().Equal(9, 3);
+        actual.Activo.Should().BeFalse();
+        actual.EsPorDefecto.Should().BeFalse();
+    }
+
     // HU 31.2 (RF-31): GET devuelve [5,2] por defecto, PUT guarda configuración y GET subsecuente la retorna persistida.
     [Fact]
     public async Task ConfiguracionRecordatorios_GetPorDefectoYPutValido_PersisteYRetornaConfiguracion()
