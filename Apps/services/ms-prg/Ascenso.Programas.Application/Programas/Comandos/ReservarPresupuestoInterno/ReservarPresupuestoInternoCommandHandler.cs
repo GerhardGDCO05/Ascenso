@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ascenso.Contratos.Auditoria;
 using Ascenso.Programas.Application.Convocatorias.Abstracciones;
 using Ascenso.Programas.Application.Donantes.Abstracciones;
 using Ascenso.Programas.Application.Programas.Abstracciones;
@@ -100,6 +101,24 @@ public sealed class ReservarPresupuestoInternoCommandHandler
                         reserva.Monto,
                         programa.PresupuestoDisponible,
                         programa.CuposDisponibles,
+                        movimiento.CorrelacionId,
+                        movimiento.FechaMovimiento),
+                    ct);
+
+                var tipoOperacion = tipoReserva == TipoReservaPresupuestaria.Renovacion
+                    ? TiposOperacionFinancieraPrograma.ReservaRenovacion
+                    : TiposOperacionFinancieraPrograma.ReservaOferta;
+
+                await _eventPublisher.PublicarAsync(
+                    FabricaMovimientoFinancieroPrograma.CrearDesdePrograma(
+                        programa,
+                        tipoOperacion,
+                        reserva.PeriodoAcademicoId,
+                        reserva.Monto,
+                        movimiento.Id,
+                        becaId: null,
+                        reservaId: reserva.Id,
+                        tipoCierre: null,
                         movimiento.CorrelacionId,
                         movimiento.FechaMovimiento),
                     ct);

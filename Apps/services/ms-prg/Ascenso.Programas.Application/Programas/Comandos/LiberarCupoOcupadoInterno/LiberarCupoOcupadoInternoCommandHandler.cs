@@ -1,6 +1,9 @@
+using Ascenso.Contratos.Auditoria;
 using Ascenso.Programas.Application.Convocatorias.Abstracciones;
+using Ascenso.Programas.Application.Donantes.Abstracciones;
 using Ascenso.Programas.Application.Programas.Abstracciones;
 using Ascenso.Programas.Application.Programas.DTOs;
+using Ascenso.Programas.Application.Programas.EventosIntegracion;
 using Ascenso.Programas.Domain.Excepciones;
 using Ascenso.Programas.Domain.Interfaces;
 using FluentValidation;
@@ -17,19 +20,22 @@ public sealed class LiberarCupoOcupadoInternoCommandHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly IRelojConvocatorias _reloj;
     private readonly IValidator<LiberarCupoOcupadoInternoCommand> _validator;
+    private readonly IIntegrationEventPublisher? _eventPublisher;
 
     public LiberarCupoOcupadoInternoCommandHandler(
         IProgramaBecaRepository programaRepository,
         IIdempotenciaOperacionStore idempotenciaStore,
         IUnitOfWork unitOfWork,
         IRelojConvocatorias reloj,
-        IValidator<LiberarCupoOcupadoInternoCommand> validator)
+        IValidator<LiberarCupoOcupadoInternoCommand> validator,
+        IIntegrationEventPublisher? eventPublisher = null)
     {
         _programaRepository = programaRepository ?? throw new ArgumentNullException(nameof(programaRepository));
         _idempotenciaStore = idempotenciaStore ?? throw new ArgumentNullException(nameof(idempotenciaStore));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _reloj = reloj ?? throw new ArgumentNullException(nameof(reloj));
         _validator = validator ?? throw new ArgumentNullException(nameof(validator));
+        _eventPublisher = eventPublisher;
     }
 
     public async Task<ResultadoOperacionInternaDto<LiberacionCupoInternoAcuseDto>> HandleAsync(
@@ -74,6 +80,23 @@ public sealed class LiberarCupoOcupadoInternoCommandHandler
                     command.UsuarioAutorId,
                     _reloj.Ahora,
                     command.CorrelacionId);
+
+                if (_eventPublisher is not null)
+                {
+                    await _eventPublisher.PublicarAsync(
+                        FabricaMovimientoFinancieroPrograma.CrearDesdePrograma(
+                            programa,
+                            TiposOperacionFinancieraPrograma.ConclusionBeca,
+                            movimiento.PeriodoAcademicoId,
+                            movimiento.Monto,
+                            movimiento.Id,
+                            becaId: command.BecaId,
+                            reservaId: null,
+                            tipoCierre: null,
+                            movimiento.CorrelacionId,
+                            movimiento.FechaMovimiento),
+                        ct);
+                }
 
                 await _unitOfWork.GuardarCambiosAsync(ct);
 

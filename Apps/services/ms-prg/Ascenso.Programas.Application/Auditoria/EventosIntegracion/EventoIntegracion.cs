@@ -26,6 +26,9 @@ public sealed record class EventoIntegracion<T>
     [JsonPropertyName("aggregateVersion")]
     public int AggregateVersion { get; init; }
 
+    [JsonPropertyName("version")]
+    public int Version { get; init; } = 1;
+
     [JsonPropertyName("payload")]
     public T Payload { get; init; } = default!;
 }

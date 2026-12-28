@@ -1,7 +1,10 @@
 using System.Globalization;
+using Ascenso.Contratos.Auditoria;
 using Ascenso.Programas.Application.Convocatorias.Abstracciones;
+using Ascenso.Programas.Application.Donantes.Abstracciones;
 using Ascenso.Programas.Application.Programas.Abstracciones;
 using Ascenso.Programas.Application.Programas.DTOs;
+using Ascenso.Programas.Application.Programas.EventosIntegracion;
 using Ascenso.Programas.Domain.Excepciones;
 using Ascenso.Programas.Domain.Interfaces;
 using FluentValidation;
@@ -18,19 +21,22 @@ public sealed class RegistrarMovimientoPresupuestoInternoCommandHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly IRelojConvocatorias _reloj;
     private readonly IValidator<RegistrarMovimientoPresupuestoInternoCommand> _validator;
+    private readonly IIntegrationEventPublisher? _eventPublisher;
 
     public RegistrarMovimientoPresupuestoInternoCommandHandler(
         IProgramaBecaRepository programaRepository,
         IIdempotenciaOperacionStore idempotenciaStore,
         IUnitOfWork unitOfWork,
         IRelojConvocatorias reloj,
-        IValidator<RegistrarMovimientoPresupuestoInternoCommand> validator)
+        IValidator<RegistrarMovimientoPresupuestoInternoCommand> validator,
+        IIntegrationEventPublisher? eventPublisher = null)
     {
         _programaRepository = programaRepository ?? throw new ArgumentNullException(nameof(programaRepository));
         _idempotenciaStore = idempotenciaStore ?? throw new ArgumentNullException(nameof(idempotenciaStore));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _reloj = reloj ?? throw new ArgumentNullException(nameof(reloj));
         _validator = validator ?? throw new ArgumentNullException(nameof(validator));
+        _eventPublisher = eventPublisher;
     }
 
     public async Task<ResultadoOperacionInternaDto<MovimientoPresupuestoInternoAcuseDto>> HandleAsync(
@@ -121,6 +127,39 @@ public sealed class RegistrarMovimientoPresupuestoInternoCommandHandler
                         command.TipoMovimiento,
                         "El tipo de movimiento contable no es válido.")
                 };
+
+                if (_eventPublisher is not null)
+                {
+                    var (tipoOperacion, tipoCierre) = tipoNormalizado switch
+                    {
+                        RegistrarMovimientoPresupuestoInternoCommandValidator.TipoDesembolsoConfirmado =>
+                            (TiposOperacionFinancieraPrograma.DesembolsoConfirmado, (string?)null),
+                        RegistrarMovimientoPresupuestoInternoCommandValidator.TipoSuspension =>
+                            (TiposOperacionFinancieraPrograma.Suspension, (string?)null),
+                        RegistrarMovimientoPresupuestoInternoCommandValidator.TipoReanudacion =>
+                            (TiposOperacionFinancieraPrograma.Reanudacion, (string?)null),
+                        RegistrarMovimientoPresupuestoInternoCommandValidator.TipoRevocacion =>
+                            (TiposOperacionFinancieraPrograma.Revocacion, TiposCierreFinancieroPrograma.RevocacionDefinitiva),
+                        _ => throw new ArgumentOutOfRangeException(
+                            nameof(command),
+                            command.TipoMovimiento,
+                            "El tipo de movimiento contable no es válido.")
+                    };
+
+                    await _eventPublisher.PublicarAsync(
+                        FabricaMovimientoFinancieroPrograma.CrearDesdePrograma(
+                            programa,
+                            tipoOperacion,
+                            movimiento.PeriodoAcademicoId,
+                            movimiento.Monto,
+                            movimiento.Id,
+                            becaId: command.BecaId,
+                            reservaId: null,
+                            tipoCierre: tipoCierre,
+                            movimiento.CorrelacionId,
+                            movimiento.FechaMovimiento),
+                        ct);
+                }
 
                 await _unitOfWork.GuardarCambiosAsync(ct);
 

@@ -1,3 +1,4 @@
+using Ascenso.Contratos.Auditoria;
 using Ascenso.Programas.Application.Donantes.Abstracciones;
 using Ascenso.Programas.Application.Programas.DTOs;
 using Ascenso.Programas.Application.Programas.EventosIntegracion;
@@ -63,6 +64,20 @@ public sealed class CerrarPeriodoProgramaCommandHandler
                     eventoDominio.OccurredAt),
                 cancellationToken);
         }
+
+        await _eventPublisher.PublicarAsync(
+            FabricaMovimientoFinancieroPrograma.CrearDesdePrograma(
+                programa,
+                TiposOperacionFinancieraPrograma.CierrePeriodo,
+                movimiento.PeriodoAcademicoId,
+                movimiento.Monto,
+                movimiento.Id,
+                becaId: null,
+                reservaId: null,
+                tipoCierre: null,
+                movimiento.CorrelacionId,
+                movimiento.FechaMovimiento),
+            cancellationToken);
 
         await _unitOfWork.GuardarCambiosAsync(cancellationToken);
 

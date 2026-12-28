@@ -1,3 +1,4 @@
+using Ascenso.Contratos.Auditoria;
 using Ascenso.Programas.Application.Donantes.Abstracciones;
 using Ascenso.Programas.Application.Programas.DTOs;
 using Ascenso.Programas.Application.Programas.EventosIntegracion;
@@ -38,7 +39,7 @@ public sealed class LiberarReservaPresupuestoCommandHandler
         var programa = await _programaRepository.ObtenerPorIdAsync(command.ProgramaBecaId, cancellationToken)
             ?? throw new ProgramaBecaNoEncontradoException(command.ProgramaBecaId);
 
-        var (reserva, _) = programa.LiberarReservaPresupuesto(
+        var (reserva, movimiento) = programa.LiberarReservaPresupuesto(
             command.ReferenciaExternaId,
             command.Motivo,
             command.UsuarioModificacionId);
@@ -64,6 +65,20 @@ public sealed class LiberarReservaPresupuestoCommandHandler
                     eventoDominio.OccurredAt),
                 cancellationToken);
         }
+
+        await _eventPublisher.PublicarAsync(
+            FabricaMovimientoFinancieroPrograma.CrearDesdePrograma(
+                programa,
+                TiposOperacionFinancieraPrograma.LiberacionReserva,
+                reserva.PeriodoAcademicoId,
+                reserva.Monto,
+                movimiento.Id,
+                becaId: null,
+                reservaId: reserva.Id,
+                tipoCierre: FabricaMovimientoFinancieroPrograma.ResolverTipoCierreLiberacion(command.Motivo),
+                movimiento.CorrelacionId,
+                movimiento.FechaMovimiento),
+            cancellationToken);
 
         await _unitOfWork.GuardarCambiosAsync(cancellationToken);
 

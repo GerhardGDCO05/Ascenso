@@ -62,7 +62,10 @@ internal static class ProgramaBecaMapeador
             programa.Estado.ACodigo(),
             programa.Moneda,
             programa.PresupuestoTotalAsignado,
-            programa.PresupuestoReservado,
+            decimal.Round(
+                programa.PresupuestoReservado + programa.ReservasRenovacionEnCurso,
+                2,
+                MidpointRounding.AwayFromZero),
             programa.PresupuestoEjecutado,
             programa.PresupuestoDisponible,
             programa.CupoTotal,
@@ -72,7 +75,9 @@ internal static class ProgramaBecaMapeador
             programa.FechaUltimaModificacion,
             programa.ComprometidoBecasActivas,
             programa.ComprometidoBecasSuspendidas,
-            programa.CuposSuspendidos);
+            programa.CuposSuspendidos,
+            programa.ComprometidoOfertasPendientes,
+            programa.ReservasRenovacionEnCurso);
 
     public static MovimientoPresupuestarioResponse AMovimientoResponse(MovimientoPresupuestario movimiento)
         => new(

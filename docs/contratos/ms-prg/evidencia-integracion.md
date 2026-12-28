@@ -132,3 +132,32 @@ Este documento registra la evidencia técnica y contractual de cierre de **`MS-P
 - **Concurrencia real `DESEMBOLSO_CONFIRMADO` vs `REVOCACION` (`IdempotenciaMovimientosPostgreSqlTests.cs`):** prueba determinista con barrera `TaskCompletionSource` sobre PostgreSQL 16 confirma que cuando dos transacciones compiten con la misma `Version` del `ProgramaBeca`, exactamente una confirma (`200 OK`) y la otra se rechaza con `409 CONFLICTO_CONCURRENCIA`, manteniendo saldos y cupos íntegros y dejando `0` filas en `programas.idempotencia_operaciones` para la operación rechazada.
 - **Disponibilidad S2S en `compose.yaml`:** el servicio `ms-prg` (perfil `ms-prg`) levanta en `http://ms-prg:8080` (host `127.0.0.1:8083`) conectado a `postgres-prg` (migraciones aplicadas automáticamente en `Development`), `rabbitmq` compartido y `keycloak` (`http://keycloak:8080/realms/ascenso`, `Keycloak:Audience = "ascenso-api"`), con trazabilidad `X-Correlation-Id`.
 - **Observación sobre `ValidIssuer` en Docker:** `ConfiguracionSeguridad` valida `ValidIssuer = Keycloak:Authority` (`http://keycloak:8080/realms/ascenso`), por lo que las llamadas S2S contenedor-a-contenedor `ms-becas → ms-prg` funcionan directamente; si en pruebas manuales se envían tokens de usuario emitidos al navegador desde `http://localhost:8080/realms/ascenso` hacia `ms-prg`, se requerirá aceptar también `Keycloak:Issuer` adicional.
+
+## 7. Evidencia de cierre — RF-23 (Balance de programa y evento unificado `MovimientoFinancieroPrograma` `MS-PRG` → `MS-AUD`)
+
+| Campo | Valor |
+| :--- | :--- |
+| **Cambio OpenSpec** | `cerrar-rf23-balance-y-eventos-msprg` |
+| **Rama** | `feat/ms-prg-cerrar-rf23-balance-y-eventos` (base `develop` `79755e22`) |
+| **Fecha de verificación** | `2026-12-28` |
+| **Responsable `MS-PRG`** | Equipo `MS-PRG` (Integrante 3) |
+| **Entorno de ejecución** | `.NET 10`, `Release` (`-warnaserror`), PostgreSQL 16 (`Testcontainers` / Docker local), MassTransit EF Core Outbox, `dotnet format --verify-no-changes` (`0` diferencias en 31 archivos `.cs` tocados) |
+| **Migración EF Core agregada** | `1` migración aditiva: `20261228143026_AgregarReservasRenovacionEnCurso` (aplicada y revertida limpiamente en PostgreSQL 16 real) |
+| **Contratos oficiales** | [eventos.md](./eventos.md) (§4 `MovimientoFinancieroPrograma` v1) y [asyncapi.json](./asyncapi.json) (AsyncAPI 3.0.0 validado con `ConvertFrom-Json`) |
+
+### Resultados reales de pruebas (`Ascenso.Programas.sln` — `Release` — RF-23)
+
+| Proyecto de pruebas | Superadas | Fallidas | Omitidas | Total |
+| :--- | ---: | ---: | ---: | ---: |
+| `Ascenso.Programas.Domain.Tests` | 128 | 0 | 0 | 128 |
+| `Ascenso.Programas.Application.Tests` | 101 | 0 | 0 | 101 |
+| `Ascenso.Programas.ArchitectureTests` | 10 | 0 | 0 | 10 |
+| `Ascenso.Programas.IntegrationTests` (incl. PostgreSQL Testcontainers + Outbox) | 121 | 0 | 0 | 121 |
+| **Total `MS-PRG`** | **360** | **0** | **0** | **360** |
+
+### Alcance verificado para RF-23
+- **Dominio y Persistencia (`RN-PRG-03`):** separación de `ReservasRenovacionEnCurso` (`reservas_renovacion_en_curso numeric(18,2)`) y `ComprometidoOfertasPendientes` (`presupuesto_reservado`), con `CHECK` constraints actualizados (`ck_programa_beca_reservas_renovacion_no_negativo` y `ck_programa_beca_presupuesto_dentro_de_limite`), enrutamiento por `TipoReservaPresupuestaria` en reserva, activación, liberación y expiración TTL, y corrección de `HasSentinel(-1)` en `ReservaPresupuestaria.Cupos` para persistir `cupos = 0` en renovaciones.
+- **Endpoint `GET /api/v1/programas/{programaId}/balance`:** 100% retrocompatible con `frontend/` (`presupuestoReservado = comprometidoOfertasPendientes + reservasRenovacionEnCurso` + los 17 campos previos intactos) y campos aditivos `comprometidoOfertasPendientes` y `reservasRenovacionEnCurso`.
+- **Evento unificado `EventoIntegracion<MovimientoFinancieroPrograma>` v1 vía Outbox:** exchange explícito `Ascenso.Programas:MovimientoFinancieroPrograma` (`fanout`, routing key `""`) verificado en `RabbitMq` e `InMemory` (`ConfiguracionMensajeriaIntegrationTests`), cobertura atómica en los 13 códigos `tipoOperacion`, monotonicidad estricta de `aggregateVersion` (incluyendo `ExecuteUpdateAsync` en reservas y expiraciones TTL), clasificación `tipoCierre` conforme a `DEC-03` y coexistencia intacta con `HechoReportable` (RF-33/34/40).
+- **Cuadre PostgreSQL 16 + Outbox (`OutboxMovimientoFinancieroRf23IntegrationTests.cs`):** recorrido completo del ciclo financiero de 13 pasos validando cuadre exacto entre `GET /balance` y `programas.outbox_message`, migración `Up()`/`Down()` y cero duplicados en replays idempotentes o rechazos `409`.
+- **Límites de alcance verificados:** `0` archivos modificados en `Apps/services/ms-aud/`, `ms-becas/`, `ms-postulaciones/`, `ms-plt/`, `frontend/` ni `compose.yaml`.

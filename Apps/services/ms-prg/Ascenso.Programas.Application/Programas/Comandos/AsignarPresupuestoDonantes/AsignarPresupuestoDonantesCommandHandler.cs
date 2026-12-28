@@ -65,6 +65,21 @@ public sealed class AsignarPresupuestoDonantesCommandHandler
                 item.PeriodoAcademicoId,
                 item.MontoAsignado,
                 command.AutorizadoPorUsuarioId);
+
+            var movimientoAsignacion = programa.MovimientosPresupuestarios.Last();
+            await _eventPublisher.PublicarAsync(
+                FabricaMovimientoFinancieroPrograma.CrearDesdePrograma(
+                    programa,
+                    TiposOperacionFinancieraPrograma.AsignacionPresupuesto,
+                    movimientoAsignacion.PeriodoAcademicoId,
+                    movimientoAsignacion.Monto,
+                    movimientoAsignacion.Id,
+                    becaId: null,
+                    reservaId: null,
+                    tipoCierre: null,
+                    movimientoAsignacion.CorrelacionId,
+                    movimientoAsignacion.FechaMovimiento),
+                cancellationToken);
         }
 
         foreach (var eventoDominio in programa.EventosDominio.OfType<PresupuestoProgramaAsignadoDominioEvent>())

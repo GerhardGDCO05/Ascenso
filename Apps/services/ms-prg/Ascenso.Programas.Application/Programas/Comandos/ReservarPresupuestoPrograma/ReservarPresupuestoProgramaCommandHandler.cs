@@ -1,3 +1,4 @@
+using Ascenso.Contratos.Auditoria;
 using Ascenso.Programas.Application.Donantes.Abstracciones;
 using Ascenso.Programas.Application.Programas.DTOs;
 using Ascenso.Programas.Application.Programas.EventosIntegracion;
@@ -56,6 +57,20 @@ public sealed class ReservarPresupuestoProgramaCommandHandler
                     reserva.Monto,
                     programa.PresupuestoDisponible,
                     programa.CuposDisponibles,
+                    movimiento.CorrelacionId,
+                    movimiento.FechaMovimiento),
+                cancellationToken);
+
+            await _eventPublisher.PublicarAsync(
+                FabricaMovimientoFinancieroPrograma.CrearDesdePrograma(
+                    programa,
+                    TiposOperacionFinancieraPrograma.ReservaOferta,
+                    reserva.PeriodoAcademicoId,
+                    reserva.Monto,
+                    movimiento.Id,
+                    becaId: null,
+                    reservaId: reserva.Id,
+                    tipoCierre: null,
                     movimiento.CorrelacionId,
                     movimiento.FechaMovimiento),
                 cancellationToken);

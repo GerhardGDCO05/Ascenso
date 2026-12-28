@@ -199,6 +199,7 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
                 && (programa.CuposOcupados + programa.CuposReservados + programa.CuposSuspendidos < programa.CupoTotal)
                 && (programa.PresupuestoTotalAsignado
                     - programa.PresupuestoReservado
+                    - programa.ReservasRenovacionEnCurso
                     - programa.ComprometidoBecasActivas
                     - programa.ComprometidoBecasSuspendidas
                     - programa.PresupuestoEjecutado >= montoRedondeado))
@@ -326,16 +327,27 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
             ? await _contexto.Database.BeginTransactionAsync(cancellationToken)
             : null;
 
-        var filasAfectadas = await _contexto.ProgramasBeca
+        var consultaElegible = _contexto.ProgramasBeca
             .Where(programa => programa.Id == programaId
                 && (programa.Estado == EstadoProgramaBeca.Activo || programa.Estado == EstadoProgramaBeca.Configurado)
                 && (programa.CupoTotal - programa.CuposOcupados - programa.CuposReservados - programa.CuposSuspendidos >= cupos)
                 && (programa.PresupuestoTotalAsignado
                     - programa.PresupuestoReservado
+                    - programa.ReservasRenovacionEnCurso
                     - programa.ComprometidoBecasActivas
                     - programa.ComprometidoBecasSuspendidas
-                    - programa.PresupuestoEjecutado >= montoRedondeado))
-            .ExecuteUpdateAsync(
+                    - programa.PresupuestoEjecutado >= montoRedondeado));
+
+        var filasAfectadas = tipoReserva == TipoReservaPresupuestaria.Renovacion
+            ? await consultaElegible.ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(programa => programa.ReservasRenovacionEnCurso, programa => programa.ReservasRenovacionEnCurso + montoRedondeado)
+                    .SetProperty(programa => programa.CuposReservados, programa => programa.CuposReservados + cupos)
+                    .SetProperty(programa => programa.FechaUltimaModificacion, fechaReservaUtc)
+                    .SetProperty(programa => programa.UsuarioModificacionId, usuarioAutorId)
+                    .SetProperty(programa => programa.Version, programa => programa.Version + 1),
+                cancellationToken)
+            : await consultaElegible.ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(programa => programa.PresupuestoReservado, programa => programa.PresupuestoReservado + montoRedondeado)
                     .SetProperty(programa => programa.CuposReservados, programa => programa.CuposReservados + cupos)
@@ -597,6 +609,7 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
             .Where(reserva => reserva.Id == reservaId && reserva.ProgramaBecaId == programaId)
             .Select(reserva => new
             {
+                reserva.TipoReserva,
                 reserva.Monto,
                 reserva.Cupos,
                 reserva.ReferenciaExternaId,
@@ -638,18 +651,32 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
             return null;
         }
 
-        var filasPrograma = await _contexto.ProgramasBeca
-            .Where(programa => programa.Id == programaId
-                && programa.PresupuestoReservado >= snapshot.Monto
-                && programa.CuposReservados >= snapshot.Cupos)
-            .ExecuteUpdateAsync(
-                setters => setters
-                    .SetProperty(programa => programa.PresupuestoReservado, programa => programa.PresupuestoReservado - snapshot.Monto)
-                    .SetProperty(programa => programa.CuposReservados, programa => programa.CuposReservados - snapshot.Cupos)
-                    .SetProperty(programa => programa.FechaUltimaModificacion, corteUtc)
-                    .SetProperty(programa => programa.UsuarioModificacionId, usuarioSistemaId)
-                    .SetProperty(programa => programa.Version, programa => programa.Version + 1),
-                cancellationToken);
+        var esRenovacion = snapshot.TipoReserva == TipoReservaPresupuestaria.Renovacion;
+        var filasPrograma = esRenovacion
+            ? await _contexto.ProgramasBeca
+                .Where(programa => programa.Id == programaId
+                    && programa.ReservasRenovacionEnCurso >= snapshot.Monto
+                    && programa.CuposReservados >= snapshot.Cupos)
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(programa => programa.ReservasRenovacionEnCurso, programa => programa.ReservasRenovacionEnCurso - snapshot.Monto)
+                        .SetProperty(programa => programa.CuposReservados, programa => programa.CuposReservados - snapshot.Cupos)
+                        .SetProperty(programa => programa.FechaUltimaModificacion, corteUtc)
+                        .SetProperty(programa => programa.UsuarioModificacionId, usuarioSistemaId)
+                        .SetProperty(programa => programa.Version, programa => programa.Version + 1),
+                    cancellationToken)
+            : await _contexto.ProgramasBeca
+                .Where(programa => programa.Id == programaId
+                    && programa.PresupuestoReservado >= snapshot.Monto
+                    && programa.CuposReservados >= snapshot.Cupos)
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(programa => programa.PresupuestoReservado, programa => programa.PresupuestoReservado - snapshot.Monto)
+                        .SetProperty(programa => programa.CuposReservados, programa => programa.CuposReservados - snapshot.Cupos)
+                        .SetProperty(programa => programa.FechaUltimaModificacion, corteUtc)
+                        .SetProperty(programa => programa.UsuarioModificacionId, usuarioSistemaId)
+                        .SetProperty(programa => programa.Version, programa => programa.Version + 1),
+                    cancellationToken);
 
         if (filasPrograma == 0)
         {
@@ -667,8 +694,11 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
             .Where(programa => programa.Id == programaId)
             .Select(programa => new
             {
+                programa.Version,
+                programa.Moneda,
                 programa.PresupuestoTotalAsignado,
                 programa.PresupuestoReservado,
+                programa.ReservasRenovacionEnCurso,
                 programa.ComprometidoBecasActivas,
                 programa.ComprometidoBecasSuspendidas,
                 programa.PresupuestoEjecutado,
@@ -679,9 +709,28 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
             })
             .SingleAsync(cancellationToken);
 
+        var ofertasPendientes = await _contexto.ReservasPresupuestarias
+            .AsNoTracking()
+            .CountAsync(
+                reserva => reserva.ProgramaBecaId == programaId
+                    && reserva.TipoReserva == TipoReservaPresupuestaria.OfertaBeca
+                    && (reserva.Estado == EstadoReservaPresupuestaria.Reservada
+                        || reserva.Estado == EstadoReservaPresupuestaria.Confirmada),
+                cancellationToken);
+
+        var reservasRenovacion = await _contexto.ReservasPresupuestarias
+            .AsNoTracking()
+            .CountAsync(
+                reserva => reserva.ProgramaBecaId == programaId
+                    && reserva.TipoReserva == TipoReservaPresupuestaria.Renovacion
+                    && (reserva.Estado == EstadoReservaPresupuestaria.Reservada
+                        || reserva.Estado == EstadoReservaPresupuestaria.Confirmada),
+                cancellationToken);
+
         var presupuestoDisponible = decimal.Round(
             saldoPrograma.PresupuestoTotalAsignado
                 - saldoPrograma.PresupuestoReservado
+                - saldoPrograma.ReservasRenovacionEnCurso
                 - saldoPrograma.ComprometidoBecasActivas
                 - saldoPrograma.ComprometidoBecasSuspendidas
                 - saldoPrograma.PresupuestoEjecutado,
@@ -717,7 +766,23 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
             presupuestoDisponible,
             cuposDisponibles,
             correlacionEfectiva,
-            corteUtc);
+            corteUtc,
+            saldoPrograma.Version,
+            saldoPrograma.Moneda,
+            saldoPrograma.PresupuestoTotalAsignado,
+            saldoPrograma.PresupuestoEjecutado,
+            saldoPrograma.PresupuestoReservado,
+            saldoPrograma.ComprometidoBecasActivas,
+            saldoPrograma.ComprometidoBecasSuspendidas,
+            saldoPrograma.ReservasRenovacionEnCurso,
+            ofertasPendientes,
+            saldoPrograma.CuposOcupados,
+            saldoPrograma.CuposSuspendidos,
+            reservasRenovacion,
+            saldoPrograma.CupoTotal,
+            saldoPrograma.CuposOcupados,
+            saldoPrograma.CuposSuspendidos,
+            saldoPrograma.CuposReservados);
 
         if (alExpirarAsync is not null)
         {

@@ -36,6 +36,26 @@
         }
       }
     },
+    "MovimientoFinancieroPrograma": {
+      "address": "Ascenso.Programas:MovimientoFinancieroPrograma",
+      "description": "Exchange fanout de RabbitMQ (routing key vacía) publicado atómicamente vía Outbox hacia MS-AUD en toda operación que modifique presupuesto o cupos del programa (RF-23).",
+      "bindings": {
+        "amqp": {
+          "is": "routingKey",
+          "exchange": {
+            "name": "Ascenso.Programas:MovimientoFinancieroPrograma",
+            "type": "fanout",
+            "durable": true,
+            "autoDelete": false
+          }
+        }
+      },
+      "messages": {
+        "MovimientoFinancieroPrograma": {
+          "$ref": "#/components/messages/MovimientoFinancieroPrograma"
+        }
+      }
+    },
     "PresupuestoProgramaReservado": {
       "address": "Ascenso.Programas.Application.Programas.EventosIntegracion:PresupuestoProgramaReservado",
       "description": "Evento publicado vía Outbox al crear una reserva atómica de cupo y presupuesto.",
@@ -77,6 +97,18 @@
       "messages": [
         {
           "$ref": "#/channels/HechoReportable/messages/HechoReportable"
+        }
+      ]
+    },
+    "publicarMovimientoFinancieroPrograma": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/MovimientoFinancieroPrograma"
+      },
+      "summary": "Publica EventoIntegracion<MovimientoFinancieroPrograma> v1 hacia MS-AUD (RF-23)",
+      "messages": [
+        {
+          "$ref": "#/channels/MovimientoFinancieroPrograma/messages/MovimientoFinancieroPrograma"
         }
       ]
     },
@@ -122,6 +154,14 @@
         "payload": {
           "type": "object",
           "description": "Ver contrato compartido en docs/contratos/ms-aud/eventos.md."
+        }
+      },
+      "MovimientoFinancieroPrograma": {
+        "name": "MovimientoFinancieroPrograma",
+        "title": "Evento financiero unificado de programa para RF-23 (v1)",
+        "contentType": "application/json",
+        "payload": {
+          "$ref": "#/components/schemas/EventoIntegracionMovimientoFinancieroPrograma"
         }
       },
       "PresupuestoProgramaReservado": {
@@ -283,6 +323,112 @@
           "cuposDisponiblesResultantes": { "type": "integer", "minimum": 0 },
           "correlationId": { "type": "string", "format": "uuid" },
           "occurredAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "EventoIntegracionMovimientoFinancieroPrograma": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "eventId",
+          "occurredAt",
+          "correlationId",
+          "producer",
+          "aggregateId",
+          "aggregateVersion",
+          "version",
+          "payload"
+        ],
+        "properties": {
+          "eventId": { "type": "string", "format": "uuid" },
+          "occurredAt": { "type": "string", "format": "date-time" },
+          "correlationId": { "type": "string", "format": "uuid" },
+          "producer": { "type": "string", "const": "ms-prg" },
+          "aggregateId": { "type": "string", "format": "uuid" },
+          "aggregateVersion": { "type": "integer", "minimum": 1 },
+          "version": { "type": "integer", "const": 1 },
+          "payload": { "$ref": "#/components/schemas/MovimientoFinancieroProgramaPayload" }
+        }
+      },
+      "MovimientoFinancieroProgramaPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "programaBecaId",
+          "periodoAcademicoId",
+          "becaId",
+          "reservaId",
+          "movimientoId",
+          "tipoOperacion",
+          "tipoCierre",
+          "monto",
+          "moneda",
+          "presupuestoTotalAsignado",
+          "montoDesembolsadoEjecutado",
+          "comprometidoOfertasPendientes",
+          "comprometidoBecasActivas",
+          "comprometidoBecasSuspendidas",
+          "reservasRenovacionEnCurso",
+          "presupuestoDisponible",
+          "ofertasPendientes",
+          "becasActivas",
+          "becasSuspendidas",
+          "reservasRenovacion",
+          "cupoTotal",
+          "cuposOcupadosActivos",
+          "cuposSuspendidos",
+          "cuposRetenidosEnOfertas"
+        ],
+        "properties": {
+          "programaBecaId": { "type": "string", "format": "uuid" },
+          "periodoAcademicoId": { "type": "string" },
+          "becaId": { "type": ["string", "null"], "format": "uuid" },
+          "reservaId": { "type": ["string", "null"], "format": "uuid" },
+          "movimientoId": { "type": ["string", "null"], "format": "uuid" },
+          "tipoOperacion": {
+            "type": "string",
+            "enum": [
+              "ASIGNACION_PRESUPUESTO",
+              "REAJUSTE_DONANTE",
+              "RESERVA_OFERTA",
+              "RESERVA_RENOVACION",
+              "ACTIVACION_RESERVA",
+              "LIBERACION_RESERVA",
+              "EXPIRACION_RESERVA",
+              "DESEMBOLSO_CONFIRMADO",
+              "SUSPENSION",
+              "REANUDACION",
+              "REVOCACION",
+              "CONCLUSION_BECA",
+              "CIERRE_PERIODO"
+            ]
+          },
+          "tipoCierre": {
+            "type": ["string", "null"],
+            "enum": [
+              "OFERTA_RECHAZADA",
+              "OFERTA_EXPIRADA",
+              "OFERTA_ANULADA",
+              "REVOCACION_DEFINITIVA",
+              null
+            ]
+          },
+          "monto": { "type": "number" },
+          "moneda": { "type": "string", "minLength": 3, "maxLength": 3 },
+          "presupuestoTotalAsignado": { "type": "number", "minimum": 0 },
+          "montoDesembolsadoEjecutado": { "type": "number", "minimum": 0 },
+          "comprometidoOfertasPendientes": { "type": "number", "minimum": 0 },
+          "comprometidoBecasActivas": { "type": "number", "minimum": 0 },
+          "comprometidoBecasSuspendidas": { "type": "number", "minimum": 0 },
+          "reservasRenovacionEnCurso": { "type": "number", "minimum": 0 },
+          "presupuestoDisponible": { "type": "number", "minimum": 0 },
+          "ofertasPendientes": { "type": "integer", "minimum": 0 },
+          "becasActivas": { "type": "integer", "minimum": 0 },
+          "becasSuspendidas": { "type": "integer", "minimum": 0 },
+          "reservasRenovacion": { "type": "integer", "minimum": 0 },
+          "cupoTotal": { "type": "integer", "minimum": 1 },
+          "cuposOcupadosActivos": { "type": "integer", "minimum": 0 },
+          "cuposSuspendidos": { "type": "integer", "minimum": 0 },
+          "cuposRetenidosEnOfertas": { "type": "integer", "minimum": 0 }
         }
       }
     }
