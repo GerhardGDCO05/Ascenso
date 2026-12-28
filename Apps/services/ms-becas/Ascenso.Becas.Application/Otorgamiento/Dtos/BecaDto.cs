@@ -28,4 +28,5 @@ public sealed record BecaDto(
     DateOnly? FechaConclusionORevocacion,
     OfertaBecaDto? Oferta,
     CompromisoBecarioDto? Compromiso,
-    IReadOnlyList<HistorialEstadoBecaDto> Historial);
+    IReadOnlyList<HistorialEstadoBecaDto> Historial,
+    SuspensionVigenteDto? SuspensionVigente = null);

@@ -1,11 +1,18 @@
+using System.Security.Claims;
+using System.Text.Json;
+using Ascenso.Becas.Api.Contexto;
 using Ascenso.Becas.Application.IntegracionEventos;
+using Ascenso.Becas.Application.Otorgamiento.Comandos.CicloVidaBeca;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
+using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.Eventos;
 using Ascenso.Becas.Infrastructure.Adapters.Mensajeria;
 using Ascenso.Becas.Infrastructure.Adapters.Persistence;
 using Ascenso.Becas.Infrastructure.Dependencias;
+using Ascenso.Becas.IntegrationTests.Persistencia;
 using FluentAssertions;
 using MassTransit;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -44,28 +51,7 @@ public sealed class MensajeriaRabbitMqTests
             autoDelete: true);
         await canalRabbit.QueueBindAsync(cola, intercambio, string.Empty);
 
-        var configuracion = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Mensajeria:Habilitada"] = "true",
-                ["RabbitMq:Host"] = _fixture.RabbitHost,
-                ["RabbitMq:Port"] = _fixture.RabbitPort.ToString(
-                    System.Globalization.CultureInfo.InvariantCulture),
-                ["RabbitMq:VirtualHost"] = "/",
-                ["RabbitMq:Username"] = "guest",
-                ["RabbitMq:Password"] = "guest"
-            })
-            .Build();
-
-        var constructor = Host.CreateApplicationBuilder();
-        constructor.Configuration.AddConfiguration(configuracion);
-        constructor.Services.AddLogging();
-        constructor.Services.AgregarPersistencia(_fixture.CadenaConexion);
-        constructor.Services.AgregarMensajeria(configuracion);
-        constructor.Services.AddOptions<MassTransitHostOptions>()
-            .Configure(opciones => opciones.WaitUntilStarted = true);
-
-        using var host = constructor.Build();
+        using var host = CrearHostMensajeria();
         await host.StartAsync();
 
         try
@@ -128,24 +114,7 @@ public sealed class MensajeriaRabbitMqTests
     [Fact]
     public async Task Debe_EntregarElEventoPendiente_CuandoRabbitMqSeRecupera()
     {
-        var configuracion = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Mensajeria:Habilitada"] = "true",
-                ["RabbitMq:Host"] = _fixture.RabbitHost,
-                ["RabbitMq:Port"] = _fixture.RabbitPort.ToString(
-                    System.Globalization.CultureInfo.InvariantCulture),
-                ["RabbitMq:Username"] = "guest",
-                ["RabbitMq:Password"] = "guest"
-            }).Build();
-        var constructor = Host.CreateApplicationBuilder();
-        constructor.Configuration.AddConfiguration(configuracion);
-        constructor.Services.AddLogging();
-        constructor.Services.AgregarPersistencia(_fixture.CadenaConexion);
-        constructor.Services.AgregarMensajeria(configuracion);
-        constructor.Services.AddOptions<MassTransitHostOptions>()
-            .Configure(opciones => opciones.WaitUntilStarted = true);
-        using var host = constructor.Build();
+        using var host = CrearHostMensajeria();
         await host.StartAsync();
 
         var fabricaRabbit = new ConnectionFactory
@@ -216,6 +185,131 @@ public sealed class MensajeriaRabbitMqTests
                 await _fixture.IniciarAplicacionRabbitAsync();
             await host.StopAsync();
         }
+    }
+
+    [Fact]
+    public async Task SuspensionYReanudacionPublicanHistorialYDecisionConElMismoEventId()
+    {
+        using var host = CrearHostMensajeria();
+        await host.StartAsync();
+        try
+        {
+            var fabrica = new ConnectionFactory { HostName = _fixture.RabbitHost, Port = _fixture.RabbitPort };
+            await using var conexion = await fabrica.CreateConnectionAsync();
+            await using var canal = await conexion.CreateChannelAsync();
+            var cola = (await canal.QueueDeclareAsync()).QueueName;
+            var historial = NombresMensajeria.IntercambioSalida(nameof(HechoHistorialBecario));
+            const string auditoria = "Ascenso.Auditoria:DecisionAuditable";
+            foreach (var intercambio in new[] { historial, auditoria })
+            {
+                await canal.ExchangeDeclareAsync(intercambio, ExchangeType.Fanout, durable: true);
+                await canal.QueueBindAsync(cola, intercambio, string.Empty);
+            }
+
+            await using var db = _fixture.CrearContexto();
+            var (becaId, _) = await CasosUsoCicloVidaBecaTests.CrearBecaYCalendarioAsync(db);
+            foreach (var (accion, anterior, nuevo) in new[]
+            {
+                ("SUSPENSION", "ACTIVA", "SUSPENDIDA"),
+                ("REANUDACION", "SUSPENDIDA", "ACTIVA")
+            })
+            {
+                await using var alcance = host.Services.CreateAsyncScope();
+                var http = new DefaultHttpContext
+                {
+                    User = new ClaimsPrincipal(new ClaimsIdentity([
+                        new Claim("sub", Guid.CreateVersion7().ToString()),
+                        new Claim("roles", "EXIGE_2FA"),
+                        new Claim("roles", "DIRECCION"),
+                        new Claim("name", "Dirección de prueba")
+                    ], "Prueba"))
+                };
+                // El 2FA administrativo no acredita un consumo OTP de negocio.
+                http.Request.Headers[ContextoOperacionHttp.EncabezadoAutorizacionOtp] = Guid.CreateVersion7().ToString();
+                var casos = CasosUsoCicloVidaBecaTests.CrearCasos(
+                    alcance.ServiceProvider.GetRequiredService<BecasDbContext>(),
+                    outbox: alcance.ServiceProvider.GetRequiredService<IOutboxBeca>(),
+                    contexto: new ContextoOperacionHttp(new HttpContextAccessor { HttpContext = http }));
+                if (accion == "SUSPENSION")
+                    await casos.HandleAsync(new SuspenderBecaCommand(becaId, TipoSuspensionBeca.Manual,
+                        "Suspensión documentada", "Entregar constancia", new DateOnly(2026, 9, 1),
+                        null, true, "Suspensión autorizada por coordinación"));
+                else
+                    await casos.HandleAsync(new ReanudarBecaCommand(becaId, "Reactivación autorizada por coordinación"));
+
+                var recibidos = new Dictionary<string, JsonElement>();
+                using var espera = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                while (recibidos.Count < 2)
+                {
+                    var entrega = await canal.BasicGetAsync(cola, autoAck: true, espera.Token);
+                    if (entrega is null)
+                    {
+                        await Task.Delay(100, espera.Token);
+                        continue;
+                    }
+                    using var documento = JsonDocument.Parse(entrega.Body);
+                    var mensaje = documento.RootElement.GetProperty("message");
+                    if (mensaje.GetProperty("aggregateId").GetGuid() != becaId)
+                        continue;
+                    recibidos.Add(entrega.Exchange, mensaje.Clone());
+                }
+
+                var hecho = recibidos[historial];
+                var decision = recibidos[auditoria];
+                Assert.NotEqual(Guid.Empty, hecho.GetProperty("eventId").GetGuid());
+                foreach (var campo in new[] { "eventId", "correlationId", "aggregateVersion" })
+                    Assert.Equal(hecho.GetProperty(campo).ToString(), decision.GetProperty(campo).ToString());
+                var detalle = hecho.GetProperty("payload");
+                Assert.Equal("BECA", detalle.GetProperty("tipoEntidad").GetString());
+                foreach (var campo in new[] { "postulanteEstudianteId", "programaBecaId", "periodoAcademicoId" })
+                    Assert.NotEqual(Guid.Empty, detalle.GetProperty(campo).GetGuid());
+                Assert.False(detalle.TryGetProperty("autorizacionOtpId", out var otp) && otp.ValueKind != JsonValueKind.Null);
+                var auditoriaDatos = decision.GetProperty("payload");
+                Assert.Equal(accion, auditoriaDatos.GetProperty("tipoAccion").GetString());
+                Assert.False(auditoriaDatos.GetProperty("operacionCriticaConOtp").GetBoolean());
+                Assert.Equal("DIRECCION", auditoriaDatos.GetProperty("rolAutor").GetString());
+                foreach (var mensaje in recibidos.Values)
+                {
+                    var datos = mensaje.GetProperty("payload");
+                    Assert.Equal(becaId, datos.GetProperty("becaId").GetGuid());
+                    Assert.DoesNotContain("Entregar constancia", datos.ToString());
+                    Assert.DoesNotContain("documentada", datos.ToString());
+                    Assert.DoesNotContain("autorizada por", datos.ToString());
+                    Assert.Equal(anterior, datos.GetProperty("estadoAnterior").GetString());
+                    Assert.Equal(nuevo, datos.GetProperty("estadoNuevo").GetString());
+                }
+            }
+        }
+        finally
+        {
+            await host.StopAsync();
+        }
+    }
+
+    private IHost CrearHostMensajeria()
+    {
+        var configuracion = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Mensajeria:Habilitada"] = "true",
+                ["RabbitMq:Host"] = _fixture.RabbitHost,
+                ["RabbitMq:Port"] = _fixture.RabbitPort.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                ["RabbitMq:VirtualHost"] = "/",
+                ["RabbitMq:Username"] = "guest",
+                ["RabbitMq:Password"] = "guest"
+            })
+            .Build();
+
+        var constructor = Host.CreateApplicationBuilder();
+        constructor.Configuration.AddConfiguration(configuracion);
+        constructor.Services.AddLogging();
+        constructor.Services.AgregarPersistencia(_fixture.CadenaConexion);
+        constructor.Services.AgregarMensajeria(configuracion);
+        constructor.Services.AddOptions<MassTransitHostOptions>()
+            .Configure(opciones => opciones.WaitUntilStarted = true);
+
+        return constructor.Build();
     }
 
     private static async Task<int> ContarOutboxAsync(BecasDbContext contexto)

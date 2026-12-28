@@ -113,6 +113,8 @@ public sealed class ConsultasBeca : IConsultasBeca
             .AsNoTracking()
             .Include(registro => registro.Oferta)
             .Include(registro => registro.Compromiso)
+            .Include(registro => registro.Suspensiones
+                .Where(suspension => suspension.Estado == EstadoSuspension.Vigente))
             .Include(registro => registro.Historial)
             .AsSplitQuery()
             .SingleOrDefaultAsync(registro => registro.Id == becaId, cancellationToken);
@@ -1023,7 +1025,16 @@ public sealed class ConsultasBeca : IConsultasBeca
             beca.Historial
                 .OrderBy(historial => historial.FechaCambio)
                 .Select(MapearHistorial)
-                .ToArray());
+                .ToArray(),
+            beca.Estado == EstadoBeca.Suspendida && beca.Suspensiones.SingleOrDefault() is { } suspension
+                ? new SuspensionVigenteDto(
+                    suspension.Id,
+                    suspension.MotivoSuspension,
+                    suspension.RequisitosParaReanudar,
+                    suspension.FechaInicio,
+                    suspension.FechaRevisionProgramada,
+                    suspension.EsIndefinida)
+                : null);
 
     private static OfertaBecaDto MapearOferta(
         OfertaBeca oferta,

@@ -303,7 +303,7 @@ dotnet test tests/Ascenso.Becas.IntegrationTests --filter 'FullyQualifiedName~De
 
 | RF | Camino feliz local | Error o compuerta local | Contrato local / aceptación externa pendiente |
 | --- | --- | --- | --- |
-| RF-21, suspensión y reanudación | `Integration/EndToEnd/CicloVidaExtremoAExtremoTests.cs` y `Integration/Persistencia/CasosUsoCicloVidaBecaTests.cs` verifican cuotas, saldos, intención durable, rollback y reintento | El E2E verifica `409` al ejecutar una cuota suspendida y los endpoints documentan 2FA, alcance e idempotencia | Los movimientos se verifican mediante doble; falta movimiento real de MS-PRG. |
+| RF-21, suspensión y reanudación | `CicloVidaExtremoAExtremoTests`, `CasosUsoCicloVidaBecaTests`, `DetalleSuspensionTests` y `RevisarSuspensionesJobTests` | Dos ciclos con 2FA, bloqueo de pago, recuperación de acuse, avisos y auditoría con reentrega | [Prueba real](#suspension-rf21). Pendiente el plazo en MS-PLT. |
 | RF-22, revocación | `Integration/EndToEnd/CicloVidaExtremoAExtremoTests.cs` verifica OTP, cuotas futuras canceladas, saldo y eventos; persistencia cubre ACK incierto sin reconsumir OTP | `Integration/Persistencia/CasosUsoCicloVidaBecaTests.cs` cubre OTP rechazado, compuerta financiera y rollback | Faltan consumo real de MS-PLT y liberación contable de MS-PRG. |
 | RF-23, aporte financiero | `Integration/Persistencia/CasosUsoDesembolsoTests.cs` | `Integration/Controllers/DesembolsosControllerTests.cs` | MS-BEC debe registrar movimientos; el panel y exportación pertenecen a MS-PRG/MS-AUD. |
 | RF-24, reporte académico | `Integration/EndToEnd/SeguimientoAcademicoExtremoAExtremoTests.cs` cubre reporte tardío | `Integration/Controllers/ReportesAcademicosControllerTests.cs` | Falta calendario oficial de MS-PRG y vínculo universidad-beca verificable para el actor universitario. |
@@ -330,3 +330,60 @@ dotnet test tests/Ascenso.Becas.IntegrationTests --filter 'FullyQualifiedName~De
 - Para cerrar la exigencia de contrato de la tarea 22.2, cada fila debe contar
   con aceptación del microservicio colaborador. Una prueba local que simula su
   respuesta no sustituye esa aceptación.
+
+
+<a id="suspension-rf21"></a>
+## RF-21 · Suspensión y reanudación, 2026-12-28
+
+Entorno local aislado sobre la base `6a8ba88` con los cambios de RF-21.
+Se preparó una beca sintética activa con calendario y cuota programada en
+PostgreSQL. Se reservó, confirmó y activó el compromiso de prueba por la API
+de MS-PRG. El recorrido inició en la beca activa, sin transferencia bancaria.
+La compuerta de movimientos se habilitó únicamente en el proceso de prueba.
+
+### API de usuario y MS-PRG
+
+Con Keycloak y segundo factor, el usuario coordinador ejecutó desde una página
+temporal a través del BFF las operaciones de la beca
+`01a2bd21-2026-7000-8000-000000000020` entre 06:03 y 06:04 UTC.
+
+| Comprobación | Resultado observado |
+| --- | --- |
+| Sin revisión y sin marca indefinida | HTTP 400 antes del movimiento |
+| Pérdida del primer acuse | El intermediario local descartó el 200 real del POST de MS-PRG. MS-BEC respondió 503 y mantuvo ACTIVA, PROGRAMADO y una intención. MS-PRG ya tenía 1.000 USD en suspendidas y un cupo suspendido. |
+| Recuperación | GET por clave 200, sin segundo POST financiero. La transición conservó la correlación original `92659284-511b-4ce3-86f3-619ce48102cc`. |
+| Revisión 2027-01-10 e indefinida sin fecha | Suspensiones `01a2bb3f-56d6-7295-bcfd-47d6d8fc9d86` y `01a2bb3f-6a8c-77ec-aa32-8b39b3908270`. El detalle devolvió motivo, requisitos y modalidad correctos. Ambas quedaron LEVANTADA. |
+| Pago y reanudación | En ambos ciclos SUSPENDIDA y cuota SUSPENDIDO, ejecución 409, reanudación 200. Los reenvíos con la misma clave devolvieron 200 sin repetir la transición. |
+| Estado final | ACTIVA, cuota PROGRAMADO, habilitada, cero intenciones. Dos SUSPENSION_BECA y dos REANUDACION_BECA de 1.000 USD. Bolsas activa/suspendida 1.000/0 USD y cupos ocupados/suspendidos 2/0 como al inicio. Cuatro transiciones sin OTP de negocio. |
+
+La prueba de titularidad y denegación a terceros se ejecutó por separado con
+la API y PostgreSQL en `DetalleSuspensionTests`. El recorrido del coordinador
+verificó el DTO, no el acceso de un becario desde su navegador.
+
+### Notificaciones y plazos
+
+MS-PLT procesó cuatro `HechoHistorialBecario` en RabbitMQ. Se reenviaron
+con otro `messageId` y el mismo `eventId` (ocho acuses). Los identificadores
+fueron `01a2bb3f-56d6-776d-a9f3-c8aae55313b3`, `01a2bb3f-67c6-7180-b88b-333cde09d256`,
+`01a2bb3f-6a8c-76cb-b5b1-90a834903f26` y `01a2bb3f-78ac-75b3-b5fa-50af6de67e79`.
+Hubo dos avisos de suspensión y dos de reactivación por correo y bandeja,
+un intento por aviso. Mailpit pasó de 9 a 13 y se mantuvo en 13 al reenviar.
+La bandeja enlaza a `/mis-becas`. Los correos remiten al detalle privado.
+No quedaron mensajes pendientes, en error o descartados en el consumidor.
+
+**Pendiente de MS-PLT.** En esta versión el consumidor de hitos no procesa
+la apertura y cierre por `suspensionId`. Hubo cero plazos para la beca.
+El job de revisión de MS-BEC registra alertas locales y no demuestra un
+recordatorio de MS-PLT. Se requiere el acuerdo y la prueba de 3.8.
+
+### Auditoría en recorrido independiente
+
+En la prueba de la beca `01a2bb3c-77ee-7fc1-99dc-636a790809a5`, con doble
+financiero, PostgreSQL y Outbox reales, se capturaron cuatro mensajes
+de historial y decisión para los eventos `01a2bb3c-7f06-7ee0-aa45-6ced86f744a3`
+y `01a2bb3c-b051-7d37-80f7-2357fdc2f732`. Cada sobre se entregó dos veces
+al RabbitMQ aislado de MS-AUD. Una fila por evento en historial, registro de
+auditoría e indicadores, con rol DIRECCION y sin OTP. Hubo dos reintentos
+por concurrencia (23505) resueltos por el consumidor. Las tres colas quedaron
+vacías, sin mensajes de error ni descartados. La prueba no acredita el resto
+del catálogo de 7.4 ni constituye aprobación formal de otros equipos.

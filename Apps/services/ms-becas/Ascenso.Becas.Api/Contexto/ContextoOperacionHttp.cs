@@ -82,7 +82,10 @@ public sealed class ContextoOperacionHttp : IContextoOperacionActual
                 return null;
             }
 
-            return LectorClaims.PrimerValor(usuario, "roles", ClaimTypes.Role);
+            // EXIGE_2FA es un marcador técnico y puede preceder al rol del autor.
+            return LectorClaims.Valores(usuario, "roles")
+                .Concat(LectorClaims.Valores(usuario, ClaimTypes.Role))
+                .FirstOrDefault(rol => !rol.Equals("EXIGE_2FA", StringComparison.OrdinalIgnoreCase));
         }
     }
 

@@ -61,12 +61,16 @@ public sealed class ReconciliarMovimientosFinancierosJob
                     continue;
                 try
                 {
-                    if (intencion.Suspension is not null)
+                    // Un rollback no descarta los cambios rastreados por EF. Aislar el
+                    // contexto impide que otra intención los guarde accidentalmente.
+                    await using var alcance = _proveedor.CreateAsyncScope();
+                    T Obtener<T>() where T : class
+                        => alcance.ServiceProvider.GetService<T>()
+                            ?? throw new DependenciaNoDisponibleException($"handler:{typeof(T).Name}");
+
+                    if (intencion.Suspension is not null || intencion.Reanudacion is not null)
                         await Obtener<CasosUsoCicloVidaBeca>()
-                            .HandleAsync(intencion.Suspension, cancellationToken);
-                    else if (intencion.Reanudacion is not null)
-                        await Obtener<CasosUsoCicloVidaBeca>()
-                            .HandleAsync(intencion.Reanudacion, cancellationToken);
+                            .ReconciliarTransicionAsync(intencion, cancellationToken);
                     else if (intencion.EvaluacionPausa is not null)
                         await Obtener<CasosUsoPausa>()
                             .HandleAsync(intencion.EvaluacionPausa, cancellationToken);
@@ -96,8 +100,4 @@ public sealed class ReconciliarMovimientosFinancierosJob
                 break;
         }
     }
-
-    private T Obtener<T>() where T : class
-        => _proveedor.GetService<T>()
-            ?? throw new DependenciaNoDisponibleException($"handler:{typeof(T).Name}");
 }

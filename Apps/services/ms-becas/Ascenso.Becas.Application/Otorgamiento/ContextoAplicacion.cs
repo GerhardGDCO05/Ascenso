@@ -17,7 +17,8 @@ internal static class ContextoAplicacion
         IClock reloj,
         string? justificacion = null,
         bool exigirUsuario = true,
-        Guid? autorizacionOtpId = null)
+        Guid? autorizacionOtpId = null,
+        bool incluirOtpDePeticion = true)
     {
         ArgumentNullException.ThrowIfNull(contexto);
         ArgumentNullException.ThrowIfNull(reloj);
@@ -35,6 +36,6 @@ internal static class ContextoAplicacion
             CorrelacionOperacion.ADomain(contexto.CorrelationId),
             reloj.UtcNow,
             justificacion,
-            autorizacionOtpId ?? contexto.AutorizacionOtpId);
+            autorizacionOtpId ?? (incluirOtpDePeticion ? contexto.AutorizacionOtpId : null));
     }
 }

@@ -38,6 +38,13 @@
 - [x] 3.2 [Origen: bootstrap 17.7] Cerrar las rutas `POST /api/v1/becas/{id}/suspender`, `/reanudar` y `/revocar` con roles `COORDINADOR_PROGRAMA`/`DIRECCION`, 2FA, alcance de programa y cabecera `X-Autorizacion-OTP-Id` hacia el contexto HTTP/comando. Verificar con pruebas de API los códigos `200`, `400`, `403`, `409` y `412`, la autorización y el fallo cerrado `503` cuando la compuerta financiera no esté confirmada; actualizar OpenAPI y documentación de la sección.
 - [ ] 3.3 [Origen: bootstrap 17.9] Ejecutar y ampliar la prueba E2E de suspensión, reanudación y revocación: detener cuotas, impedir el pago de cuotas suspendidas, transferir saldos/cupos, revocar con OTP, cancelar cuotas futuras y liberar cupo. Verificar con pruebas locales API/PostgreSQL y con recorrido real de los movimientos y el consumo OTP en `MS-PRG`/`MS-PLT` (o `MS-POS`/`MS-AUD` si corresponde); registrar la evidencia E2E real antes de cerrar.
 - [x] 3.4 [Origen: cierre documental de la sección] Actualizar la documentación de eventos y contratos de RF-21/RF-22 y la matriz de evidencia; verificar con pruebas de contrato/Outbox que los eventos y acuses documentados coinciden con la implementación y que las compuertas externas pendientes quedan explícitas.
+- [x] 3.5 [RF-21, tramo de 3.1] Trasladar saldo y cupo al suspender y reanudar. Verificar con MS-PRG real la pérdida del acuse, consulta por clave, recuperación sin doble movimiento y bloqueo de pagos mientras haya coordinación pendiente.
+- [x] 3.6 [RF-21, tramo de 3.3] Ejecutar con Keycloak y API ambos ciclos (revisión programada e indefinida), bloquear la ejecución, reanudar cuotas, comprobar saldo, cupos, idempotencia y detalle autorizado de subsanación en «Mis becas».
+- [x] 3.7 [RF-21, avisos e historial de 7.3 y 7.4] Comprobar en MS-PLT los avisos al becario y en MS-AUD la deduplicación de historial y decisión por evento. Verificar reentregas y ausencia de datos de subsanación en el bus.
+- [ ] 3.8 [RF-21, tramo de 7.1–7.3] Acordar y demostrar con MS-PLT un único plazo por `suspensionId` para revisión con fecha, su recordatorio y cierre al reanudar, sin plazo para la indefinida. Verificar también reentregas.
+
+[Resultados de RF-21 del 2026-12-28](../../../docs/contratos/ms-bec/evidencia-rf.md#suspension-rf21). Las tareas originales 3.1 y 3.3 conservan los criterios de revocación y OTP de RF-22. La evidencia parcial de la sección 7 no cierra el catálogo completo.
+
 
 ## 4. Seguimiento académico y permanencia (RF-24, RF-25)
 

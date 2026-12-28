@@ -67,8 +67,12 @@ public sealed class CasosUsoCicloVidaBeca :
             ?? throw new ArgumentNullException(nameof(intencionesFinancieras));
     }
 
-    public async Task<Guid> HandleAsync(
+    public Task<Guid> HandleAsync(
         SuspenderBecaCommand command, CancellationToken cancellationToken = default)
+        => SuspenderAsync(command, null, cancellationToken);
+
+    private async Task<Guid> SuspenderAsync(SuspenderBecaCommand command,
+        MovimientoPresupuestoPrograma? esperado, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
         if (command.Tipo != TipoSuspensionBeca.Manual)
@@ -89,7 +93,7 @@ public sealed class CasosUsoCicloVidaBeca :
                 TipoMovimientoPresupuestoPrograma.Suspension, monto, version);
             await ExigirSinOtraIntencionFinancieraAsync(
                 beca.Id, movimiento.ClaveIdempotencia, token);
-            var intencion = await PrepararIntencionAsync(movimiento,
+            var (intencion, reintento) = await PrepararIntencionAsync(movimiento, esperado,
                 command, null, token);
             var contexto = intencion.Contexto;
             var suspension = beca.Suspender(command.Tipo, command.Motivo,
@@ -98,10 +102,9 @@ public sealed class CasosUsoCicloVidaBeca :
             calendario?.SuspenderCuotasProgramadas(beca.Id, beca.Estado,
                 suspension.Id, null, contexto);
 
-            await _intencionesFinancieras.GuardarAsync(intencion, token);
-            await _movimientos.RegistrarAsync(movimiento, token);
+            await AsegurarMovimientoAsync(intencion, reintento, token);
 
-            await EncolarEventosAsync(beca, calendario, contexto, "SUSPENSION", token);
+            await EncolarEventosAsync(beca, calendario, contexto, "SUSPENSION", token, intencion);
             await _intencionesFinancieras.EliminarEnTransaccionAsync(
                 movimiento.ClaveIdempotencia, token);
             await _unidadDeTrabajo.GuardarCambiosAsync(token);
@@ -110,8 +113,12 @@ public sealed class CasosUsoCicloVidaBeca :
         return suspensionId;
     }
 
-    public async Task<Guid> HandleAsync(
+    public Task<Guid> HandleAsync(
         ReanudarBecaCommand command, CancellationToken cancellationToken = default)
+        => ReanudarAsync(command, null, cancellationToken);
+
+    private async Task<Guid> ReanudarAsync(ReanudarBecaCommand command,
+        MovimientoPresupuestoPrograma? esperado, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
         Guid suspensionId = Guid.Empty;
@@ -128,17 +135,16 @@ public sealed class CasosUsoCicloVidaBeca :
                 TipoMovimientoPresupuestoPrograma.Reanudacion, monto, version);
             await ExigirSinOtraIntencionFinancieraAsync(
                 beca.Id, movimiento.ClaveIdempotencia, token);
-            var intencion = await PrepararIntencionAsync(movimiento,
+            var (intencion, reintento) = await PrepararIntencionAsync(movimiento, esperado,
                 null, command, token);
             var contexto = intencion.Contexto;
             var suspension = beca.Reactivar(contexto);
             calendario?.ReanudarCuotasSuspendidas(beca.Id, beca.Estado,
                 suspension.Id, contexto);
 
-            await _intencionesFinancieras.GuardarAsync(intencion, token);
-            await _movimientos.RegistrarAsync(movimiento, token);
+            await AsegurarMovimientoAsync(intencion, reintento, token);
 
-            await EncolarEventosAsync(beca, calendario, contexto, "REANUDACION", token);
+            await EncolarEventosAsync(beca, calendario, contexto, "REANUDACION", token, intencion);
             await _intencionesFinancieras.EliminarEnTransaccionAsync(
                 movimiento.ClaveIdempotencia, token);
             await _unidadDeTrabajo.GuardarCambiosAsync(token);
@@ -300,13 +306,50 @@ public sealed class CasosUsoCicloVidaBeca :
             beca.Id, tipo, monto,
             $"{tipo.ToString().ToLowerInvariant()}-{beca.Id:N}-{version}");
 
-    private async Task<IntencionMovimientoFinanciero> PrepararIntencionAsync(
-        MovimientoPresupuestoPrograma movimiento,
+    public Task<Guid> ReconciliarTransicionAsync(IntencionMovimientoFinanciero pendiente,
+        CancellationToken cancellationToken = default)
+        => pendiente switch
+        {
+            { Suspension: { } suspender, Reanudacion: null } =>
+                SuspenderAsync(suspender, pendiente.Movimiento, cancellationToken),
+            { Reanudacion: { } reanudar, Suspension: null } =>
+                ReanudarAsync(reanudar, pendiente.Movimiento, cancellationToken),
+            _ => throw new ArgumentException("Se requiere una suspensión o reanudación.", nameof(pendiente))
+        };
+
+    private async Task AsegurarMovimientoAsync(IntencionMovimientoFinanciero intencion,
+        bool reintento, CancellationToken token)
+    {
+        var movimiento = intencion.Movimiento;
+        if (reintento)
+        {
+            var acuse = await _movimientos.ConsultarAsync(
+                movimiento.ProgramaBecaId, movimiento.ClaveIdempotencia, token);
+            if (acuse is not null)
+            {
+                acuse.ValidarContra(movimiento);
+                return;
+            }
+        }
+        else
+        {
+            await _intencionesFinancieras.GuardarAsync(intencion, token);
+        }
+
+        await _movimientos.RegistrarAsync(movimiento, token);
+    }
+
+    private async Task<(IntencionMovimientoFinanciero Intencion, bool Reintento)> PrepararIntencionAsync(
+        MovimientoPresupuestoPrograma movimiento, MovimientoPresupuestoPrograma? esperado,
         SuspenderBecaCommand? suspension, ReanudarBecaCommand? reanudacion,
         CancellationToken token)
     {
         var existente = await _intencionesFinancieras.ObtenerAsync(
             movimiento.ClaveIdempotencia, token);
+        // El job leyó la intención antes de bloquear la beca. Otra ejecución pudo
+        // resolverla e incluso completar el ciclo contrario mientras esperaba.
+        if (esperado is not null && (existente is null || esperado != movimiento))
+            throw new ConflictoOperacionException("La transición pendiente ya no corresponde a esta beca.");
         if (existente is not null)
         {
             if (existente.Movimiento != movimiento
@@ -314,13 +357,14 @@ public sealed class CasosUsoCicloVidaBeca :
                 || existente.Reanudacion != reanudacion)
                 throw new ConflictoOperacionException(
                     "Existe una operación financiera pendiente distinta para esta versión de la beca.");
-            return existente;
+            return (existente, true);
         }
 
         var justificacion = suspension?.Justificacion ?? reanudacion!.Justificacion;
-        return new IntencionMovimientoFinanciero(movimiento,
+        return (new IntencionMovimientoFinanciero(movimiento,
             suspension, reanudacion,
-            ContextoAplicacion.Crear(_contextoActual, _reloj, justificacion));
+            ContextoAplicacion.Crear(_contextoActual, _reloj, justificacion, incluirOtpDePeticion: false),
+            RolAutor: _contextoActual.RolAutor, NombreAutor: _contextoActual.NombreAutor), false);
     }
 
     private async Task ExigirSinOtraIntencionFinancieraAsync(Guid becaId,
@@ -491,7 +535,7 @@ public sealed class CasosUsoCicloVidaBeca :
     private async Task EncolarEventosAsync(
         Beca beca, CalendarioDesembolso? calendario,
         Domain.Otorgamiento.ValueObjects.ContextoOperacion contexto,
-        string tipoDecision, CancellationToken token)
+        string tipoDecision, CancellationToken token, IntencionMovimientoFinanciero? transicion = null)
     {
         foreach (var evento in beca.EventosDominio)
             await _outbox.EncolarAsync(evento, beca.Version, token);
@@ -505,9 +549,10 @@ public sealed class CasosUsoCicloVidaBeca :
                     tipoDecision, "Beca", beca.Id, historial.EstadoAnterior,
                     historial.EstadoNuevo, historial.MotivoJustificado,
                     beca.Id, beca.ProgramaBecaId, beca.PostulanteEstudianteId,
-                    contexto, beca.Version, _contextoActual.RolAutor,
-                    _contextoActual.NombreAutor, "COORDINADOR",
-                    "Coordinador de becas", historial.EventId), token);
+                    contexto, beca.Version,
+                    transicion is null ? _contextoActual.RolAutor : transicion.RolAutor,
+                    transicion is null ? _contextoActual.NombreAutor : transicion.NombreAutor,
+                    "COORDINADOR_PROGRAMA", "Coordinador de becas", historial.EventId), token);
         }
         if (calendario is not null)
             foreach (var evento in calendario.EventosDominio)

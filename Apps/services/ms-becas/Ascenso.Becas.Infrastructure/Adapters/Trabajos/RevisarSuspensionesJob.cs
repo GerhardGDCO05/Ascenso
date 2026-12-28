@@ -46,16 +46,23 @@ public sealed class RevisarSuspensionesJob
     {
         var hoy = DateOnly.FromDateTime(_reloj.UtcNow.UtcDateTime);
         var tamanoPagina = Math.Max(1, _opciones.Value.LimiteSuspensionesPorPagina);
-        var pagina = 0;
+        Guid? ultimoId = null;
         while (true)
         {
-            var suspensiones = await _contexto.Set<SuspensionDesembolso>()
+            var consulta = _contexto.Set<SuspensionDesembolso>()
                 .AsNoTracking()
                 .Where(item => item.Estado == EstadoSuspension.Vigente
                     && item.FechaInicio <= hoy
-                    && (item.EsIndefinida || item.FechaRevisionProgramada <= hoy))
+                    && (item.EsIndefinida || item.FechaRevisionProgramada <= hoy)
+                    && _contexto.Becas.Any(beca => beca.Id == item.BecaId
+                        && beca.Estado == EstadoBeca.Suspendida));
+
+            // Una reanudación concurrente puede retirar filas de páginas ya leídas.
+            if (ultimoId.HasValue)
+                consulta = consulta.Where(item => item.Id.CompareTo(ultimoId.Value) > 0);
+
+            var suspensiones = await consulta
                 .OrderBy(item => item.Id)
-                .Skip(pagina * tamanoPagina)
                 .Take(tamanoPagina)
                 .Select(item => new
                 {
@@ -75,7 +82,7 @@ public sealed class RevisarSuspensionesJob
 
             if (suspensiones.Length < tamanoPagina)
                 break;
-            pagina++;
+            ultimoId = suspensiones[^1].Id;
         }
     }
 }

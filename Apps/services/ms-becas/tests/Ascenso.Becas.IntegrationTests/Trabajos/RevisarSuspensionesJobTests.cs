@@ -26,7 +26,13 @@ public sealed class RevisarSuspensionesJobTests
         var vencida = CrearSuspendida(new DateOnly(2026, 11, 20), false);
         var indefinida = CrearSuspendida(null, true);
         var futura = CrearSuspendida(new DateOnly(2026, 12, 1), false);
-        db.Becas.AddRange(vencida, indefinida, futura);
+        var revocada = CrearSuspendida(null, true);
+        revocada.Revocar(new ContextoOperacion(Guid.CreateVersion7(), Guid.CreateVersion7(),
+            _fecha, "Revocación definitiva autorizada", Guid.CreateVersion7()));
+        var reanudada = CrearSuspendida(null, true);
+        reanudada.Reactivar(new ContextoOperacion(Guid.CreateVersion7(), Guid.CreateVersion7(),
+            _fecha, "Reanudación autorizada"));
+        db.Becas.AddRange(vencida, indefinida, futura, revocada, reanudada);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
@@ -44,6 +50,10 @@ public sealed class RevisarSuspensionesJobTests
         Assert.Contains(alertas.Mensajes, mensaje => mensaje.Contains(indefinida.Id.ToString(),
             StringComparison.Ordinal));
         Assert.DoesNotContain(alertas.Mensajes, mensaje => mensaje.Contains(futura.Id.ToString(),
+            StringComparison.Ordinal));
+        Assert.DoesNotContain(alertas.Mensajes, mensaje => mensaje.Contains(revocada.Id.ToString(),
+            StringComparison.Ordinal));
+        Assert.DoesNotContain(alertas.Mensajes, mensaje => mensaje.Contains(reanudada.Id.ToString(),
             StringComparison.Ordinal));
         Assert.All(await db.Becas.Where(item => new[] { vencida.Id, indefinida.Id, futura.Id }
             .Contains(item.Id)).ToArrayAsync(),

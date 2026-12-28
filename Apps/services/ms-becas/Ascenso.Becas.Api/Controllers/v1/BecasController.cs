@@ -88,6 +88,7 @@ public sealed class BecasController : ControllerBase
     /// coordinador con alcance sobre el programa.
     /// </summary>
     [HttpGet("{becaId:guid}")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [ProducesResponseType(typeof(BecaDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]

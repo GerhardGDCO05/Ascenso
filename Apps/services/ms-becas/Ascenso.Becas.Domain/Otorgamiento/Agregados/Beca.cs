@@ -409,6 +409,8 @@ public sealed class Beca : AggregateRoot
         ArgumentNullException.ThrowIfNull(contexto);
         TransicionesBeca.Tabla.Validar(Estado, EstadoBeca.Suspendida);
         ExigirJustificacion(contexto, "suspender la beca");
+        if (contexto.Justificacion!.Length > 2000)
+            throw new ArgumentException("La justificación supera los 2000 caracteres.", nameof(contexto));
         if (_suspensiones.Any(item => item.Estado == EstadoSuspension.Vigente))
             throw new InvalidOperationException("La beca ya tiene una suspensión vigente.");
 
@@ -449,6 +451,8 @@ public sealed class Beca : AggregateRoot
 
         TransicionesBeca.Tabla.Validar(Estado, EstadoBeca.Activa);
         ExigirJustificacion(contexto, "reactivar la beca");
+        if (contexto.Justificacion!.Length > 2000)
+            throw new ArgumentException("La justificación supera los 2000 caracteres.", nameof(contexto));
         var suspension = _suspensiones.SingleOrDefault(item => item.Estado == EstadoSuspension.Vigente)
             ?? throw new InvalidOperationException("La beca suspendida no tiene una suspensión vigente.");
         if (suspension.TipoSuspension == TipoSuspensionBeca.PausaAplazamiento)

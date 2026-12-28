@@ -98,7 +98,11 @@ claves de idempotencia estables. El cliente productivo falla cerrado mientras
 la suspensión por consecuencia académica, MS-BEC conserva una
 intención en una conexión independiente antes de llamar a MS-PRG y la elimina
 en el mismo commit que la transición local. Un job reintenta las intenciones
-pendientes con la misma clave tras una caída.
+pendientes con la misma clave tras una caída. Para suspensión y reanudación
+manuales consulta el movimiento por clave antes de repetir el POST. Si existe,
+valida el acuse y la huella del cuerpo. Solo repite el registro ante ausencia
+confirmada. Una intención de una versión ya resuelta no inicia otro ciclo.
+Mientras la coordinación esté pendiente se bloquean las ejecuciones y reintentos.
 
 Para confirmar una cuota, MS-BEC guarda la intención antes de consumir el OTP.
 Si pierde la respuesta de MS-PLT, consulta el recibo original por clave sin
@@ -126,9 +130,20 @@ La validación del ciclo de vida se sigue por separado en la sección 3.
 Las tres rutas requieren `COORDINADOR_PROGRAMA` o `DIRECCION`, 2FA de Keycloak
 y alcance sobre el programa. La revocación requiere además
 `X-Autorizacion-OTP-Id` y `codigoOtp` en el cuerpo. Sus casos de uso exigen
-movimiento contable confirmado; el adaptador actual devuelve `503` sin
-transición local hasta acordar MS-PRG. Las rutas y la transmisión del OTP
-pueden verificarse con dobles del caso de uso.
+movimiento contable confirmado. Con la compuerta desactivada o el acuse
+incierto se devuelve `503` sin transición local.
+
+En RF-21 el motivo admite de 10 a 1000 caracteres y los requisitos de
+reanudación son obligatorios (máximo 1000). La justificación de ambas
+operaciones admite de 10 a 2000 caracteres. La fecha de revisión debe ser
+igual o posterior al inicio. Para una suspensión indefinida se envía
+`esIndefinida: true` y `fechaRevision: null`.
+
+`GET /api/v1/becas/{becaId}` devuelve `suspensionVigente` en el detalle
+autorizado, con identificador, motivo, requisitos, inicio, revisión y marca
+indefinida. Tras reanudar no se presenta una suspensión vigente. La respuesta
+usa `Cache-Control: no-store`. El becario accede desde «Mis becas». El texto
+de subsanación y la justificación interna no se transportan por RabbitMQ.
 
 Los siguientes códigos de enumeración se usan en los DTO de MS-BEC. Salvo
 `EstadoDesembolso`, son decisiones locales: su compatibilidad con los

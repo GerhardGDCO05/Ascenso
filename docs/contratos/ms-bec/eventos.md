@@ -125,9 +125,12 @@ MS-BEC que la suspensión detiene las cuotas y publica
 pendiente, cancela cuotas futuras y publica `BecaRevocadaDefinitivamente` junto
 con `DesembolsoCancelado`. Las pruebas de persistencia también cubren rollback
 tras ACK incierto y recuperación con la misma clave sin volver a consumir OTP.
-Esta evidencia usa PostgreSQL real y dobles en las fronteras externas; la
-aceptación del movimiento financiero por MS-PRG y del OTP por MS-PLT continúa
-siendo una compuerta externa.
+Además de los dobles, el [recorrido de RF-21](evidencia-rf.md#suspension-rf21)
+verificó los movimientos con MS-PRG, los avisos con MS-PLT y, por separado,
+la reentrega de historial y decisiones en MS-AUD. La conciliación conserva
+el autor inicial. Suspender y reanudar requieren 2FA, pero no consumen OTP
+de negocio. Esta prueba no acredita la revocación de RF-22 ni el plazo
+de revisión en MS-PLT.
 
 ## Aporte de MS-BEC a RF-18 y RF-28
 
