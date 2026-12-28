@@ -44,11 +44,14 @@ public sealed class ObtenerPoliticaPausaInternaQueryHandler
         }
 
         if (programa.CondicionesPermanencia is null
-            || programa.CondicionesPermanencia.DuracionMaximaPausaPeriodos < 0
-            || datos.Calendario is null
-            || !datos.Calendario.Activo)
+            || programa.CondicionesPermanencia.DuracionMaximaPausaPeriodos < 0)
         {
             throw new PoliticaPausaNoEncontradaException(query.ProgramaBecaId, query.PeriodoAcademicoId);
+        }
+
+        if (datos.Calendario is null || !datos.Calendario.Activo)
+        {
+            throw new PoliticaPausaNoEncontradaException(query.ProgramaBecaId, query.PeriodoAcademicoId, sinCalendario: true);
         }
 
         return new PoliticaPausaInternaDto(

@@ -564,6 +564,9 @@ public sealed class CasosUsoCicloVidaBeca :
     {
         foreach (var evento in beca.EventosDominio)
             await _outbox.EncolarAsync(evento, beca.Version, token);
+        if (tipoDecision == "REVOCACION")
+            await _outbox.EncolarMensajeAsync(
+                FabricaEventosAuditoria.CrearFinalizacionPorRevocacion(beca, contexto), token);
         var historial = beca.EventosDominio
             .OfType<HistorialEstadoBecaRegistradoEvento>()
             .LastOrDefault();

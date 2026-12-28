@@ -57,8 +57,7 @@ requisitos detallados para evitar datos sensibles en RabbitMQ. MS-PLT debe
 dirigir a la consulta autorizada de MS-BEC; no debe inventar esos detalles.
 La aprobación de una pausa puede producir también un hito de suspensión: el
 consumidor debe definir una única notificación para ese cambio, usando la
-correlación de ambos hechos. La aceptación de estos códigos y de la resolución
-del destinatario sigue pendiente del equipo de MS-PLT.
+correlación de ambos hechos. La [aceptación de RF-27](evidencia-rf27.md) cubre el plazo y la resolución del destinatario a partir de la beca.
 
 ## Publicados por MS-BEC
 
@@ -102,8 +101,8 @@ Adicionalmente a los exchanges `Ascenso.Becas:*`, `MS-BEC` publica mediante Outb
 
 | Payload | Exchange | Cuándo se publica en `RF-15`/`RF-16` |
 | :--- | :--- | :--- |
-| `DecisionAuditable` | `Ascenso.Auditoria:DecisionAuditable` | Emisión (`OTORGAMIENTO`), aceptación (`ACTIVACION`), rechazo, anulación y expiración (`CIERRE_OFERTA`), además de suspensión, reanudación y revocación; los nuevos hechos reutilizan el `eventId` del hecho de dominio. |
-| `HechoReportable` | `Ascenso.Auditoria:HechoReportable` | Aceptación de oferta (`BECA_ACTIVADA`) y resultado académico (`RESULTADO_ACADEMICO_REGISTRADO`), con `becaId` y `promedioAcademico` entre 0 y 20 según [MS-AUD](../ms-aud/eventos.md). Conserva el `eventId` de la entrega. El promedio solo viaja en el hecho institucional, sin identidad civil. |
+| `DecisionAuditable` | `Ascenso.Auditoria:DecisionAuditable` | Emisión (`OTORGAMIENTO`), aceptación (`ACTIVACION`), rechazo, anulación y expiración (`CIERRE_OFERTA`), además de suspensión, reanudación, revocación y renovación; los nuevos hechos reutilizan el `eventId` del hecho de dominio. |
+| `HechoReportable` | `Ascenso.Auditoria:HechoReportable` | Activación (`BECA_ACTIVADA`), conclusión o revocación (`BECA_FINALIZADA`), pago confirmado (`DESEMBOLSO_CONFIRMADO` con monto ejecutado y moneda de cobertura) y resultado académico (`RESULTADO_ACADEMICO_REGISTRADO`), con `becaId` y `promedioAcademico` entre 0 y 20 según [MS-AUD](../ms-aud/eventos.md). Conserva el `eventId` de la entrega. El promedio solo viaja en el hecho institucional, sin identidad civil. |
 
 El payload representa el estado resultante; las transiciones de oferta y beca
 se publican mediante Outbox.
@@ -139,6 +138,8 @@ resolverla antes del cierre local.
   Cada consumidor deduplica sus propias entregas. El autor se conserva
   aunque el trabajo de conciliación termine la operación.
 - Ni el código OTP ni la justificación libre se publican en estos eventos.
+
+La finalización por revocación comparte el `eventId` de `BecaRevocadaDefinitivamente`, no el de la decisión. En pagos se comparte el identificador de `DesembolsoConfirmadoConOTP`. `DESEMBOLSO_REVERTIDO` permanece reservado por RN-BEC-04. Ni FALLIDO ni DEVUELTO revierten un pago confirmado. El reporte financiero RF-23 sigue usando exclusivamente los movimientos de MS-PRG.
 
 ## Evidencia local de RF-21 y RF-22
 
@@ -190,8 +191,7 @@ evento de suspensión asociado lleva `fechaRevisionProgramada: null` para no
 abrir un plazo duplicado. Una suspensión indefinida tampoco inventa fecha.
 `DesembolsosBecaReanudados` cierra la revisión de suspensión por
 `suspensionId` según el [contrato de MS-PLT](../ms-plt/hitos-postulante-becario.md).
-El plazo propio de pausa por `pausaId` corresponde a RF-27 y conserva su
-validación independiente.
+El plazo de pausa usa `pausaId` como referencia y se cierra mediante `BecaReactivadaTrasPausa`. MS-PLT aplica los días configurados de revisión de suspensión. [Pruebas de reentrega y cierre anticipado](evidencia-rf27.md).
 
 ## Consultas y mutaciones entre servicios
 

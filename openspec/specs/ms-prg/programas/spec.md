@@ -329,3 +329,17 @@ El sistema `MS-PRG` SHALL demostrar en PostgreSQL real que `ConfigurarPlanDesemb
 - **GIVEN** un programa existente con un plan marcado `activo = false` para `periodoAcademicoId`, otro período sin plan configurado y un `programaBecaId` inexistente
 - **WHEN** se consulta `ObtenerPlanDesembolsosInternoQueryHandler` para cada uno de los tres casos
 - **THEN** el sistema lanza respectivamente `404 PLAN_DESEMBOLSOS_NO_ENCONTRADO` (plan inactivo), `404 PLAN_DESEMBOLSOS_NO_ENCONTRADO` (período sin plan) y `404 PROGRAMA_BECA_NO_ENCONTRADO` (programa inexistente)
+
+### Requirement: Causa de indisponibilidad de política de pausa
+
+MS-PRG SHALL conservar el código HTTP 404 y `codigo = POLITICA_PAUSA_NO_ENCONTRADA` del contrato v1 e identificar la causa mediante una extensión de ProblemDetails.
+
+#### Scenario: Programa sin condiciones
+
+- **WHEN** el programa activo carece de condiciones válidas de permanencia
+- **THEN** la causa es `POLITICA_PAUSA_NO_CONFIGURADA`
+
+#### Scenario: Periodo sin calendario
+
+- **WHEN** el programa tiene condiciones válidas pero no tiene calendario activo para el periodo solicitado
+- **THEN** la causa es `CALENDARIO_ACADEMICO_NO_ENCONTRADO`

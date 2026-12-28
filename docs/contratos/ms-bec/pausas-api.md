@@ -19,6 +19,4 @@ de MS-PLT y comprueba que esté activo y coincida con el periodo vigente de la
 beca. Una respuesta ausente, incoherente o una falla de MS-PLT produce `503`
 sin persistir la pausa ni publicar sus eventos. La evaluación y la reactivación
 continúan sobre la solicitud registrada y sus validaciones propias.
-La solicitud falla cerrada mientras MS-PRG no publique la política oficial de
-duración; aprobación y reactivación también requieren el contrato de
-movimientos presupuestarios de MS-PRG.
+La solicitud y la primera aprobación consultan la [política de MS-PRG](politica-pausas.md). Al aprobar o reactivar, un fallo de MS-PRG devuelve 503 sin confirmar la transición. La intención conserva la clave, el cuerpo y la identidad original para recuperar la operación. Una reactivación requiere un reporte de la misma beca y periodo entregado después de aprobar la pausa y con evaluación favorable confirmada. El plazo usa la fecha de revisión del dictamen dentro del intervalo solicitado. Ver [evidencia de RF-27](evidencia-rf27.md).

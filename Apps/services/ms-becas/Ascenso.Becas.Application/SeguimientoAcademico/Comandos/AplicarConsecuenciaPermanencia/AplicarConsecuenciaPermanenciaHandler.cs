@@ -284,6 +284,9 @@ public sealed class AplicarConsecuenciaPermanenciaHandler
                 await _outbox.EncolarAsync(consecuenciaEvento, reporte.Version, token);
                 if (movimiento is not null)
                 {
+                    if (esRevocacion)
+                        await _outbox.EncolarMensajeAsync(
+                            FabricaEventosAuditoria.CrearFinalizacionPorRevocacion(beca, contexto), token);
                     var tipoDecision = esRevocacion ? "REVOCACION" : "SUSPENSION";
                     var historial = beca.EventosDominio.OfType<HistorialEstadoBecaRegistradoEvento>().Last();
                     await _outbox.EncolarMensajeAsync(

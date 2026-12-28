@@ -27,6 +27,8 @@ public sealed class RevisionSuspensionRabbitMqTests(PostgreSqlFixture fixture) :
 {
     private const string Suspension = "DesembolsosBecaSuspendidos";
     private const string Reanudacion = "DesembolsosBecaReanudados";
+    private const string Aprobacion = "PausaBecaAprobada";
+    private const string Reactivacion = "BecaReactivadaTrasPausa";
     private const string Correo = "becario.rf21@example.test";
     private readonly Guid _beca = Guid.CreateVersion7();
     private readonly Guid _postulante = Guid.CreateVersion7();
@@ -132,6 +134,39 @@ public sealed class RevisionSuspensionRabbitMqTests(PostgreSqlFixture fixture) :
             var correo = buzon.GetProperty("messages")[0];
             correo.GetProperty("To")[0].GetProperty("Address").GetString().Should().Be(Correo);
             correo.GetProperty("Subject").GetString().Should().Be(aviso.Titulo);
+
+            // RF-27: ni la suspensión técnica ni su reanudación gobiernan el plazo de la pausa.
+            var pausa = Guid.CreateVersion7();
+            var asociada = Guid.CreateVersion7();
+            var aprobacion = Guid.CreateVersion7();
+            var fecha = revision.AddDays(5);
+            await EntregarAsync(bus, canal, Suspension, Guid.CreateVersion7(), asociada);
+            await EntregarAsync(bus, canal, Aprobacion, aprobacion, asociada, fecha, pausa);
+            await EntregarAsync(bus, canal, Aprobacion, aprobacion, asociada, fecha, pausa);
+            await EntregarAsync(bus, canal, Aprobacion, Guid.CreateVersion7(), asociada, fecha, pausa);
+            var pendiente = await db.PlazosVigilados.AsNoTracking().SingleAsync(p => !p.Cumplido);
+            pendiente.ReferenciaId.Should().Be(pausa);
+            pendiente.FechaLimite.Should().Be(fecha);
+            pendiente.UsuarioDestinatarioId.Should().Be(_usuario);
+            (await job.EjecutarAsync()).Enviados.Should().Be(1);
+            (await job.EjecutarAsync()).Enviados.Should().Be(0);
+            await EntregarAsync(bus, canal, Reanudacion, Guid.CreateVersion7(), asociada);
+            (await db.PlazosVigilados.AnyAsync(p => !p.Cumplido && p.ReferenciaId == pausa)).Should().BeTrue();
+            var reactivacion = Guid.CreateVersion7();
+            await EntregarAsync(bus, canal, Reactivacion, reactivacion, asociada, null, pausa);
+            await EntregarAsync(bus, canal, Reactivacion, reactivacion, asociada, null, pausa);
+            await EntregarAsync(bus, canal, Aprobacion, Guid.CreateVersion7(), asociada, fecha, pausa);
+            var anticipada = Guid.CreateVersion7();
+            var otraSuspension = Guid.CreateVersion7();
+            await EntregarAsync(bus, canal, Reactivacion, Guid.CreateVersion7(), otraSuspension, null, anticipada);
+            await EntregarAsync(bus, canal, Aprobacion, Guid.CreateVersion7(), otraSuspension, fecha, anticipada);
+            (await db.PlazosVigilados.CountAsync()).Should().Be(2);
+            (await db.PlazosVigilados.AnyAsync(p => !p.Cumplido)).Should().BeFalse();
+            _reloj.Avanzar(TimeSpan.FromDays(5));
+            (await job.EjecutarAsync()).Enviados.Should().Be(0);
+            (await db.RegistrosRecordatorio.CountAsync(r => r.ReferenciaId == pausa)).Should().Be(1);
+            var final = await cliente.GetFromJsonAsync<JsonElement>("/api/v1/messages");
+            final.GetProperty("total").GetInt32().Should().Be(2);
         }
         finally
         {
@@ -156,7 +191,7 @@ public sealed class RevisionSuspensionRabbitMqTests(PostgreSqlFixture fixture) :
 
     // Se envía el contrato del productor sin reutilizar los DTO ni las rutas del consumidor.
     private async Task EntregarAsync(IBusControl bus, IChannel canal, string tipo, Guid eventId,
-        Guid suspensionId, DateOnly? fechaRevisionProgramada = null)
+        Guid suspensionId, DateOnly? fechaRevisionProgramada = null, Guid? pausaId = null)
     {
         var messageId = Guid.CreateVersion7();
         const string prefijo = "urn:message:Ascenso.Becas.Application.IntegracionEventos:EventoIntegracion[[Ascenso.Becas.Application.IntegracionEventos:";
@@ -173,6 +208,23 @@ public sealed class RevisionSuspensionRabbitMqTests(PostgreSqlFixture fixture) :
             payload["fechaRevisionProgramada"] = fechaRevisionProgramada;
         }
 
+        if (pausaId.HasValue)
+        {
+            payload.Clear();
+            payload["pausaId"] = pausaId;
+            payload["becaId"] = _beca;
+            payload["suspensionId"] = suspensionId;
+            if (tipo == Aprobacion)
+            {
+                payload["fechaRevisionObligatoria"] = fechaRevisionProgramada;
+            }
+            else
+            {
+                payload["reporteAcademicoId"] = Guid.CreateVersion7();
+                payload["evaluacionPermanenciaId"] = Guid.CreateVersion7();
+            }
+        }
+
         var cuerpo = JsonSerializer.SerializeToUtf8Bytes(new
         {
             messageId,
@@ -183,9 +235,14 @@ public sealed class RevisionSuspensionRabbitMqTests(PostgreSqlFixture fixture) :
                 occurredAt = _reloj.GetUtcNow(),
                 correlationId = eventId,
                 producer = "ms-bec",
-                aggregateId = _beca,
+                aggregateId = pausaId ?? _beca,
                 aggregateVersion = tipo == Suspension ? 2 : 3,
-                accionEsperada = tipo == Suspension ? "CONSULTAR_REQUISITOS_REANUDACION" : "NINGUNA",
+                accionEsperada = tipo switch
+                {
+                    Suspension => "CONSULTAR_REQUISITOS_REANUDACION",
+                    Aprobacion => "CUMPLIR_REQUISITOS_REACTIVACION",
+                    _ => "NINGUNA"
+                },
                 payload
             }
         });

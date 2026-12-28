@@ -3,7 +3,7 @@
   "info": {
     "title": "Eventos publicados por MS-BEC",
     "version": "1.0.0",
-    "description": "Contratos de salida implementados por MS-BEC sobre MassTransit/RabbitMQ con Outbox local. Entrega al menos una vez; consumidores deduplican por eventId. La aceptación por MS-PLT y MS-AUD sigue pendiente."
+    "description": "Contratos v1 publicados por MS-BEC con MassTransit y Outbox. Entrega al menos una vez y deduplicación por eventId. Ver evidencia-rf27.md y eventos.md para el alcance de las aceptaciones."
   },
   "defaultContentType": "application/json",
   "channels": {
@@ -236,6 +236,22 @@
       "messages": {
         "ConsecuenciaPermanenciaAplicada": {
           "$ref": "#/components/messages/ConsecuenciaPermanenciaAplicada"
+        }
+      }
+    },
+    "HechoReportable": {
+      "address": "Ascenso.Auditoria:HechoReportable",
+      "messages": {
+        "HechoReportable": {
+          "$ref": "#/components/messages/HechoReportable"
+        }
+      }
+    },
+    "DecisionAuditable": {
+      "address": "Ascenso.Auditoria:DecisionAuditable",
+      "messages": {
+        "DecisionAuditable": {
+          "$ref": "#/components/messages/DecisionAuditable"
         }
       }
     }
@@ -559,6 +575,28 @@
           "$ref": "#/channels/ConsecuenciaPermanenciaAplicada/messages/ConsecuenciaPermanenciaAplicada"
         }
       ]
+    },
+    "publicarHechoReportable": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/HechoReportable"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/HechoReportable/messages/HechoReportable"
+        }
+      ]
+    },
+    "publicarDecisionAuditable": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/DecisionAuditable"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/DecisionAuditable/messages/DecisionAuditable"
+        }
+      ]
     }
   },
   "components": {
@@ -585,7 +623,8 @@
         "contentType": "application/json",
         "payload": {
           "$ref": "#/components/schemas/EventoPausaBecaAprobada"
-        }
+        },
+        "description": "Única apertura de revisión por pausaId y fechaRevisionObligatoria. La suspensión técnica no abre otro plazo."
       },
       "BecaReactivadaTrasPausa": {
         "name": "BecaReactivadaTrasPausa",
@@ -593,7 +632,8 @@
         "contentType": "application/json",
         "payload": {
           "$ref": "#/components/schemas/EventoBecaReactivadaTrasPausa"
-        }
+        },
+        "description": "Cierra la revisión de la misma pausa, incluso ante reentrega o llegada previa a la apertura."
       },
       "RenovacionBecaSolicitada": {
         "name": "RenovacionBecaSolicitada",
@@ -796,6 +836,18 @@
         "payload": {
           "$ref": "#/components/schemas/EventoConsecuenciaPermanenciaAplicada"
         }
+      },
+      "HechoReportable": {
+        "name": "HechoReportable",
+        "payload": {
+          "$ref": "#/components/schemas/EventoHechoReportable"
+        }
+      },
+      "DecisionAuditable": {
+        "name": "DecisionAuditable",
+        "payload": {
+          "$ref": "#/components/schemas/EventoDecisionAuditable"
+        }
       }
     },
     "schemas": {
@@ -973,7 +1025,8 @@
             "type": "string",
             "format": "date"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "EventoPausaBecaSolicitada": {
         "allOf": [
@@ -1025,7 +1078,8 @@
             "type": "string",
             "format": "date"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "EventoPausaBecaAprobada": {
         "allOf": [
@@ -1082,7 +1136,8 @@
             "type": "string",
             "format": "uuid"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "EventoBecaReactivadaTrasPausa": {
         "allOf": [
@@ -2414,6 +2469,237 @@
             }
           }
         ]
+      },
+      "EventoHechoReportable": {
+        "type": "object",
+        "required": [
+          "eventId",
+          "occurredAt",
+          "correlationId",
+          "producer",
+          "aggregateId",
+          "aggregateVersion",
+          "payload"
+        ],
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "producer": {
+            "type": "string",
+            "enum": [
+              "ms-bec"
+            ]
+          },
+          "aggregateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "aggregateVersion": {
+            "type": "integer"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/HechoReportable"
+          }
+        }
+      },
+      "HechoReportable": {
+        "type": "object",
+        "required": [
+          "tipoHecho",
+          "programaBecaId",
+          "periodoAcademicoId",
+          "becaId"
+        ],
+        "properties": {
+          "tipoHecho": {
+            "type": "string",
+            "enum": [
+              "BECA_ACTIVADA",
+              "BECA_FINALIZADA",
+              "DESEMBOLSO_CONFIRMADO",
+              "RESULTADO_ACADEMICO_REGISTRADO"
+            ]
+          },
+          "programaBecaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoAcademicoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "description": "DESEMBOLSO_REVERTIDO se reserva hasta que el dominio defina una reversión posterior a la confirmación.",
+        "oneOf": [
+          {
+            "properties": {
+              "tipoHecho": {
+                "enum": [
+                  "DESEMBOLSO_CONFIRMADO"
+                ]
+              },
+              "monto": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "moneda": {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              }
+            },
+            "required": [
+              "monto",
+              "moneda"
+            ]
+          },
+          {
+            "properties": {
+              "tipoHecho": {
+                "enum": [
+                  "RESULTADO_ACADEMICO_REGISTRADO"
+                ]
+              },
+              "promedioAcademico": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 20
+              }
+            },
+            "required": [
+              "promedioAcademico"
+            ]
+          },
+          {
+            "properties": {
+              "tipoHecho": {
+                "enum": [
+                  "BECA_ACTIVADA",
+                  "BECA_FINALIZADA"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "EventoDecisionAuditable": {
+        "type": "object",
+        "required": [
+          "eventId",
+          "occurredAt",
+          "correlationId",
+          "producer",
+          "aggregateId",
+          "aggregateVersion",
+          "payload"
+        ],
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "correlationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "producer": {
+            "type": "string",
+            "enum": [
+              "ms-bec"
+            ]
+          },
+          "aggregateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "aggregateVersion": {
+            "type": "integer"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/DecisionAuditable"
+          }
+        }
+      },
+      "DecisionAuditable": {
+        "type": "object",
+        "required": [
+          "tipoAccion",
+          "fechaHoraDecision",
+          "usuarioAutorId",
+          "rolAutor",
+          "nombreAutor",
+          "entidadAfectada",
+          "idEntidadAfectada",
+          "estadoNuevo",
+          "motivoJustificado",
+          "operacionCriticaConOtp"
+        ],
+        "properties": {
+          "tipoAccion": {
+            "type": "string",
+            "enum": [
+              "OTORGAMIENTO",
+              "ACTIVACION",
+              "CIERRE_OFERTA",
+              "SUSPENSION",
+              "REANUDACION",
+              "REVOCACION",
+              "RENOVACION"
+            ]
+          },
+          "fechaHoraDecision": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "usuarioAutorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rolAutor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "nombreAutor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entidadAfectada": {
+            "type": "string",
+            "minLength": 1
+          },
+          "idEntidadAfectada": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "estadoNuevo": {
+            "type": "string",
+            "minLength": 1
+          },
+          "motivoJustificado": {
+            "type": "string",
+            "minLength": 1
+          },
+          "operacionCriticaConOtp": {
+            "type": "boolean"
+          }
+        }
       }
     }
   }

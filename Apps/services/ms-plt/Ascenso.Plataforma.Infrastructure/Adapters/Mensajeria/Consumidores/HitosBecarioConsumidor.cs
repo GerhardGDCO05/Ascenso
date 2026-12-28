@@ -17,6 +17,8 @@ public sealed partial class HitosBecarioConsumidor
         IConsumer<DesembolsoFallidoMensaje>,
         IConsumer<DesembolsosBecaSuspendidosMensaje>,
         IConsumer<DesembolsosBecaReanudadosMensaje>,
+        IConsumer<PausaBecaAprobadaMensaje>,
+        IConsumer<BecaReactivadaTrasPausaMensaje>,
         IConsumer<RenovacionBecaSolicitadaMensaje>
 {
     private readonly ProcesarHitosPostulanteCommandHandler _handler;
@@ -102,6 +104,31 @@ public sealed partial class HitosBecarioConsumidor
     {
         ArgumentNullException.ThrowIfNull(context);
         return ProcesarRevisionAsync(context.Message, reanudada: true, context.CancellationToken);
+    }
+
+    public Task Consume(ConsumeContext<PausaBecaAprobadaMensaje> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return ProcesarPausaAsync(context.Message, false, context.CancellationToken);
+    }
+
+    public Task Consume(ConsumeContext<BecaReactivadaTrasPausaMensaje> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return ProcesarPausaAsync(context.Message, true, context.CancellationToken);
+    }
+
+    private async Task ProcesarPausaAsync(SobreEventoBecas<RevisionPausaPayload> mensaje, bool reactivada, CancellationToken ct)
+    {
+        var p = mensaje.Payload ?? throw new ArgumentException("Falta la pausa.", nameof(mensaje));
+        if (mensaje.Producer != "ms-bec" || mensaje.AggregateId != p.PausaId || p.PausaId == p.SuspensionId)
+        {
+            throw new ArgumentException("El sobre no corresponde a la pausa.", nameof(mensaje));
+        }
+
+        Registrar(mensaje.EventId, await _handler.EjecutarAsync(
+            new ProcesarRevisionPausaCommand(mensaje.EventId, mensaje.CorrelationId, p.BecaId,
+                p.PausaId, p.SuspensionId, p.FechaRevisionObligatoria, reactivada), ct));
     }
 
     private async Task ProcesarRevisionAsync(

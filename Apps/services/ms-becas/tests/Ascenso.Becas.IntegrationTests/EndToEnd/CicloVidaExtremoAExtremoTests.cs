@@ -150,8 +150,14 @@ public sealed class CicloVidaExtremoAExtremoTests
             Arg.Any<Guid>(), TipoOperacionOTP.RevocarBeca,
             "BECA", beca.Id, Arg.Any<string>(), "123456",
             Arg.Any<CancellationToken>());
-        Assert.Single(baseFabrica.Outbox.Eventos
+        var revocacion = Assert.Single(baseFabrica.Outbox.Eventos
             .OfType<BecaRevocadaDefinitivamenteEvento>());
+        var finalizacion = Assert.Single(baseFabrica.Outbox.Mensajes
+            .OfType<Ascenso.Contratos.Auditoria.EventoIntegracion<Ascenso.Contratos.Auditoria.HechoReportable>>(),
+            mensaje => mensaje.Payload.TipoHecho == "BECA_FINALIZADA");
+        Assert.Equal(revocacion.EventId, finalizacion.EventId);
+        Assert.Equal(beca.Id, finalizacion.Payload.BecaId);
+        Assert.Null(finalizacion.Payload.PostulanteEstudianteId);
 
         async Task VerificarAsync(EstadoBeca estadoBeca, EstadoDesembolso estadoCuota)
         {

@@ -17,6 +17,8 @@ public static class RutasMensajeriaHitosBecario
     public const string ExchangeDesembolsoFallido = "Ascenso.Becas:DesembolsoFallido";
     public const string ExchangeDesembolsosBecaSuspendidos = "Ascenso.Becas:DesembolsosBecaSuspendidos";
     public const string ExchangeDesembolsosBecaReanudados = "Ascenso.Becas:DesembolsosBecaReanudados";
+    public const string ExchangePausaBecaAprobada = "Ascenso.Becas:PausaBecaAprobada";
+    public const string ExchangeBecaReactivadaTrasPausa = "Ascenso.Becas:BecaReactivadaTrasPausa";
     public const string ExchangeRenovacionBecaSolicitada = "Ascenso.Becas:RenovacionBecaSolicitada";
 
     private const string Prefijo = "Ascenso.Becas.Application.IntegracionEventos:EventoIntegracion[[Ascenso.Becas.Application.IntegracionEventos:";
@@ -27,6 +29,8 @@ public static class RutasMensajeriaHitosBecario
     public const string UrnDesembolsoFallido = Prefijo + "DesembolsoFallido]]";
     public const string UrnDesembolsosBecaSuspendidos = Prefijo + "DesembolsosBecaSuspendidos]]";
     public const string UrnDesembolsosBecaReanudados = Prefijo + "DesembolsosBecaReanudados]]";
+    public const string UrnPausaBecaAprobada = Prefijo + "PausaBecaAprobada]]";
+    public const string UrnBecaReactivadaTrasPausa = Prefijo + "BecaReactivadaTrasPausa]]";
     public const string UrnRenovacionBecaSolicitada = Prefijo + "RenovacionBecaSolicitada]]";
 
     public static readonly IReadOnlyList<string> Exchanges =
@@ -37,6 +41,8 @@ public static class RutasMensajeriaHitosBecario
         ExchangeDesembolsoFallido,
         ExchangeDesembolsosBecaSuspendidos,
         ExchangeDesembolsosBecaReanudados,
+        ExchangePausaBecaAprobada,
+        ExchangeBecaReactivadaTrasPausa,
         ExchangeRenovacionBecaSolicitada
     ];
 }
@@ -102,3 +108,15 @@ public sealed record SuspensionBecaPayload(
     [property: JsonPropertyName("programaBecaId")] Guid ProgramaBecaId,
     [property: JsonPropertyName("periodoAcademicoId")] Guid PeriodoAcademicoId,
     [property: JsonPropertyName("fechaRevisionProgramada")] DateOnly? FechaRevisionProgramada = null);
+
+[MessageUrn(RutasMensajeriaHitosBecario.UrnPausaBecaAprobada)]
+public sealed record class PausaBecaAprobadaMensaje : SobreEventoBecas<RevisionPausaPayload>;
+
+[MessageUrn(RutasMensajeriaHitosBecario.UrnBecaReactivadaTrasPausa)]
+public sealed record class BecaReactivadaTrasPausaMensaje : SobreEventoBecas<RevisionPausaPayload>;
+
+public sealed record RevisionPausaPayload(
+    [property: JsonPropertyName("becaId")] Guid BecaId,
+    [property: JsonPropertyName("pausaId")] Guid PausaId,
+    [property: JsonPropertyName("suspensionId")] Guid SuspensionId,
+    [property: JsonPropertyName("fechaRevisionObligatoria")] DateOnly? FechaRevisionObligatoria = null);

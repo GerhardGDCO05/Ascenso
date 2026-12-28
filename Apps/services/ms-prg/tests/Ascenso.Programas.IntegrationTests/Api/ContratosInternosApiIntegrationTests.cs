@@ -1337,6 +1337,7 @@ public sealed class ContratosInternosApiIntegrationTests
             resp.StatusCode.Should().Be(HttpStatusCode.NotFound);
             using var json = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync());
             json.RootElement.GetProperty("codigo").GetString().Should().Be("POLITICA_PAUSA_NO_ENCONTRADA");
+            json.RootElement.GetProperty("causa").GetString().Should().Be("CALENDARIO_ACADEMICO_NO_ENCONTRADO");
         }
 
         var periodoPausaInactivoId = Guid.Parse("01966000-0000-7000-8000-000000000964");
@@ -1354,6 +1355,7 @@ public sealed class ContratosInternosApiIntegrationTests
             resp.StatusCode.Should().Be(HttpStatusCode.NotFound);
             using var json = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync());
             json.RootElement.GetProperty("codigo").GetString().Should().Be("POLITICA_PAUSA_NO_ENCONTRADA");
+            json.RootElement.GetProperty("causa").GetString().Should().Be("CALENDARIO_ACADEMICO_NO_ENCONTRADO");
         }
 
         using (var reqSinPeriodo = CrearSolicitud(HttpMethod.Get, $"/internal/v1/programas/{programa.Id:D}/politica-pausa", "programas:leer"))

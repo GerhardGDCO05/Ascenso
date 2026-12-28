@@ -78,18 +78,23 @@ Tras proyectar los hechos emitidos por `MS-BEC` durante RF-15 a RF-27, `MS-AUD` 
 
 ### Requirement: Cobertura completa de HechoReportable de negocio
 
-`MS-BEC` SHALL emitir `HechoReportable` por Outbox para `BECA_ACTIVADA`, `BECA_FINALIZADA`, `DESEMBOLSO_CONFIRMADO`, `DESEMBOLSO_REVERTIDO` y `RESULTADO_ACADEMICO_REGISTRADO`. Los hechos SHALL incluir programa, periodo, beca o cadena y resultado agregado sin PII ni notas académicas, y SHALL compartir el `eventId` del hecho de dominio para deduplicación.
+`MS-BEC` SHALL emitir `HechoReportable` por Outbox para `BECA_ACTIVADA`, `BECA_FINALIZADA`, `DESEMBOLSO_CONFIRMADO` y `RESULTADO_ACADEMICO_REGISTRADO`. Los hechos SHALL incluir programa, periodo, beca o cadena y resultado agregado sin identidad civil ni notas individuales, con promedio solo en el resultado académico, y SHALL compartir el `eventId` del hecho de dominio para deduplicación.
 
-#### Scenario: Desembolso confirmado y revertido reportables
+#### Scenario: Incidencia anterior a la confirmación
 
-- **GIVEN** una cuota confirmada o una reversión confirmada en `MS-BEC`
+- **WHEN** una cuota en EN_PROCESO pasa a FALLIDO o DEVUELTO
+- **THEN** MS-BEC no publica `DESEMBOLSO_REVERTIDO` ni descuenta importe ejecutado, conforme a RN-BEC-04
+
+#### Scenario: Desembolso confirmado reportable
+
+- **GIVEN** una cuota confirmada en `MS-BEC`
 - **WHEN** se confirma la transacción local
-- **THEN** se encola `HechoReportable` con tipo `DESEMBOLSO_CONFIRMADO` o `DESEMBOLSO_REVERTIDO`
+- **THEN** se encola `HechoReportable` con tipo `DESEMBOLSO_CONFIRMADO`
 - **AND** el payload contiene monto, programa, periodo y referencias sin datos bancarios ni personales
 
 #### Scenario: Resultado académico y cierre de beca reportables
 
-- **GIVEN** una evaluación de permanencia confirmada o una beca concluida o revocada
+- **GIVEN** un reporte académico entregado con promedio o una beca concluida o revocada
 - **WHEN** se confirma la transacción local
 - **THEN** se encola `HechoReportable` con tipo `RESULTADO_ACADEMICO_REGISTRADO` o `BECA_FINALIZADA`
 - **AND** `MS-AUD` lo proyecta para reportes institucionales sin errores

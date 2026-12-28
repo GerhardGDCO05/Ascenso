@@ -4,6 +4,9 @@ using Ascenso.Becas.Application.Correlacion;
 using Ascenso.Becas.Application.Excepciones;
 using Ascenso.Becas.Infrastructure.Adapters.Clientes;
 using NSubstitute;
+using WireMock.RequestBuilders;
+using WireMock.ResponseBuilders;
+using WireMock.Server;
 
 namespace Ascenso.Becas.IntegrationTests.Clientes;
 
@@ -11,6 +14,65 @@ public sealed class PoliticaPausaProgramaClientTests
 {
     private readonly Guid _programaId = Guid.CreateVersion7();
     private readonly Guid _periodoId = Guid.CreateVersion7();
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task ConsultaPoliticaPorProgramaYPeriodoSinInventarDuracion(int duracion)
+    {
+        using var servidor = WireMockServer.Start();
+        servidor.Given(Request.Create().UsingGet()
+                .WithPath($"/internal/v1/programas/{_programaId}/politica-pausa")
+                .WithParam("periodoId", _periodoId.ToString())
+                .WithHeader("X-Correlation-ID", "prueba-politica"))
+            .RespondWith(Response.Create().WithStatusCode(200).WithBodyAsJson(new
+            {
+                programaBecaId = _programaId,
+                periodoAcademicoId = _periodoId,
+                duracionMaximaPausaPeriodos = duracion,
+                estado = "ACTIVO"
+            }));
+        using var http = servidor.CreateClient();
+        var correlacion = Substitute.For<ICorrelacionContexto>();
+        correlacion.CorrelationId.Returns("prueba-politica");
+        var cliente = new PoliticaPausaProgramaClient(http, correlacion);
+
+        var politica = await cliente.ObtenerAsync(_programaId, _periodoId);
+
+        Assert.Equal(duracion, politica?.DuracionMaximaPeriodos);
+    }
+
+    [Theory]
+    [InlineData("ACTIVO", 2, true)]
+    [InlineData("ACTIVO", -1, false)]
+    [InlineData("ACTIVO", null, false)]
+    [InlineData("CERRADO", 2, false)]
+    public async Task RechazaPoliticaInconsistente(string estado, int? duracion, bool otroPeriodo)
+    {
+        var cliente = CrearCliente(HttpStatusCode.OK, System.Text.Json.JsonSerializer.Serialize(new
+        {
+            programaBecaId = _programaId,
+            periodoAcademicoId = otroPeriodo ? Guid.CreateVersion7() : _periodoId,
+            duracionMaximaPausaPeriodos = duracion,
+            estado
+        }));
+
+        await Assert.ThrowsAsync<ConfiguracionProgramaNoDisponibleException>(() =>
+            cliente.Adaptador.ObtenerAsync(_programaId, _periodoId));
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("null")]
+    [InlineData("{")]
+    [InlineData("{\"codigo\":\"detalle interno no publicable\"}")]
+    public async Task NoPropagaContenidoDesconocidoDelProveedor(string cuerpo)
+    {
+        var cliente = CrearCliente(HttpStatusCode.NotFound, cuerpo);
+        var error = await Assert.ThrowsAsync<PoliticaPausaNoDisponibleException>(() =>
+            cliente.Adaptador.ObtenerAsync(_programaId, _periodoId));
+        Assert.Equal("POLITICA_PAUSA_NO_ENCONTRADA", error.Codigo);
+    }
 
     [Fact]
     public async Task LeeDuracionOficialYEnviaPeriodoYCorrelacion()
@@ -34,6 +96,18 @@ public sealed class PoliticaPausaProgramaClientTests
 
         await Assert.ThrowsAsync<ConfiguracionProgramaNoDisponibleException>(() =>
             cliente.Adaptador.ObtenerAsync(_programaId, _periodoId));
+    }
+
+    [Theory]
+    [InlineData("CALENDARIO_ACADEMICO_NO_ENCONTRADO")]
+    [InlineData("POLITICA_PAUSA_NO_CONFIGURADA")]
+    public async Task DistinguePeriodoSinCalendarioDePoliticaAusente(string causa)
+    {
+        var cliente = CrearCliente(HttpStatusCode.NotFound,
+            $$"""{"codigo":"POLITICA_PAUSA_NO_ENCONTRADA","causa":"{{causa}}"}""");
+        var error = await Assert.ThrowsAsync<PoliticaPausaNoDisponibleException>(() =>
+            cliente.Adaptador.ObtenerAsync(_programaId, _periodoId));
+        Assert.Equal(causa, error.Codigo);
     }
 
     [Fact]

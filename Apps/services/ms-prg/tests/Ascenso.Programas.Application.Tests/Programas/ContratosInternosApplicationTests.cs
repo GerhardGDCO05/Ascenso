@@ -838,6 +838,7 @@ public sealed class ContratosInternosApplicationTests
         var exSinCal = (await pausaSinCalendario.Should().ThrowAsync<PoliticaPausaNoEncontradaException>()).Which;
         exSinCal.EstadoHttp.Should().Be(404);
         exSinCal.Codigo.Should().Be(PoliticaPausaNoEncontradaException.CodigoError);
+        exSinCal.Causa.Should().Be(CalendarioAcademicoNoEncontradoException.CodigoError);
 
         // Período con calendario inactivo -> 404 POLITICA_PAUSA_NO_ENCONTRADA
         var periodoInactivoId = Guid.NewGuid();
@@ -854,6 +855,7 @@ public sealed class ContratosInternosApplicationTests
         var exCalInactivo = (await pausaCalInactivo.Should().ThrowAsync<PoliticaPausaNoEncontradaException>()).Which;
         exCalInactivo.EstadoHttp.Should().Be(404);
         exCalInactivo.Codigo.Should().Be(PoliticaPausaNoEncontradaException.CodigoError);
+        exCalInactivo.Causa.Should().Be(CalendarioAcademicoNoEncontradoException.CodigoError);
 
         // Política de pausa rechaza programa no ACTIVO con 404 PROGRAMA_BECA_INACTIVO
         programa.CerrarPeriodo(periodo1Id.ToString("D"), "Cierre", true, _actorId, _ahoraFijo);

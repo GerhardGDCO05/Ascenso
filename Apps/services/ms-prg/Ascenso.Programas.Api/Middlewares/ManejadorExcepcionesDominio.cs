@@ -28,6 +28,10 @@ public sealed class ManejadorExcepcionesDominio : IExceptionHandler
                 Instance = httpContext.Request.Path
             };
             problemaDominio.Extensions["codigo"] = domainException.Codigo;
+            if (domainException is PoliticaPausaNoEncontradaException pausa)
+            {
+                problemaDominio.Extensions["causa"] = pausa.Causa;
+            }
 
             httpContext.Response.StatusCode = domainException.EstadoHttp;
             await httpContext.Response.WriteAsJsonAsync(problemaDominio, cancellationToken);

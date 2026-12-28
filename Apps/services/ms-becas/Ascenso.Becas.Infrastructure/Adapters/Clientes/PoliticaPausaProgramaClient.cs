@@ -54,7 +54,7 @@ public sealed class PoliticaPausaProgramaClient : IConfiguracionPausaPrograma
                     codigo,
                     $"MS-PRG no dispone de una política de pausas para el programa y periodo solicitados ({codigo}).");
             }
-            if (!respuesta.IsSuccessStatusCode)
+            if (respuesta.StatusCode != HttpStatusCode.OK)
                 throw new DependenciaNoDisponibleException("MS-PRG",
                     new HttpRequestException($"MS-PRG respondió {(int)respuesta.StatusCode}.",
                         null, respuesta.StatusCode));
@@ -92,10 +92,20 @@ public sealed class PoliticaPausaProgramaClient : IConfiguracionPausaPrograma
             try
             {
                 using var documento = JsonDocument.Parse(cuerpo);
-                if (documento.RootElement.TryGetProperty("codigo", out var codigo)
+                if (documento.RootElement.ValueKind == JsonValueKind.Object
+                    && documento.RootElement.TryGetProperty("codigo", out var codigo)
                     && codigo.ValueKind == JsonValueKind.String
-                    && !string.IsNullOrWhiteSpace(codigo.GetString()))
+                    && codigo.GetString() is "PROGRAMA_BECA_NO_ENCONTRADO"
+                        or "PROGRAMA_BECA_INACTIVO" or "POLITICA_PAUSA_NO_ENCONTRADA"
+                        or "SOLICITUD_INVALIDA")
+                {
+                    if (codigo.GetString() == "POLITICA_PAUSA_NO_ENCONTRADA"
+                        && documento.RootElement.TryGetProperty("causa", out var causa)
+                        && causa.ValueKind == JsonValueKind.String
+                        && causa.GetString() is "CALENDARIO_ACADEMICO_NO_ENCONTRADO" or "POLITICA_PAUSA_NO_CONFIGURADA")
+                        return causa.GetString()!;
                     return codigo.GetString()!;
+                }
             }
             catch (JsonException)
             {

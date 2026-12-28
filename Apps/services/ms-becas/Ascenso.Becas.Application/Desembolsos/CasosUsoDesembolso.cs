@@ -629,7 +629,8 @@ public sealed class CasosUsoDesembolso :
                 "DESEMBOLSO_CONFIRMADO", beca.ProgramaBecaId,
                 beca.PeriodoVigenteActualId, beca.Id,
                 beca.PostulanteEstudianteId, contexto, beca.Version,
-                eventoConfirmado.EventId), cancellationToken);
+                eventoConfirmado.EventId, monto: movimiento.Monto,
+                moneda: beca.CoberturaAplicada.Moneda), cancellationToken);
         await _unidadDeTrabajo.GuardarCambiosAsync(cancellationToken);
     }
 
