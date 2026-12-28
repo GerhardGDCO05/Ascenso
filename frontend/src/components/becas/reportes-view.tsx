@@ -53,6 +53,7 @@ import {
   consultarReportesAcademicos,
   evaluarReporteAcademico,
   registrarReporteAcademico,
+  resolverDestinoReporte,
 } from "@/lib/api/ms-becas/reportes-academicos.service";
 import type {
   BecaResumenDto,
@@ -112,6 +113,7 @@ export function ReportesView() {
     cargandoSesion,
   } = usePermisosBeca();
 
+  const entregaUniversitaria = esEnlaceUniversidad && !esCoordinador && !esDireccion;
   const puedeVerInstitucionales =
     permissions.includes("reportes:leer_institucional") ||
     esDireccion ||
@@ -170,6 +172,8 @@ export function ReportesView() {
 
   // Modal registrar reporte académico (ENLACE_UNIVERSIDAD / BECARIO)
   const [modalRegistroAbierto, setModalRegistroAbierto] = useState(false);
+  const [codigoBeca, setCodigoBeca] = useState("");
+  const [verificandoBeca, setVerificandoBeca] = useState(false);
   const [regBecaId, setRegBecaId] = useState("");
   const [regPeriodoId, setRegPeriodoId] = useState("");
   const [regUniversidadId, setRegUniversidadId] = useState("");
@@ -217,8 +221,8 @@ export function ReportesView() {
   }, [puedeEntregarReporte]);
 
   useEffect(() => {
-    void cargarCatalogos();
-  }, [cargarCatalogos]);
+    if (!cargandoSesion && !entregaUniversitaria) void cargarCatalogos();
+  }, [cargarCatalogos, cargandoSesion, entregaUniversitaria]);
 
   const cargarReportes = useCallback(async () => {
     setCargandoReportes(true);
@@ -249,10 +253,10 @@ export function ReportesView() {
   }, [pagina, busqueda, programaFiltro, periodoFiltro, estadoFiltro]);
 
   useEffect(() => {
-    if (pestana === "seguimiento") {
+    if (!cargandoSesion && !entregaUniversitaria && pestana === "seguimiento") {
       void cargarReportes();
     }
-  }, [pestana, cargarReportes]);
+  }, [pestana, cargarReportes, cargandoSesion, entregaUniversitaria]);
 
   const cargarPanelInstitucional = useCallback(async () => {
     if (!puedeVerInstitucionales) return;
@@ -505,8 +509,28 @@ export function ReportesView() {
     }
   }
 
+  async function verificarBeca() {
+    setVerificandoBeca(true);
+    setErrorRegistro(null);
+    setRegBecaId("");
+    try {
+      const destino = await resolverDestinoReporte(codigoBeca.trim());
+      setRegBecaId(destino.becaId);
+      setRegPeriodoId(destino.periodoAcademicoId);
+      setRegUniversidadId(destino.universidadAliadaId);
+    } catch (err) {
+      setErrorRegistro(err);
+    } finally {
+      setVerificandoBeca(false);
+    }
+  }
+
   async function manejarRegistrarReporte(event: FormEvent) {
     event.preventDefault();
+    if (entregaUniversitaria && !regBecaId) {
+      if (!verificandoBeca && codigoBeca.trim()) await verificarBeca();
+      return;
+    }
     setTocadosReg({ promedio: true });
     setErrorRegistro(null);
 
@@ -552,7 +576,7 @@ export function ReportesView() {
 
       setModalRegistroAbierto(false);
       setMensajeExito("Reporte académico registrado correctamente.");
-      await cargarReportes();
+      if (!entregaUniversitaria) await cargarReportes();
     } catch (err) {
       setErrorRegistro(err);
     } finally {
@@ -609,35 +633,39 @@ export function ReportesView() {
             Seguimiento Académico y Reportes
           </h1>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-[#475569]">
-            Evalúa el cumplimiento de permanencia por periodo y consulta los indicadores
-            institucionales consolidados.
+            {entregaUniversitaria
+              ? "Verifica el código de la beca y entrega la constancia de notas del periodo vigente."
+              : "Evalúa el cumplimiento de permanencia por periodo y consulta los indicadores institucionales consolidados."}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              void (pestana === "seguimiento"
-                ? cargarReportes()
-                : cargarPanelInstitucional())
-            }
-            disabled={cargandoReportes || cargandoPanel}
-            className={CLASE_BOTON_SECUNDARIO}
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${
-                cargandoReportes || cargandoPanel ? "animate-spin" : ""
-              }`}
-            />
-            Actualizar
-          </button>
+          {!entregaUniversitaria && (
+            <button
+              type="button"
+              onClick={() =>
+                void (pestana === "seguimiento"
+                  ? cargarReportes()
+                  : cargarPanelInstitucional())
+              }
+              disabled={cargandoReportes || cargandoPanel}
+              className={CLASE_BOTON_SECUNDARIO}
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${
+                  cargandoReportes || cargandoPanel ? "animate-spin" : ""
+                }`}
+              />
+              Actualizar
+            </button>
+          )}
 
           {pestana === "seguimiento" && puedeEntregarReporte && !cargandoSesion && (
             <button
               type="button"
               onClick={() => {
-                setRegBecaId(becasParaEntrega[0]?.becaId ?? "");
+                setCodigoBeca("");
+                setRegBecaId(entregaUniversitaria ? "" : becasParaEntrega[0]?.becaId ?? "");
                 setRegPeriodoId(periodos.find((p) => p.esActual)?.id ?? periodos[0]?.id ?? "");
                 setRegUniversidadId(universidades[0]?.id ?? "");
                 setRegPromedio("");
@@ -696,7 +724,7 @@ export function ReportesView() {
       )}
 
       {/* ====================== PESTAÑA 1: SEGUIMIENTO ACADÉMICO ====================== */}
-      {pestana === "seguimiento" && (
+      {!entregaUniversitaria && pestana === "seguimiento" && (
         <div className="space-y-6">
           {!cargandoSesion && !esCoordinador && !esEnlaceUniversidad && (
             <AvisoRolBeca mensaje="Estás consultando el seguimiento académico en modo de solo lectura. La evaluación y confirmación de permanencia corresponde a Coordinación de Programa." />
@@ -1588,7 +1616,7 @@ export function ReportesView() {
       {/* Modal registrar reporte académico */}
       <Modal
         open={modalRegistroAbierto}
-        onClose={() => setModalRegistroAbierto(false)}
+        onClose={() => { if (!verificandoBeca && !registrandoReporte) setModalRegistroAbierto(false); }}
         title="Registrar reporte académico"
         subtitle="Adjunta la constancia oficial de calificaciones en formato PDF (máx. 5 MB)."
         maxWidthClass="max-w-xl"
@@ -1597,6 +1625,7 @@ export function ReportesView() {
             <button
               type="button"
               onClick={() => setModalRegistroAbierto(false)}
+              disabled={verificandoBeca || registrandoReporte}
               className={CLASE_BOTON_SECUNDARIO}
             >
               Cancelar
@@ -1604,7 +1633,7 @@ export function ReportesView() {
             <button
               type="submit"
               form="form-registrar-reporte-equipo"
-              disabled={registrandoReporte}
+              disabled={registrandoReporte || (entregaUniversitaria && !regBecaId)}
               className={CLASE_BOTON_PRIMARIO}
             >
               {registrandoReporte && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -1627,61 +1656,98 @@ export function ReportesView() {
             />
           )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {entregaUniversitaria ? (
             <div>
-              <label className={CLASE_ETIQUETA_BECA}>
-                Beca activa <span className="text-[#EF4444]">*</span>
+              <label htmlFor="codigo-beca-reporte" className={CLASE_ETIQUETA_BECA}>
+                Código de beca <span className="text-[#EF4444]">*</span>
               </label>
-              <select
-                value={regBecaId}
-                onChange={(event) => setRegBecaId(event.target.value)}
-                className={CLASE_CAMPO_BECA}
-              >
-                <option value="">Selecciona una beca...</option>
-                {becasParaEntrega.map((b) => (
-                  <option key={b.becaId} value={b.becaId}>
-                    {b.codigoBeca} · {b.nombrePrograma || "Programa"}
-                  </option>
-                ))}
-              </select>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  id="codigo-beca-reporte"
+                  className={`${CLASE_CAMPO_BECA} min-w-0 flex-1`}
+                  value={codigoBeca}
+                  maxLength={20}
+                  disabled={verificandoBeca || registrandoReporte}
+                  onChange={(event) => {
+                    setCodigoBeca(event.target.value);
+                    setRegBecaId("");
+                    setErrorRegistro(null);
+                  }}
+                />
+                <button
+                  type="button"
+                  className={CLASE_BOTON_SECUNDARIO}
+                  disabled={verificandoBeca || registrandoReporte || !codigoBeca.trim()}
+                  onClick={() => void verificarBeca()}
+                >
+                  {verificandoBeca ? "Verificando…" : "Verificar beca"}
+                </button>
+              </div>
+              <p className="mt-2 text-sm text-[#475569]" role="status">
+                {regBecaId
+                  ? "Beca verificada. El reporte se asociará al periodo vigente de tu universidad."
+                  : "La verificación confirma la universidad y el periodo de la beca."}
+              </p>
             </div>
-            <div>
-              <label className={CLASE_ETIQUETA_BECA}>
-                Periodo académico <span className="text-[#EF4444]">*</span>
-              </label>
-              <select
-                value={regPeriodoId}
-                onChange={(event) => setRegPeriodoId(event.target.value)}
-                className={CLASE_CAMPO_BECA}
-              >
-                <option value="">Selecciona un periodo...</option>
-                {periodos.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.codigo} · {p.nombre}
-                  </option>
-                ))}
-              </select>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className={CLASE_ETIQUETA_BECA}>
+                  Beca activa <span className="text-[#EF4444]">*</span>
+                </label>
+                <select
+                  value={regBecaId}
+                  onChange={(event) => setRegBecaId(event.target.value)}
+                  className={CLASE_CAMPO_BECA}
+                >
+                  <option value="">Selecciona una beca...</option>
+                  {becasParaEntrega.map((b) => (
+                    <option key={b.becaId} value={b.becaId}>
+                      {b.codigoBeca} · {b.nombrePrograma || "Programa"}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={CLASE_ETIQUETA_BECA}>
+                  Periodo académico <span className="text-[#EF4444]">*</span>
+                </label>
+                <select
+                  value={regPeriodoId}
+                  onChange={(event) => setRegPeriodoId(event.target.value)}
+                  className={CLASE_CAMPO_BECA}
+                >
+                  <option value="">Selecciona un periodo...</option>
+                  {periodos.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.codigo} · {p.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className={CLASE_ETIQUETA_BECA}>
-                Universidad aliada <span className="text-[#EF4444]">*</span>
-              </label>
-              <select
-                value={regUniversidadId}
-                onChange={(event) => setRegUniversidadId(event.target.value)}
-                className={CLASE_CAMPO_BECA}
-              >
-                <option value="">Selecciona una universidad...</option>
-                {universidades.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.nombre}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {!entregaUniversitaria && (
+              <div>
+                <label className={CLASE_ETIQUETA_BECA}>
+                  Universidad aliada <span className="text-[#EF4444]">*</span>
+                </label>
+                <select
+                  value={regUniversidadId}
+                  onChange={(event) => setRegUniversidadId(event.target.value)}
+                  className={CLASE_CAMPO_BECA}
+                >
+                  <option value="">Selecciona una universidad...</option>
+                  {universidades.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
               <label className={CLASE_ETIQUETA_BECA}>Estado de matrícula</label>
               <select

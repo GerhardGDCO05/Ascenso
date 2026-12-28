@@ -12,6 +12,9 @@ namespace Ascenso.Becas.Application.Otorgamiento.Puertos;
 /// </summary>
 public interface IConsultasBeca
 {
+    Task<DestinoReporteAcademicoDto?> ObtenerDestinoReporteAsync(
+        string codigoBeca, CancellationToken cancellationToken = default);
+
     Task<OfertaBecaDto?> ObtenerOfertaAsync(
         Guid ofertaId,
         CancellationToken cancellationToken = default);

@@ -103,7 +103,7 @@ Adicionalmente a los exchanges `Ascenso.Becas:*`, `MS-BEC` publica mediante Outb
 | Payload | Exchange | Cuándo se publica en `RF-15`/`RF-16` |
 | :--- | :--- | :--- |
 | `DecisionAuditable` | `Ascenso.Auditoria:DecisionAuditable` | Emisión (`OTORGAMIENTO`), aceptación (`ACTIVACION`), rechazo, anulación y expiración (`CIERRE_OFERTA`), además de suspensión, reanudación y revocación; los nuevos hechos reutilizan el `eventId` del hecho de dominio. |
-| `HechoReportable` | `Ascenso.Auditoria:HechoReportable` | Aceptación de oferta (`BECA_ACTIVADA`) y resultado académico (`RESULTADO_ACADEMICO_REGISTRADO`), sin PII. |
+| `HechoReportable` | `Ascenso.Auditoria:HechoReportable` | Aceptación de oferta (`BECA_ACTIVADA`) y resultado académico (`RESULTADO_ACADEMICO_REGISTRADO`), con `becaId` y `promedioAcademico` entre 0 y 20 según [MS-AUD](../ms-aud/eventos.md). Conserva el `eventId` de la entrega. El promedio solo viaja en el hecho institucional, sin identidad civil. |
 
 El payload representa el estado resultante; las transiciones de oferta y beca
 se publican mediante Outbox.

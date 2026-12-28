@@ -4984,6 +4984,360 @@
         }
       }
     },
+    "/api/v1/becas/reportes-academicos": {
+      "get": {
+        "tags": [
+          "ReportesAcademicos"
+        ],
+        "summary": "Lista de forma paginada y filtrada los reportes acad\u00E9micos visibles seg\u00FAn el rol y alcance.",
+        "parameters": [
+          {
+            "name": "busqueda",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "programaBecaId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "periodoAcademicoId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "becaId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "tamanoPagina",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginadoDtoOfReporteAcademicoResumenDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginadoDtoOfReporteAcademicoResumenDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginadoDtoOfReporteAcademicoResumenDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/becas/reportes-academicos/destino": {
+      "get": {
+        "tags": [
+          "ReportesAcademicos"
+        ],
+        "parameters": [
+          {
+            "name": "codigoBeca",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/DestinoReporteAcademicoDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DestinoReporteAcademicoDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DestinoReporteAcademicoDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/becas/{becaId}/reportes-academicos": {
       "post": {
         "tags": [
@@ -6761,6 +7115,34 @@
         }
       },
       "DestinatarioPago": {},
+      "DestinoReporteAcademicoDto": {
+        "required": [
+          "becaId",
+          "programaBecaId",
+          "periodoAcademicoId",
+          "universidadAliadaId"
+        ],
+        "type": "object",
+        "properties": {
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "programaBecaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodoAcademicoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "universidadAliadaId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "description": "Destino de una entrega universitaria, sin informaci\u00F3n personal ni financiera."
+      },
       "EmitirOfertaRequest": {
         "required": [
           "postulacionId"
@@ -7176,6 +7558,48 @@
           }
         },
         "description": "Resultado de aceptar una oferta de beca."
+      },
+      "PaginadoDtoOfReporteAcademicoResumenDto": {
+        "required": [
+          "items",
+          "pagina",
+          "tamanoPagina",
+          "totalRegistros"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReporteAcademicoResumenDto"
+            }
+          },
+          "pagina": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "tamanoPagina": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "totalRegistros": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        },
+        "description": "Respuesta paginada est\u00E1ndar para consultas de listado en la capa de aplicaci\u00F3n."
       },
       "PaginaRenovacionesDto": {
         "required": [
@@ -7674,6 +8098,188 @@
             ]
           }
         }
+      },
+      "ReporteAcademicoResumenDto": {
+        "required": [
+          "id",
+          "becaId",
+          "codigoBeca",
+          "postulanteEstudianteId",
+          "numeroDocumentoEstudiante",
+          "programaBecaId",
+          "nombrePrograma",
+          "periodoAcademicoId",
+          "promedioPeriodo",
+          "materiasAprobadas",
+          "materiasReprobadas",
+          "materiasCursando",
+          "creditosAprobados",
+          "horasServicioCumplidas",
+          "estadoMatricula",
+          "urlComprobanteNotasFirebase",
+          "hashComprobanteSha256",
+          "tamanioComprobanteBytes",
+          "tipoMimeComprobante",
+          "fuenteEntrega",
+          "universidadAliadaId",
+          "fechaEntrega",
+          "fechaLimitePeriodo",
+          "entregaTardia",
+          "estado",
+          "revisadoPorUsuarioId",
+          "fechaRevision",
+          "evaluacion"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "becaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "codigoBeca": {
+            "type": "string"
+          },
+          "postulanteEstudianteId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "numeroDocumentoEstudiante": {
+            "type": "string"
+          },
+          "programaBecaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombrePrograma": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "periodoAcademicoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "promedioPeriodo": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "materiasAprobadas": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "materiasReprobadas": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "materiasCursando": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "creditosAprobados": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "horasServicioCumplidas": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "estadoMatricula": {
+            "type": "string"
+          },
+          "urlComprobanteNotasFirebase": {
+            "type": "string"
+          },
+          "hashComprobanteSha256": {
+            "type": "string"
+          },
+          "tamanioComprobanteBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "tipoMimeComprobante": {
+            "type": "string"
+          },
+          "fuenteEntrega": {
+            "type": "string"
+          },
+          "universidadAliadaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fechaEntrega": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fechaLimitePeriodo": {
+            "type": "string",
+            "format": "date"
+          },
+          "entregaTardia": {
+            "type": "boolean"
+          },
+          "estado": {
+            "type": "string"
+          },
+          "revisadoPorUsuarioId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "fechaRevision": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "evaluacion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvaluacionPermanenciaDto"
+              }
+            ]
+          }
+        },
+        "description": "Proyecci\u00F3n resumida de un reporte acad\u00E9mico con evaluaci\u00F3n embebida cuando existe."
       },
       "RevisarCompromisoRequest": {
         "required": [

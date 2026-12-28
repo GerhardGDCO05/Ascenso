@@ -10,7 +10,9 @@ public sealed class BecaSucesoraTests
     [Fact]
     public void CreaSucesoraActivaConCadenaYFotografiasDelNuevoPeriodo()
     {
-        var anterior = PruebasOtorgamiento.CrearBecaActiva();
+        var universidadId = Guid.CreateVersion7();
+        var anterior = PruebasOtorgamiento.CrearBecaActiva(
+            PruebasOtorgamiento.DatosBeca() with { UniversidadAliadaId = universidadId });
         var contexto = PruebasOtorgamiento.Contexto(
             PruebasOtorgamiento.FechaBase.AddDays(10),
             "Renovación aprobada por coordinación académica.");
@@ -19,6 +21,7 @@ public sealed class BecaSucesoraTests
 
         var sucesora = anterior.CrearSucesoraPorRenovacion(datos, contexto);
         anterior.Renovar(contexto);
+        Assert.Equal(universidadId, sucesora.UniversidadAliadaId);
 
         Assert.Equal(EstadoBeca.Renovada, anterior.Estado);
         Assert.Equal(EstadoBeca.Activa, sucesora.Estado);

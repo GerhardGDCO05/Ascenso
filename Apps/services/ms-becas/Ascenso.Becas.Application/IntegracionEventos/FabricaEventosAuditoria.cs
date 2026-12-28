@@ -109,7 +109,8 @@ internal static class FabricaEventosAuditoria
             Guid? postulanteEstudianteId,
             ContextoOperacion contexto,
             int aggregateVersion,
-            Guid eventId)
+            Guid eventId,
+            decimal? promedioAcademico = null)
     {
         ArgumentNullException.ThrowIfNull(contexto);
         if (eventId == Guid.Empty)
@@ -128,7 +129,7 @@ internal static class FabricaEventosAuditoria
             Payload = new HechoReportable(
                 tipoHecho.Trim().ToUpperInvariant(), programaBecaId,
                 periodoAcademicoId, null, null, postulanteEstudianteId,
-                becaId, null, null)
+                becaId, null, null, PromedioAcademico: promedioAcademico)
         };
     }
 

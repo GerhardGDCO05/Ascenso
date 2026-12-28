@@ -110,6 +110,25 @@ public sealed class ReportesAcademicosController : ControllerBase
         return Ok(resultado with { Items = itemsConUrl });
     }
 
+    [HttpGet("/api/v1/becas/reportes-academicos/destino")]
+    [Authorize(Roles = PoliticasSeguridad.RolEnlaceUniversidad)]
+    [ProducesResponseType(typeof(DestinoReporteAcademicoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<DestinoReporteAcademicoDto>> ResolverDestino(
+        [FromQuery] string codigoBeca, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(codigoBeca) || codigoBeca.Trim().Length > 20)
+            throw new SolicitudInvalidaException("El código de beca debe tener entre 1 y 20 caracteres.");
+
+        var destino = await _becas.ObtenerDestinoReporteAsync(codigoBeca.Trim(), cancellationToken);
+        if (destino is null || !await _universidades.PuedeEntregarAsync(User, destino.ProgramaBecaId,
+                destino.UniversidadAliadaId, cancellationToken))
+            throw new OperacionNoPermitidaException("No se pudo verificar la beca para esta universidad.");
+
+        return Ok(destino);
+    }
+
     [HttpPost]
     [Authorize(Roles = PoliticasSeguridad.RolBecario + "," + PoliticasSeguridad.RolEnlaceUniversidad)]
     [Consumes("multipart/form-data")]
@@ -269,14 +288,16 @@ public sealed class ReportesAcademicosController : ControllerBase
     private async Task<FuenteReporte> AutorizarEntregaAsync(
         RecursoBecaDto beca, Guid universidadId, CancellationToken token)
     {
-        if (User.IsInRole(PoliticasSeguridad.RolBecario)
+        if ((beca.UniversidadAliadaId is null || beca.UniversidadAliadaId == universidadId)
+            && User.IsInRole(PoliticasSeguridad.RolBecario)
             && (await _autorizacion.AuthorizeAsync(User,
                 new RecursoAutorizable(PostulanteId: beca.PostulanteEstudianteId),
                 PoliticasSeguridad.PropiedadPostulante)).Succeeded)
             return FuenteReporte.Becario;
 
         if (User.IsInRole(PoliticasSeguridad.RolEnlaceUniversidad)
-            && await _universidades.PuedeEntregarAsync(User, beca.BecaId, universidadId, token))
+            && beca.UniversidadAliadaId == universidadId
+            && await _universidades.PuedeEntregarAsync(User, beca.ProgramaBecaId, universidadId, token))
             return FuenteReporte.Universidad;
 
         throw new OperacionNoPermitidaException(
