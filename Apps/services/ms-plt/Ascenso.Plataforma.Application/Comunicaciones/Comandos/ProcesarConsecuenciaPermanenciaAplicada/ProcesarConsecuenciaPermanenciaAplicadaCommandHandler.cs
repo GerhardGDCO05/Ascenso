@@ -25,7 +25,7 @@ public sealed class ProcesarConsecuenciaPermanenciaAplicadaCommandHandler
     private readonly IEventoIntegracionProcesadoRepository _eventosProcesadosRepository;
     private readonly INotificacionRepository _notificacionRepository;
     private readonly IUnitOfWork _unitOfWork;
-    private readonly IResolvedorDestinatarioCorreo _resolvedorCorreo;
+    private readonly IResolvedorUsuarioPostulante _usuarios;
     private readonly IServicioCorreoElectronico _servicioCorreo;
     private readonly TimeProvider _timeProvider;
 
@@ -33,21 +33,21 @@ public sealed class ProcesarConsecuenciaPermanenciaAplicadaCommandHandler
         IEventoIntegracionProcesadoRepository eventosProcesadosRepository,
         INotificacionRepository notificacionRepository,
         IUnitOfWork unitOfWork,
-        IResolvedorDestinatarioCorreo resolvedorCorreo,
+        IResolvedorUsuarioPostulante usuarios,
         IServicioCorreoElectronico servicioCorreo,
         TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(eventosProcesadosRepository);
         ArgumentNullException.ThrowIfNull(notificacionRepository);
         ArgumentNullException.ThrowIfNull(unitOfWork);
-        ArgumentNullException.ThrowIfNull(resolvedorCorreo);
+        ArgumentNullException.ThrowIfNull(usuarios);
         ArgumentNullException.ThrowIfNull(servicioCorreo);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
         _eventosProcesadosRepository = eventosProcesadosRepository;
         _notificacionRepository = notificacionRepository;
         _unitOfWork = unitOfWork;
-        _resolvedorCorreo = resolvedorCorreo;
+        _usuarios = usuarios;
         _servicioCorreo = servicioCorreo;
         _timeProvider = timeProvider;
     }
@@ -91,58 +91,51 @@ public sealed class ProcesarConsecuenciaPermanenciaAplicadaCommandHandler
         var esCicloVidaBeca = consecuencia is ConsecuenciaSuspension or ConsecuenciaRevocacion;
         var esLlamadoAtencion = string.Equals(consecuencia, ConsecuenciaLlamadoAtencion, StringComparison.Ordinal);
 
-        string? claveCorrelacion = null;
-        var omitidoPorCorrelacion = false;
+        var claveCiclo = esCicloVidaBeca
+            ? EventoIntegracionProcesado.ConstruirClaveDeduplicacionCicloVidaBeca(command.CorrelationId, command.BecaId)
+            : null;
+        var omitidoPorCorrelacion = claveCiclo is not null
+            && await _eventosProcesadosRepository.ExistePorClaveAsync(claveCiclo, ct);
 
-        if (esCicloVidaBeca)
-        {
-            var clave = EventoIntegracionProcesado.ConstruirClaveDeduplicacionCicloVidaBeca(
-                command.CorrelationId,
-                command.BecaId);
-
-            if (await _eventosProcesadosRepository.ExistePorCorrelacionCicloVidaBecaAsync(
-                command.CorrelationId,
-                command.BecaId,
-                clave,
-                ct))
-            {
-                omitidoPorCorrelacion = true;
-            }
-            else
-            {
-                claveCorrelacion = clave;
-            }
-        }
-
-        Notificacion? notificacionCreada = null;
+        // Resolver antes de la transacción. Una dependencia caída permite reintentar el mismo evento.
+        UsuarioPostulanteResuelto? titular = null;
         string? codigoAdvertencia = null;
-
         if (!esLlamadoAtencion && !esCicloVidaBeca)
         {
             codigoAdvertencia = ResultadoProcesamientoEventoAcademico.AdvertenciaConsecuenciaNoReconocida;
         }
         else if (!omitidoPorCorrelacion)
         {
-            if (command.PostulanteEstudianteId.HasValue && command.PostulanteEstudianteId.Value != Guid.Empty)
+            if (command.PostulanteEstudianteId is { } postulanteId && postulanteId != Guid.Empty)
             {
-                notificacionCreada = CrearNotificacionConsecuencia(command, consecuencia, ahoraUtc);
+                titular = await _usuarios.ResolverPorPostulanteIdAsync(postulanteId, ct);
             }
-            else
+
+            if (titular is null || titular.UsuarioId == Guid.Empty)
             {
                 codigoAdvertencia = ResultadoProcesamientoEventoAcademico.AdvertenciaDestinatarioNoResoluble;
             }
         }
 
+        Notificacion? notificacionCreada = null;
         try
         {
             await _unitOfWork.EjecutarEnTransaccionAsync(async token =>
             {
+                if (claveCiclo is not null && !omitidoPorCorrelacion && codigoAdvertencia is null)
+                {
+                    omitidoPorCorrelacion = await _eventosProcesadosRepository.ExisteAvisoCicloVidaBajoBloqueoAsync(claveCiclo, token);
+                }
+
+                notificacionCreada = !omitidoPorCorrelacion && codigoAdvertencia is null && titular is not null
+                    ? CrearNotificacionConsecuencia(command, titular.UsuarioId, consecuencia, ahoraUtc)
+                    : null;
                 var eventoProcesado = EventoIntegracionProcesado.Crear(
                     command.EventId,
                     NombreTipoEvento,
                     command.CorrelationId,
                     command.BecaId,
-                    claveCorrelacion,
+                    notificacionCreada is null ? null : claveCiclo,
                     ahoraUtc);
 
                 await _eventosProcesadosRepository.AgregarAsync(eventoProcesado, token);
@@ -166,30 +159,13 @@ public sealed class ProcesarConsecuenciaPermanenciaAplicadaCommandHandler
                     NotificacionesGeneradas: 0);
             }
 
-            if (esCicloVidaBeca && claveCorrelacion is not null)
-            {
-                // Carrera concurrente por clave de correlación: persistir el eventId sin emitir notificación duplicada.
-                await RegistrarEventoDeduplicadoPorCorrelacionAsync(command, ahoraUtc, ct);
-                return new ResultadoProcesamientoEventoAcademico(
-                    Procesado: true,
-                    OmitidoPorDuplicado: false,
-                    PlazosCerrados: 0,
-                    NotificacionesGeneradas: 0,
-                    OmitidoPorCorrelacion: true);
-            }
-
-            return new ResultadoProcesamientoEventoAcademico(
-                Procesado: false,
-                OmitidoPorDuplicado: true,
-                PlazosCerrados: 0,
-                NotificacionesGeneradas: 0);
+            throw;
         }
 
-        if (notificacionCreada is not null)
+        if (notificacionCreada is not null && titular is not null)
         {
-            var destinatario = await _resolvedorCorreo.ResolverPorUsuarioIdAsync(
-                notificacionCreada.UsuarioDestinatarioId,
-                ct);
+            var destinatario = new DestinatarioCorreo(
+                titular.UsuarioId, titular.CorreoElectronico ?? string.Empty, titular.Activo);
 
             await EntregaCorreoHelper.IntentarEntregarCorreoAsync(
                 notificacionCreada,
@@ -209,35 +185,9 @@ public sealed class ProcesarConsecuenciaPermanenciaAplicadaCommandHandler
             CodigoAdvertencia: codigoAdvertencia);
     }
 
-    private async Task RegistrarEventoDeduplicadoPorCorrelacionAsync(
-        ProcesarConsecuenciaPermanenciaAplicadaCommand command,
-        DateTimeOffset ahoraUtc,
-        CancellationToken ct)
-    {
-        try
-        {
-            await _unitOfWork.EjecutarEnTransaccionAsync(async token =>
-            {
-                var evento = EventoIntegracionProcesado.Crear(
-                    command.EventId,
-                    NombreTipoEvento,
-                    command.CorrelationId,
-                    command.BecaId,
-                    claveDeduplicacionCorrelacion: null,
-                    ahoraUtc);
-
-                await _eventosProcesadosRepository.AgregarAsync(evento, token);
-                await _unitOfWork.GuardarCambiosAsync(token);
-            }, ct);
-        }
-        catch (ExcepcionConflictoConcurrencia)
-        {
-            // Otro hilo ya persistió el eventId.
-        }
-    }
-
     private static Notificacion CrearNotificacionConsecuencia(
         ProcesarConsecuenciaPermanenciaAplicadaCommand command,
+        Guid usuarioId,
         string consecuenciaNormalizada,
         DateTimeOffset ahoraUtc)
     {
@@ -256,7 +206,7 @@ public sealed class ProcesarConsecuenciaPermanenciaAplicadaCommandHandler
 
         return Notificacion.CrearParaSeguimientoAcademico(
             UuidV7.Nuevo(ahoraUtc),
-            command.PostulanteEstudianteId!.Value,
+            usuarioId,
             TipoHitoNotificacion.ConsecuenciaPermanenciaAplicada,
             PrioridadNotificacion.Alta,
             titulo,

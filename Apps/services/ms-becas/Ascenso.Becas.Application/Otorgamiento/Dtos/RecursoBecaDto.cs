@@ -8,4 +8,5 @@ namespace Ascenso.Becas.Application.Otorgamiento.Dtos;
 public sealed record RecursoBecaDto(
     Guid BecaId,
     Guid ProgramaBecaId,
-    Guid PostulanteEstudianteId);
+    Guid PostulanteEstudianteId,
+    Guid? UniversidadAliadaId = null);

@@ -393,7 +393,8 @@ public sealed partial class ProcesarHitosPostulanteCommandHandler
                         token));
                 }
             },
-            ct);
+            ct,
+            deduplicarAvisoCiclo: esBeca && estadoNuevo is EstadoBecaSuspendida or EstadoBecaRevocada);
     }
 
     public async Task<ResultadoProcesamientoHitoPostulante> EjecutarAsync(
@@ -514,7 +515,8 @@ public sealed partial class ProcesarHitosPostulanteCommandHandler
         Guid? postulanteId,
         MensajeHitoPostulante? mensaje,
         Func<ContextoHito, CancellationToken, Task> cambios,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool deduplicarAvisoCiclo = false)
     {
         ExigirEvento(eventId, correlationId);
 
@@ -552,7 +554,7 @@ public sealed partial class ProcesarHitosPostulanteCommandHandler
             if (resuelto is null && usuarioId == Guid.Empty)
             {
                 // Sin proveedor de identidad ni MS-POS (p. ej. entorno local) la bandeja usa el identificador del postulante.
-                usuarioId = postulante;
+                usuarioId = deduplicarAvisoCiclo ? Guid.Empty : postulante;
                 advertencia = ResultadoProcesamientoHitoPostulante.AdvertenciaUsuarioNoResuelto;
             }
             else if (resuelto is not null)
@@ -581,19 +583,30 @@ public sealed partial class ProcesarHitosPostulanteCommandHandler
                 contexto = new ContextoHito(usuarioId, ahoraUtc);
                 notificacion = null;
 
+                // El historial sigue proyectando el expediente y cerrando plazos aunque el aviso
+                // ya se haya generado al procesar la consecuencia académica.
+                string? claveAviso = null;
+                var notificar = mensaje is not null && usuarioId != Guid.Empty;
+                if (deduplicarAvisoCiclo && notificar && becaId is { } beca)
+                {
+                    var clave = EventoIntegracionProcesado.ConstruirClaveDeduplicacionCicloVidaBeca(correlationId, beca);
+                    notificar = !await _eventosProcesadosRepository.ExisteAvisoCicloVidaBajoBloqueoAsync(clave, token);
+                    claveAviso = notificar ? clave : null;
+                }
+
                 await _eventosProcesadosRepository.AgregarAsync(
                     EventoIntegracionProcesado.Crear(
                         eventId,
                         tipoEvento,
                         correlationId,
                         becaId,
-                        claveDeduplicacionCorrelacion: null,
+                        claveDeduplicacionCorrelacion: claveAviso,
                         ahoraUtc),
                     token);
 
                 await cambios(contexto, token);
 
-                if (mensaje is not null && usuarioId != Guid.Empty)
+                if (notificar && mensaje is not null)
                 {
                     notificacion = Notificacion.CrearParaPostulante(
                         UuidV7.Nuevo(ahoraUtc),

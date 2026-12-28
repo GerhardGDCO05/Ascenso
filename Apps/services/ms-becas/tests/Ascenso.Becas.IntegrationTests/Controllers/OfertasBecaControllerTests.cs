@@ -992,6 +992,9 @@ public sealed class OfertasBecaApiFactory : WebApplicationFactory<Program>
                 claims.Add(new Claim("programa_ids", programa));
             }
 
+            foreach (var universidad in ObtenerValores("X-Test-Universidad"))
+                claims.Add(new Claim("universidad_id", universidad));
+
             var postulante = Request.Headers["X-Test-Postulante"].ToString();
             if (!string.IsNullOrWhiteSpace(postulante))
             {

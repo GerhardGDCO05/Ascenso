@@ -131,6 +131,18 @@ public sealed class OperacionOpenApiTransformer : IOpenApiOperationTransformer
 
         switch (ruta)
         {
+            case "api/v1/becas/{becaId}/reportes-academicos/{reporteId}/consecuencia" when esPost:
+                operation.Summary = "Aplicar la consecuencia académica confirmada con alcance de programa y 2FA.";
+                operation.Parameters ??= [];
+                operation.Parameters.Add(new OpenApiParameter
+                {
+                    Name = ContextoOperacionHttp.EncabezadoAutorizacionOtp,
+                    In = ParameterLocation.Header,
+                    Required = false,
+                    Description = "Obligatorio junto al código solo al iniciar una revocación. Para conciliar, omitir ambos.",
+                    Schema = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" }
+                });
+                break;
             case "api/v1/becas/{becaId}/revocar" when esPost:
                 operation.Summary = "Revocar definitivamente una beca con 2FA y OTP.";
                 if (operation.Parameters?.SingleOrDefault(p =>

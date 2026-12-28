@@ -25,6 +25,7 @@ public sealed class ProcesarReporteAcademicoEntregadoCommandHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly IResolvedorDestinatarioCorreo _resolvedorCorreo;
     private readonly IServicioCorreoElectronico _servicioCorreo;
+    private readonly IResolvedorUsuarioPostulante _usuarios;
     private readonly TimeProvider _timeProvider;
 
     public ProcesarReporteAcademicoEntregadoCommandHandler(
@@ -34,7 +35,8 @@ public sealed class ProcesarReporteAcademicoEntregadoCommandHandler
         IUnitOfWork unitOfWork,
         IResolvedorDestinatarioCorreo resolvedorCorreo,
         IServicioCorreoElectronico servicioCorreo,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IResolvedorUsuarioPostulante usuarios)
     {
         ArgumentNullException.ThrowIfNull(eventosProcesadosRepository);
         ArgumentNullException.ThrowIfNull(plazoVigiladoRepository);
@@ -51,6 +53,7 @@ public sealed class ProcesarReporteAcademicoEntregadoCommandHandler
         _resolvedorCorreo = resolvedorCorreo;
         _servicioCorreo = servicioCorreo;
         _timeProvider = timeProvider;
+        _usuarios = usuarios ?? throw new ArgumentNullException(nameof(usuarios));
     }
 
     public async Task<ResultadoProcesamientoEventoAcademico> EjecutarAsync(
@@ -86,6 +89,10 @@ public sealed class ProcesarReporteAcademicoEntregadoCommandHandler
                 NotificacionesGeneradas: 0);
         }
 
+        // El expediente de MS-POS y el sujeto de Keycloak tienen identificadores distintos.
+        var titular = command.PostulanteEstudianteId is Guid postulanteId && postulanteId != Guid.Empty
+            ? await _usuarios.ResolverPorPostulanteIdAsync(postulanteId, ct)
+            : null;
         var ahoraUtc = _timeProvider.GetUtcNow();
         var plazosCerrados = 0;
         var notificacionesCreadas = new List<Notificacion>();
@@ -116,7 +123,7 @@ public sealed class ProcesarReporteAcademicoEntregadoCommandHandler
                     plazosCerrados++;
                 }
 
-                var destinatarios = ResolverDestinatarios(command.PostulanteEstudianteId, plazosPendientes);
+                var destinatarios = ResolverDestinatarios(titular, command.PostulanteEstudianteId, plazosPendientes);
                 if (destinatarios.Count == 0)
                 {
                     codigoAdvertencia = ResultadoProcesamientoEventoAcademico.AdvertenciaDestinatarioNoResoluble;
@@ -170,9 +177,7 @@ public sealed class ProcesarReporteAcademicoEntregadoCommandHandler
 
         foreach (var notificacion in notificacionesCreadas)
         {
-            var destinatario = await _resolvedorCorreo.ResolverPorUsuarioIdAsync(
-                notificacion.UsuarioDestinatarioId,
-                ct);
+            var destinatario = await ResolverCorreoAsync(notificacion.UsuarioDestinatarioId, titular, ct);
 
             await EntregaCorreoHelper.IntentarEntregarCorreoAsync(
                 notificacion,
@@ -191,18 +196,47 @@ public sealed class ProcesarReporteAcademicoEntregadoCommandHandler
             CodigoAdvertencia: codigoAdvertencia);
     }
 
+    private async Task<DestinatarioCorreo?> ResolverCorreoAsync(
+        Guid usuarioId, UsuarioPostulanteResuelto? titular, CancellationToken ct)
+    {
+        if (titular is null)
+        {
+            // Eventos anteriores sin postulante: conservar el destinatario local del plazo.
+            var local = await _resolvedorCorreo.ResolverPorUsuarioIdAsync(usuarioId, ct);
+            if (local is not null)
+            {
+                return local;
+            }
+
+            try
+            {
+                titular = await _usuarios.ResolverPorUsuarioIdAsync(usuarioId, ct);
+            }
+            catch (DependenciaNoDisponibleException)
+            {
+                // El plazo ya está cerrado. El helper registra el envío fallido sin repetir el evento.
+                return null;
+            }
+        }
+
+        return titular?.UsuarioId == usuarioId
+            ? new DestinatarioCorreo(usuarioId, titular.CorreoElectronico ?? string.Empty, titular.Activo)
+            : null;
+    }
+
     private static List<Guid> ResolverDestinatarios(
+        UsuarioPostulanteResuelto? titular,
         Guid? postulanteEstudianteId,
         IReadOnlyList<PlazoVigilado> plazosCerrados)
     {
-        if (postulanteEstudianteId.HasValue && postulanteEstudianteId.Value != Guid.Empty)
+        if (titular is not null)
         {
-            return [postulanteEstudianteId.Value];
+            return titular.UsuarioId == Guid.Empty ? [] : [titular.UsuarioId];
         }
 
         return plazosCerrados
             .Select(p => p.UsuarioDestinatarioId)
-            .Where(id => id != Guid.Empty)
+            .Where(id => id != Guid.Empty && id != postulanteEstudianteId)
             .Distinct()
             .ToList();
     }

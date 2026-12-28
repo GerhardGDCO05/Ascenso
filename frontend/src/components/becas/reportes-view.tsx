@@ -16,9 +16,9 @@ import {
   Search,
   ShieldCheck,
   Users,
-  XCircle,
 } from "lucide-react";
 import { usePermisosBeca } from "@/components/becas/beca-session";
+import { CondicionesPermanencia } from "@/components/becas/evaluacion-permanencia";
 import { BecasSubnav } from "@/components/becas/becas-subnav";
 import {
   AvisoExitoBeca,
@@ -53,6 +53,7 @@ import {
   consultarReportesAcademicos,
   evaluarReporteAcademico,
   registrarReporteAcademico,
+  resolverDestinoReporte,
 } from "@/lib/api/ms-becas/reportes-academicos.service";
 import type {
   BecaResumenDto,
@@ -76,7 +77,7 @@ import {
   consultarUniversidades,
   obtenerUniversidadPorId,
 } from "@/lib/api/ms-prg/universidades.service";
-import { humanizarErrorServidor } from "@/lib/api/problem-details";
+import { ApiProblemError, humanizarErrorServidor } from "@/lib/api/problem-details";
 import {
   sanitizarCodigoOtp,
   sanitizarEnteroPositivo,
@@ -112,6 +113,7 @@ export function ReportesView() {
     cargandoSesion,
   } = usePermisosBeca();
 
+  const entregaUniversitaria = esEnlaceUniversidad && !esCoordinador && !esDireccion;
   const puedeVerInstitucionales =
     permissions.includes("reportes:leer_institucional") ||
     esDireccion ||
@@ -152,6 +154,7 @@ export function ReportesView() {
   const [errorEvaluacion, setErrorEvaluacion] = useState<unknown>(null);
 
   // Confirmación de evaluación
+  const [intentaConfirmar, setIntentaConfirmar] = useState(false);
   const [motivoDecision, setMotivoDecision] = useState("");
   const [siguientePaso, setSiguientePaso] = useState("");
   const [tocadosConfirm, setTocadosConfirm] = useState<Record<string, boolean>>({});
@@ -162,6 +165,7 @@ export function ReportesView() {
 
   // Consecuencia (con OTP si REVOCACION)
   const [modalConsecuencia, setModalConsecuencia] = useState(false);
+  const [revisarRevocacion, setRevisarRevocacion] = useState(false);
   const [autorizacionOtpRev, setAutorizacionOtpRev] = useState<string | null>(null);
   const [codigoOtpRev, setCodigoOtpRev] = useState("");
   const [solicitandoOtpRev, setSolicitandoOtpRev] = useState(false);
@@ -170,6 +174,8 @@ export function ReportesView() {
 
   // Modal registrar reporte académico (ENLACE_UNIVERSIDAD / BECARIO)
   const [modalRegistroAbierto, setModalRegistroAbierto] = useState(false);
+  const [codigoBeca, setCodigoBeca] = useState("");
+  const [verificandoBeca, setVerificandoBeca] = useState(false);
   const [regBecaId, setRegBecaId] = useState("");
   const [regPeriodoId, setRegPeriodoId] = useState("");
   const [regUniversidadId, setRegUniversidadId] = useState("");
@@ -178,6 +184,7 @@ export function ReportesView() {
   const [regReprobadas, setRegReprobadas] = useState("0");
   const [regCursando, setRegCursando] = useState("0");
   const [regCreditos, setRegCreditos] = useState("");
+  const [archivoServicio, setArchivoServicio] = useState<File | null>(null);
   const [regHorasServicio, setRegHorasServicio] = useState("");
   const [regMatricula, setRegMatricula] = useState<EstadoMatricula>("MATRICULADO");
   const [regArchivo, setRegArchivo] = useState<File | null>(null);
@@ -217,8 +224,8 @@ export function ReportesView() {
   }, [puedeEntregarReporte]);
 
   useEffect(() => {
-    void cargarCatalogos();
-  }, [cargarCatalogos]);
+    if (!cargandoSesion && !entregaUniversitaria) void cargarCatalogos();
+  }, [cargarCatalogos, cargandoSesion, entregaUniversitaria]);
 
   const cargarReportes = useCallback(async () => {
     setCargandoReportes(true);
@@ -249,10 +256,10 @@ export function ReportesView() {
   }, [pagina, busqueda, programaFiltro, periodoFiltro, estadoFiltro]);
 
   useEffect(() => {
-    if (pestana === "seguimiento") {
+    if (!cargandoSesion && !entregaUniversitaria && pestana === "seguimiento") {
       void cargarReportes();
     }
-  }, [pestana, cargarReportes]);
+  }, [pestana, cargarReportes, cargandoSesion, entregaUniversitaria]);
 
   const cargarPanelInstitucional = useCallback(async () => {
     if (!puedeVerInstitucionales) return;
@@ -317,6 +324,10 @@ export function ReportesView() {
   );
 
   useEffect(() => {
+    setModalConfirmarEval(null);
+    setModalConsecuencia(false);
+    setRevisarRevocacion(false);
+    setIntentaConfirmar(false);
     setMotivoDecision("");
     setSiguientePaso("");
     setTocadosConfirm({});
@@ -324,7 +335,7 @@ export function ReportesView() {
     setErrorConsecuencia(null);
     setAutorizacionOtpRev(null);
     setCodigoOtpRev("");
-  }, [seleccionado?.id]);
+  }, [seleccionado?.id, seleccionado?.evaluacion?.consecuenciaAplicada]);
 
   const mapaProgramas = useMemo(() => {
     const mapa = new Map<string, string>();
@@ -362,17 +373,19 @@ export function ReportesView() {
     return { pendientes, cumplen, riesgo };
   }, [reportes]);
 
+  const medidaRecomendada = seleccionado?.evaluacion?.consecuenciaRecomendada;
+  const exigeMotivoDetallado = medidaRecomendada === "SUSPENSION" || medidaRecomendada === "REVOCACION";
   const errorMotivoDecision = validarJustificacion(
     motivoDecision,
-    10,
+    intentaConfirmar && exigeMotivoDetallado ? 10 : 1,
     "El motivo de la decisión",
-    500,
+    1000,
   );
   const errorSiguientePaso = validarJustificacion(
     siguientePaso,
-    10,
+    1,
     "El siguiente paso para el becario",
-    500,
+    1000,
   );
   const errorOtpRev = validarCodigoOtp(codigoOtpRev);
   const errorRegPromedio = validarPromedioPostulante(regPromedio);
@@ -398,7 +411,9 @@ export function ReportesView() {
   function intentarConfirmarEvaluacion(tipo: "confirmar" | "rechazar") {
     setTocadosConfirm({ motivo: true, siguiente: true });
     setErrorEvaluacion(null);
-    if (errorMotivoDecision || errorSiguientePaso) return;
+    setIntentaConfirmar(tipo === "confirmar");
+    const minimo = tipo === "confirmar" && exigeMotivoDetallado ? 10 : 1;
+    if (validarJustificacion(motivoDecision, minimo, "El motivo de la decisión", 1000) || errorSiguientePaso) return;
     setModalConfirmarEval(tipo);
   }
 
@@ -421,6 +436,7 @@ export function ReportesView() {
       );
       await cargarReportes();
     } catch (err) {
+      setModalConfirmarEval(null);
       setErrorEvaluacion(err);
     } finally {
       setConfirmandoEval(false);
@@ -428,7 +444,7 @@ export function ReportesView() {
   }
 
   function abrirModalConsecuencia() {
-    setAutorizacionOtpRev(null);
+    if (!revisarRevocacion) setAutorizacionOtpRev(null);
     setCodigoOtpRev("");
     setErrorConsecuencia(null);
     setModalConsecuencia(true);
@@ -436,6 +452,8 @@ export function ReportesView() {
 
   async function manejarSolicitarOtpRevocacion() {
     if (!seleccionado?.evaluacion) return;
+    setCodigoOtpRev("");
+    setAutorizacionOtpRev(null);
     setSolicitandoOtpRev(true);
     setErrorConsecuencia(null);
     try {
@@ -469,7 +487,7 @@ export function ReportesView() {
   async function manejarAplicarConsecuencia() {
     if (!seleccionado?.evaluacion) return;
     const esRevocacion = seleccionado.evaluacion.consecuenciaRecomendada === "REVOCACION";
-    if (esRevocacion) {
+    if (esRevocacion && !revisarRevocacion) {
       if (!autorizacionOtpRev) {
         setErrorConsecuencia(
           new Error("Primero solicita el código de verificación en dos pasos."),
@@ -488,25 +506,57 @@ export function ReportesView() {
       await aplicarConsecuenciaPermanencia(
         seleccionado.becaId,
         seleccionado.id,
-        { codigoOtp: esRevocacion ? codigoOtpRev.trim() : null },
+        { codigoOtp: esRevocacion && !revisarRevocacion ? codigoOtpRev.trim() : null },
         esRevocacion && autorizacionOtpRev
           ? { autorizacionOtpId: autorizacionOtpRev }
           : undefined,
       );
       setModalConsecuencia(false);
+      setRevisarRevocacion(false);
       setMensajeExito(
         `Consecuencia aplicada correctamente sobre ${seleccionado.codigoBeca}.`,
       );
       await cargarReportes();
     } catch (err) {
+      if (esRevocacion) {
+        // Un corte de red puede producirse después del consumo del código.
+        // La recuperación debe consultar el intento durable, sin reenviar el código.
+        const incierto = !(err instanceof ApiProblemError) || err.status === 0 || err.status >= 500;
+        setRevisarRevocacion(incierto);
+        if (!incierto) setAutorizacionOtpRev(null);
+        if (incierto || (err instanceof ApiProblemError && err.status === 409)) {
+          await cargarReportes();
+        }
+      }
       setErrorConsecuencia(err);
     } finally {
+      setCodigoOtpRev("");
       setAplicandoConsecuencia(false);
+    }
+  }
+
+  async function verificarBeca() {
+    setVerificandoBeca(true);
+    setErrorRegistro(null);
+    setRegBecaId("");
+    try {
+      const destino = await resolverDestinoReporte(codigoBeca.trim());
+      setRegBecaId(destino.becaId);
+      setRegPeriodoId(destino.periodoAcademicoId);
+      setRegUniversidadId(destino.universidadAliadaId);
+    } catch (err) {
+      setErrorRegistro(err);
+    } finally {
+      setVerificandoBeca(false);
     }
   }
 
   async function manejarRegistrarReporte(event: FormEvent) {
     event.preventDefault();
+    if (entregaUniversitaria && !regBecaId) {
+      if (!verificandoBeca && codigoBeca.trim()) await verificarBeca();
+      return;
+    }
     setTocadosReg({ promedio: true });
     setErrorRegistro(null);
 
@@ -547,12 +597,13 @@ export function ReportesView() {
         creditosAprobados: creditos,
         estadoMatricula: regMatricula,
         horasServicioCumplidas: horas,
+        archivoServicio,
         archivo: regArchivo,
       });
 
       setModalRegistroAbierto(false);
       setMensajeExito("Reporte académico registrado correctamente.");
-      await cargarReportes();
+      if (!entregaUniversitaria) await cargarReportes();
     } catch (err) {
       setErrorRegistro(err);
     } finally {
@@ -596,8 +647,7 @@ export function ReportesView() {
     [errorPanel, mapaNombresErrores],
   );
 
-  const esRevocacionRecomendada =
-    seleccionado?.evaluacion?.consecuenciaRecomendada === "REVOCACION";
+  const esRevocacionRecomendada = medidaRecomendada === "REVOCACION";
 
   return (
     <div className="space-y-6">
@@ -609,35 +659,39 @@ export function ReportesView() {
             Seguimiento Académico y Reportes
           </h1>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-[#475569]">
-            Evalúa el cumplimiento de permanencia por periodo y consulta los indicadores
-            institucionales consolidados.
+            {entregaUniversitaria
+              ? "Verifica el código de la beca y entrega la constancia de notas del periodo vigente."
+              : "Evalúa el cumplimiento de permanencia por periodo y consulta los indicadores institucionales consolidados."}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              void (pestana === "seguimiento"
-                ? cargarReportes()
-                : cargarPanelInstitucional())
-            }
-            disabled={cargandoReportes || cargandoPanel}
-            className={CLASE_BOTON_SECUNDARIO}
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${
-                cargandoReportes || cargandoPanel ? "animate-spin" : ""
-              }`}
-            />
-            Actualizar
-          </button>
+          {!entregaUniversitaria && (
+            <button
+              type="button"
+              onClick={() =>
+                void (pestana === "seguimiento"
+                  ? cargarReportes()
+                  : cargarPanelInstitucional())
+              }
+              disabled={cargandoReportes || cargandoPanel}
+              className={CLASE_BOTON_SECUNDARIO}
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${
+                  cargandoReportes || cargandoPanel ? "animate-spin" : ""
+                }`}
+              />
+              Actualizar
+            </button>
+          )}
 
           {pestana === "seguimiento" && puedeEntregarReporte && !cargandoSesion && (
             <button
               type="button"
               onClick={() => {
-                setRegBecaId(becasParaEntrega[0]?.becaId ?? "");
+                setCodigoBeca("");
+                setRegBecaId(entregaUniversitaria ? "" : becasParaEntrega[0]?.becaId ?? "");
                 setRegPeriodoId(periodos.find((p) => p.esActual)?.id ?? periodos[0]?.id ?? "");
                 setRegUniversidadId(universidades[0]?.id ?? "");
                 setRegPromedio("");
@@ -646,6 +700,7 @@ export function ReportesView() {
                 setRegCursando("0");
                 setRegCreditos("");
                 setRegHorasServicio("");
+                setArchivoServicio(null);
                 setRegMatricula("MATRICULADO");
                 setRegArchivo(null);
                 setTocadosReg({});
@@ -696,7 +751,7 @@ export function ReportesView() {
       )}
 
       {/* ====================== PESTAÑA 1: SEGUIMIENTO ACADÉMICO ====================== */}
-      {pestana === "seguimiento" && (
+      {!entregaUniversitaria && pestana === "seguimiento" && (
         <div className="space-y-6">
           {!cargandoSesion && !esCoordinador && !esEnlaceUniversidad && (
             <AvisoRolBeca mensaje="Estás consultando el seguimiento académico en modo de solo lectura. La evaluación y confirmación de permanencia corresponde a Coordinación de Programa." />
@@ -997,8 +1052,7 @@ export function ReportesView() {
                     {seleccionado.evaluacion === null ? (
                       <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs text-[#475569]">
                         <p>
-                          Este reporte aún no ha sido evaluado contra las condiciones congeladas
-                          de permanencia de la beca.
+                          La evaluación usará las condiciones de permanencia vigentes al otorgar la beca.
                         </p>
                         {esCoordinador && (
                           <button
@@ -1014,34 +1068,7 @@ export function ReportesView() {
                       </div>
                     ) : (
                       <div className="space-y-4">
-                        {/* Comparativa de condiciones */}
-                        <div className="space-y-1.5">
-                          <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
-                            Comparativa frente a condiciones congeladas
-                          </p>
-                          {seleccionado.evaluacion.detalleCondiciones.map((cond, idx) => (
-                            <div
-                              key={`${cond.condicion}-${idx}`}
-                              className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
-                                cond.cumple
-                                  ? "border-[#BBF7D0] bg-[#DCFCE7]/60 text-[#166534]"
-                                  : "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]"
-                              }`}
-                            >
-                              <span className="flex items-center gap-1.5 font-semibold">
-                                {cond.cumple ? (
-                                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                                ) : (
-                                  <XCircle className="h-3.5 w-3.5 shrink-0" />
-                                )}
-                                {etiquetaCodigo(cond.condicion)}: {cond.valorObtenido}
-                              </span>
-                              <span className="shrink-0 text-[11px] opacity-85">
-                                req. {cond.valorRequerido}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
+                        <CondicionesPermanencia evaluacion={seleccionado.evaluacion} />
 
                         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs">
                           <div>
@@ -1054,7 +1081,9 @@ export function ReportesView() {
                               {etiquetaCodigo(seleccionado.evaluacion.estadoConfirmacion)}
                             </Badge>
                           </div>
-                          {seleccionado.evaluacion.consecuenciaRecomendada && (
+                          {seleccionado.evaluacion.estadoConfirmacion !== "RECHAZADA" &&
+                            !seleccionado.evaluacion.consecuenciaAplicada &&
+                            seleccionado.evaluacion.consecuenciaRecomendada && (
                             <div className="text-right">
                               <p className="text-[#64748B]">Consecuencia recomendada</p>
                               <p className="font-bold text-[#0F172A]">
@@ -1065,6 +1094,19 @@ export function ReportesView() {
                             </div>
                           )}
                         </div>
+
+                        {seleccionado.evaluacion.estadoConfirmacion !== "PENDIENTE_CONFIRMACION" && (
+                          <dl className="space-y-2 rounded-lg border border-[#E2E8F0] p-3 text-xs text-[#475569]">
+                            <div>
+                              <dt className="font-semibold text-[#0F172A]">Motivo de la decisión</dt>
+                              <dd className="mt-1 whitespace-pre-wrap break-words">{seleccionado.evaluacion.motivoDecision}</dd>
+                            </div>
+                            <div>
+                              <dt className="font-semibold text-[#0F172A]">Siguiente paso para el becario</dt>
+                              <dd className="mt-1 whitespace-pre-wrap break-words">{seleccionado.evaluacion.siguientePasoBecario}</dd>
+                            </div>
+                          </dl>
+                        )}
 
                         {/* Confirmación */}
                         {esCoordinador &&
@@ -1081,6 +1123,7 @@ export function ReportesView() {
                                 </label>
                                 <textarea
                                   id="motivo-eval"
+                                  maxLength={1000}
                                   value={motivoDecision}
                                   onChange={(event) =>
                                     setMotivoDecision(event.target.value)
@@ -1111,6 +1154,7 @@ export function ReportesView() {
                                 </label>
                                 <textarea
                                   id="siguiente-paso"
+                                  maxLength={1000}
                                   value={siguientePaso}
                                   onChange={(event) =>
                                     setSiguientePaso(event.target.value)
@@ -1471,7 +1515,7 @@ export function ReportesView() {
       {/* Modal confirmar evaluación */}
       <Modal
         open={Boolean(modalConfirmarEval)}
-        onClose={() => setModalConfirmarEval(null)}
+        onClose={() => { if (!confirmandoEval) setModalConfirmarEval(null); }}
         title={
           modalConfirmarEval === "confirmar"
             ? "Confirmar evaluación de permanencia"
@@ -1483,6 +1527,7 @@ export function ReportesView() {
             <button
               type="button"
               onClick={() => setModalConfirmarEval(null)}
+              disabled={confirmandoEval}
               className={CLASE_BOTON_SECUNDARIO}
             >
               Cancelar
@@ -1513,7 +1558,7 @@ export function ReportesView() {
       {/* Modal aplicar consecuencia (con OTP si REVOCACION) */}
       <Modal
         open={modalConsecuencia}
-        onClose={() => setModalConsecuencia(false)}
+        onClose={() => { if (!aplicandoConsecuencia && !solicitandoOtpRev) setModalConsecuencia(false); }}
         title="Aplicar consecuencia de permanencia"
         maxWidthClass="max-w-md"
         footer={
@@ -1521,6 +1566,7 @@ export function ReportesView() {
             <button
               type="button"
               onClick={() => setModalConsecuencia(false)}
+              disabled={aplicandoConsecuencia || solicitandoOtpRev}
               className={CLASE_BOTON_SECUNDARIO}
             >
               Cancelar
@@ -1530,12 +1576,13 @@ export function ReportesView() {
               onClick={() => void manejarAplicarConsecuencia()}
               disabled={
                 aplicandoConsecuencia ||
-                (esRevocacionRecomendada && !autorizacionOtpRev)
+                solicitandoOtpRev ||
+                (esRevocacionRecomendada && !revisarRevocacion && (!autorizacionOtpRev || !!errorOtpRev))
               }
               className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#DC2626] px-4 text-sm font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-50"
             >
               {aplicandoConsecuencia && <Loader2 className="h-4 w-4 animate-spin" />}
-              Aplicar consecuencia
+              {revisarRevocacion ? "Reanudar revocación autorizada" : "Aplicar consecuencia"}
             </button>
           </>
         }
@@ -1557,7 +1604,13 @@ export function ReportesView() {
             sobre la beca <strong>{seleccionado?.codigoBeca}</strong>.
           </p>
 
-          {esRevocacionRecomendada && (
+          {esRevocacionRecomendada && revisarRevocacion && (
+            <p className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-3 text-sm text-[#92400E]">
+              No se pudo confirmar el resultado. Puedes reanudar la revocación si el código ya fue
+              validado. Se comprobará la autorización anterior sin volver a enviar el código.
+            </p>
+          )}
+          {esRevocacionRecomendada && !revisarRevocacion && (
             <div className="space-y-3 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-4">
               <p className="text-xs font-semibold text-[#991B1B]">
                 La revocación definitiva es irreversible y requiere verificación en dos pasos.
@@ -1565,21 +1618,27 @@ export function ReportesView() {
               <button
                 type="button"
                 onClick={() => void manejarSolicitarOtpRevocacion()}
-                disabled={solicitandoOtpRev}
+                disabled={solicitandoOtpRev || aplicandoConsecuencia}
                 className={CLASE_BOTON_SECUNDARIO}
               >
                 {solicitandoOtpRev && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 {autorizacionOtpRev ? "Reenviar código" : "Solicitar código"}
               </button>
               <input
-                type="text"
+                type="password"
                 inputMode="numeric"
+                maxLength={6}
                 value={codigoOtpRev}
                 onChange={(event) => setCodigoOtpRev(sanitizarCodigoOtp(event.target.value))}
-                disabled={!autorizacionOtpRev}
+                disabled={!autorizacionOtpRev || aplicandoConsecuencia || solicitandoOtpRev}
+                autoComplete="one-time-code"
+                aria-label="Código de verificación de la revocación"
                 placeholder="Código de 6 dígitos"
                 className={CLASE_CAMPO_BECA}
               />
+              {codigoOtpRev && errorOtpRev && (
+                <p className="text-xs text-[#991B1B]">{errorOtpRev}</p>
+              )}
             </div>
           )}
         </div>
@@ -1588,7 +1647,7 @@ export function ReportesView() {
       {/* Modal registrar reporte académico */}
       <Modal
         open={modalRegistroAbierto}
-        onClose={() => setModalRegistroAbierto(false)}
+        onClose={() => { if (!verificandoBeca && !registrandoReporte) setModalRegistroAbierto(false); }}
         title="Registrar reporte académico"
         subtitle="Adjunta la constancia oficial de calificaciones en formato PDF (máx. 5 MB)."
         maxWidthClass="max-w-xl"
@@ -1597,6 +1656,7 @@ export function ReportesView() {
             <button
               type="button"
               onClick={() => setModalRegistroAbierto(false)}
+              disabled={verificandoBeca || registrandoReporte}
               className={CLASE_BOTON_SECUNDARIO}
             >
               Cancelar
@@ -1604,7 +1664,7 @@ export function ReportesView() {
             <button
               type="submit"
               form="form-registrar-reporte-equipo"
-              disabled={registrandoReporte}
+              disabled={registrandoReporte || (entregaUniversitaria && !regBecaId)}
               className={CLASE_BOTON_PRIMARIO}
             >
               {registrandoReporte && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -1627,61 +1687,98 @@ export function ReportesView() {
             />
           )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {entregaUniversitaria ? (
             <div>
-              <label className={CLASE_ETIQUETA_BECA}>
-                Beca activa <span className="text-[#EF4444]">*</span>
+              <label htmlFor="codigo-beca-reporte" className={CLASE_ETIQUETA_BECA}>
+                Código de beca <span className="text-[#EF4444]">*</span>
               </label>
-              <select
-                value={regBecaId}
-                onChange={(event) => setRegBecaId(event.target.value)}
-                className={CLASE_CAMPO_BECA}
-              >
-                <option value="">Selecciona una beca...</option>
-                {becasParaEntrega.map((b) => (
-                  <option key={b.becaId} value={b.becaId}>
-                    {b.codigoBeca} · {b.nombrePrograma || "Programa"}
-                  </option>
-                ))}
-              </select>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  id="codigo-beca-reporte"
+                  className={`${CLASE_CAMPO_BECA} min-w-0 flex-1`}
+                  value={codigoBeca}
+                  maxLength={20}
+                  disabled={verificandoBeca || registrandoReporte}
+                  onChange={(event) => {
+                    setCodigoBeca(event.target.value);
+                    setRegBecaId("");
+                    setErrorRegistro(null);
+                  }}
+                />
+                <button
+                  type="button"
+                  className={CLASE_BOTON_SECUNDARIO}
+                  disabled={verificandoBeca || registrandoReporte || !codigoBeca.trim()}
+                  onClick={() => void verificarBeca()}
+                >
+                  {verificandoBeca ? "Verificando…" : "Verificar beca"}
+                </button>
+              </div>
+              <p className="mt-2 text-sm text-[#475569]" role="status">
+                {regBecaId
+                  ? "Beca verificada. El reporte se asociará al periodo vigente de tu universidad."
+                  : "La verificación confirma la universidad y el periodo de la beca."}
+              </p>
             </div>
-            <div>
-              <label className={CLASE_ETIQUETA_BECA}>
-                Periodo académico <span className="text-[#EF4444]">*</span>
-              </label>
-              <select
-                value={regPeriodoId}
-                onChange={(event) => setRegPeriodoId(event.target.value)}
-                className={CLASE_CAMPO_BECA}
-              >
-                <option value="">Selecciona un periodo...</option>
-                {periodos.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.codigo} · {p.nombre}
-                  </option>
-                ))}
-              </select>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className={CLASE_ETIQUETA_BECA}>
+                  Beca activa <span className="text-[#EF4444]">*</span>
+                </label>
+                <select
+                  value={regBecaId}
+                  onChange={(event) => setRegBecaId(event.target.value)}
+                  className={CLASE_CAMPO_BECA}
+                >
+                  <option value="">Selecciona una beca...</option>
+                  {becasParaEntrega.map((b) => (
+                    <option key={b.becaId} value={b.becaId}>
+                      {b.codigoBeca} · {b.nombrePrograma || "Programa"}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={CLASE_ETIQUETA_BECA}>
+                  Periodo académico <span className="text-[#EF4444]">*</span>
+                </label>
+                <select
+                  value={regPeriodoId}
+                  onChange={(event) => setRegPeriodoId(event.target.value)}
+                  className={CLASE_CAMPO_BECA}
+                >
+                  <option value="">Selecciona un periodo...</option>
+                  {periodos.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.codigo} · {p.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className={CLASE_ETIQUETA_BECA}>
-                Universidad aliada <span className="text-[#EF4444]">*</span>
-              </label>
-              <select
-                value={regUniversidadId}
-                onChange={(event) => setRegUniversidadId(event.target.value)}
-                className={CLASE_CAMPO_BECA}
-              >
-                <option value="">Selecciona una universidad...</option>
-                {universidades.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.nombre}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {!entregaUniversitaria && (
+              <div>
+                <label className={CLASE_ETIQUETA_BECA}>
+                  Universidad aliada <span className="text-[#EF4444]">*</span>
+                </label>
+                <select
+                  value={regUniversidadId}
+                  onChange={(event) => setRegUniversidadId(event.target.value)}
+                  className={CLASE_CAMPO_BECA}
+                >
+                  <option value="">Selecciona una universidad...</option>
+                  {universidades.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
               <label className={CLASE_ETIQUETA_BECA}>Estado de matrícula</label>
               <select
@@ -1774,14 +1871,27 @@ export function ReportesView() {
                 type="text"
                 inputMode="numeric"
                 value={regHorasServicio}
-                onChange={(event) =>
-                  setRegHorasServicio(sanitizarEnteroPositivo(event.target.value, 4))
-                }
-                placeholder="Opcional"
+                onChange={(event) => {
+                  const valor = sanitizarEnteroPositivo(event.target.value, 4);
+                  setRegHorasServicio(valor);
+                  if (!Number(valor)) setArchivoServicio(null);
+                }}
+                placeholder="Horas cumplidas"
                 className={CLASE_CAMPO_BECA}
               />
+              <p className="mt-1 text-xs text-[#475569]">
+                Si el programa exige horas, indica el total realizado o 0 si no se cumplió ninguna.
+              </p>
             </div>
           </div>
+
+          {Number(regHorasServicio) > 0 && (
+            <SelectorPdfBeca
+              archivo={archivoServicio}
+              onCambiar={setArchivoServicio}
+              label="Comprobante de horas de servicio (PDF)"
+            />
+          )}
 
           <SelectorPdfBeca
             archivo={regArchivo}

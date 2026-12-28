@@ -17,6 +17,26 @@ Definir el registro de reportes académicos, la evaluación de permanencia y la 
 - **THEN** `MS-BEC` responde `201` y persiste el reporte con fuente `BECARIO`
 - **AND** encola los eventos correspondientes en la misma transacción local
 
+#### Scenario: Enlace con convenio vigente registra sin consultar la cartera
+
+- **GIVEN** un enlace con `sub` y `universidad_id` únicos y una beca cuya adjudicación acredita esa universidad
+- **WHEN** busca el código exacto en Reportes y MS-PRG confirma el programa activo, la universidad activa, el convenio vigente, el vínculo y el enlace si está asignado
+- **THEN** obtiene solo los identificadores de beca, programa, periodo y universidad
+- **AND** el POST revalida la autorización y persiste la fuente `UNIVERSIDAD` sin abrir los listados generales
+
+#### Scenario: Duplicado de un reporte del periodo
+
+- **GIVEN** una entrega ya registrada para la beca y el periodo
+- **WHEN** se repite el mismo contenido y clave
+- **THEN** se conserva la respuesta original y con otra clave se rechaza con `409`
+- **AND** no se duplica el reporte ni la alerta ni el hecho institucional
+
+#### Scenario: Resultado académico proyectado en auditoría
+
+- **WHEN** se registra un reporte académico
+- **THEN** el hecho `RESULTADO_ACADEMICO_REGISTRADO` lleva el mismo `eventId` que la entrega, la beca y su promedio de 0 a 20
+- **AND** la entrega y la alerta para MS-PLT omiten el promedio
+
 #### Scenario: Enlace universitaria sin vínculo verificable
 
 - **GIVEN** un usuario con rol `ENLACE_UNIVERSIDAD` y un identificador de universidad enviado en el formulario
@@ -40,6 +60,13 @@ El reporte académico SHALL exigir un PDF de hasta 5 MB con firma `%PDF-` y hash
 - **WHEN** se envía un archivo que no es PDF, supera 5 MB o cuyo hash SHA-256 no coincide
 - **THEN** `MS-BEC` responde `400`
 - **AND** no persiste el reporte ni conserva el archivo
+
+#### Scenario: Soporte separado para las horas de servicio
+
+- **GIVEN** un reporte que declara horas de servicio positivas
+- **WHEN** el titular o el enlace adjunta la constancia de servicio
+- **THEN** MS-BEC valida por separado el PDF, tamaño y SHA-256 de cada archivo y conserva referencias estables
+- **AND** si el registro falla compensa ambos archivos y si el programa exige horas no acepta omitir su valor
 
 #### Scenario: Fecha límite oficial ausente
 
@@ -189,6 +216,12 @@ Las consultas de reporte y evaluación SHALL exigir autorización de propiedad o
 - **WHEN** consulta el reporte o su evaluación
 - **THEN** `MS-BEC` responde `200` con los datos autorizados
 - **AND** solo entonces resuelve la URL de lectura del comprobante
+
+#### Scenario: El titular entiende la evaluación y el siguiente paso
+
+- **WHEN** el becario consulta su reporte en Mis becas tras una decisión
+- **THEN** ve cada condición con su valor requerido y obtenido, el resultado y el siguiente paso
+- **AND** puede distinguir una recomendación de una consecuencia aplicada y consultar el resultado tras una suspensión o revocación
 
 #### Scenario: Consulta de un reporte de otra beca
 

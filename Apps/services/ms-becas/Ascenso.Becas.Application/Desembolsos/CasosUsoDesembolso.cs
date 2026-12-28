@@ -602,7 +602,8 @@ public sealed class CasosUsoDesembolso :
         var pendientes = await _intencionesFinancieras.ObtenerPorBecaAsync(
             becaId, cancellationToken);
         if (pendientes.Any(intencion =>
-                intencion.Movimiento.ClaveIdempotencia != claveIdempotencia))
+                intencion.Movimiento.ClaveIdempotencia != claveIdempotencia)
+            || await _intencionesFinancieras.TieneRevocacionAcademicaPendienteAsync(becaId, cancellationToken))
             throw new ConflictoOperacionException(
                 "La beca tiene otra coordinación financiera pendiente.");
     }

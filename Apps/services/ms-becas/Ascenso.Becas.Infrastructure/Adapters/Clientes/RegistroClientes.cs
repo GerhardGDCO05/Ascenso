@@ -65,6 +65,13 @@ public static class RegistroClientes
                 proveedor.GetRequiredKeyedService<HttpClient>(ClientePostulaciones),
                 proveedor.GetRequiredService<ICorrelacionContexto>()));
 
+        servicios.AddScoped<IVinculoProgramaUniversidad>(proveedor =>
+            new VinculoProgramaUniversidadClient(
+                proveedor.GetRequiredKeyedService<HttpClient>(ClienteProgramas),
+                proveedor.GetRequiredService<ICorrelacionContexto>(),
+                opciones.Programas.UsaServiceToken && configuracion.GetValue<bool>(
+                    "Clientes:Programas:VinculoUniversidadContratoConfirmado")));
+
         servicios.AddScoped<IProgramasClient>(proveedor =>
             new ProgramasClient(
                 proveedor.GetRequiredKeyedService<HttpClient>(ClienteProgramas),
@@ -105,7 +112,8 @@ public static class RegistroClientes
 
         // Contratos de consulta propuestos: los adaptadores solo se habilitan
         // después de la aceptación explícita del proveedor MS-PRG.
-        if (configuracion.GetValue<bool>("Clientes:Programas:CalendarioAcademicoContratoConfirmado"))
+        if (opciones.Programas.UsaServiceToken
+            && configuracion.GetValue<bool>("Clientes:Programas:CalendarioAcademicoContratoConfirmado"))
         {
             servicios.AddScoped<ICalendarioAcademicoPrograma>(proveedor =>
                 new CalendarioAcademicoProgramaClient(

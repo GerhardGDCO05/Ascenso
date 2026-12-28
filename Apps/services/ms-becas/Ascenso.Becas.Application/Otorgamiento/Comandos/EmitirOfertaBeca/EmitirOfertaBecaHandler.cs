@@ -583,7 +583,8 @@ public sealed class EmitirOfertaBecaHandler
                     proyeccion.Programa.RequiereCompromisoFirmado,
                     codigoBeca,
                     urlPlantillaCompromiso,
-                    proyeccion.Programa.Nombre);
+                    proyeccion.Programa.Nombre,
+                    adjudicacion.UniversidadAliadaId);
             var datosOferta = new DatosOfertaBeca(
                     adjudicacion.PostulacionId,
                     reserva.ReservaId,

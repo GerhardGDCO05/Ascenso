@@ -273,6 +273,8 @@ public sealed class CasosUsoPausa :
         EvaluarPausaCommand? evaluacion, ReactivarPausaCommand? reactivacion,
         string justificacion, CancellationToken token)
     {
+        if (await _intencionesFinancieras.TieneRevocacionAcademicaPendienteAsync(movimiento.BecaId, token))
+            throw new ConflictoOperacionException("La beca tiene una revocación académica pendiente.");
         var existente = await _intencionesFinancieras.ObtenerAsync(
             movimiento.ClaveIdempotencia, token);
         if (existente is not null)

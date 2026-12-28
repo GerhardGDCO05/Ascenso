@@ -77,8 +77,8 @@
 - [x] **RF-20**: Registro y confirmación de pagos con OTP ([evidencia del 2026-12-28](../../docs/contratos/ms-bec/evidencia-rf.md#destino-rf20))
 - [x] **RF-21**: Suspensión temporal de desembolsos ([evidencia del 2026-12-28](../../docs/contratos/ms-bec/evidencia-rf.md#suspension-rf21))
 - [x] **RF-22**: Revocación definitiva de una beca
-- [ ] **RF-24**: Registro de reportes académicos periódicos
-- [ ] **RF-25**: Evaluación de cumplimiento de condiciones de permanencia
+- [x] **RF-24**: Registro de reportes académicos periódicos ([aceptación RF-24](../../docs/contratos/ms-bec/evidencia-rf24.md#aceptación-funcional-de-rf-24))
+- [x] **RF-25**: Evaluación de cumplimiento de condiciones de permanencia ([aceptación RF-25](../../docs/contratos/ms-bec/evidencia-rf25.md#aceptación-funcional-de-rf-25))
 - [ ] **RF-26**: Solicitud y evaluación de renovación / Cadena de becas
 - [x] **RF-27**: Solicitud de pausa o aplazamiento
 

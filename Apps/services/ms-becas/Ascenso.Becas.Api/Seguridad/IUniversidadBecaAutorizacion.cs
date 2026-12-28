@@ -1,21 +1,30 @@
 using System.Security.Claims;
+using Ascenso.Becas.Application.SeguimientoAcademico.Puertos;
 
 namespace Ascenso.Becas.Api.Seguridad;
 
-/// <summary>Comprueba la relación de una universidad con una beca concreta.</summary>
 public interface IUniversidadBecaAutorizacion
 {
-    Task<bool> PuedeEntregarAsync(ClaimsPrincipal usuario, Guid becaId,
+    Task<bool> PuedeEntregarAsync(ClaimsPrincipal usuario, Guid programaId,
         Guid universidadId, CancellationToken cancellationToken = default);
 }
 
-/// <summary>
-/// Falla cerrado mientras no exista un contrato que verifique la relación
-/// universidad-beca en el servicio propietario.
-/// </summary>
-public sealed class UniversidadBecaAutorizacionNoDisponible : IUniversidadBecaAutorizacion
+public sealed class UniversidadBecaAutorizacion(IVinculoProgramaUniversidad vinculo)
+    : IUniversidadBecaAutorizacion
 {
-    public Task<bool> PuedeEntregarAsync(ClaimsPrincipal usuario, Guid becaId,
+    public Task<bool> PuedeEntregarAsync(ClaimsPrincipal usuario, Guid programaId,
         Guid universidadId, CancellationToken cancellationToken = default)
-        => Task.FromResult(false);
+    {
+        if (!usuario.IsInRole(PoliticasSeguridad.RolEnlaceUniversidad)
+            || universidadId == Guid.Empty
+            || IdentificadorUnico(usuario, "universidad_id") != universidadId
+            || IdentificadorUnico(usuario, "sub") is not Guid usuarioId)
+            return Task.FromResult(false);
+
+        return vinculo.VerificarAsync(programaId, universidadId, usuarioId, cancellationToken);
+    }
+
+    private static Guid? IdentificadorUnico(ClaimsPrincipal usuario, string tipo)
+        => usuario.FindAll(tipo).ToArray() is [var claim]
+            && Guid.TryParse(claim.Value, out var id) && id != Guid.Empty ? id : null;
 }

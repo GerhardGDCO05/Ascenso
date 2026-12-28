@@ -766,6 +766,7 @@
       "ReporteAcademicoEntregado": {
         "name": "ReporteAcademicoEntregado",
         "title": "ReporteAcademicoEntregado",
+        "description": "Una entrega por beca y periodo. MS-PLT cierra el plazo. El identificador de postulante debe resolverse al usuario destinatario. No incluye notas.",
         "contentType": "application/json",
         "payload": {
           "$ref": "#/components/schemas/EventoReporteAcademicoEntregado"
@@ -774,6 +775,7 @@
       "AlertaReporteAcademicoTardio": {
         "name": "AlertaReporteAcademicoTardio",
         "title": "AlertaReporteAcademicoTardio",
+        "description": "Solo cuando la entrega supera la fecha oficial. MS-PLT avisa a la coordinación del programa y deduplica por eventId.",
         "contentType": "application/json",
         "payload": {
           "$ref": "#/components/schemas/EventoAlertaReporteAcademicoTardio"
@@ -2301,6 +2303,7 @@
       },
       "EvaluacionPermanenciaRegistrada": {
         "type": "object",
+        "description": "Evaluación contra las condiciones originales. El programa identifica a la coordinación. No contiene notas ni datos de contacto.",
         "required": [
           "evaluacionPermanenciaId",
           "reporteAcademicoId",
@@ -2358,6 +2361,7 @@
       },
       "ConsecuenciaPermanenciaAplicada": {
         "type": "object",
+        "description": "Consecuencia confirmada y aplicada. MS-PLT resuelve al titular por postulanteEstudianteId y evita duplicar el aviso con el historial.",
         "required": [
           "evaluacionPermanenciaId",
           "reporteAcademicoId",

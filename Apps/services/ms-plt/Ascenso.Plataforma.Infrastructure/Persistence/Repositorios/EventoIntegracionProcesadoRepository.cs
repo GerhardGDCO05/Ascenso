@@ -6,9 +6,6 @@ namespace Ascenso.Plataforma.Infrastructure.Persistence.Repositorios;
 
 internal sealed class EventoIntegracionProcesadoRepository : IEventoIntegracionProcesadoRepository
 {
-    private const string TipoEventoSuspensionBeca = "DesembolsosBecaSuspendidos";
-    private const string TipoEventoRevocacionBeca = "BecaRevocadaDefinitivamente";
-
     private readonly PlataformaDbContext _dbContext;
 
     public EventoIntegracionProcesadoRepository(PlataformaDbContext dbContext)
@@ -22,20 +19,17 @@ internal sealed class EventoIntegracionProcesadoRepository : IEventoIntegracionP
             .AsNoTracking()
             .AnyAsync(e => e.Id == eventId, ct);
 
-    public Task<bool> ExistePorCorrelacionCicloVidaBecaAsync(
-        Guid correlationId,
-        Guid becaId,
-        string claveDeduplicacionCorrelacion,
-        CancellationToken ct = default)
-        => _dbContext.EventosIntegracionProcesados
-            .AsNoTracking()
-            .AnyAsync(
-                e => e.ClaveDeduplicacionCorrelacion == claveDeduplicacionCorrelacion
-                    || (e.CorrelacionId == correlationId
-                        && e.BecaId == becaId
-                        && (e.TipoEvento == TipoEventoSuspensionBeca
-                            || e.TipoEvento == TipoEventoRevocacionBeca)),
-                ct);
+    public async Task<bool> ExisteAvisoCicloVidaBajoBloqueoAsync(string clave, CancellationToken ct = default)
+    {
+        if (_dbContext.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("La deduplicación del aviso requiere una transacción activa.");
+        }
+
+        await _dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({clave}, 25))", ct);
+        return await ExistePorClaveAsync(clave, ct);
+    }
 
     public Task<bool> ExistePorClaveAsync(string clave, CancellationToken ct = default)
         => _dbContext.EventosIntegracionProcesados.AsNoTracking()

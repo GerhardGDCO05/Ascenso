@@ -39,7 +39,7 @@ public sealed class RegistroClientesContratosPropuestosTests
     [Fact]
     public void HabilitaAdaptadoresSoloConConfirmacionExplicita()
     {
-        using var proveedor = CrearProveedor(true);
+        using var proveedor = CrearProveedor(true, tokenProgramas: true);
         using var ambito = proveedor.CreateScope();
 
         ambito.ServiceProvider.GetRequiredService<ICalendarioAcademicoPrograma>()

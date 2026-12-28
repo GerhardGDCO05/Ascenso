@@ -563,6 +563,10 @@ namespace Ascenso.Becas.Infrastructure.Adapters.Persistence.Migraciones
                         .HasColumnType("varchar")
                         .HasColumnName("tipo_cierre");
 
+                    b.Property<Guid?>("UniversidadAliadaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("universidad_aliada_id");
+
                     b.Property<Guid>("UsuarioCreacionId")
                         .HasColumnType("uuid")
                         .HasColumnName("usuario_creacion_id");

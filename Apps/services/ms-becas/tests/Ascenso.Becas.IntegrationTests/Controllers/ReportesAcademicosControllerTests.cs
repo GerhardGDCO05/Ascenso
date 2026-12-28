@@ -11,6 +11,7 @@ using Ascenso.Becas.Application.SeguimientoAcademico.Comandos.AplicarConsecuenci
 using Ascenso.Becas.Application.SeguimientoAcademico.Comandos.EvaluarPermanencia;
 using Ascenso.Becas.Application.SeguimientoAcademico.Comandos.RegistrarReporteAcademico;
 using Ascenso.Becas.Application.SeguimientoAcademico.Dtos;
+using Ascenso.Becas.Application.SeguimientoAcademico.Puertos;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.ValueObjects;
 using Ascenso.Becas.Domain.Ports;
@@ -31,6 +32,78 @@ public sealed class ReportesAcademicosControllerTests : IClassFixture<OfertasBec
 
     public ReportesAcademicosControllerTests(OfertasBecaApiFactory fabrica)
         => _base = fabrica;
+
+    [Theory]
+    [InlineData("BECA-RF24", true, 200)]
+    [InlineData("BECA-RF24", false, 403)]
+    [InlineData("OTRA", true, 403)]
+    public async Task DestinoUniversitarioExigeCodigoExactoYVinculo(string codigo, bool autorizado, int estado)
+    {
+        var universidad = Guid.CreateVersion7();
+        var becaId = Guid.CreateVersion7();
+        var vinculo = Substitute.For<IVinculoProgramaUniversidad>();
+        vinculo.VerificarAsync(_programaId, universidad, Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(autorizado);
+        using var fabrica = CrearFabrica(becaId, Guid.CreateVersion7(), Substitute.For<ICommandDispatcher>(),
+            CrearAlmacen(), universidadId: universidad, vinculo: vinculo);
+        using var cliente = fabrica.CreateClient();
+        Autenticar(cliente, "ENLACE_UNIVERSIDAD");
+        cliente.DefaultRequestHeaders.Add("X-Test-Universidad", universidad.ToString());
+        using var respuesta = await cliente.GetAsync($"/api/v1/becas/reportes-academicos/destino?codigoBeca={codigo}");
+        Assert.Equal(estado, (int)respuesta.StatusCode);
+        if (estado == 200)
+        {
+            var destino = await respuesta.Content.ReadFromJsonAsync<DestinoReporteAcademicoDto>();
+            Assert.Equal(becaId, destino!.BecaId);
+            Assert.Equal(universidad, destino.UniversidadAliadaId);
+            Assert.DoesNotContain("postulante", await respuesta.Content.ReadAsStringAsync());
+        }
+    }
+
+    [Theory]
+    [InlineData("autorizado", 201)]
+    [InlineData("sin-claim", 403)]
+    [InlineData("claim-ajeno", 403)]
+    [InlineData("beca-ajena", 403)]
+    [InlineData("sin-origen", 403)]
+    [InlineData("sin-convenio", 403)]
+    [InlineData("formulario-ajeno", 403)]
+    public async Task AutorizaAntesDeSubirElPdfSoloConVinculoVerificado(string caso, int estado)
+    {
+        var becaId = Guid.CreateVersion7();
+        var universidad = Guid.CreateVersion7();
+        var vinculo = Substitute.For<IVinculoProgramaUniversidad>();
+        vinculo.VerificarAsync(_programaId, universidad, Arg.Is<Guid>(id => id != Guid.Empty),
+            Arg.Any<CancellationToken>()).Returns(caso == "autorizado");
+        var comandos = Substitute.For<ICommandDispatcher>();
+        comandos.EnviarAsync<RegistrarReporteAcademicoCommand, ReporteAcademicoDto>(
+            Arg.Any<RegistrarReporteAcademicoCommand>(), Arg.Any<CancellationToken>())
+            .Returns(ReporteAcademicoDto.Desde(CrearReporte(becaId)));
+        var archivos = CrearAlmacen();
+        using var fabrica = CrearFabrica(becaId, Guid.CreateVersion7(), comandos, archivos,
+            universidadId: caso switch
+            {
+                "sin-origen" => null,
+                "beca-ajena" => Guid.CreateVersion7(),
+                _ => universidad
+            }, vinculo: vinculo);
+        using var cliente = fabrica.CreateClient();
+        Autenticar(cliente, "ENLACE_UNIVERSIDAD");
+        if (caso != "sin-claim")
+            cliente.DefaultRequestHeaders.Add("X-Test-Universidad",
+                (caso == "claim-ajeno" ? Guid.CreateVersion7() : universidad).ToString());
+        using var formulario = CrearFormulario(universidadId:
+            caso == "formulario-ajeno" ? Guid.CreateVersion7() : universidad);
+        using var respuesta = await cliente.PostAsync(Ruta(becaId), formulario);
+        Assert.Equal(estado, (int)respuesta.StatusCode);
+        await vinculo.Received(caso is "autorizado" or "sin-convenio" ? 1 : 0)
+            .VerificarAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>());
+        await archivos.Received(estado == 201 ? 1 : 0).SubirAsync(Arg.Any<Stream>(),
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await comandos.Received(estado == 201 ? 1 : 0).EnviarAsync<RegistrarReporteAcademicoCommand, ReporteAcademicoDto>(
+            Arg.Is<RegistrarReporteAcademicoCommand>(c => c.FuenteEntrega == FuenteReporte.Universidad
+                && c.UniversidadAliadaId == universidad), Arg.Any<CancellationToken>());
+    }
 
     [Fact]
     public async Task BecarioPropietarioCargaPdfYRecibe201()
@@ -242,16 +315,92 @@ public sealed class ReportesAcademicosControllerTests : IClassFixture<OfertasBec
             Arg.Any<EvaluarPermanenciaCommand>(), Arg.Any<CancellationToken>());
     }
 
+    [Theory]
+    [InlineData("evaluaciones/confirmacion", "BECARIO", false, 403)]
+    [InlineData("consecuencia", "BECARIO", false, 403)]
+    [InlineData("evaluaciones/confirmacion", "COORDINADOR_PROGRAMA", false, 401)]
+    [InlineData("consecuencia", "COORDINADOR_PROGRAMA", false, 401)]
+    [InlineData("evaluaciones/confirmacion", "COORDINADOR_PROGRAMA", true, 403)]
+    [InlineData("consecuencia", "COORDINADOR_PROGRAMA", true, 403)]
+    public async Task DecisionYAplicacionExigenRolSegundoFactorYPrograma(
+        string operacion, string rol, bool con2Fa, int estado)
+    {
+        var becaId = Guid.CreateVersion7();
+        var reporte = CrearReporte(becaId);
+        var comandos = Substitute.For<ICommandDispatcher>();
+        using var fabrica = CrearFabrica(becaId, Guid.CreateVersion7(), comandos, CrearAlmacen(), reporte);
+        using var cliente = fabrica.CreateClient();
+        Autenticar(cliente, rol, programaId: con2Fa ? Guid.CreateVersion7() : _programaId, con2Fa: con2Fa);
+
+        var respuesta = await cliente.PostAsJsonAsync($"{Ruta(becaId)}/{reporte.Id}/{operacion}",
+            new { Confirmar = true, MotivoDecision = "Promedio insuficiente", SiguientePasoBecario = "Acudir a tutoría" });
+
+        Assert.Equal(estado, (int)respuesta.StatusCode);
+        Assert.Empty(comandos.ReceivedCalls());
+    }
+
+    [Theory]
+    [InlineData("correcto", 201)]
+    [InlineData("hash", 400)]
+    [InlineData("fallo-registro", 409)]
+    [InlineData("sin-constancia", 400)]
+    public async Task ValidaAmbosPdfYCompensaSoloLosArchivosSubidos(string caso, int estado)
+    {
+        var becaId = Guid.CreateVersion7();
+        var titular = Guid.CreateVersion7();
+        var comandos = Substitute.For<ICommandDispatcher>();
+        comandos.EnviarAsync<RegistrarReporteAcademicoCommand, ReporteAcademicoDto>(
+                Arg.Any<RegistrarReporteAcademicoCommand>(), Arg.Any<CancellationToken>())
+            .Returns(_ => caso == "fallo-registro" ? throw new ConflictoOperacionException("Duplicado")
+                : ReporteAcademicoDto.Desde(CrearReporte(becaId)));
+        var archivos = Substitute.For<IAlmacenamientoArchivos>();
+        var hash = Convert.ToHexString(SHA256.HashData(_pdf));
+        var notas = new ArchivoAlmacenado("gs://becas/notas.pdf", hash, _pdf.Length);
+        var servicio = new ArchivoAlmacenado("gs://becas/horas.pdf", hash, _pdf.Length);
+        archivos.SubirAsync(Arg.Any<Stream>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(notas, servicio);
+        using var fabrica = CrearFabrica(becaId, titular, comandos, archivos);
+        using var cliente = fabrica.CreateClient();
+        Autenticar(cliente, "BECARIO", titular);
+        using var formulario = CrearFormulario();
+        formulario.Add(new StringContent("40"), "horasServicioCumplidas");
+        if (caso != "sin-constancia")
+        {
+            var pdf = new ByteArrayContent(_pdf);
+            pdf.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+            formulario.Add(pdf, "archivoServicio", "constancia.pdf");
+            formulario.Add(new StringContent(caso == "hash" ? new string('0', 64) : hash),
+                "hashComprobanteServicioSha256");
+        }
+
+        var respuesta = await cliente.PostAsync(Ruta(becaId), formulario);
+
+        Assert.Equal(estado, (int)respuesta.StatusCode);
+        await archivos.Received(estado == 400 ? 0 : 2).SubirAsync(
+            Arg.Any<Stream>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        foreach (var archivo in new[] { notas, servicio })
+            await archivos.Received(estado == 409 ? 1 : 0).EliminarAsync(archivo.Url, Arg.Any<CancellationToken>());
+        await comandos.Received(estado == 400 ? 0 : 1).EnviarAsync<RegistrarReporteAcademicoCommand, ReporteAcademicoDto>(
+            Arg.Is<RegistrarReporteAcademicoCommand>(c => c.UrlComprobanteServicio == servicio.Url
+                && c.HashComprobanteServicioSha256 == hash), Arg.Any<CancellationToken>());
+    }
+
     private static readonly Guid _programaId = Guid.CreateVersion7();
 
     private WebApplicationFactory<Program> CrearFabrica(
         Guid becaId, Guid postulanteId, ICommandDispatcher comandos,
-        IAlmacenamientoArchivos archivos, ReporteAcademico? reporte = null)
+        IAlmacenamientoArchivos archivos, ReporteAcademico? reporte = null,
+        Guid? universidadId = null, IVinculoProgramaUniversidad? vinculo = null)
         => _base.WithWebHostBuilder(builder => builder.ConfigureTestServices(servicios =>
         {
             var becas = Substitute.For<IConsultasBeca>();
             becas.ObtenerRecursoBecaAsync(becaId, Arg.Any<CancellationToken>())
-                .Returns(new RecursoBecaDto(becaId, _programaId, postulanteId));
+                .Returns(new RecursoBecaDto(becaId, _programaId, postulanteId, universidadId));
+            if (universidadId is Guid universidad)
+                becas.ObtenerDestinoReporteAsync("BECA-RF24", Arg.Any<CancellationToken>())
+                    .Returns(new DestinoReporteAcademicoDto(becaId, _programaId, Guid.CreateVersion7(), universidad));
+            if (vinculo is not null)
+                servicios.AddSingleton(vinculo);
             var reportes = Substitute.For<IReporteAcademicoRepository>();
             if (reporte is not null)
                 reportes.ObtenerParaConsultaAsync(reporte.Id, Arg.Any<CancellationToken>())
@@ -277,7 +426,7 @@ public sealed class ReportesAcademicosControllerTests : IClassFixture<OfertasBec
     }
 
     private static MultipartFormDataContent CrearFormulario(
-        string? hash = null, byte[]? contenido = null)
+        string? hash = null, byte[]? contenido = null, Guid? universidadId = null)
     {
         contenido ??= _pdf;
         var formulario = new MultipartFormDataContent();
@@ -288,7 +437,7 @@ public sealed class ReportesAcademicosControllerTests : IClassFixture<OfertasBec
         formulario.Add(new StringContent("0"), "materiasCursando");
         formulario.Add(new StringContent("20"), "creditosAprobados");
         formulario.Add(new StringContent("MATRICULADO"), "estadoMatricula");
-        formulario.Add(new StringContent(Guid.CreateVersion7().ToString()), "universidadAliadaId");
+        formulario.Add(new StringContent((universidadId ?? Guid.CreateVersion7()).ToString()), "universidadAliadaId");
         formulario.Add(new StringContent(hash ?? Convert.ToHexString(SHA256.HashData(contenido))),
             "hashSha256");
         var archivo = new ByteArrayContent(contenido);

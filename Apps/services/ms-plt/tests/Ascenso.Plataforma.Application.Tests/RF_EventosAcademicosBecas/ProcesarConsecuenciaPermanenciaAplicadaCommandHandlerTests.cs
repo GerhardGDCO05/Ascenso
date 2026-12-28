@@ -19,26 +19,33 @@ public sealed class ProcesarConsecuenciaPermanenciaAplicadaCommandHandlerTests
         IEventoIntegracionProcesadoRepository? eventosRepo = null,
         INotificacionRepository? notificacionesRepo = null,
         IUnitOfWork? unitOfWork = null,
-        IResolvedorDestinatarioCorreo? resolvedorCorreo = null,
+        IResolvedorUsuarioPostulante? usuarios = null,
         IServicioCorreoElectronico? servicioCorreo = null,
         TimeProvider? reloj = null)
         => new(
             eventosRepo ?? Substitute.For<IEventoIntegracionProcesadoRepository>(),
             notificacionesRepo ?? Substitute.For<INotificacionRepository>(),
             unitOfWork ?? EventosAcademicosAplicacionMother.CrearUnitOfWorkTransaccional(),
-            resolvedorCorreo ?? Substitute.For<IResolvedorDestinatarioCorreo>(),
+            usuarios ?? CrearIdentidad(),
             servicioCorreo ?? Substitute.For<IServicioCorreoElectronico>(),
             reloj ?? new FakeTimeProviderEventosAcademicos(EventosAcademicosAplicacionMother.FechaBaseUtc));
 
-    // LLAMADO_ATENCION con PostulanteEstudianteId presente: crea notificación y despacha correo.
-    [Fact]
-    public async Task ProcesarConsecuencia_LlamadoAtencionConDestinatario_CreaNotificacionYEnviaCorreo()
-    {
-        // Arrange
-        var resolvedorCorreo = Substitute.For<IResolvedorDestinatarioCorreo>();
-        resolvedorCorreo.ResolverPorUsuarioIdAsync(EventosAcademicosAplicacionMother.EstudianteIdDefecto, Arg.Any<CancellationToken>())
-            .Returns(new DestinatarioCorreo(EventosAcademicosAplicacionMother.EstudianteIdDefecto, "becario@ascenso.edu", Activo: true));
+    private static readonly Guid _usuarioId = Guid.Parse("01950000-0000-7000-8000-000000007499");
 
+    private static IResolvedorUsuarioPostulante CrearIdentidad()
+    {
+        var identidad = Substitute.For<IResolvedorUsuarioPostulante>();
+        identidad.ResolverPorPostulanteIdAsync(EventosAcademicosAplicacionMother.EstudianteIdDefecto, Arg.Any<CancellationToken>())
+            .Returns(new UsuarioPostulanteResuelto(_usuarioId, "becario@ascenso.edu", Activo: true));
+        return identidad;
+    }
+
+    [Theory]
+    [InlineData("llamado_atencion")]
+    [InlineData("SUSPENSION")]
+    [InlineData("REVOCACION")]
+    public async Task ProcesarConsecuencia_ConTitularResuelto_NotificaAlUsuarioDeIdentidad(string consecuencia)
+    {
         var notificacionesCapturadas = new List<Notificacion>();
         var notificacionesRepo = Substitute.For<INotificacionRepository>();
         notificacionesRepo.AgregarAsync(Arg.Do<Notificacion>(n => notificacionesCapturadas.Add(n)), Arg.Any<CancellationToken>())
@@ -47,11 +54,10 @@ public sealed class ProcesarConsecuenciaPermanenciaAplicadaCommandHandlerTests
         var servicioCorreo = Substitute.For<IServicioCorreoElectronico>();
         var sut = CrearSut(
             notificacionesRepo: notificacionesRepo,
-            resolvedorCorreo: resolvedorCorreo,
             servicioCorreo: servicioCorreo);
 
         var comando = EventosAcademicosAplicacionMother.CrearComandoConsecuencia(
-            consecuenciaAplicada: "llamado_atencion",
+            consecuenciaAplicada: consecuencia,
             postulanteEstudianteId: EventosAcademicosAplicacionMother.EstudianteIdDefecto);
 
         // Act
@@ -68,7 +74,8 @@ public sealed class ProcesarConsecuenciaPermanenciaAplicadaCommandHandlerTests
         notificacion.TipoHito.Should().Be(TipoHitoNotificacion.ConsecuenciaPermanenciaAplicada);
         notificacion.EntidadTipo.Should().Be(Notificacion.EntidadTipoBeca);
         notificacion.EntidadId.Should().Be(comando.BecaId);
-        notificacion.Mensaje.Should().Contain("LLAMADO_ATENCION");
+        notificacion.UsuarioDestinatarioId.Should().Be(_usuarioId).And.NotBe(comando.PostulanteEstudianteId!.Value);
+        notificacion.Mensaje.Should().Contain(consecuencia.ToUpperInvariant());
 
         await servicioCorreo.Received(1).EnviarAsync(
             "becario@ascenso.edu",
@@ -116,9 +123,7 @@ public sealed class ProcesarConsecuenciaPermanenciaAplicadaCommandHandlerTests
             EventosAcademicosAplicacionMother.BecaIdDefecto);
 
         var eventosRepo = Substitute.For<IEventoIntegracionProcesadoRepository>();
-        eventosRepo.ExistePorCorrelacionCicloVidaBecaAsync(
-                EventosAcademicosAplicacionMother.CorrelationIdDefecto,
-                EventosAcademicosAplicacionMother.BecaIdDefecto,
+        eventosRepo.ExistePorClaveAsync(
                 claveEsperada,
                 Arg.Any<CancellationToken>())
             .Returns(true);
@@ -229,40 +234,53 @@ public sealed class ProcesarConsecuenciaPermanenciaAplicadaCommandHandlerTests
         await uow.DidNotReceiveWithAnyArgs().GuardarCambiosAsync(default);
     }
 
-    // Carrera concurrente por clave de correlación: persiste el eventId sin emitir notificación duplicada.
     [Fact]
-    public async Task ProcesarConsecuencia_CuandoCarreraConcurrenteEnClaveCorrelacion_RegistraEventIdSinNotificar()
+    public async Task ProcesarConsecuencia_AvisoReservadoMientrasSeResuelveElTitular_OmiteSoloElAviso()
     {
-        // Arrange
-        var eventosRepo = Substitute.For<IEventoIntegracionProcesadoRepository>();
-        eventosRepo.ExistePorEventIdAsync(EventosAcademicosAplicacionMother.EventIdDefecto, Arg.Any<CancellationToken>())
-            .Returns(false, false);
-
-        var intentos = 0;
-        var uow = EventosAcademicosAplicacionMother.CrearUnitOfWorkTransaccional();
-        uow.GuardarCambiosAsync(Arg.Any<CancellationToken>())
-            .Returns(_ =>
-            {
-                intentos++;
-                return intentos == 1
-                    ? Task.FromException<int>(new ExcepcionConflictoConcurrencia())
-                    : Task.FromResult(1);
-            });
-
-        var servicioCorreo = Substitute.For<IServicioCorreoElectronico>();
-        var sut = CrearSut(eventosRepo: eventosRepo, unitOfWork: uow, servicioCorreo: servicioCorreo);
-
+        var eventos = Substitute.For<IEventoIntegracionProcesadoRepository>();
+        eventos.ExisteAvisoCicloVidaBajoBloqueoAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(true);
+        var sut = CrearSut(eventosRepo: eventos);
         var comando = EventosAcademicosAplicacionMother.CrearComandoConsecuencia(
-            consecuenciaAplicada: "REVOCACION",
-            postulanteEstudianteId: EventosAcademicosAplicacionMother.EstudianteIdDefecto);
+            consecuenciaAplicada: "REVOCACION", postulanteEstudianteId: EventosAcademicosAplicacionMother.EstudianteIdDefecto);
 
-        // Act
-        var resultado = await sut.EjecutarAsync(comando, CancellationToken.None);
+        var resultado = await sut.EjecutarAsync(comando);
 
-        // Assert
-        resultado.Procesado.Should().BeTrue();
         resultado.OmitidoPorCorrelacion.Should().BeTrue();
         resultado.NotificacionesGeneradas.Should().Be(0);
-        await servicioCorreo.DidNotReceiveWithAnyArgs().EnviarAsync(default!, default!, default!, default);
+        await eventos.Received(1).AgregarAsync(Arg.Is<EventoIntegracionProcesado>(
+            e => e.EventId == comando.EventId && e.ClaveDeduplicacionCorrelacion == null), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ProcesarConsecuencia_SinTitularVerificado_NoInfiereUsuarioNiReservaElAvisoDelHistorial()
+    {
+        var eventos = Substitute.For<IEventoIntegracionProcesadoRepository>();
+        var sut = CrearSut(eventosRepo: eventos, usuarios: Substitute.For<IResolvedorUsuarioPostulante>());
+        var comando = EventosAcademicosAplicacionMother.CrearComandoConsecuencia(
+            consecuenciaAplicada: "SUSPENSION", postulanteEstudianteId: EventosAcademicosAplicacionMother.EstudianteIdDefecto);
+
+        var resultado = await sut.EjecutarAsync(comando);
+
+        resultado.NotificacionesGeneradas.Should().Be(0);
+        resultado.CodigoAdvertencia.Should().Be(ResultadoProcesamientoEventoAcademico.AdvertenciaDestinatarioNoResoluble);
+        await eventos.Received(1).AgregarAsync(Arg.Is<EventoIntegracionProcesado>(
+            e => e.EventId == comando.EventId && e.ClaveDeduplicacionCorrelacion == null), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ProcesarConsecuencia_IdentidadNoDisponible_DejaElEventoParaReintento()
+    {
+        var eventos = Substitute.For<IEventoIntegracionProcesadoRepository>();
+        var usuarios = Substitute.For<IResolvedorUsuarioPostulante>();
+        usuarios.ResolverPorPostulanteIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<UsuarioPostulanteResuelto?>(new DependenciaNoDisponibleException()));
+        var sut = CrearSut(eventosRepo: eventos, usuarios: usuarios);
+        var comando = EventosAcademicosAplicacionMother.CrearComandoConsecuencia(
+            postulanteEstudianteId: EventosAcademicosAplicacionMother.EstudianteIdDefecto);
+
+        var accion = () => sut.EjecutarAsync(comando);
+
+        await accion.Should().ThrowAsync<DependenciaNoDisponibleException>();
+        await eventos.DidNotReceiveWithAnyArgs().AgregarAsync(default!, default);
     }
 }

@@ -18,6 +18,10 @@ public interface IIntencionMovimientoFinancieroStore
     Task<IReadOnlyList<IntencionMovimientoFinanciero>> ObtenerPorBecaAsync(Guid becaId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Detecta revocaciones académicas aún sin resolución contable.</summary>
+    Task<bool> TieneRevocacionAcademicaPendienteAsync(Guid becaId,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<string>> ListarPendientesAsync(int limite, string? despuesDe = null,
         CancellationToken cancellationToken = default);
 

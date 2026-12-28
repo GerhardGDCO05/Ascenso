@@ -45,8 +45,9 @@ El DDD define `CalendarioAcademicoPrograma` con `programaBecaId`,
 `ventanaRenovacionInicio`, `ventanaRenovacionFin` y `activo`. Define también
 el calendario de desembolsos de MS-BEC con `frecuencia`, `destinatario`,
 `fechaInicio`, `fechaFin` y cuotas numeradas con fecha y monto. MS-PRG ya
-publica las dos consultas internas siguientes; la aceptación funcional por
-MS-BEC continúa pendiente:
+publica las dos consultas internas siguientes. MS-BEC acepta el calendario
+para [RF-24](evidencia-rf24.md#aceptación-funcional-de-rf-24). El plan de
+desembolsos tiene su propia evidencia en la tarea 2.4.
 
 | Consulta | Respuesta `200` requerida | Puerto consumidor |
 | :--- | :--- | :--- |
@@ -174,19 +175,11 @@ y `404` diferenciado `PROGRAMA_BECA_NO_ENCONTRADO` /
 handoff están documentados en
 [vinculo-programa-universidad.md](../ms-prg/vinculo-programa-universidad.md).
 
-Pasos pendientes fuera de `MS-PRG` para cerrar el flujo E2E de reportes
-académicos (`POST /api/v1/becas/{becaId}/reportes-academicos`):
-
-- **`MS-PLT` (Opción A confirmada):** emitir el claim `universidad_id` (UUID
-  exacto de `UniversidadAliada` en `MS-PRG`) en el JWT del rol
-  `ENLACE_UNIVERSIDAD` (sin 2FA obligatorio) y mantener coherencia con `sub`
-  cuando se vincule a `UsuarioEnlaceId`.
-- **`MS-BEC`:** reemplazar `UniversidadBecaAutorizacionNoDisponible` por la
-  implementación real de `IUniversidadBecaAutorizacion` consumiendo el endpoint
-  de `MS-PRG`, validando los 4 campos de vigencia/vínculo, contrastando
-  opcionalmente `sub == usuarioEnlaceId`, verificando la pertenencia de la
-  universidad a la beca concreta (`becaId`) y ejecutando el E2E
-  `ENLACE_UNIVERSIDAD → MS-BEC → MS-PRG`.
+La [aceptación RF-24](evidencia-rf24.md#aceptación-funcional-de-rf-24) cubre el portal en aislamiento y los tokens del realm compartido local. Antes de habilitar la compuerta en
+otro entorno, Identidad debe aplicar el perfil y los mappers, asignar
+`universidad_id` con el UUID de `UniversidadAliada` y comprobar el token
+junto con MS-BEC. Si hay `UsuarioEnlaceId`, debe coincidir con `sub`.
+El formulario nunca determina la universidad de una beca histórica.
 
 ## MS-PLT: consumo OTP y recuperación sin reutilizar el código
 
@@ -275,7 +268,8 @@ contrato v1 + Outbox de `PresupuestoProgramaConfirmado` (Tarea 1.6, con decisió
 formal de consumo síncrono vía `/activar` en `MS-BEC`) ya están publicados y
 verificados en [reservas-internas.md](../ms-prg/reservas-internas.md),
 [eventos.md](../ms-prg/eventos.md), [asyncapi.json](../ms-prg/asyncapi.json) y
-[evidencia-integracion.md](../ms-prg/evidencia-integracion.md). Siguen
-pendientes las pruebas E2E con el resto de proveedores desplegados (movimientos,
+[evidencia-integracion.md](../ms-prg/evidencia-integracion.md). Para permanencia, véase el [recorrido RF-25](evidencia-rf25.md).
+En los demás flujos que aún no tengan evidencia específica siguen
+pendientes las pruebas E2E con los proveedores desplegados (movimientos,
 renovación, pausas, OTP y plazos), ausencia de duplicados en MS-PLT/MS-AUD y el
 recorrido entre microservicios para 16.14, 17.9 y 21.4.

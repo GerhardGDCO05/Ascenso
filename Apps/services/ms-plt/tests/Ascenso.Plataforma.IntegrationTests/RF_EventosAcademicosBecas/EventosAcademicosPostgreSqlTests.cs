@@ -167,7 +167,7 @@ public sealed class EventosAcademicosPostgreSqlTests(PostgreSqlFixture fixture)
         {
             var repo = new EventoIntegracionProcesadoRepository(ctxConsulta);
             (await repo.ExistePorEventIdAsync(eventId)).Should().BeTrue();
-            (await repo.ExistePorCorrelacionCicloVidaBecaAsync(correlationId, becaId, claveCorrelacion)).Should().BeTrue();
+            (await repo.ExistePorClaveAsync(claveCorrelacion)).Should().BeTrue();
         }
 
         // Act & Assert 2: insertar mismo eventId dispara ExcepcionConflictoConcurrencia
