@@ -49,6 +49,8 @@ public sealed class PlataformaDbContext : DbContext, IUnitOfWork
 
     public DbSet<EventoIntegracionProcesado> EventosIntegracionProcesados => Set<EventoIntegracionProcesado>();
 
+    public DbSet<ExpedienteDestinatario> ExpedientesDestinatario => Set<ExpedienteDestinatario>();
+
     public DbSet<Consulta> Consultas => Set<Consulta>();
 
     public DbSet<MensajeConsulta> MensajesConsulta => Set<MensajeConsulta>();

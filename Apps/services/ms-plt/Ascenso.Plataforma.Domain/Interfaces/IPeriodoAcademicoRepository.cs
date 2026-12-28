@@ -10,6 +10,8 @@ public interface IPeriodoAcademicoRepository
 {
     Task<PeriodoAcademico?> ObtenerPorIdAsync(Guid periodoAcademicoId, CancellationToken ct = default);
 
+    Task<PeriodoAcademico?> ObtenerPorIdSoloLecturaAsync(Guid periodoAcademicoId, CancellationToken ct = default);
+
     Task<PeriodoAcademico?> ObtenerActualAsync(CancellationToken ct = default);
 
     Task<IReadOnlyList<PeriodoAcademico>> ListarAsync(EstadoPeriodo? estado = null, CancellationToken ct = default);

@@ -4,8 +4,8 @@
 
 *Gestión transversal de usuarios, identidad, calendario y comunicaciones.*
 
-- [ ] **RF-29**: Notificaciones automáticas de hitos clave
-- [ ] **RF-30**: Recordatorios preventivos antes de un vencimiento
+- [x] **RF-29**: Notificaciones automáticas de hitos clave (HU-29A, `rf29-rf30-int5-msplt`, 2026-12-27)
+- [x] **RF-30**: Recordatorios preventivos antes de un vencimiento (HU-30A, `rf29-rf30-int5-msplt`, 2026-12-27)
 - [x] **RF-31**: Comunicación al comité evaluador (HU 31.1 y HU 31.2, `rf31-int2-msplt`, 2026-12-17)
 - [x] **RF-32**: Mensajería de postulantes hacia la Fundación (`rf32-1-int1-msplt` + `rf32-2-int1-msplt`, 2026-12-18)
   - [x] HU 32.1: Creación de consultas y mensajería en tiempo real lado postulante/becario (`rf32-1-int1-msplt`, 2026-12-18)
@@ -80,7 +80,7 @@
 - [ ] **RF-24**: Registro de reportes académicos periódicos
 - [ ] **RF-25**: Evaluación de cumplimiento de condiciones de permanencia
 - [ ] **RF-26**: Solicitud y evaluación de renovación / Cadena de becas
-- [ ] **RF-27**: Solicitud de pausa o aplazamiento
+- [x] **RF-27**: Solicitud de pausa o aplazamiento
 
 **Revisión de cierre MS-BEC:** RF-15, RF-16 y RF-17 están cerrados con integraciones de otorgamiento verificadas (`cerrar-otorgamiento-rf15-rf16-int3-msbec`, 2026-12-23; 995/995 pruebas en verde). RF-19 a RF-27 conservan tareas abiertas en las secciones 16–20. Las contribuciones de MS-BEC a RF-18 y RF-28 se validan con MS-AUD en la fase de cierre de RF-18.
 

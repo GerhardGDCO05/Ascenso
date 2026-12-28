@@ -20,7 +20,7 @@ public sealed class ObtenerPeriodoAcademicoPorIdQueryHandler
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        var periodo = await _periodoRepository.ObtenerPorIdAsync(query.PeriodoAcademicoId, ct)
+        var periodo = await _periodoRepository.ObtenerPorIdSoloLecturaAsync(query.PeriodoAcademicoId, ct)
             ?? throw new PeriodoAcademicoNoEncontradoException();
 
         return PeriodoAcademicoMapeador.ADto(periodo);
@@ -32,7 +32,7 @@ public sealed class ObtenerPeriodoAcademicoPorIdQueryHandler
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        var periodo = await _periodoRepository.ObtenerPorIdAsync(query.PeriodoAcademicoId, ct)
+        var periodo = await _periodoRepository.ObtenerPorIdSoloLecturaAsync(query.PeriodoAcademicoId, ct)
             ?? throw new PeriodoAcademicoNoEncontradoException();
 
         return PeriodoAcademicoMapeador.AInternoDto(periodo);

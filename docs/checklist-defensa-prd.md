@@ -14,7 +14,7 @@
 | **Integrante 2** | Evaluación, Comités, Selección de Mérito e Indicadores (`MS-POS`, `MS-PLT`, `MS-AUD`) | `RF-06`, `RF-07`, `RF-08`, `RF-09`, `RF-10`, `RF-31`, `RF-39`, `RF-40` (8) | **7** | **1** (`RF-40` Pendiente) | 2 con UI (`RF-06`, `RF-07`), 5 Solo API (`RF-08`, `RF-09`, `RF-10`, `RF-31`, `RF-39`), 1 sin implementar (`RF-40`) |
 | **Integrante 3** | Programas, Fondos, Donantes, Convenios y Otorgamiento (`MS-PRG`, `MS-BEC`, `MS-AUD`) | `RF-11`, `RF-12`, `RF-13`, `RF-14`, `RF-15`, `RF-16`, `RF-17`, `RF-18` (8) | **8** | **0** | **8 con UI** (`/programas`, `/presupuesto`, `/donantes`, `/universidades`, `/becas/otorgamiento`, `/becas/ofertas`, `/becas/otorgadas`, `/becas/historial`) |
 | **Integrante 4** | Desembolsos, Pagos y Seguimiento Académico (`MS-BEC`, `MS-PRG`, `MS-AUD`) | `RF-19`, `RF-20`, `RF-21`, `RF-22`, `RF-23`, `RF-24`, `RF-25`, `RF-26` (8) | **0** | **8** (7 con base API/UI en `MS-BEC` pendientes de integración; `RF-23` sin implementar en `MS-AUD`) | 7 con UI base en `/becas/*` (`RF-19`–`RF-22`, `RF-24`–`RF-26`), 1 sin UI/API dedicada (`RF-23`) |
-| **Integrante 5** | Pausas, Auditoría, Reportería y Comunicaciones (`MS-BEC`, `MS-AUD`, `MS-PLT`) | `RF-27`, `RF-28`, `RF-29`, `RF-30`, `RF-33`, `RF-34`, `RF-35`, `RF-36` (8) | **5** | **3** (`RF-27` Parcial: `MS-AUD` listo / `MS-BEC` pendiente de cierre; `RF-29` y `RF-30` Pendientes) | 2 con UI (`RF-27` base en `/becas/pausas` + `/becas/historial`, `RF-28` en `/becas/historial`), 4 Solo API (`RF-33`–`RF-36`), 2 sin implementar (`RF-29`, `RF-30`) |
+| **Integrante 5** | Pausas, Auditoría, Reportería y Comunicaciones (`MS-BEC`, `MS-AUD`, `MS-PLT`) | `RF-27`, `RF-28`, `RF-29`, `RF-30`, `RF-33`, `RF-34`, `RF-35`, `RF-36` (8) | **8** | **0** | 8 con UI (`RF-27` en `/becas/pausas`, `RF-28` en `/becas/historial`, `RF-29` en `/notificaciones`, `RF-30` en `/administracion/recordatorios`, `RF-33` en `/auditoria/impacto-donantes` + `/mis-becas/consentimientos`, `RF-34` en `/becas/reportes` pestaña institucional, `RF-35` en `/auditoria`, `RF-36` en `/auditoria/externa`) |
 | **TOTAL** | **5 microservicios + Portal Next.js** | **40 RFs (`RF-01` a `RF-40`)** | **28** | **12** (1 Parcial + 11 Pendientes) | **23 con UI** (incl. 2 mixtos y 7 base pendiente) · **17 Solo API / Pendientes sin UI** |
 
 ---
@@ -449,7 +449,7 @@
 
 ---
 
-### RF-27: Solicitud de pausa o aplazamiento · **Responsable:** Integrante 5 · **Microservicio(s):** `MS-BEC`, `MS-AUD` · **Estado en roadmap:** `Parcial` *(Hitos de pausa en `MS-AUD` implementados; flujo operativo en `MS-BEC` con UI/API base pendiente de cierre de integración)*
+### RF-27: Solicitud de pausa o aplazamiento · **Responsable:** Integrante 5 · **Microservicio(s):** `MS-BEC`, `MS-AUD` · **Estado en roadmap:** `Implementado`
 
 - [ ] **HU 27A / Solicitud y evaluación de pausa temporal**
   - **Responsable:** Integrante 5
@@ -481,23 +481,23 @@
 
 ---
 
-### RF-29: Notificaciones automáticas de hitos clave · **Responsable:** Integrante 5 · **Microservicio(s):** `MS-PLT` · **Estado en roadmap:** `Pendiente`
+### RF-29: Notificaciones automáticas de hitos clave · **Responsable:** Integrante 5 · **Microservicio(s):** `MS-PLT` (consumiendo eventos de `MS-POS` y `MS-BEC`) · **Estado en roadmap:** `Implementado`
 
 - [ ] **HU-29A / Emisión asíncrona de notificaciones por correo en hitos clave**
   - **Responsable:** Integrante 5
-  - **Dónde probar:** Solo API (probar vía Swagger/curl/Postman) — `GET /api/v1/notificaciones/mias` y `POST /api/v1/notificaciones/{notificacionId}/lectura` (`MS-PLT`; actualmente solo operativo para RF-31)
-  - **Rol / Precondición:** Eventos de hitos desde `MS-POS`, `MS-BEC` y `MS-PRG` vía RabbitMQ + cola en segundo plano en `MS-PLT`.
-  - **Qué verificar (criterio de paso):** Debe despachar correo indicando qué ocurrió y la acción esperada en hitos de postulación, oferta, desembolso y suspensión sin bloquear la plataforma *(pendiente de implementación en `MS-PLT`)*.
+  - **Dónde probar:** UI `/notificaciones` (sesión del `POSTULANTE` o `BECARIO`) · API `GET /api/v1/notificaciones/mias` y `POST /api/v1/notificaciones/{notificacionId}/lectura` (`MS-PLT`). Disparar un hito real: enviar una postulación o rechazar un documento (`MS-POS`), emitir una oferta, activar o suspender una beca, o confirmar un desembolso con OTP (`MS-BEC`).
+  - **Rol / Precondición:** RabbitMQ activo (colas `ms-plt.hitos-postulacion` y `ms-plt.hitos-becario`). El usuario de Keycloak debe tener el atributo `postulante_id` (lo resuelve `KeycloakAdmin` en `MS-PLT`). SMTP opcional: sin él la notificación queda en bandeja con correo `FALLIDA`.
+  - **Qué verificar (criterio de paso):** Llega una notificación por hito con qué ocurrió, la **acción esperada** y el botón a la sección del portal (`/mis-postulaciones`, `/mis-ofertas`, `/mis-becas`); el correo sale en segundo plano sin bloquear la operación; repetir el evento no duplica la notificación; los mensajes no muestran montos ni datos personales. Hitos cubiertos: postulación recibida, documento observado, subsanación reabierta, elegible / no elegible, oferta emitida, beca activada / reactivada / suspendida / renovada / finalizada, desembolso confirmado / fallido y compromiso observado.
 
 ---
 
-### RF-30: Recordatorios antes de un vencimiento · **Responsable:** Integrante 5 · **Microservicio(s):** `MS-PLT` · **Estado en roadmap:** `Pendiente`
+### RF-30: Recordatorios antes de un vencimiento · **Responsable:** Integrante 5 · **Microservicio(s):** `MS-PLT` (fechas del calendario de `MS-PRG`) · **Estado en roadmap:** `Implementado`
 
 - [ ] **HU-30A / Configuración y envío preventivo idempotente de recordatorios antes de plazos**
   - **Responsable:** Integrante 5
-  - **Dónde probar:** Solo API (probar vía Swagger/curl/Postman) — Pendiente en `MS-PLT` *(existe configuración específica para comité en `RF-31`, pero falta el motor general de plazos de documentos, renovación y reportes académicos)*
-  - **Rol / Precondición:** `COORDINADOR_PROGRAMA` (2FA) para configurar días de anticipación (ej. 7 y 2 días antes); worker programado en `MS-PLT`.
-  - **Qué verificar (criterio de paso):** Debe recordar proactivamente antes de vencer y omitir el envío si el `PlazoVigilado` ya se marcó como `Cumplido` (`RN-PLT-06`) *(pendiente)*.
+  - **Dónde probar:** UI `/administracion/recordatorios` (selector **Tipo de plazo**) · API `GET /api/v1/programas/{programaBecaId}/configuracion-recordatorios` y `GET/PUT .../configuracion-recordatorios/{tipoPlazo}` con `subsanacion-documental`, `aceptacion-oferta`, `entrega-reporte-academico` o `solicitud-renovacion` (`MS-PLT`). El envío lo hace el job de Hangfire `EnviarRecordatoriosPreventivosJob`.
+  - **Rol / Precondición:** `COORDINADOR_PROGRAMA` (2FA + `mensajeria:atender_postulaciones`). Los plazos se abren solos: documento observado (subsanación), oferta emitida (aceptación) y beca activada (reporte académico y renovación, con las fechas del calendario del programa en `MS-PRG`).
+  - **Qué verificar (criterio de paso):** Sin configuración propia usa 7 y 2 días; al guardar otros días el job los respeta; el recordatorio llega a la bandeja y al correo con la fecha límite y la acción esperada; no se repite para el mismo plazo y día, y no se envía si el `PlazoVigilado` ya está `Cumplido` (documento subsanado, oferta respondida, reporte entregado, renovación solicitada o beca revocada / concluida) (`RN-PLT-06`). Un tipo de plazo desconocido responde `404 TIPO_PLAZO_NO_ENCONTRADO`.
 
 ---
 
@@ -537,13 +537,13 @@
 
 - [ ] **HU-33A: Reporte de impacto anonimizado y gestión de consentimiento del becario**
   - **Responsable:** Integrante 5
-  - **Dónde probar:** Solo API (probar vía Swagger/curl/Postman) — `GET /api/v1/reportes/donantes/{donanteId}/impacto` y `POST/GET /api/v1/consentimientos`, `GET /api/v1/consentimientos/mios`, `POST /api/v1/consentimientos/{consentimientoId}/revocacion` (`MS-AUD`)
+  - **Dónde probar:** UI `/auditoria/impacto-donantes` y `/mis-becas/consentimientos` · API `GET /api/v1/reportes/donantes/{donanteId}/impacto` y `POST/GET /api/v1/consentimientos`, `GET /api/v1/consentimientos/mios`, `POST /api/v1/consentimientos/{consentimientoId}/revocacion` (`MS-AUD`)
   - **Rol / Precondición:** Reporte: `COORDINADOR_PROGRAMA`, `ADMIN_FINANCIERO` o `DIRECCION` (2FA + `reportes:leer_impacto_donante`). Consentimiento: `BECARIO` (`consentimiento:gestionar_propio`).
   - **Qué verificar (criterio de paso):** Expone número de becarios, ejecución presupuestaria y datos académicos agregados con seudónimos y rango de ingreso (nunca ingreso exacto); solo identifica a un becario si otorgó consentimiento vigente no revocado.
 
 - [ ] **HU-33B: Exportación del reporte de impacto con sello institucional y constancia verificable**
   - **Responsable:** Integrante 5
-  - **Dónde probar:** Solo API (probar vía Swagger/curl/Postman) — `GET /api/v1/reportes/donantes/{donanteId}/impacto/exportacion` y `GET /api/v1/reportes/exportaciones/{codigoVerificacion}` (`MS-AUD`)
+  - **Dónde probar:** UI `/auditoria/impacto-donantes` (botón de exportación) · API `GET /api/v1/reportes/donantes/{donanteId}/impacto/exportacion` y `GET /api/v1/reportes/exportaciones/{codigoVerificacion}` (`MS-AUD`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` o `DIRECCION` (2FA + `reportes:exportar_impacto_donante`).
   - **Qué verificar (criterio de paso):** Descarga archivo PDF o Excel (hojas protegidas) con sello institucional, fecha de corte y `codigoVerificacion` comprobable posteriormente en `/api/v1/reportes/exportaciones/{codigoVerificacion}`.
 
@@ -553,7 +553,7 @@
 
 - [ ] **HU-34A y HU-34B: Cuadro de mando consolidado institucional y cortes precalculados en segundo plano**
   - **Responsable:** Integrante 5
-  - **Dónde probar:** Solo API (probar vía Swagger/curl/Postman) — `GET /api/v1/reportes/institucional` (`MS-AUD`)
+  - **Dónde probar:** UI `/becas/reportes` pestaña **Institucionales** · API `GET /api/v1/reportes/institucional` (`MS-AUD`)
   - **Rol / Precondición:** `DIRECCION` (2FA + `reportes:leer_institucional`). Proyecciones CQRS alimentadas por eventos en `MS-AUD`.
   - **Qué verificar (criterio de paso):** Retorna `200 OK` con total de postulantes, becarios activos y presupuesto gestionado/desembolsado filtrable por periodo, universidad y carrera, consultado desde esquema CQRS de lectura sin impactar los servicios transaccionales.
 
@@ -569,7 +569,7 @@
 
 - [ ] **HU-35B: Búsqueda de bitácora y verificación criptográfica de integridad por la Dirección**
   - **Responsable:** Integrante 5
-  - **Dónde probar:** Solo API (probar vía Swagger/curl/Postman) — `GET /api/v1/auditoria/registros` y `GET /api/v1/auditoria/integridad` (`MS-AUD`)
+  - **Dónde probar:** UI `/auditoria` (bitácora, detalle y botón de verificación de integridad) · API `GET /api/v1/auditoria/registros` y `GET /api/v1/auditoria/integridad` (`MS-AUD`)
   - **Rol / Precondición:** `DIRECCION` o `AUDITOR_INTERNO` (2FA + `auditoria:leer`).
   - **Qué verificar (criterio de paso):** `/registros` devuelve bitácora paginada y filtrable (solo lectura, sin endpoints de edición/borrado); `/integridad` recalcula hashes SHA-256 de toda la cadena y confirma integridad válida.
 
@@ -579,13 +579,13 @@
 
 - [ ] **HU-36A: Configuración y gestión de plantillas de parámetros para auditorías externas**
   - **Responsable:** Integrante 5
-  - **Dónde probar:** Solo API (probar vía Swagger/curl/Postman) — `GET/POST /api/v1/auditoria-externa/plantillas`, `GET/PUT .../plantillas/{plantillaId}`, `POST .../desactivacion` (`MS-AUD`)
+  - **Dónde probar:** UI `/auditoria/externa` · API `GET/POST /api/v1/auditoria-externa/plantillas`, `GET/PUT .../plantillas/{plantillaId}`, `POST .../desactivacion` (`MS-AUD`)
   - **Rol / Precondición:** `ADMIN_FINANCIERO`, `DIRECCION` o `AUDITOR_EXTERNO` (**2FA obligatorio** + `auditoria:exportar_externa`).
   - **Qué verificar (criterio de paso):** Crea, actualiza y desactiva plantillas reutilizables con filtros por periodo, programa, donante y universidad; rechaza acceso sin 2FA (`403`).
 
 - [ ] **HU-36B: Generación de paquete descargable con sumas verificadas y hash SHA-256**
   - **Responsable:** Integrante 5
-  - **Dónde probar:** Solo API (probar vía Swagger/curl/Postman) — `POST /api/v1/auditoria-externa/plantillas/{plantillaId}/paquetes` y `GET /api/v1/auditoria-externa/paquetes/{codigoVerificacion}` (`MS-AUD`)
+  - **Dónde probar:** UI `/auditoria/externa` · API `POST /api/v1/auditoria-externa/plantillas/{plantillaId}/paquetes` y `GET /api/v1/auditoria-externa/paquetes/{codigoVerificacion}` (`MS-AUD`)
   - **Rol / Precondición:** `ADMIN_FINANCIERO`, `DIRECCION` o `AUDITOR_EXTERNO` (**2FA obligatorio** + `auditoria:exportar_externa`).
   - **Qué verificar (criterio de paso):** Genera paquete descargable verificando sumatoria de desembolsos antes de entregar, registra hash SHA-256 y devuelve constancia verificable por `codigoVerificacion`.
 
@@ -681,5 +681,6 @@
 
 6. **⭐ INTEGRANTE 3 + Integrante 5 — Historial E2E, Reportería y Auditoría (`MS-AUD`)**
    - **`⭐ INTEGRANTE 3` (`RF-18`) + Integrante 5 (`RF-28`)** → `/becas/historial` → Verificar que los eventos de `RF-15`, `RF-16` y `RF-17` llegaron por RabbitMQ a `MS-AUD`, consultar la ficha por persona/programa/periodo y comprobar vista personal (`BECARIO`).
-   - Swagger `MS-AUD` (`RF-33`, `RF-34`, `RF-35`, `RF-36` — Integrante 5) → Consultar reporte de impacto anonimizado y exportación con sello, panel institucional CQRS, bitácora inmutable + `GET /api/v1/auditoria/integridad`, y generación de paquete de auditoría externa con 2FA.
+   - `/auditoria/impacto-donantes`, `/becas/reportes` (pestaña institucional), `/auditoria` y `/auditoria/externa` (`RF-33`, `RF-34`, `RF-35`, `RF-36` — Integrante 5) → Consultar reporte de impacto anonimizado y exportación con sello, panel institucional CQRS, bitácora inmutable con verificación de integridad, y generación de paquete de auditoría externa con 2FA.
+   - `/notificaciones` y `/administracion/recordatorios` (`RF-29`, `RF-30` — Integrante 5) → Tras los pasos anteriores, entrar como el postulante o becario y ver en la bandeja los avisos de cada hito con su acción esperada; como coordinación, elegir un tipo de plazo del becario y cambiar sus días de recordatorio.
    - Swagger `MS-PLT` (`RF-32` — Integrante 1) → Probar consulta contextual de postulante/becario y respuesta del equipo.

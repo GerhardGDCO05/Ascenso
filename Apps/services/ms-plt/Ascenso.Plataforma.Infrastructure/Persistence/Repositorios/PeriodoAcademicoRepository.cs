@@ -19,6 +19,11 @@ internal sealed class PeriodoAcademicoRepository : IPeriodoAcademicoRepository
         => _dbContext.PeriodosAcademicos
             .FirstOrDefaultAsync(p => p.Id == periodoAcademicoId, ct);
 
+    public Task<PeriodoAcademico?> ObtenerPorIdSoloLecturaAsync(Guid periodoAcademicoId, CancellationToken ct = default)
+        => _dbContext.PeriodosAcademicos
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == periodoAcademicoId, ct);
+
     public Task<PeriodoAcademico?> ObtenerActualAsync(CancellationToken ct = default)
         => _dbContext.PeriodosAcademicos
             .AsNoTracking()

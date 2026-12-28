@@ -217,6 +217,9 @@ public sealed class PlataformaWebApplicationFactory : WebApplicationFactory<Prog
         ReemplazarServicio(servicios, Substitute.For<INotificacionRepository>());
         ReemplazarServicio(servicios, Substitute.For<IConfiguracionRecordatorioRepository>());
         ReemplazarServicio(servicios, Substitute.For<IPlazoVigiladoRepository>());
+        ReemplazarServicio(servicios, Substitute.For<IExpedienteDestinatarioRepository>());
+        ReemplazarServicio(servicios, Substitute.For<IResolvedorUsuarioPostulante>());
+        ReemplazarServicio(servicios, Substitute.For<ICalendarioProgramaClient>());
         ReemplazarServicio(servicios, Substitute.For<IRegistroRecordatorioRepository>());
         ReemplazarServicio(servicios, Substitute.For<IEventoIntegracionProcesadoRepository>());
         ReemplazarServicio(servicios, Substitute.For<IResolvedorDestinatarioCorreo>());

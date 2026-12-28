@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Text;
+using Ascenso.Plataforma.Application.Comunicaciones.Comandos.EnviarRecordatoriosPlazosBecario;
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.EnviarRecordatoriosPreventivos;
 using Ascenso.Plataforma.Application.Comunicaciones.Interfaces;
 using Ascenso.Plataforma.Application.Comunicaciones.Opciones;
@@ -99,13 +100,14 @@ public sealed class SmtpYTrabajoRecordatoriosTests
         await accion.Should().NotThrowAsync();
     }
 
-    // HU 31.2 (RF-31): EnviarRecordatoriosPreventivosJob usa la cola background-low y delega una vez al handler.
+    // HU 31.2 (RF-31) y HU-30A (RF-30): EnviarRecordatoriosPreventivosJob usa la cola background-low y delega
+    // al handler del comité y al de plazos del postulante y becario.
     [Fact]
     public async Task EnviarRecordatoriosPreventivosJob_EjecutarAsync_DelegaAlHandlerEnColaBackgroundLow()
     {
         // Arrange
         var plazoRepo = Substitute.For<IPlazoVigiladoRepository>();
-        plazoRepo.ListarPendientesVigentesAsync(TipoPlazoVencimiento.EvaluacionComite, Arg.Any<DateOnly>(), Arg.Any<CancellationToken>())
+        plazoRepo.ListarPendientesVigentesAsync(Arg.Any<TipoPlazoVencimiento>(), Arg.Any<DateOnly>(), Arg.Any<CancellationToken>())
             .Returns((IReadOnlyList<PlazoVigilado>)[]);
 
         var servicios = new ServiceCollection();
@@ -116,10 +118,12 @@ public sealed class SmtpYTrabajoRecordatoriosTests
         servicios.AddScoped(_ => Substitute.For<IUnitOfWork>());
         servicios.AddScoped(_ => Substitute.For<IResolvedorDestinatarioCorreo>());
         servicios.AddScoped(_ => Substitute.For<IServicioCorreoElectronico>());
+        servicios.AddScoped(_ => Substitute.For<IResolvedorUsuarioPostulante>());
         servicios.AddSingleton(new OpcionesComunicaciones());
         servicios.AddSingleton<ConstructorMensajeComite>();
         servicios.AddSingleton<TimeProvider>(new FakeTimeProvider(new DateTimeOffset(2026, 11, 10, 12, 0, 0, TimeSpan.Zero)));
         servicios.AddScoped<EnviarRecordatoriosPreventivosCommandHandler>();
+        servicios.AddScoped<EnviarRecordatoriosPlazosBecarioCommandHandler>();
         servicios.AddScoped<EnviarRecordatoriosPreventivosJob>();
 
         await using var provider = servicios.BuildServiceProvider();
@@ -136,6 +140,10 @@ public sealed class SmtpYTrabajoRecordatoriosTests
         queueAttr!.Queue.Should().Be("background-low");
         resumen.Enviados.Should().Be(0);
         resumen.OmitidosPorIdempotencia.Should().Be(0);
+        await plazoRepo.Received(1).ListarPendientesVigentesAsync(
+            TipoPlazoVencimiento.EvaluacionComite, Arg.Any<DateOnly>(), Arg.Any<CancellationToken>());
+        await plazoRepo.Received(1).ListarPendientesVigentesAsync(
+            TipoPlazoVencimiento.SolicitudRenovacion, Arg.Any<DateOnly>(), Arg.Any<CancellationToken>());
     }
 
     private sealed class ServidorSmtpFalso : IDisposable

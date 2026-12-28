@@ -12,7 +12,8 @@ internal static class EntregaCorreoHelper
         IServicioCorreoElectronico servicioCorreo,
         IUnitOfWork unitOfWork,
         TimeProvider timeProvider,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? cuerpoCorreo = null)
     {
         if (destinatario is null
             || !destinatario.Activo
@@ -28,7 +29,7 @@ internal static class EntregaCorreoHelper
             await servicioCorreo.EnviarAsync(
                 destinatario.CorreoElectronico,
                 notificacion.Titulo,
-                notificacion.Mensaje,
+                cuerpoCorreo ?? notificacion.Mensaje,
                 ct);
 
             notificacion.MarcarEnviada(timeProvider.GetUtcNow());

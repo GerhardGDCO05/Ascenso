@@ -1,6 +1,7 @@
 using Ascenso.Postulaciones.Application.Auditoria.Interfaces;
 using Ascenso.Postulaciones.Application.IntegracionEventos;
 using Ascenso.Postulaciones.Domain.Interfaces;
+using Ascenso.Postulaciones.Domain.Postulaciones.Eventos;
 using Ascenso.Postulaciones.Infrastructure.Adapters;
 using Ascenso.Postulaciones.Infrastructure.Adapters.Almacenamiento;
 using Ascenso.Postulaciones.Infrastructure.Adapters.Mensajeria;
@@ -93,18 +94,6 @@ public static class DependencyInjection
             services.AddOptions<RankingOptions>();
         }
 
-        services.AddHttpClient<IPeriodoAcademicoClient, PeriodoAcademicoClient>((proveedor, cliente) =>
-        {
-            var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
-            cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
-        });
-
-        services.AddHttpClient<ICatalogoAcademicoClient, CatalogoAcademicoClient>((proveedor, cliente) =>
-        {
-            var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
-            cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
-        });
-
         var opcionesToken = configuration is not null
             ? ServiceTokenOptions.Leer(configuration)
             : new ServiceTokenOptions();
@@ -117,6 +106,28 @@ public static class DependencyInjection
                 opciones);
         });
         services.AddTransient<TokenServicioDelegatingHandler>();
+
+        var periodoAcademicoBuilder = services.AddHttpClient<IPeriodoAcademicoClient, PeriodoAcademicoClient>((proveedor, cliente) =>
+        {
+            var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
+            cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
+        });
+
+        var usaServiceTokenPlataforma = configuration?.GetValue<bool?>(
+            $"{ServiciosExternosOptions.Seccion}:Plataforma:UsaServiceToken")
+            ?? (!string.IsNullOrWhiteSpace(opcionesToken.TokenEndpoint)
+                && !string.IsNullOrWhiteSpace(opcionesToken.ClientId)
+                && !string.IsNullOrWhiteSpace(opcionesToken.ClientSecret));
+        if (usaServiceTokenPlataforma)
+        {
+            periodoAcademicoBuilder.AddHttpMessageHandler<TokenServicioDelegatingHandler>();
+        }
+
+        services.AddHttpClient<ICatalogoAcademicoClient, CatalogoAcademicoClient>((proveedor, cliente) =>
+        {
+            var opciones = proveedor.GetRequiredService<IOptions<ServiciosExternosOptions>>().Value;
+            cliente.Timeout = ResolverTimeout(opciones.TimeoutSegundos);
+        });
 
         var convocatoriasBuilder = services.AddHttpClient<IConvocatoriasClient, ConvocatoriasClient>((proveedor, cliente) =>
         {
@@ -317,6 +328,21 @@ public static class DependencyInjection
                         m.SetEntityName(RutasMensajeriaAuditoria.ExchangeDecisionAuditable));
                     cfg.Message<AuditoriaContratos.EventoIntegracion<AuditoriaContratos.HechoReportable>>(m =>
                         m.SetEntityName(RutasMensajeriaAuditoria.ExchangeHechoReportable));
+
+                    // RF-29 / RF-30: intercambios con nombre estable que MS-PLT enlaza para notificar
+                    // al postulante y vigilar sus plazos de subsanación documental.
+                    cfg.Message<PostulacionRecibidaEvento>(m =>
+                        m.SetEntityName("Ascenso.Postulaciones:PostulacionRecibida"));
+                    cfg.Message<DocumentoPostulacionRechazadoEvento>(m =>
+                        m.SetEntityName("Ascenso.Postulaciones:DocumentoPostulacionRechazado"));
+                    cfg.Message<DocumentoPostulacionSubsanadoEvento>(m =>
+                        m.SetEntityName("Ascenso.Postulaciones:DocumentoPostulacionSubsanado"));
+                    cfg.Message<SubsanacionDocumentalReabiertaEvento>(m =>
+                        m.SetEntityName("Ascenso.Postulaciones:SubsanacionDocumentalReabierta"));
+                    cfg.Message<PostulacionElegibleParaEvaluacionEvento>(m =>
+                        m.SetEntityName("Ascenso.Postulaciones:PostulacionElegibleParaEvaluacion"));
+                    cfg.Message<EventoIntegracion<PostulacionDictaminadaNoElegiblePayload>>(m =>
+                        m.SetEntityName("Ascenso.Postulaciones:PostulacionDictaminadaNoElegible"));
                 });
             });
 

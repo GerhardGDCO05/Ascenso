@@ -340,6 +340,72 @@ namespace Ascenso.Plataforma.Infrastructure.Persistence.Migrations
                     b.ToTable("eventos_integracion_procesados", "plataforma");
                 });
 
+            modelBuilder.Entity("Ascenso.Plataforma.Domain.Comunicaciones.Entidades.ExpedienteDestinatario", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CodigoExpediente")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("codigo_expediente");
+
+                    b.Property<Guid>("ExpedienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("expediente_id");
+
+                    b.Property<DateTimeOffset>("FechaCreacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_creacion");
+
+                    b.Property<DateTimeOffset>("FechaUltimaModificacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_ultima_modificacion");
+
+                    b.Property<Guid?>("PeriodoAcademicoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("periodo_academico_id");
+
+                    b.Property<Guid>("PostulanteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("postulante_id");
+
+                    b.Property<Guid?>("ProgramaBecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("programa_beca_id");
+
+                    b.Property<string>("TipoExpediente")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("tipo_expediente");
+
+                    b.Property<Guid>("UsuarioCreacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_creacion_id");
+
+                    b.Property<Guid>("UsuarioModificacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_modificacion_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TipoExpediente", "ExpedienteId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_expedientes_destinatario_expediente");
+
+                    b.ToTable("expedientes_destinatario", "plataforma", t =>
+                        {
+                            t.HasCheckConstraint("ck_expedientes_destinatario_tipo", "tipo_expediente IN ('POSTULACION', 'BECA')");
+                        });
+                });
+
             modelBuilder.Entity("Ascenso.Plataforma.Domain.Comunicaciones.Entidades.PlazoVigilado", b =>
                 {
                     b.Property<Guid>("Id")
@@ -438,7 +504,7 @@ namespace Ascenso.Plataforma.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_plazos_vigilados_datos_comite", "(tipo_plazo <> 'EVALUACION_COMITE') OR (convocatoria_id IS NOT NULL AND codigo_expediente IS NOT NULL AND nombre_programa IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_plazos_vigilados_tipo_plazo", "tipo_plazo IN ('EVALUACION_COMITE', 'ENTREGA_REPORTE_ACADEMICO')");
+                            t.HasCheckConstraint("ck_plazos_vigilados_tipo_plazo", "tipo_plazo IN ('EVALUACION_COMITE', 'ENTREGA_REPORTE_ACADEMICO', 'SUBSANACION_DOCUMENTAL', 'ACEPTACION_OFERTA', 'SOLICITUD_RENOVACION')");
                         });
                 });
 

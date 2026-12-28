@@ -34,8 +34,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  configurarRecordatoriosComite,
-  obtenerConfiguracionRecordatoriosComite,
+  configurarRecordatorios,
+  obtenerConfiguracionRecordatorios,
+  type TipoPlazoRecordatorioRuta,
 } from "@/lib/api/ms-plt/recordatorios.service";
 import type { ConfiguracionRecordatorioDto } from "@/lib/api/ms-plt/types";
 import { cargarProgramasAuxiliares } from "@/lib/api/ms-pos/catalogos-auxiliares.service";
@@ -44,21 +45,89 @@ import { esGuidValido } from "@/lib/api/ms-prg/formatters";
 import { ApiProblemError, humanizarErrorServidor } from "@/lib/api/problem-details";
 
 const PERMISO_RECORDATORIOS = "mensajeria:atender_postulaciones";
-const DIAS_PREDETERMINADOS: readonly number[] = [5, 2];
 const DIA_MINIMO = 1;
 const DIA_MAXIMO = 30;
 
-export interface RecordatoriosViewProps {
-  initialProgramaId?: string;
+interface MetaTipoPlazo {
+  clave: TipoPlazoRecordatorioRuta;
+  etiqueta: string;
+  titulo: string;
+  plazo: string;
+  destinatario: string;
+  diasPredeterminados: readonly number[];
 }
 
-function construirUrlRecordatorios(programaId: string): string {
+/** Tipos de plazo con recordatorio configurable: comité (RF-31) y postulante y becario (RF-30). */
+const TIPO_PLAZO_POR_DEFECTO: MetaTipoPlazo = {
+  clave: "evaluacion-comite",
+  etiqueta: "Evaluación del comité",
+  titulo: "Recordatorios de Evaluación del Comité",
+  plazo: "el cierre del plazo de evaluación del comité",
+  destinatario: "los miembros del comité evaluador",
+  diasPredeterminados: [5, 2],
+};
+
+const TIPOS_PLAZO: readonly MetaTipoPlazo[] = [
+  TIPO_PLAZO_POR_DEFECTO,
+  {
+    clave: "subsanacion-documental",
+    etiqueta: "Subsanación de documentos",
+    titulo: "Recordatorios de Subsanación Documental",
+    plazo: "la fecha límite para corregir documentos observados",
+    destinatario: "los postulantes con documentos observados",
+    diasPredeterminados: [7, 2],
+  },
+  {
+    clave: "aceptacion-oferta",
+    etiqueta: "Aceptación de oferta",
+    titulo: "Recordatorios de Aceptación de Oferta",
+    plazo: "el vencimiento de la oferta de beca",
+    destinatario: "los postulantes con una oferta pendiente de respuesta",
+    diasPredeterminados: [7, 2],
+  },
+  {
+    clave: "entrega-reporte-academico",
+    etiqueta: "Reporte académico",
+    titulo: "Recordatorios de Entrega de Reporte Académico",
+    plazo: "la fecha límite de entrega del reporte académico del periodo",
+    destinatario: "los becarios con reporte académico pendiente",
+    diasPredeterminados: [7, 2],
+  },
+  {
+    clave: "solicitud-renovacion",
+    etiqueta: "Solicitud de renovación",
+    titulo: "Recordatorios de Solicitud de Renovación",
+    plazo: "el cierre de la ventana de renovación de la beca",
+    destinatario: "los becarios que aún no solicitan su renovación",
+    diasPredeterminados: [7, 2],
+  },
+];
+
+function resolverTipoPlazo(clave?: string | null): MetaTipoPlazo {
+  return TIPOS_PLAZO.find((tipo) => tipo.clave === clave?.trim()) ?? TIPO_PLAZO_POR_DEFECTO;
+}
+
+function describirDias(dias: readonly number[]): string {
+  const lista = dias.map(String);
+  return lista.length > 1 ? `${lista.slice(0, -1).join(", ")} y ${lista.at(-1)}` : lista.join("");
+}
+
+export interface RecordatoriosViewProps {
+  initialProgramaId?: string;
+  initialTipoPlazo?: string;
+}
+
+function construirUrlRecordatorios(programaId: string, tipoPlazo: TipoPlazoRecordatorioRuta): string {
+  const params = new URLSearchParams();
   const limpio = programaId.trim();
-  if (!limpio) {
-    return "/administracion/recordatorios";
+  if (limpio) {
+    params.set("programaId", limpio);
   }
-  const params = new URLSearchParams({ programaId: limpio });
-  return `/administracion/recordatorios?${params.toString()}`;
+  if (tipoPlazo !== TIPO_PLAZO_POR_DEFECTO.clave) {
+    params.set("tipoPlazo", tipoPlazo);
+  }
+  const consulta = params.toString();
+  return consulta ? `/administracion/recordatorios?${consulta}` : "/administracion/recordatorios";
 }
 
 function ordenarDiasDescendente(dias: readonly number[]): number[] {
@@ -78,7 +147,7 @@ function traducirErrorRecordatorios(
       status: 403,
       title: "Sin permisos para esta acción",
       detail:
-        "Tu cuenta no cuenta con autorización para consultar o modificar los recordatorios de evaluación del comité.",
+        "Tu cuenta no cuenta con autorización para consultar o modificar los recordatorios de plazos de este programa.",
       codigo: "PERMISO_DENEGADO",
     });
   }
@@ -150,9 +219,9 @@ function AvisoAccesoRestringido() {
             Acceso restringido
           </h2>
           <p className="text-sm leading-relaxed text-[#92400E]">
-            Tu cuenta no tiene habilitada la administración de recordatorios de evaluación del
-            comité. Si necesitas acceso, solicita la actualización de tus funciones al responsable
-            de plataforma.
+            Tu cuenta no tiene habilitada la administración de recordatorios de plazos. Si
+            necesitas acceso, solicita la actualización de tus funciones al responsable de
+            plataforma.
           </p>
         </div>
       </div>
@@ -163,12 +232,16 @@ function AvisoAccesoRestringido() {
 interface FormularioRecordatoriosProgramaProps {
   programaBecaId: string;
   programaEtiqueta: string | null;
+  tipo: MetaTipoPlazo;
 }
 
 function FormularioRecordatoriosPrograma({
   programaBecaId,
   programaEtiqueta,
+  tipo,
 }: FormularioRecordatoriosProgramaProps) {
+  const diasPredeterminados = tipo.diasPredeterminados;
+  const textoDiasPredeterminados = `${describirDias(diasPredeterminados)} días`;
   const [configuracion, setConfiguracion] = useState<ConfiguracionRecordatorioDto | null>(null);
   const [diasEditados, setDiasEditados] = useState<number[]>([]);
   const [activoEditado, setActivoEditado] = useState(true);
@@ -205,7 +278,11 @@ function FormularioRecordatoriosPrograma({
       setSinPermiso403(false);
 
       try {
-        const resultado = await obtenerConfiguracionRecordatoriosComite(programaBecaId, signal);
+        const resultado = await obtenerConfiguracionRecordatorios(
+          programaBecaId,
+          tipo.clave,
+          signal,
+        );
         if (secuencia !== secuenciaCargaRef.current || signal?.aborted) {
           return;
         }
@@ -244,7 +321,7 @@ function FormularioRecordatoriosPrograma({
         }
       }
     },
-    [programaBecaId],
+    [programaBecaId, tipo.clave],
   );
 
   useEffect(() => {
@@ -288,7 +365,7 @@ function FormularioRecordatoriosPrograma({
     setErrorCampoDia(null);
     setErrorGuardar(null);
     setMensajeExito(null);
-    setDiasEditados([...DIAS_PREDETERMINADOS]);
+    setDiasEditados([...diasPredeterminados]);
     setNuevoDiaInput("");
   }
 
@@ -331,7 +408,7 @@ function FormularioRecordatoriosPrograma({
 
     setGuardando(true);
     try {
-      const actualizado = await configurarRecordatoriosComite(programaBecaId, {
+      const actualizado = await configurarRecordatorios(programaBecaId, tipo.clave, {
         diasAnticipacion: diasOrdenados,
         activo: activoEditado,
       });
@@ -342,7 +419,7 @@ function FormularioRecordatoriosPrograma({
       setNuevoDiaInput("");
       setMensajeExito(
         actualizado.activo
-          ? "Configuración de recordatorios de evaluación del comité guardada correctamente."
+          ? `Configuración de ${tipo.titulo.toLowerCase()} guardada correctamente.`
           : "Configuración guardada con envío de recordatorios en pausa para este programa.",
       );
     } catch (error) {
@@ -368,10 +445,10 @@ function FormularioRecordatoriosPrograma({
   const diasSonPredeterminados = useMemo(() => {
     const actuales = ordenarDiasDescendente(diasEditados);
     return (
-      actuales.length === DIAS_PREDETERMINADOS.length &&
-      DIAS_PREDETERMINADOS.every((valor, idx) => actuales[idx] === valor)
+      actuales.length === diasPredeterminados.length &&
+      diasPredeterminados.every((valor, idx) => actuales[idx] === valor)
     );
-  }, [diasEditados]);
+  }, [diasEditados, diasPredeterminados]);
 
   if (cargando && configuracion === null) {
     return (
@@ -400,8 +477,8 @@ function FormularioRecordatoriosPrograma({
             </h2>
             <p className="text-sm leading-relaxed text-[#92400E]">
               Tu sesión actual no tiene verificación en dos pasos activa. Inicia sesión nuevamente
-              completando la verificación en dos pasos para consultar o modificar los recordatorios
-              de evaluación del comité.
+              completando la verificación en dos pasos para consultar o modificar estos
+              recordatorios.
             </p>
           </div>
         </div>
@@ -446,9 +523,7 @@ function FormularioRecordatoriosPrograma({
       <div className="flex flex-col gap-3 border-b border-[#E2E8F0] px-6 py-5 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-display text-lg font-semibold text-[#0F172A]">
-              Recordatorios de Evaluación del Comité
-            </h2>
+            <h2 className="font-display text-lg font-semibold text-[#0F172A]">{tipo.titulo}</h2>
             {configuracion.esPorDefecto ? (
               <Badge variant="info">Predeterminada del sistema</Badge>
             ) : (
@@ -467,8 +542,8 @@ function FormularioRecordatoriosPrograma({
             {programaEtiqueta
               ? `Programa seleccionado: ${programaEtiqueta}. `
               : ""}
-            Define con cuántos días de anticipación se enviarán recordatorios preventivos antes del
-            cierre del plazo de evaluación del comité.
+            Define con cuántos días de anticipación se enviarán recordatorios preventivos a{" "}
+            {tipo.destinatario} antes de {tipo.plazo}.
           </p>
         </div>
 
@@ -488,7 +563,8 @@ function FormularioRecordatoriosPrograma({
           <div className="flex items-start gap-3 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-3.5 text-sm text-[#1E40AF]">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#2563EB]" />
             <p className="leading-relaxed">
-              <strong>Configuración predeterminada del sistema:</strong> 5 y 2 días antes del
+              <strong>Configuración predeterminada del sistema:</strong> {textoDiasPredeterminados}{" "}
+              antes del
               vencimiento; aún no personalizada para este programa. Al guardar cambios se registrará
               una configuración propia para este Programa de Beca.
             </p>
@@ -552,13 +628,13 @@ function FormularioRecordatoriosPrograma({
               disabled={guardando || diasSonPredeterminados}
               title={
                 diasSonPredeterminados
-                  ? "Los días de anticipación ya corresponden a los valores predeterminados (5 y 2 días)."
-                  : "Restablece únicamente los días de anticipación a 5 y 2 días sin modificar el estado de envío."
+                  ? `Los días de anticipación ya corresponden a los valores predeterminados (${textoDiasPredeterminados}).`
+                  : `Restablece únicamente los días de anticipación a ${textoDiasPredeterminados} sin modificar el estado de envío.`
               }
               className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#475569] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A] disabled:cursor-not-allowed disabled:opacity-60"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Restablecer días predeterminados (5 y 2 días)
+              Restablecer días predeterminados ({textoDiasPredeterminados})
             </button>
           </div>
 
@@ -715,10 +791,55 @@ function FormularioRecordatoriosPrograma({
   );
 }
 
-function RecordatoriosContenido({ initialProgramaId = "" }: RecordatoriosViewProps) {
+function SelectorTipoPlazo({
+  valor,
+  onCambiar,
+}: {
+  valor: TipoPlazoRecordatorioRuta;
+  onCambiar: (tipo: TipoPlazoRecordatorioRuta) => void;
+}) {
+  return (
+    <div className="mt-5 space-y-2">
+      <p id="tipo-plazo-etiqueta" className="text-sm font-semibold text-[#0F172A]">
+        Tipo de plazo
+      </p>
+      <div role="radiogroup" aria-labelledby="tipo-plazo-etiqueta" className="flex flex-wrap gap-2">
+        {TIPOS_PLAZO.map((tipo) => {
+          const seleccionado = tipo.clave === valor;
+          return (
+            <button
+              key={tipo.clave}
+              type="button"
+              role="radio"
+              aria-checked={seleccionado}
+              onClick={() => onCambiar(tipo.clave)}
+              className={
+                seleccionado
+                  ? "inline-flex items-center gap-1.5 rounded-full border border-[#F97316] bg-[#FFF7ED] px-3.5 py-1.5 text-xs font-semibold text-[#C2410C] shadow-2xs"
+                  : "inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#475569] transition-colors hover:bg-[#F8FAFC]"
+              }
+            >
+              {seleccionado && <CheckCircle2 className="h-3.5 w-3.5" />}
+              {tipo.etiqueta}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function RecordatoriosContenido({
+  initialProgramaId = "",
+  initialTipoPlazo,
+}: RecordatoriosViewProps) {
   const [programas, setProgramas] = useState<ProgramaAuxiliarOption[]>([]);
   const [cargandoCatalogo, setCargandoCatalogo] = useState(true);
   const [programaId, setProgramaId] = useState(initialProgramaId);
+  const [tipoPlazo, setTipoPlazo] = useState<TipoPlazoRecordatorioRuta>(
+    () => resolverTipoPlazo(initialTipoPlazo).clave,
+  );
+  const metaTipoPlazo = resolverTipoPlazo(tipoPlazo);
 
   useEffect(() => {
     let cancelado = false;
@@ -748,11 +869,11 @@ function RecordatoriosContenido({ initialProgramaId = "" }: RecordatoriosViewPro
       return;
     }
 
-    const nuevaUrl = construirUrlRecordatorios(programaId);
+    const nuevaUrl = construirUrlRecordatorios(programaId, tipoPlazo);
     if (`${window.location.pathname}${window.location.search}` !== nuevaUrl) {
       window.history.replaceState(null, "", nuevaUrl);
     }
-  }, [programaId]);
+  }, [programaId, tipoPlazo]);
 
   const programaSeleccionado = useMemo(
     () => programas.find((item) => item.id === programaId.trim()) ?? null,
@@ -784,6 +905,8 @@ function RecordatoriosContenido({ initialProgramaId = "" }: RecordatoriosViewPro
           />
         )}
 
+        <SelectorTipoPlazo valor={tipoPlazo} onCambiar={setTipoPlazo} />
+
         {programaIdLimpio.length > 0 && !programaValido && (
           <p role="alert" className="mt-2 text-xs font-medium text-[#DC2626]">
             La referencia ingresada para el Programa de Beca no tiene un formato válido. Selecciona
@@ -796,20 +919,24 @@ function RecordatoriosContenido({ initialProgramaId = "" }: RecordatoriosViewPro
         <EmptyState
           icon={<BellRing className="h-5 w-5" />}
           title="Selecciona un Programa de Beca"
-          description="Elige un Programa de Beca para consultar o personalizar los días de anticipación y el estado de los recordatorios de evaluación del comité."
+          description="Elige un Programa de Beca para consultar o personalizar los días de anticipación y el estado de sus recordatorios de plazos."
         />
       ) : programaValido ? (
         <FormularioRecordatoriosPrograma
-          key={programaIdLimpio}
+          key={`${programaIdLimpio}:${metaTipoPlazo.clave}`}
           programaBecaId={programaIdLimpio}
           programaEtiqueta={programaEtiqueta}
+          tipo={metaTipoPlazo}
         />
       ) : null}
     </div>
   );
 }
 
-export function RecordatoriosView({ initialProgramaId = "" }: RecordatoriosViewProps) {
+export function RecordatoriosView({
+  initialProgramaId = "",
+  initialTipoPlazo,
+}: RecordatoriosViewProps) {
   const { status } = useSession();
 
   return (
@@ -821,11 +948,11 @@ export function RecordatoriosView({ initialProgramaId = "" }: RecordatoriosViewP
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-[#0F172A] sm:text-[28px]">
-            Recordatorios de Evaluación del Comité
+            Recordatorios de Plazos
           </h1>
           <p className="mt-1 text-sm text-[#475569]">
-            Administra los días de anticipación y la activación de los recordatorios preventivos por
-            Programa de Beca antes del vencimiento del plazo de evaluación.
+            Administra por Programa de Beca los días de anticipación y la activación de los
+            recordatorios preventivos del comité evaluador, los postulantes y los becarios.
           </p>
         </div>
       </div>
@@ -840,7 +967,10 @@ export function RecordatoriosView({ initialProgramaId = "" }: RecordatoriosViewP
           permission={PERMISO_RECORDATORIOS}
           fallback={<AvisoAccesoRestringido />}
         >
-          <RecordatoriosContenido initialProgramaId={initialProgramaId} />
+          <RecordatoriosContenido
+            initialProgramaId={initialProgramaId}
+            initialTipoPlazo={initialTipoPlazo}
+          />
         </PermissionGate>
       )}
     </div>
