@@ -127,6 +127,8 @@ public static class DependencyInjection
 
                     configuracion.Message<EventoIntegracion<HechoReportable>>(
                         m => m.SetEntityName("Ascenso.Auditoria:HechoReportable"));
+                    configuracion.Message<EventoIntegracion<MovimientoFinancieroPrograma>>(
+                        m => m.SetEntityName("Ascenso.Programas:MovimientoFinancieroPrograma"));
                     configuracion.Message<PresupuestoProgramaConfirmado>(
                         m => m.SetEntityName("Ascenso.Programas:PresupuestoProgramaConfirmado"));
 
@@ -139,6 +141,8 @@ public static class DependencyInjection
                 {
                     configuracion.Message<EventoIntegracion<HechoReportable>>(
                         m => m.SetEntityName("Ascenso.Auditoria:HechoReportable"));
+                    configuracion.Message<EventoIntegracion<MovimientoFinancieroPrograma>>(
+                        m => m.SetEntityName("Ascenso.Programas:MovimientoFinancieroPrograma"));
                     configuracion.Message<PresupuestoProgramaConfirmado>(
                         m => m.SetEntityName("Ascenso.Programas:PresupuestoProgramaConfirmado"));
 

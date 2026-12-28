@@ -54,6 +54,7 @@ internal sealed class ReservaPresupuestariaConfiguracion : IEntityTypeConfigurat
         builder.Property(reserva => reserva.Cupos)
             .HasColumnName("cupos")
             .HasDefaultValue(1)
+            .HasSentinel(-1)
             .IsRequired();
 
         builder.Property(reserva => reserva.Moneda)

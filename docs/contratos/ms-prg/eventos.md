@@ -79,10 +79,106 @@ El contrato legible por máquina en AsyncAPI 3.0.0 se encuentra en [asyncapi.jso
 
 ---
 
-## 4. Otros eventos publicados por `MS-PRG`
+## 4. Contrato oficial v1 para RF-23: `MovimientoFinancieroPrograma` (`MS-PRG` → `MS-AUD`)
+
+- **Sobre MassTransit:** `EventoIntegracion<MovimientoFinancieroPrograma>` en el espacio de nombres `Ascenso.Contratos.Auditoria` (sin compartir ensamblados entre microservicios).
+- **Exchange RabbitMQ:** `Ascenso.Programas:MovimientoFinancieroPrograma`
+- **Tipo de exchange:** `fanout` (MassTransit)
+- **Routing key:** `""` (vacía; enrutamiento por fanout)
+- **Versión del contrato:** `1` (`version = 1` en el sobre)
+- **Garantía y orden:** publicación atómica vía EF Core Outbox (`programas.outbox_message`) en toda operación que altere presupuesto o cupos del programa. `MS-AUD` debe deduplicar por `eventId` (Inbox) y aplicar el snapshot solo si `aggregateVersion` es mayor al último `aggregateVersion` proyectado para ese `programaBecaId` (tolerando entrega fuera de orden).
+- **Compatibilidad:** `EventoIntegracion<HechoReportable>` (`Ascenso.Auditoria:HechoReportable`) permanece intacto para RF-33, RF-34 y RF-40; el read model de RF-23 en `MS-AUD` se alimenta exclusivamente de `MovimientoFinancieroPrograma` para evitar doble contabilización con `DESEMBOLSO_CONFIRMADO` de `MS-BEC`.
+
+### Matriz de `tipoOperacion` y `tipoCierre` (`DEC-03`)
+
+| `tipoOperacion` | Operación en `MS-PRG` | `becaId` | `reservaId` | `movimientoId` | `tipoCierre` (`DEC-03`) |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| `ASIGNACION_PRESUPUESTO` | Asignar presupuesto de donantes | `null` | `null` | Sí | `null` |
+| `REAJUSTE_DONANTE` | Reajustar/reducir asignación de donante | `null` | `null` | Sí | `null` |
+| `RESERVA_OFERTA` | Crear reserva de oferta de beca | `null` | Sí | Sí | `null` |
+| `RESERVA_RENOVACION` | Crear reserva de renovación en curso | `null` | Sí | Sí | `null` |
+| `ACTIVACION_RESERVA` | Activar reserva interna / confirmar clásica | `null` | Sí | Sí | `null` |
+| `LIBERACION_RESERVA` | Liberar reserva (`/liberar` interno o clásico) | `null` | Sí | Sí | Obligatorio: `OFERTA_RECHAZADA`, `OFERTA_EXPIRADA` o `OFERTA_ANULADA` |
+| `EXPIRACION_RESERVA` | Expiración automática por TTL (`ExpirarReservasPendientesJob`) | `null` | Sí | Sí | Obligatorio: `OFERTA_EXPIRADA` |
+| `DESEMBOLSO_CONFIRMADO` | Desembolso confirmado (`POST /movimientos-presupuesto`) | Sí | `null` | Sí | `null` |
+| `SUSPENSION` | Suspensión temporal de beca (`POST /movimientos-presupuesto`) | Sí | `null` | Sí | `null` |
+| `REANUDACION` | Reanudación de beca (`POST /movimientos-presupuesto`) | Sí | `null` | Sí | `null` |
+| `REVOCACION` | Revocación definitiva (`POST /movimientos-presupuesto`) | Sí | `null` | Sí | Obligatorio: `REVOCACION_DEFINITIVA` |
+| `CONCLUSION_BECA` | Liberación de cupo por conclusión (`POST /cupos/{becaId}/liberaciones`) | Sí | `null` | Sí | `null` |
+| `CIERRE_PERIODO` | Cierre contable de período / programa | `null` | `null` | Sí | `null` |
+
+> **Regla `DEC-03`:** Ningún cierre de oferta (`LIBERACION_RESERVA` o `EXPIRACION_RESERVA`) se clasifica jamás como `REVOCACION_DEFINITIVA`.
+
+### `record` C# exacto listo para copiar en `MS-AUD`
+
+Declarar en el espacio de nombres `Ascenso.Contratos.Auditoria` (enlazando la cola de RF-23 al exchange `Ascenso.Programas:MovimientoFinancieroPrograma`):
+
+```csharp
+using System.Text.Json.Serialization;
+
+namespace Ascenso.Contratos.Auditoria;
+
+public sealed record class EventoIntegracion<T>
+{
+    [JsonPropertyName("eventId")]
+    public Guid EventId { get; init; }
+
+    [JsonPropertyName("occurredAt")]
+    public DateTimeOffset OccurredAt { get; init; }
+
+    [JsonPropertyName("correlationId")]
+    public Guid CorrelationId { get; init; }
+
+    [JsonPropertyName("producer")]
+    public string Producer { get; init; } = string.Empty;
+
+    [JsonPropertyName("aggregateId")]
+    public Guid AggregateId { get; init; }
+
+    [JsonPropertyName("aggregateVersion")]
+    public int AggregateVersion { get; init; }
+
+    [JsonPropertyName("version")]
+    public int Version { get; init; } = 1;
+
+    [JsonPropertyName("payload")]
+    public T Payload { get; init; } = default!;
+}
+
+public sealed record MovimientoFinancieroPrograma(
+    [property: JsonPropertyName("programaBecaId")] Guid ProgramaBecaId,
+    [property: JsonPropertyName("periodoAcademicoId")] string PeriodoAcademicoId,
+    [property: JsonPropertyName("becaId")] Guid? BecaId,
+    [property: JsonPropertyName("reservaId")] Guid? ReservaId,
+    [property: JsonPropertyName("movimientoId")] Guid? MovimientoId,
+    [property: JsonPropertyName("tipoOperacion")] string TipoOperacion,
+    [property: JsonPropertyName("tipoCierre")] string? TipoCierre,
+    [property: JsonPropertyName("monto")] decimal Monto,
+    [property: JsonPropertyName("moneda")] string Moneda,
+    [property: JsonPropertyName("presupuestoTotalAsignado")] decimal PresupuestoTotalAsignado,
+    [property: JsonPropertyName("montoDesembolsadoEjecutado")] decimal MontoDesembolsadoEjecutado,
+    [property: JsonPropertyName("comprometidoOfertasPendientes")] decimal ComprometidoOfertasPendientes,
+    [property: JsonPropertyName("comprometidoBecasActivas")] decimal ComprometidoBecasActivas,
+    [property: JsonPropertyName("comprometidoBecasSuspendidas")] decimal ComprometidoBecasSuspendidas,
+    [property: JsonPropertyName("reservasRenovacionEnCurso")] decimal ReservasRenovacionEnCurso,
+    [property: JsonPropertyName("presupuestoDisponible")] decimal PresupuestoDisponible,
+    [property: JsonPropertyName("ofertasPendientes")] int OfertasPendientes,
+    [property: JsonPropertyName("becasActivas")] int BecasActivas,
+    [property: JsonPropertyName("becasSuspendidas")] int BecasSuspendidas,
+    [property: JsonPropertyName("reservasRenovacion")] int ReservasRenovacion,
+    [property: JsonPropertyName("cupoTotal")] int CupoTotal,
+    [property: JsonPropertyName("cuposOcupadosActivos")] int CuposOcupadosActivos,
+    [property: JsonPropertyName("cuposSuspendidos")] int CuposSuspendidos,
+    [property: JsonPropertyName("cuposRetenidosEnOfertas")] int CuposRetenidosEnOfertas);
+```
+
+---
+
+## 5. Otros eventos publicados por `MS-PRG`
 
 | Evento | Exchange | Cuándo se publica |
 | :--- | :--- | :--- |
 | `HechoReportable` (`EventoIntegracion<HechoReportable>`) | `Ascenso.Auditoria:HechoReportable` | Hitos reportables de programas/donantes/aportes consumidos por `MS-AUD` ([eventos de MS-AUD](../ms-aud/eventos.md)). |
+| `MovimientoFinancieroPrograma` (`EventoIntegracion<MovimientoFinancieroPrograma>`) | `Ascenso.Programas:MovimientoFinancieroPrograma` | Toda mutación de presupuesto o cupos del programa para la proyección de **RF-23** en `MS-AUD`. |
 | `PresupuestoProgramaReservado` | Topología MassTransit de `MS-PRG` | Al crear una reserva en `POST /internal/v1/programas/{id}/reservas`. |
 | `ReservaPresupuestoLiberada` | Topología MassTransit de `MS-PRG` | Al liberar una reserva en `POST /liberar` o por `ExpirarReservasPendientesJob` (`EXPIRACION_AUTOMATICA_TTL`). |

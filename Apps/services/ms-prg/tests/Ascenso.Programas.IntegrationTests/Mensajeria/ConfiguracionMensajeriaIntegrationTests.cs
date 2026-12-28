@@ -148,4 +148,34 @@ public sealed class ConfiguracionMensajeriaIntegrationTests
         publishAddress.Should().NotBeNull();
         publishAddress!.AbsolutePath.Should().EndWith("/Ascenso.Programas:PresupuestoProgramaConfirmado");
     }
+
+    [Theory]
+    [InlineData("InMemory")]
+    [InlineData("RabbitMq")]
+    public async Task Debe_MapearEventoIntegracionMovimientoFinancieroProgramaAlIntercambioDeProgramas(string transporte)
+    {
+        var configuracion = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Mensajeria:Transporte"] = transporte,
+                ["RabbitMq:Host"] = "rabbitmq",
+                ["RabbitMq:Port"] = "5672",
+                ["RabbitMq:VirtualHost"] = "/",
+                ["RabbitMq:Username"] = "becas",
+                ["RabbitMq:Password"] = "becas_local_only"
+            })
+            .Build();
+
+        var servicios = new ServiceCollection();
+        servicios.AgregarInfraestructuraProgramas(CadenaConexionFicticia, configuracion);
+
+        await using var provider = servicios.BuildServiceProvider();
+        var bus = provider.GetRequiredService<IBus>();
+        var entityName = bus.Topology.Publish<EventoIntegracion<MovimientoFinancieroPrograma>>()
+            .TryGetPublishAddress(bus.Address, out var publishAddress);
+
+        entityName.Should().BeTrue();
+        publishAddress.Should().NotBeNull();
+        publishAddress!.AbsolutePath.Should().EndWith("/Ascenso.Programas:MovimientoFinancieroPrograma");
+    }
 }

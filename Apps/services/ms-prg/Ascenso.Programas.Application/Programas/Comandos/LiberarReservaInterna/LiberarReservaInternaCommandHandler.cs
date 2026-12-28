@@ -1,3 +1,4 @@
+using Ascenso.Contratos.Auditoria;
 using Ascenso.Programas.Application.Convocatorias.Abstracciones;
 using Ascenso.Programas.Application.Donantes.Abstracciones;
 using Ascenso.Programas.Application.Programas.Abstracciones;
@@ -77,7 +78,7 @@ public sealed class LiberarReservaInternaCommandHandler
                         reservaExistente.ReferenciaExternaId,
                         ct);
 
-                var (reserva, _) = programa.LiberarReservaInterna(
+                var (reserva, movimiento) = programa.LiberarReservaInterna(
                     command.ReservaId,
                     motivoEfectivo,
                     command.UsuarioModificacionId,
@@ -106,6 +107,20 @@ public sealed class LiberarReservaInternaCommandHandler
                             eventoDominio.OccurredAt),
                         ct);
                 }
+
+                await _eventPublisher.PublicarAsync(
+                    FabricaMovimientoFinancieroPrograma.CrearDesdePrograma(
+                        programa,
+                        TiposOperacionFinancieraPrograma.LiberacionReserva,
+                        reserva.PeriodoAcademicoId,
+                        reserva.Monto,
+                        movimiento.Id,
+                        becaId: null,
+                        reservaId: reserva.Id,
+                        tipoCierre: FabricaMovimientoFinancieroPrograma.ResolverTipoCierreLiberacion(motivoEfectivo),
+                        movimiento.CorrelacionId,
+                        movimiento.FechaMovimiento),
+                    ct);
 
                 await _unitOfWork.GuardarCambiosAsync(ct);
 

@@ -1,3 +1,4 @@
+using Ascenso.Contratos.Auditoria;
 using Ascenso.Programas.Application.Convocatorias.Abstracciones;
 using Ascenso.Programas.Application.Donantes.Abstracciones;
 using Ascenso.Programas.Application.Programas.Abstracciones;
@@ -61,7 +62,7 @@ public sealed class ActivarReservaInternaCommandHandler
                 var programa = await _programaRepository.ObtenerPorIdAsync(command.ProgramaBecaId, ct)
                     ?? throw new ProgramaBecaNoEncontradoException(command.ProgramaBecaId);
 
-                var (reserva, _) = programa.ActivarReservaInterna(
+                var (reserva, movimiento) = programa.ActivarReservaInterna(
                     command.ReservaId,
                     command.UsuarioModificacionId,
                     _reloj.Ahora,
@@ -91,6 +92,20 @@ public sealed class ActivarReservaInternaCommandHandler
                             eventoDominio.Version),
                         ct);
                 }
+
+                await _eventPublisher.PublicarAsync(
+                    FabricaMovimientoFinancieroPrograma.CrearDesdePrograma(
+                        programa,
+                        TiposOperacionFinancieraPrograma.ActivacionReserva,
+                        reserva.PeriodoAcademicoId,
+                        reserva.Monto,
+                        movimiento.Id,
+                        becaId: null,
+                        reservaId: reserva.Id,
+                        tipoCierre: null,
+                        movimiento.CorrelacionId,
+                        movimiento.FechaMovimiento),
+                    ct);
 
                 await _unitOfWork.GuardarCambiosAsync(ct);
 

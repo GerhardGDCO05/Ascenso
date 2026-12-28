@@ -89,7 +89,9 @@ public sealed record BalancePresupuestarioProgramaResponse(
     DateTimeOffset FechaUltimaModificacion,
     decimal ComprometidoBecasActivas = 0.00m,
     decimal ComprometidoBecasSuspendidas = 0.00m,
-    int CuposSuspendidos = 0);
+    int CuposSuspendidos = 0,
+    decimal ComprometidoOfertasPendientes = 0.00m,
+    decimal ReservasRenovacionEnCurso = 0.00m);
 
 public sealed record MovimientoPresupuestarioResponse(
     Guid Id,

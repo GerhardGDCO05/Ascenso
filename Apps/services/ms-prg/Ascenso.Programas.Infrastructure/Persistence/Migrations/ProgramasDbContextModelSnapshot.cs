@@ -532,6 +532,13 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("requiere_compromiso_firmado");
 
+                    b.Property<decimal>("ReservasRenovacionEnCurso")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasDefaultValue(0.00m)
+                        .HasColumnName("reservas_renovacion_en_curso");
+
                     b.Property<string>("TerminosCompromisoEspecial")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
@@ -587,13 +594,15 @@ namespace Ascenso.Programas.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_programa_beca_fechas_vigencia", "vigencia_hasta > vigencia_desde");
 
-                            t.HasCheckConstraint("ck_programa_beca_presupuesto_dentro_de_limite", "presupuesto_reservado + comprometido_becas_activas + comprometido_becas_suspendidas + presupuesto_ejecutado <= presupuesto_total_asignado");
+                            t.HasCheckConstraint("ck_programa_beca_presupuesto_dentro_de_limite", "presupuesto_reservado + reservas_renovacion_en_curso + comprometido_becas_activas + comprometido_becas_suspendidas + presupuesto_ejecutado <= presupuesto_total_asignado");
 
                             t.HasCheckConstraint("ck_programa_beca_presupuesto_ejecutado_no_negativo", "presupuesto_ejecutado >= 0");
 
                             t.HasCheckConstraint("ck_programa_beca_presupuesto_no_negativo", "presupuesto_total_asignado >= 0");
 
                             t.HasCheckConstraint("ck_programa_beca_presupuesto_reservado_no_negativo", "presupuesto_reservado >= 0");
+
+                            t.HasCheckConstraint("ck_programa_beca_reservas_renovacion_no_negativo", "reservas_renovacion_en_curso >= 0");
                         });
                 });
 

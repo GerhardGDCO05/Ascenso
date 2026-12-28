@@ -84,7 +84,10 @@ public sealed class OutboxPresupuestoConfirmadoIntegrationTests : IAsyncLifetime
         await using (var scopeVerif1 = provider.CreateAsyncScope())
         {
             var dbVerif = scopeVerif1.ServiceProvider.GetRequiredService<ProgramasDbContext>();
-            var mensajes = await dbVerif.Set<OutboxMessage>().AsNoTracking().ToListAsync();
+            var mensajes = await dbVerif.Set<OutboxMessage>()
+                .AsNoTracking()
+                .Where(m => m.MessageType != null && m.MessageType.Contains("PresupuestoProgramaConfirmado"))
+                .ToListAsync();
             mensajes.Should().ContainSingle();
 
             using var json = JsonDocument.Parse(mensajes[0].Body);
@@ -138,7 +141,10 @@ public sealed class OutboxPresupuestoConfirmadoIntegrationTests : IAsyncLifetime
         await using (var scopeVerifFinal = provider.CreateAsyncScope())
         {
             var dbVerif = scopeVerifFinal.ServiceProvider.GetRequiredService<ProgramasDbContext>();
-            (await dbVerif.Set<OutboxMessage>().CountAsync()).Should().Be(1);
+            (await dbVerif.Set<OutboxMessage>()
+                .CountAsync(m => m.MessageType != null && m.MessageType.Contains("PresupuestoProgramaConfirmado")))
+                .Should().Be(1);
+            (await dbVerif.Set<OutboxMessage>().CountAsync()).Should().Be(2);
         }
     }
 

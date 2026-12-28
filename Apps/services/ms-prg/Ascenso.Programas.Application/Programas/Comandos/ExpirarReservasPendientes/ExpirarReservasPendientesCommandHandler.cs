@@ -60,20 +60,27 @@ public sealed class ExpirarReservasPendientesCommandHandler
                 ahora,
                 command.UsuarioSistemaId,
                 correlacionId,
-                (evento, ct) => _eventPublisher.PublicarAsync(
-                    new ReservaPresupuestoLiberada(
-                        evento.EventoId,
-                        evento.ProgramaBecaId,
-                        evento.ReservaId,
-                        evento.ReferenciaExternaId,
-                        evento.PeriodoAcademicoId,
-                        evento.MontoLiberado,
-                        evento.Motivo,
-                        evento.PresupuestoDisponibleResultante,
-                        evento.CuposDisponiblesResultantes,
-                        evento.CorrelacionId,
-                        evento.OcurridoEn),
-                    ct),
+                async (evento, ct) =>
+                {
+                    await _eventPublisher.PublicarAsync(
+                        new ReservaPresupuestoLiberada(
+                            evento.EventoId,
+                            evento.ProgramaBecaId,
+                            evento.ReservaId,
+                            evento.ReferenciaExternaId,
+                            evento.PeriodoAcademicoId,
+                            evento.MontoLiberado,
+                            evento.Motivo,
+                            evento.PresupuestoDisponibleResultante,
+                            evento.CuposDisponiblesResultantes,
+                            evento.CorrelacionId,
+                            evento.OcurridoEn),
+                        ct);
+
+                    await _eventPublisher.PublicarAsync(
+                        FabricaMovimientoFinancieroPrograma.CrearDesdeExpiracion(evento),
+                        ct);
+                },
                 cancellationToken);
 
             if (resultado is not null)

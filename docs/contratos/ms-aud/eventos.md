@@ -177,3 +177,47 @@ identificó los 13 hitos por `eventId` sin duplicar filas. Las dos decisiones
 auditables corresponden a las transiciones de suspensión y revocación.
 El [acuerdo de consumo](../ms-bec/evidencia-rf25.md#aceptación-funcional-de-rf-25)
 mantiene separadas las proyecciones de historial y los hechos institucionales.
+
+## RF-23 · Estado financiero por programa
+
+La cola durable `ms-aud.movimiento-financiero-programa` recibe exclusivamente
+el [evento v1 de MS-PRG](../ms-prg/eventos.md) del intercambio fanout
+`Ascenso.Programas:MovimientoFinancieroPrograma` con clave vacía. El consumidor
+comprueba productor, versión de contrato, correlación y coincidencia entre
+`aggregateId` y `programaBecaId`. Los decimales, compromisos, conteos y cupos
+proceden del corte. `HechoReportable` conserva sus consumidores y queda fuera
+del cálculo de RF-23.
+
+Cada fila de `audit.corte_financiero` actúa como entrada de Inbox y corte
+inmutable en una sola escritura. Una reentrega idéntica por `eventId` termina
+sin efectos. Un saldo distinto bajo la misma identidad o una colisión de
+versión origina un error. La lectura elige el mayor `aggregateVersion` por
+programa, independientemente de la fecha de entrega. Se conserva el periodo
+como texto tal como llega en v1. La fecha de corte es `occurredAt` en UTC.
+
+`comprometido` incluye ofertas pendientes, renovaciones en curso y saldos
+pendientes de becas activas y suspendidas. `presupuestoReservado` ya forma
+parte de esa suma. El disponible es el total asignado menos comprometido
+y desembolsado (RN-PRG-03). `liberadoRevocadas` suma solo movimientos
+`REVOCACION` con `REVOCACION_DEFINITIVA` del periodo y moneda del corte.
+Es informativo y no vuelve a incrementar el disponible. Según DEC-03, el
+cierre de una oferta no aporta a ese acumulado.
+
+### Consulta y exportación
+
+- `GET /api/v1/reportes/programas/{programaId}/financiero` devuelve
+  `{ "corte": { … }, "liberadoRevocadas": … }` con el último corte proyectado.
+- `GET /api/v1/reportes/programas/{programaId}/financiero/exportacion` descarga
+  un XLSX agregado para el donante. En `audit.exportacion_financiera` se guardan
+  el evento de origen, el usuario, la fecha UTC y el SHA-256 del archivo.
+- Ambas consultas requieren autenticación, segundo factor, `sub` válido,
+  `programas:leer` y uno de los perfiles de HU 23.1. Dirección y Administración
+  Financiera tienen alcance institucional. El coordinador debe acreditar el
+  identificador en `programa_ids`. Se responde 401 sin sesión o segundo factor,
+  403 ante acceso denegado y 404 sin proyección para un programa autorizado.
+
+Aplicar la migración `ReporteFinancieroPrograma` y enlazar la cola antes de
+publicar movimientos. La lectura es eventualmente consistente. Para programas
+anteriores se requiere reproducir los eventos históricos con sus identificadores
+originales para reconstruir el acumulado de revocaciones. Un único corte
+actual recupera el saldo, pero no ese histórico.

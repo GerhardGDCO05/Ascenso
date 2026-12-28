@@ -23,6 +23,7 @@ using Ascenso.Auditoria.Application.Reportes.Comandos.RegistrarHechoReporte;
 using Ascenso.Auditoria.Application.Reportes.Consultas.ObtenerExportacion;
 using Ascenso.Auditoria.Application.Reportes.Consultas.ObtenerPanelInstitucional;
 using Ascenso.Auditoria.Application.Reportes.Consultas.ObtenerReporteImpactoDonante;
+using Ascenso.Auditoria.Application.Reportes.Financiero;
 using Ascenso.Auditoria.Application.Reportes.Puertos;
 using Ascenso.Auditoria.Domain.Excepciones;
 using Ascenso.Auditoria.Domain.Interfaces;
@@ -72,6 +73,9 @@ public static class DependencyInjection
         services.AddScoped<IRegistroAccesoConsultaRepository, RegistroAccesoConsultaRepository>();
         services.AddScoped<ObtenerHistorialIntegralQueryHandler>();
         services.AddScoped<BuscarBecariosQueryHandler>();
+        services.AddScoped<IRegistroFinanciero, RegistroFinanciero>();
+        services.AddScoped<ReporteFinancieroHandler>();
+        services.AddSingleton<IGeneradorFinanciero, GeneradorFinanciero>();
         services.AddScoped<IHechoReporteRepository, HechoReporteRepository>();
         services.AddScoped<RegistrarHechoReporteCommandHandler>();
         services.AddScoped<ObtenerPanelInstitucionalQueryHandler>();
@@ -155,6 +159,7 @@ public static class DependencyInjection
             bus.AddConsumer<HechoHistorialBecarioConsumidor>();
             bus.AddConsumer<PausaBecaConsumidor>();
             bus.AddConsumer<SeguimientoAcademicoConsumidor>();
+            bus.AddConsumer<MovimientoFinancieroConsumidor>();
             bus.AddConsumer<HechoReportableConsumidor>();
             bus.AddConsumer<IndicadoresDireccionConsumidor>();
 
@@ -226,6 +231,18 @@ public static class DependencyInjection
                         reintentos.Exponential(8, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(2), TimeSpan.FromSeconds(5));
                     });
                     endpoint.ConfigureConsumer<SeguimientoAcademicoConsumidor>(contexto);
+                });
+
+                transporte.ReceiveEndpoint("ms-aud.movimiento-financiero-programa", endpoint =>
+                {
+                    endpoint.ConfigureConsumeTopology = false;
+                    endpoint.Bind("Ascenso.Programas:MovimientoFinancieroPrograma");
+                    endpoint.UseMessageRetry(r =>
+                    {
+                        r.Ignore<ArgumentException>();
+                        r.Interval(3, TimeSpan.FromSeconds(1));
+                    });
+                    endpoint.ConfigureConsumer<MovimientoFinancieroConsumidor>(contexto);
                 });
 
                 transporte.Message<EventoIntegracion<HechoReportable>>(

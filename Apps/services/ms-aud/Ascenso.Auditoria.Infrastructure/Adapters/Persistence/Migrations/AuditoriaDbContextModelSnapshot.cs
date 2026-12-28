@@ -1059,6 +1059,149 @@ namespace Ascenso.Auditoria.Infrastructure.Adapters.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ascenso.Auditoria.Domain.Reportes.Financiero.CorteFinanciero", b =>
+                {
+                    b.Property<Guid>("EventoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("evento_id");
+
+                    b.Property<int>("BecasActivas")
+                        .HasColumnType("integer")
+                        .HasColumnName("becas_activas");
+
+                    b.Property<int>("BecasSuspendidas")
+                        .HasColumnType("integer")
+                        .HasColumnName("becas_suspendidas");
+
+                    b.Property<decimal>("ComprometidoBecasActivas")
+                        .HasColumnType("numeric")
+                        .HasColumnName("comprometido_becas_activas");
+
+                    b.Property<decimal>("ComprometidoBecasSuspendidas")
+                        .HasColumnType("numeric")
+                        .HasColumnName("comprometido_becas_suspendidas");
+
+                    b.Property<decimal>("ComprometidoOfertasPendientes")
+                        .HasColumnType("numeric")
+                        .HasColumnName("comprometido_ofertas_pendientes");
+
+                    b.Property<int>("CupoTotal")
+                        .HasColumnType("integer")
+                        .HasColumnName("cupo_total");
+
+                    b.Property<int>("CuposOcupadosActivos")
+                        .HasColumnType("integer")
+                        .HasColumnName("cupos_ocupados_activos");
+
+                    b.Property<int>("CuposRetenidosEnOfertas")
+                        .HasColumnType("integer")
+                        .HasColumnName("cupos_retenidos_en_ofertas");
+
+                    b.Property<int>("CuposSuspendidos")
+                        .HasColumnType("integer")
+                        .HasColumnName("cupos_suspendidos");
+
+                    b.Property<DateTimeOffset>("FechaCorte")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_corte");
+
+                    b.Property<string>("Moneda")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("moneda");
+
+                    b.Property<decimal>("Monto")
+                        .HasColumnType("numeric")
+                        .HasColumnName("monto");
+
+                    b.Property<decimal>("MontoDesembolsadoEjecutado")
+                        .HasColumnType("numeric")
+                        .HasColumnName("monto_desembolsado_ejecutado");
+
+                    b.Property<int>("OfertasPendientes")
+                        .HasColumnType("integer")
+                        .HasColumnName("ofertas_pendientes");
+
+                    b.Property<string>("PeriodoAcademicoId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("periodo_academico_id");
+
+                    b.Property<decimal>("PresupuestoDisponible")
+                        .HasColumnType("numeric")
+                        .HasColumnName("presupuesto_disponible");
+
+                    b.Property<decimal>("PresupuestoTotalAsignado")
+                        .HasColumnType("numeric")
+                        .HasColumnName("presupuesto_total_asignado");
+
+                    b.Property<Guid>("ProgramaBecaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("programa_beca_id");
+
+                    b.Property<int>("ReservasRenovacion")
+                        .HasColumnType("integer")
+                        .HasColumnName("reservas_renovacion");
+
+                    b.Property<decimal>("ReservasRenovacionEnCurso")
+                        .HasColumnType("numeric")
+                        .HasColumnName("reservas_renovacion_en_curso");
+
+                    b.Property<string>("TipoCierre")
+                        .HasColumnType("text")
+                        .HasColumnName("tipo_cierre");
+
+                    b.Property<string>("TipoOperacion")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("tipo_operacion");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("EventoId")
+                        .HasName("pk_corte_financiero");
+
+                    b.HasIndex("ProgramaBecaId", "Version")
+                        .IsUnique();
+
+                    b.HasIndex("ProgramaBecaId", "PeriodoAcademicoId", "TipoOperacion");
+
+                    b.ToTable("corte_financiero", "audit");
+                });
+
+            modelBuilder.Entity("Ascenso.Auditoria.Domain.Reportes.Financiero.ExportacionFinanciera", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("EventoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("evento_id");
+
+                    b.Property<DateTimeOffset>("GeneradaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("generada_en");
+
+                    b.Property<Guid>("GeneradoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("generado_por_usuario_id");
+
+                    b.Property<string>("HashArchivoSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("hash_archivo_sha256");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventoId");
+
+                    b.ToTable("exportacion_financiera", "audit");
+                });
+
             modelBuilder.Entity("Ascenso.Auditoria.Domain.AuditoriaExterna.Agregados.ExportacionAuditoriaExterna", b =>
                 {
                     b.HasOne("Ascenso.Auditoria.Domain.AuditoriaExterna.Agregados.PlantillaExportacionAuditoria", null)
@@ -1077,6 +1220,15 @@ namespace Ascenso.Auditoria.Infrastructure.Adapters.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_indicador_direccion_presupuesto_indicador");
+                });
+
+            modelBuilder.Entity("Ascenso.Auditoria.Domain.Reportes.Financiero.ExportacionFinanciera", b =>
+                {
+                    b.HasOne("Ascenso.Auditoria.Domain.Reportes.Financiero.CorteFinanciero", null)
+                        .WithMany()
+                        .HasForeignKey("EventoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

@@ -8,6 +8,8 @@
 
 ## A. Resumen ejecutivo por responsable
 
+> El resumen conserva el corte del 23 de diciembre. La actualización de RF-23 del 28 de diciembre figura en [su verificación conjunta](contratos/ms-aud/evidencia-rf23.md).
+
 | Integrante | Módulo asignado | RFs asignados | Completados | Pendientes / Parciales | Cobertura UI vs. Solo API |
 | :--- | :--- | :--- | :---: | :---: | :--- |
 | **Integrante 1** | Admisión, Registro, Convocatorias y Plataforma base (`MS-POS`, `MS-PRG`, `MS-PLT`) | `RF-01`, `RF-02`, `RF-03`, `RF-04`, `RF-05`, `RF-32`, `RF-37`, `RF-38` (8) | **8** | **0** | 2 con UI completa (`RF-37`, `RF-38`), 2 mixtos UI/Solo API (`RF-02`, `RF-03`), 4 Solo API (`RF-01`, `RF-04`, `RF-05`, `RF-32`) |
@@ -397,13 +399,12 @@
 
 ---
 
-### RF-23: Reporte de estado financiero por programa · **Responsable:** Integrante 4 · **Microservicio(s):** `MS-PRG`, `MS-AUD` · **Estado en roadmap:** `Pendiente`
+### RF-23: Reporte de estado financiero por programa · **Responsable:** Integrante 4 · **Microservicios:** `MS-PRG`, `MS-AUD` · **Estado en roadmap:** `Completado`
 
-- [ ] **HU 23.1 / Vista y exportación del reporte financiero por programa (comprometido, desembolsado y disponible)**
-  - **Responsable:** Integrante 4
-  - **Dónde probar:** Solo API / Pendiente de implementar en `MS-AUD` *(como referencia parcial transaccional existe `/presupuesto` y `GET /api/v1/programas/{programaId}/balance` en `MS-PRG`, pero falta la proyección CQRS y exportación para donantes en `MS-AUD`)*
-  - **Rol / Precondición:** `ADMIN_FINANCIERO`, `COORDINADOR_PROGRAMA` o `DIRECCION` (2FA).
-  - **Qué verificar (criterio de paso):** Debe mostrar presupuesto comprometido, desembolsado y disponible reflejando becas pendientes, suspendidas y revocadas, y permitir exportación compartible para donantes *(actualmente pendiente)*.
+- [x] **HU 23.1 / Vista y exportación del reporte financiero por programa**
+  - **Dónde probar:** En MS-AUD, `GET /api/v1/reportes/programas/{programaId}/financiero` y la misma ruta con `/exportacion` para el XLSX.
+  - **Rol / Precondición:** `ADMIN_FINANCIERO`, `COORDINADOR_PROGRAMA` del programa o `DIRECCION`, con 2FA y `programas:leer`. La cola debe haber recibido los movimientos.
+  - **Qué verificar:** Comparar los compromisos, el desembolso, el disponible y los cupos con `GET /api/v1/programas/{programaId}/balance` en MS-PRG. Revisar el XLSX y distinguir ofertas cerradas de revocaciones. [Evidencia del 28 de diciembre](contratos/ms-aud/evidencia-rf23.md).
 
 ---
 
