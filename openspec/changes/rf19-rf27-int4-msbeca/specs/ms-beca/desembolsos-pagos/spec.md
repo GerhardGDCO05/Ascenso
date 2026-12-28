@@ -96,6 +96,22 @@ Al activarse una beca o crearse su sucesora por renovación, `MS-BEC` SHALL gene
 
 `MS-BEC` SHALL bloquear la fila de `Beca` antes de suspender, reanudar o revocar y persistir la beca, las cuotas y los eventos Outbox en una misma transacción local. Suspender y reanudar SHALL confirmar antes del commit un movimiento idempotente de `MS-PRG` con intención durable; revocar SHALL consumir OTP `REVOCAR_BECA`, recurso `BECA`, y confirmar la liberación del saldo pendiente y cupo. Un rechazo OTP o fallo remoto SHALL dejar beca y cuotas sin cambios.
 
+#### Scenario: Consulta de las condiciones para reanudar
+
+- **GIVEN** una suspensión vigente y el aviso que dirige a «Mis becas»
+- **WHEN** el titular consulta el detalle autorizado de su beca
+- **THEN** recibe el motivo, los requisitos para reanudar, el inicio y la fecha de revisión o la marca indefinida con `Cache-Control: no-store`
+- **AND** los textos de subsanación no se publican en el bus ni son accesibles a otro becario
+- **AND** una vez reanudada la beca, el detalle deja de mostrar la suspensión como vigente
+
+#### Scenario: Recuperación de un movimiento de suspensión o reanudación
+
+- **GIVEN** una intención durable cuyo acuse no se recibió
+- **WHEN** se reintenta el comando o se ejecuta el conciliador
+- **THEN** se consulta la clave en MS-PRG y se valida el acuse y la huella antes del commit local
+- **AND** solo una ausencia confirmada permite volver a registrar el movimiento con la misma clave y cuerpo
+- **AND** una intención ya resuelta no vuelve a suspender ni a reanudar la beca
+
 #### Scenario: Revocación gana la carrera a una confirmación
 
 - **WHEN** una revocación bloquea la beca antes de que una confirmación de cuota obtenga el mismo bloqueo

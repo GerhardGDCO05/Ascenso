@@ -20,7 +20,7 @@ namespace Ascenso.Plataforma.Application.Comunicaciones.Comandos.ProcesarHitosPo
 /// </list>
 /// Un fallo del correo nunca revierte la notificación ni bloquea a los servicios productores.
 /// </summary>
-public sealed class ProcesarHitosPostulanteCommandHandler
+public sealed partial class ProcesarHitosPostulanteCommandHandler
 {
     public const string EventoPostulacionRecibida = "PostulacionRecibida";
     public const string EventoDocumentoRechazado = "DocumentoPostulacionRechazado";

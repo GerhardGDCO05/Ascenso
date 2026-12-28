@@ -359,7 +359,8 @@ export type TipoPlazoVencimientoCodigo =
   | "ENTREGA_REPORTE_ACADEMICO"
   | "SUBSANACION_DOCUMENTAL"
   | "ACEPTACION_OFERTA"
-  | "SOLICITUD_RENOVACION";
+  | "SOLICITUD_RENOVACION"
+  | "REVISION_SUSPENSION";
 export type EntidadTipoNotificacion =
   | "CONVOCATORIA"
   | "BECA"

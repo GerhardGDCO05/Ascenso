@@ -19,6 +19,8 @@
 | `ms-plt.hitos-becario`     | `Ascenso.Becas:DesembolsoConfirmadoConOTP`                | `MS-BEC`  | `EventoIntegracion<T>`                                       |
 | `ms-plt.hitos-becario`     | `Ascenso.Becas:DesembolsoFallido`                         | `MS-BEC`  | `EventoIntegracion<T>`                                       |
 | `ms-plt.hitos-becario`     | `Ascenso.Becas:RenovacionBecaSolicitada`                  | `MS-BEC`  | `EventoIntegracion<T>`                                       |
+| `ms-plt.hitos-becario`     | `Ascenso.Becas:DesembolsosBecaReanudados`                  | `MS-BEC`  | `EventoIntegracion<T>`                                       |
+| `ms-plt.hitos-becario`     | `Ascenso.Becas:DesembolsosBecaSuspendidos`                  | `MS-BEC`  | `EventoIntegracion<T>`                                       |
 
 `MS-POS` fija los nombres de exchange con `SetEntityName` en su configuración de bus; el contenido de los mensajes no cambia.
 
@@ -50,6 +52,8 @@
 | `DesembolsoConfirmadoConOTP`                                 | `DESEMBOLSO_CONFIRMADO` (`NORMAL`)                            | —                                                                                                                |
 | `DesembolsoFallido`                                          | `DESEMBOLSO_FALLIDO` (`ALTA`)                                 | —                                                                                                                |
 | `RenovacionBecaSolicitada`                                   | —                                                             | Cierra `SOLICITUD_RENOVACION`                                                                                    |
+| `DesembolsosBecaReanudados` | — | Cierra la revisión por `suspensionId` |
+| `DesembolsosBecaSuspendidos` | — | Abre la revisión por `suspensionId` solo con fecha |
 
 Toda notificación lleva `accionEsperada` y `urlAccion` (`/mis-postulaciones/{id}`, `/mis-ofertas`, `/mis-becas` o `/mi-perfil`) y nunca incluye montos ni datos personales. Cada evento se deduplica por `eventId` en `plataforma.eventos_integracion_procesados`.
 
@@ -64,9 +68,23 @@ Si `MS-PRG` está apagado o no responde, la notificación se entrega igual y el 
 
 ## 5. Recordatorios (`RF-30`)
 
-El job `EnviarRecordatoriosPreventivosJob` barre los plazos pendientes de `SUBSANACION_DOCUMENTAL`, `ACEPTACION_OFERTA`, `ENTREGA_REPORTE_ACADEMICO` y `SOLICITUD_RENOVACION` y envía `RECORDATORIO_PLAZO_BECARIO` (`ALTA` a 2 días o menos) en los días configurados por programa (7 y 2 por defecto). Es idempotente por `(tipoPlazo, referenciaId, destinatario, días)` en `plataforma.registros_recordatorio`.
+El job `EnviarRecordatoriosPreventivosJob` barre los plazos pendientes de `SUBSANACION_DOCUMENTAL`, `ACEPTACION_OFERTA`, `ENTREGA_REPORTE_ACADEMICO`, `SOLICITUD_RENOVACION` y `REVISION_SUSPENSION` y envía `RECORDATORIO_PLAZO_BECARIO` (`ALTA` a 2 días o menos) en los días configurados por programa (7 y 2 por defecto). Es idempotente por `(tipoPlazo, referenciaId, destinatario, días)` en `plataforma.registros_recordatorio`.
 
 Configuración (2FA + `mensajeria:atender_postulaciones`):
 
 - `GET api/v1/programas/{programaBecaId}/configuracion-recordatorios`: todos los tipos.
-- `GET/PUT api/v1/programas/{programaBecaId}/configuracion-recordatorios/{tipoPlazo}` con `evaluacion-comite`, `subsanacion-documental`, `aceptacion-oferta`, `entrega-reporte-academico` o `solicitud-renovacion`. Un valor desconocido responde `404 TIPO_PLAZO_NO_ENCONTRADO`.
+- `GET/PUT api/v1/programas/{programaBecaId}/configuracion-recordatorios/{tipoPlazo}` con `evaluacion-comite`, `subsanacion-documental`, `aceptacion-oferta`, `entrega-reporte-academico`, `solicitud-renovacion` o `revision-suspension`. Un valor desconocido responde `404 TIPO_PLAZO_NO_ENCONTRADO`.
+
+
+## 6. Revisión de suspensión de desembolsos (RF-21, tarea 3.8)
+
+Acuerdo funcional confirmado por el solicitante el 2026-12-28 en nombre del equipo de MS-PLT.
+Los dos eventos usan el sobre v1 y las claves `becaId`, `suspensionId`, `programaBecaId` y
+`periodoAcademicoId`. El aviso inmediato sigue correspondiendo a `HechoHistorialBecario`.
+
+- `DesembolsosBecaSuspendidos` abre un único plazo por suspensión si `fechaRevisionProgramada` es una fecha vigente en Caracas. Si falta o es nula, no abre plazo, incluida la suspensión asociada a una pausa.
+- MS-PLT resuelve el titular desde la proyección de la beca y el atributo `postulante_id` en Keycloak. Si falta la proyección o la identidad, el consumidor pide reintento sin confirmar el evento. Un programa o período contradictorio se rechaza.
+- `DesembolsosBecaReanudados` cierra el plazo asociado sin consultar identidad. El cierre permanece registrado incluso si llega primero. La deduplicación usa `eventId` y una clave lógica por beca, suspensión y operación.
+- El barrido comprueba de nuevo el plazo dentro del bloqueo de la suspensión. La unicidad por referencia, destinatario y anticipación impide otro recordatorio en el mismo intervalo. La acción conduce a `/mis-becas`, sin datos bancarios ni motivos libres.
+
+Aplicar `20261228061213_AgregarRevisionSuspension` antes de desplegar el consumidor. El entorno requiere RabbitMQ, Keycloak Admin, SMTP y el trabajo de Hangfire habilitados para el envío automático. Un retroceso de esquema requiere tratar antes las filas del nuevo tipo, sin borrar el historial.

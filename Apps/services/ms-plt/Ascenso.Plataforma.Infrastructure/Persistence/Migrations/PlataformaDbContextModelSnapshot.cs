@@ -487,6 +487,11 @@ namespace Ascenso.Plataforma.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ReferenciaId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_plazos_vigilados_revision_suspension")
+                        .HasFilter("tipo_plazo = 'REVISION_SUSPENSION'");
+
                     b.HasIndex("TipoPlazo", "BecaId", "PeriodoAcademicoId")
                         .HasDatabaseName("ix_plazos_vigilados_beca_periodo")
                         .HasFilter("beca_id IS NOT NULL AND periodo_academico_id IS NOT NULL");
@@ -500,11 +505,11 @@ namespace Ascenso.Plataforma.Infrastructure.Persistence.Migrations
 
                     b.ToTable("plazos_vigilados", "plataforma", t =>
                         {
-                            t.HasCheckConstraint("ck_plazos_vigilados_datos_academicos", "(tipo_plazo <> 'ENTREGA_REPORTE_ACADEMICO') OR (beca_id IS NOT NULL AND periodo_academico_id IS NOT NULL)");
+                            t.HasCheckConstraint("ck_plazos_vigilados_datos_academicos", "(tipo_plazo NOT IN ('ENTREGA_REPORTE_ACADEMICO', 'REVISION_SUSPENSION')) OR (beca_id IS NOT NULL AND periodo_academico_id IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_plazos_vigilados_datos_comite", "(tipo_plazo <> 'EVALUACION_COMITE') OR (convocatoria_id IS NOT NULL AND codigo_expediente IS NOT NULL AND nombre_programa IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_plazos_vigilados_tipo_plazo", "tipo_plazo IN ('EVALUACION_COMITE', 'ENTREGA_REPORTE_ACADEMICO', 'SUBSANACION_DOCUMENTAL', 'ACEPTACION_OFERTA', 'SOLICITUD_RENOVACION')");
+                            t.HasCheckConstraint("ck_plazos_vigilados_tipo_plazo", "tipo_plazo IN ('EVALUACION_COMITE', 'ENTREGA_REPORTE_ACADEMICO', 'SUBSANACION_DOCUMENTAL', 'ACEPTACION_OFERTA', 'SOLICITUD_RENOVACION', 'REVISION_SUSPENSION')");
                         });
                 });
 

@@ -96,8 +96,8 @@ public sealed class ConfiguracionRecordatoriosController : ControllerBase
 
     /// <summary>
     /// Consulta la configuración de recordatorios de un plazo del postulante o becario (RF-30 / HU-30A):
-    /// <c>subsanacion-documental</c>, <c>aceptacion-oferta</c>, <c>entrega-reporte-academico</c> o
-    /// <c>solicitud-renovacion</c>. Sin configuración propia se aplican 7 y 2 días de anticipación.
+    /// <c>subsanacion-documental</c>, <c>aceptacion-oferta</c>, <c>entrega-reporte-academico</c>,
+    /// <c>solicitud-renovacion</c> o <c>revision-suspension</c>. Sin configuración propia se aplican 7 y 2 días de anticipación.
     /// </summary>
     [HttpGet("{tipoPlazo}")]
     [ProducesResponseType<ConfiguracionRecordatorioDto>(StatusCodes.Status200OK)]
@@ -157,7 +157,8 @@ public sealed class ConfiguracionRecordatoriosController : ControllerBase
             ["subsanacion-documental"] = TipoPlazoVencimiento.SubsanacionDocumental,
             ["aceptacion-oferta"] = TipoPlazoVencimiento.AceptacionOferta,
             ["entrega-reporte-academico"] = TipoPlazoVencimiento.EntregaReporteAcademico,
-            ["solicitud-renovacion"] = TipoPlazoVencimiento.SolicitudRenovacion
+            ["solicitud-renovacion"] = TipoPlazoVencimiento.SolicitudRenovacion,
+            ["revision-suspension"] = TipoPlazoVencimiento.RevisionSuspension
         };
 
     private NotFoundObjectResult TipoPlazoNoEncontrado(string tipoPlazo) =>

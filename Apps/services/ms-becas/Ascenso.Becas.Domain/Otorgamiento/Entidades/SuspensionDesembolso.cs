@@ -45,8 +45,9 @@ public sealed class SuspensionDesembolso : EntidadAuditable
     {
         ArgumentNullException.ThrowIfNull(contexto);
         if (becaId == Guid.Empty || !Enum.IsDefined(tipo)
-            || string.IsNullOrWhiteSpace(motivo) || motivo.Trim().Length < 10
-            || string.IsNullOrWhiteSpace(requisitos) || fechaInicio == default
+            || string.IsNullOrWhiteSpace(motivo) || motivo.Trim().Length is < 10 or > 1000
+            || string.IsNullOrWhiteSpace(requisitos) || requisitos.Trim().Length > 1000
+            || fechaInicio == default
             || esIndefinida == fechaRevision.HasValue
             || (fechaRevision.HasValue && fechaRevision.Value < fechaInicio))
             throw new ArgumentException("Los datos de la suspensión son inválidos.");

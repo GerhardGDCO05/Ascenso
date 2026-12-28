@@ -13,6 +13,7 @@ using Ascenso.Becas.Domain.Servicios;
 using Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios;
 using Ascenso.Becas.Infrastructure.Adapters.Persistence.UnidadDeTrabajo;
 using Ascenso.Becas.Infrastructure.Adapters.Trabajos;
+using Ascenso.Contratos.Auditoria;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -102,7 +103,8 @@ public sealed class CasosUsoCicloVidaBecaTests
         await using (var fallida = _fixture.CrearContexto())
         {
             var outbox = new OutboxPrueba { Fallar = true };
-            var casos = CrearCasos(fallida, outbox: outbox, movimientos: movimientos);
+            var casos = CrearCasos(fallida, outbox: outbox, movimientos: movimientos,
+                contexto: new ContextoPrueba { RolAutor = "DIRECCION", NombreAutor = "Dirección de prueba" });
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 casos.HandleAsync(comando));
         }
@@ -117,8 +119,9 @@ public sealed class CasosUsoCicloVidaBecaTests
         Assert.Equal(EstadoBeca.Activa,
             (await recuperacion.Becas.SingleAsync(item => item.Id == becaId)).Estado);
 
+        var recuperado = new OutboxPrueba();
         using var proveedor = new ServiceCollection()
-            .AddSingleton(CrearCasos(recuperacion, movimientos: movimientos))
+            .AddSingleton(CrearCasos(recuperacion, outbox: recuperado, movimientos: movimientos))
             .BuildServiceProvider();
         var job = new ReconciliarMovimientosFinancierosJob(intenciones,
             proveedor,
@@ -126,6 +129,11 @@ public sealed class CasosUsoCicloVidaBecaTests
             NullLogger<ReconciliarMovimientosFinancierosJob>.Instance);
         await job.Ejecutar();
 
+        var decision = Assert.Single(recuperado.Decisiones);
+        Assert.Equal(pendiente.Contexto.UsuarioAutorId, decision.UsuarioAutorId);
+        Assert.Equal("DIRECCION", decision.RolAutor);
+        Assert.Equal("Dirección de prueba", decision.NombreAutor);
+        Assert.False(decision.OperacionCriticaConOtp);
         Assert.Equal(2, movimientos.Intentos.Count);
         Assert.All(movimientos.Intentos,
             movimiento => Assert.Equal(clave, movimiento.ClaveIdempotencia));
@@ -133,6 +141,99 @@ public sealed class CasosUsoCicloVidaBecaTests
         Assert.Equal(EstadoBeca.Suspendida,
             (await recuperacion.Becas.SingleAsync(item => item.Id == becaId)).Estado);
         Assert.Null(await intenciones.ObtenerAsync(clave));
+    }
+
+    [Fact]
+    public async Task ConciliaAmbasTransicionesPorAcuseSinDuplicarNiReabrirUnCicloResuelto()
+    {
+        await using var db = _fixture.CrearContexto();
+        var (becaId, calendarioId) = await CrearBecaYCalendarioAsync(db);
+        var intenciones = new IntencionMovimientoFinancieroStore(db);
+        var movimientos = new MovimientosPrueba { FallarDespuesDeRegistrarSiguiente = true };
+        var casos = CrearCasos(db, movimientos: movimientos);
+        var suspender = new SuspenderBecaCommand(becaId, TipoSuspensionBeca.Manual,
+            "Suspensión documentada", "Entregar constancia", new DateOnly(2026, 9, 1),
+            null, true, "Suspensión autorizada por coordinación");
+
+        await Assert.ThrowsAsync<DependenciaNoDisponibleException>(() => casos.HandleAsync(suspender));
+        db.ChangeTracker.Clear();
+        var suspension = Assert.Single(await intenciones.ObtenerPorBecaAsync(becaId));
+        movimientos.Acuse = Acuse(suspension.Movimiento) with { HuellaPayload = new string('0', 64) };
+        await Assert.ThrowsAsync<DependenciaNoDisponibleException>(() =>
+            casos.ReconciliarTransicionAsync(suspension));
+        db.ChangeTracker.Clear();
+        Assert.Single(await intenciones.ObtenerPorBecaAsync(becaId));
+        Assert.Equal(EstadoBeca.Activa, (await db.Becas.SingleAsync(x => x.Id == becaId)).Estado);
+        Assert.All(await db.Desembolsos.Where(x => x.CalendarioDesembolsoId == calendarioId)
+            .ToListAsync(), cuota => Assert.Equal(EstadoDesembolso.Programado, cuota.Estado));
+
+        movimientos.Acuse = Acuse(suspension.Movimiento);
+        var id = await casos.ReconciliarTransicionAsync(suspension);
+        db.ChangeTracker.Clear();
+        Assert.Single(movimientos.Intentos);
+        Assert.Empty(await intenciones.ObtenerPorBecaAsync(becaId));
+        Assert.Equal(EstadoBeca.Suspendida, (await db.Becas.SingleAsync(x => x.Id == becaId)).Estado);
+
+        movimientos.FallarDespuesDeRegistrarSiguiente = true;
+        await Assert.ThrowsAsync<DependenciaNoDisponibleException>(() => casos.HandleAsync(
+            new ReanudarBecaCommand(becaId, "Reanudación autorizada por coordinación")));
+        db.ChangeTracker.Clear();
+        var reanudacion = Assert.Single(await intenciones.ObtenerPorBecaAsync(becaId));
+        movimientos.Acuse = Acuse(reanudacion.Movimiento);
+        Assert.Equal(id, await casos.ReconciliarTransicionAsync(reanudacion));
+        db.ChangeTracker.Clear();
+
+        await Assert.ThrowsAsync<ConflictoOperacionException>(() =>
+            casos.ReconciliarTransicionAsync(suspension));
+        Assert.Equal(2, movimientos.Intentos.Count);
+        Assert.Empty(await intenciones.ObtenerPorBecaAsync(becaId));
+        Assert.Equal(EstadoBeca.Activa, (await db.Becas.SingleAsync(x => x.Id == becaId)).Estado);
+        Assert.All(await db.Desembolsos.Where(x => x.CalendarioDesembolsoId == calendarioId)
+            .ToListAsync(), cuota => Assert.Equal(EstadoDesembolso.Programado, cuota.Estado));
+
+        static ResultadoMovimientoPresupuesto Acuse(MovimientoPresupuestoPrograma movimiento)
+            => new(Guid.CreateVersion7(), movimiento.ReferenciaId, movimiento.ClaveIdempotencia,
+                "REGISTRADO", HuellaMovimientoPresupuesto.Calcular(movimiento));
+    }
+
+    [Fact]
+    public async Task ElJobNoGuardaLaSuspensionSinAcuseAlResolverLaSiguienteBeca()
+    {
+        var movimientos = new MovimientosPrueba();
+        for (var i = 0; i < 2; i++)
+        {
+            await using var db = _fixture.CrearContexto();
+            var (becaId, _) = await CrearBecaYCalendarioAsync(db);
+            movimientos.FallarDespuesDeRegistrarSiguiente = true;
+            var casos = CrearCasos(db, movimientos: movimientos);
+            await Assert.ThrowsAsync<DependenciaNoDisponibleException>(() =>
+                casos.HandleAsync(new SuspenderBecaCommand(becaId, TipoSuspensionBeca.Manual,
+                    "Suspensión documentada", "Entregar constancia", new DateOnly(2026, 9, 1),
+                    null, true, "Suspensión autorizada por coordinación")));
+        }
+
+        var orden = movimientos.Registrados.OrderBy(m => m.ClaveIdempotencia, StringComparer.Ordinal).ToArray();
+        movimientos.ClaveSinRespuesta = orden[0].ClaveIdempotencia;
+        await using var verificacion = _fixture.CrearContexto();
+        var store = new IntencionMovimientoFinancieroStore(verificacion);
+        await using var proveedor = new ServiceCollection()
+            .AddScoped(_ => _fixture.CrearContexto())
+            .AddScoped(servicios => CrearCasos(
+                servicios.GetRequiredService<Infrastructure.Adapters.Persistence.BecasDbContext>(),
+                movimientos: movimientos))
+            .BuildServiceProvider();
+        var job = new ReconciliarMovimientosFinancierosJob(store, proveedor,
+            Options.Create(new OpcionesTrabajosHangfire()),
+            NullLogger<ReconciliarMovimientosFinancierosJob>.Instance);
+        await job.Ejecutar();
+
+        var primera = await verificacion.Becas.SingleAsync(x => x.Id == orden[0].BecaId);
+        var segunda = await verificacion.Becas.SingleAsync(x => x.Id == orden[1].BecaId);
+        Assert.Equal(EstadoBeca.Activa, primera.Estado);
+        Assert.Single(await store.ObtenerPorBecaAsync(primera.Id));
+        Assert.Equal(EstadoBeca.Suspendida, segunda.Estado);
+        Assert.Empty(await store.ObtenerPorBecaAsync(segunda.Id));
+        await store.EliminarAsync(orden[0].ClaveIdempotencia);
     }
 
     [Fact]
@@ -380,7 +481,7 @@ public sealed class CasosUsoCicloVidaBecaTests
         Assert.Equal(oferta.ReferenciaJobExpiracionHangfireId, programador.UltimaCancelacion);
     }
 
-    private static async Task<(Guid BecaId, Guid CalendarioId)> CrearBecaYCalendarioAsync(
+    internal static async Task<(Guid BecaId, Guid CalendarioId)> CrearBecaYCalendarioAsync(
         Infrastructure.Adapters.Persistence.BecasDbContext db)
     {
         var beca = DatosPrueba.CrearBecaActiva(DatosPrueba.CrearDatosBeca(),
@@ -399,14 +500,15 @@ public sealed class CasosUsoCicloVidaBecaTests
         return (beca.Id, calendario.Id);
     }
 
-    private static CasosUsoCicloVidaBeca CrearCasos(
+    internal static CasosUsoCicloVidaBeca CrearCasos(
         Infrastructure.Adapters.Persistence.BecasDbContext db,
-        OtpPrueba? otp = null,
-        OutboxPrueba? outbox = null,
-        ProgramadorPrueba? programador = null,
-        IMovimientoPresupuestoPrograma? movimientos = null)
+        IOtpClient? otp = null,
+        IOutboxBeca? outbox = null,
+        IProgramadorExpiracionOfertas? programador = null,
+        IMovimientoPresupuestoPrograma? movimientos = null,
+        IContextoOperacionActual? contexto = null)
         => new(new BecaRepository(db), new CalendarioDesembolsoRepository(db),
-            new UnidadDeTrabajo(db), new ContextoPrueba(), new RelojPrueba(),
+            new UnidadDeTrabajo(db), contexto ?? new ContextoPrueba(), new RelojPrueba(),
             otp ?? new OtpPrueba(), outbox ?? new OutboxPrueba(),
             programador ?? new ProgramadorPrueba(), NullLogger<CasosUsoCicloVidaBeca>.Instance,
             movimientos ?? new MovimientosPrueba(),
@@ -416,6 +518,8 @@ public sealed class CasosUsoCicloVidaBecaTests
     private sealed class MovimientosPrueba : IMovimientoPresupuestoPrograma
     {
         private readonly HashSet<string> _clavesPersistidas = [];
+        public ResultadoMovimientoPresupuesto? Acuse { get; set; }
+        public string? ClaveSinRespuesta { get; set; }
         public bool Disponible { get; set; } = true;
         public bool FallarDespuesDeRegistrarSiguiente { get; set; }
         public List<MovimientoPresupuestoPrograma> Registrados { get; } = [];
@@ -441,13 +545,25 @@ public sealed class CasosUsoCicloVidaBecaTests
 
         public Task<ResultadoMovimientoPresupuesto?> ConsultarAsync(Guid programaBecaId,
             string claveIdempotencia, CancellationToken cancellationToken = default)
-            => Task.FromResult<ResultadoMovimientoPresupuesto?>(null);
+        {
+            if (claveIdempotencia == ClaveSinRespuesta)
+                throw new DependenciaNoDisponibleException("MS-PRG: consulta pendiente");
+            if (Acuse is not null)
+            {
+                Assert.Equal(Acuse.ClaveIdempotencia, claveIdempotencia);
+                Assert.Contains(Registrados, m => m.ProgramaBecaId == programaBecaId
+                    && m.ClaveIdempotencia == claveIdempotencia);
+            }
+            return Task.FromResult(Acuse);
+        }
     }
 
     private sealed class ContextoPrueba : IContextoOperacionActual
     {
         public Guid? UsuarioId { get; } = Guid.CreateVersion7();
         public string CorrelationId { get; } = Guid.CreateVersion7().ToString("D");
+        public string? RolAutor { get; init; }
+        public string? NombreAutor { get; init; }
         public string? DireccionIp => null;
         public Guid? AutorizacionOtpId { get; } = Guid.CreateVersion7();
     }
@@ -492,6 +608,15 @@ public sealed class CasosUsoCicloVidaBecaTests
     {
         public bool Fallar { get; set; }
         public List<IDomainEvent> Eventos { get; } = [];
+        public List<DecisionAuditable> Decisiones { get; } = [];
+
+        public Task EncolarMensajeAsync<TMensaje>(TMensaje mensaje,
+            CancellationToken cancellationToken = default) where TMensaje : class
+        {
+            if (mensaje is EventoIntegracion<DecisionAuditable> decision)
+                Decisiones.Add(decision.Payload);
+            return Task.CompletedTask;
+        }
 
         public Task EncolarAsync(IDomainEvent evento, int aggregateVersion = 0,
             CancellationToken cancellationToken = default)

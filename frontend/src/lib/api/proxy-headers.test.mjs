@@ -5,6 +5,13 @@ import {
   copiarHeadersRespuesta,
 } from "./proxy-headers.ts";
 
+test("el detalle de una suspensión conserva no-store sin habilitar caché pública", () => {
+  const privado = copiarHeadersRespuesta(new Headers({ "cache-control": "private, no-store" }));
+  assert.equal(privado.get("cache-control"), "no-store");
+  const publico = copiarHeadersRespuesta(new Headers({ "cache-control": "public, max-age=900" }));
+  assert.equal(publico.has("cache-control"), false);
+});
+
 test("copiarHeadersRespuesta reenvía content-type, etag y los 4 headers de ms-aud", () => {
   const upstream = new Headers({
     "content-type": "application/pdf",

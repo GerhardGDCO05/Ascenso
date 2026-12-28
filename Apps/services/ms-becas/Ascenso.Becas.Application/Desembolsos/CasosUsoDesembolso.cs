@@ -90,6 +90,7 @@ public sealed class CasosUsoDesembolso :
             ?? throw new RecursoNoEncontradoException("beca", command.BecaId);
         if (beca.Estado != EstadoBeca.Activa || beca.PeriodoVigenteActualId != command.PeriodoAcademicoId)
             throw new ConflictoOperacionException("La beca debe estar activa en el periodo solicitado.");
+        await ExigirSinOtraIntencionFinancieraAsync(beca.Id, null, cancellationToken);
         var techoAprobado = beca.Oferta?.MontoOfertaPorPeriodo
             ?? (beca.BecaAnteriorId is not null
                 ? beca.MontoComprometidoPeriodoActual : 0m);
@@ -165,6 +166,7 @@ public sealed class CasosUsoDesembolso :
             var beca = await _becas.ObtenerBecaParaActualizarAsync(calendario.BecaId, token)
                 ?? throw new RecursoNoEncontradoException("beca", calendario.BecaId);
             ExigirHabilitacionDesembolso(beca);
+            await ExigirSinOtraIntencionFinancieraAsync(beca.Id, null, token);
             string? cuentaCifrada;
             if (command.Destinatario == DestinatarioPago.Becario)
             {
@@ -346,7 +348,7 @@ public sealed class CasosUsoDesembolso :
                 movimiento.ProgramaBecaId, movimiento.ClaveIdempotencia, token);
             var movimientoConciliado = acuseMovimiento is not null;
             if (movimientoConciliado)
-                ValidarMovimientoConciliado(acuseMovimiento!, movimiento);
+                acuseMovimiento!.ValidarContra(movimiento);
 
             await CompletarConfirmacionAsync(calendario, beca, cuota,
                 movimiento, confirmacion.Contexto, confirmacion.AutorizacionOtpId, token,
@@ -388,14 +390,23 @@ public sealed class CasosUsoDesembolso :
     public async Task<DesembolsoDto> HandleAsync(ReintentarDesembolsoCommand command,
         CancellationToken cancellationToken = default)
     {
-        var calendario = await ObtenerCalendarioAsync(command.CalendarioId, cancellationToken);
-        var nuevo = calendario.Reintentar(command.NumeroCuota, Contexto());
-        var contexto = Contexto();
-        await _outbox.EncolarAsync(new DesembolsoReintentadoEvento(calendario.BecaId,
-            calendario.Id, nuevo.Id, contexto.CorrelacionId, contexto.Fecha),
-            cancellationToken: cancellationToken);
-        await _unidadDeTrabajo.GuardarCambiosAsync(cancellationToken);
-        return Mapear(nuevo);
+        DesembolsoDto? resultado = null;
+        await _unidadDeTrabajo.EjecutarEnTransaccionAsync(async token =>
+        {
+            var calendario = await ObtenerCalendarioAsync(command.CalendarioId, token);
+            var beca = await _becas.ObtenerBecaParaActualizarAsync(calendario.BecaId, token)
+                ?? throw new RecursoNoEncontradoException("beca", calendario.BecaId);
+            ExigirHabilitacionDesembolso(beca);
+            await ExigirSinOtraIntencionFinancieraAsync(beca.Id, null, token);
+            var contexto = Contexto();
+            var nuevo = calendario.Reintentar(command.NumeroCuota, contexto);
+            await _outbox.EncolarAsync(new DesembolsoReintentadoEvento(calendario.BecaId,
+                calendario.Id, nuevo.Id, contexto.CorrelacionId, contexto.Fecha),
+                cancellationToken: token);
+            await _unidadDeTrabajo.GuardarCambiosAsync(token);
+            resultado = Mapear(nuevo);
+        }, cancellationToken);
+        return resultado!;
     }
 
     public async Task<IReadOnlyList<CalendarioDesembolsoDto>> HandleAsync(
@@ -586,7 +597,7 @@ public sealed class CasosUsoDesembolso :
     }
 
     private async Task ExigirSinOtraIntencionFinancieraAsync(Guid becaId,
-        string claveIdempotencia, CancellationToken cancellationToken)
+        string? claveIdempotencia, CancellationToken cancellationToken)
     {
         var pendientes = await _intencionesFinancieras.ObtenerPorBecaAsync(
             becaId, cancellationToken);
@@ -627,23 +638,6 @@ public sealed class CasosUsoDesembolso :
             cuota.Id, TipoMovimientoPresupuestoPrograma.DesembolsoConfirmado,
             cuota.MontoEjecutado ?? throw new InvalidOperationException("Falta el monto ejecutado."),
             $"desembolso-confirmado-{cuota.Id:N}");
-
-    private static void ValidarMovimientoConciliado(
-        ResultadoMovimientoPresupuesto acuse,
-        MovimientoPresupuestoPrograma movimiento)
-    {
-        if (acuse.MovimientoId == Guid.Empty
-            || acuse.ReferenciaId != movimiento.ReferenciaId
-            || !string.Equals(acuse.ClaveIdempotencia, movimiento.ClaveIdempotencia,
-                StringComparison.Ordinal)
-            || !string.Equals(acuse.Estado, "REGISTRADO", StringComparison.Ordinal)
-            || !string.Equals(acuse.HuellaPayload,
-                HuellaMovimientoPresupuesto.Calcular(movimiento),
-                StringComparison.Ordinal))
-            throw new DependenciaNoDisponibleException("MS-PRG",
-                new InvalidOperationException(
-                    "MS-PRG devolvió un acuse de reconciliación que no coincide con el movimiento."));
-    }
 
     private static void ExigirHabilitacionDesembolso(
         Domain.Otorgamiento.Agregados.Beca beca)

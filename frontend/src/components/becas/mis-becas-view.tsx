@@ -746,6 +746,33 @@ export function MisBecasView() {
                   </section>
                 )}
 
+                {detalle.estado.toUpperCase() === "SUSPENDIDA" && detalle.suspensionVigente && (
+                  <section className="space-y-3 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] p-5 text-sm text-[#78350F] shadow-xs sm:p-6">
+                    <h3 className="font-display text-base font-bold text-[#0F172A]">
+                      Desembolsos suspendidos desde el {formatearFecha(detalle.suspensionVigente.fechaInicio)}
+                    </h3>
+                    <dl className="space-y-3">
+                      <div>
+                        <dt className="font-semibold">Motivo de la suspensión</dt>
+                        <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                          {detalle.suspensionVigente.motivoSuspension}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="font-semibold">Requisitos para reanudar los desembolsos</dt>
+                        <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                          {detalle.suspensionVigente.requisitosParaReanudar}
+                        </dd>
+                      </div>
+                    </dl>
+                    {detalle.suspensionVigente.esIndefinida ? (
+                      <p>Suspensión indefinida, sin fecha de revisión programada.</p>
+                    ) : detalle.suspensionVigente.fechaRevisionProgramada ? (
+                      <p>Revisión prevista para el {formatearFecha(detalle.suspensionVigente.fechaRevisionProgramada)}.</p>
+                    ) : null}
+                  </section>
+                )}
+
                 {/* Compromiso del Becario */}
                 {mostrarSeccionCompromiso && (
                   <section

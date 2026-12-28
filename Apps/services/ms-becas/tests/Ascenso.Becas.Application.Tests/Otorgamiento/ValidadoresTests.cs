@@ -1,6 +1,7 @@
 using Ascenso.Becas.Application.Otorgamiento.Comandos.AceptarOfertaBeca;
 using Ascenso.Becas.Application.Otorgamiento.Comandos.AnularOfertaBeca;
 using Ascenso.Becas.Application.Otorgamiento.Comandos.CargarCompromisoBecario;
+using Ascenso.Becas.Application.Otorgamiento.Comandos.CicloVidaBeca;
 using Ascenso.Becas.Application.Otorgamiento.Comandos.EmitirOfertaBeca;
 using Ascenso.Becas.Application.Otorgamiento.Comandos.ExpirarOfertaBeca;
 using Ascenso.Becas.Application.Otorgamiento.Comandos.RechazarOfertaBeca;
@@ -8,6 +9,7 @@ using Ascenso.Becas.Application.Otorgamiento.Comandos.RevisarCompromisoBecario;
 using Ascenso.Becas.Application.Otorgamiento.Consultas.ConsultarBecasActivas;
 using Ascenso.Becas.Application.Otorgamiento.Consultas.ObtenerBeca;
 using Ascenso.Becas.Application.Otorgamiento.Consultas.ObtenerOferta;
+using Ascenso.Becas.Domain.Enums;
 using FluentAssertions;
 using FluentValidation;
 
@@ -15,6 +17,26 @@ namespace Ascenso.Becas.Application.Tests.Otorgamiento;
 
 public sealed class ValidadoresTests
 {
+    [Fact]
+    public void TransicionesManualesExigenTextosPersistiblesAntesDeMoverPresupuesto()
+    {
+        var suspension = new SuspenderBecaValidator();
+        var reanudacion = new ReanudarBecaValidator();
+        var comando = new SuspenderBecaCommand(Guid.CreateVersion7(), TipoSuspensionBeca.Manual,
+            new string('m', 1000), new string('r', 1000), new DateOnly(2026, 9, 1),
+            null, true, new string('j', 2000));
+        DebeSerValido(suspension, comando);
+        DebeSerInvalido(suspension, comando with { Motivo = "corto      " }, "Motivo");
+        DebeSerInvalido(suspension, comando with { Motivo = comando.Motivo + "x" }, "Motivo");
+        DebeSerInvalido(suspension, comando with { RequisitosParaReanudar = new string('r', 1001) },
+            "RequisitosParaReanudar");
+        foreach (var texto in new[] { "corta       ", new string('j', 2001) })
+        {
+            DebeSerInvalido(suspension, comando with { Justificacion = texto }, "Justificacion");
+            DebeSerInvalido(reanudacion, new ReanudarBecaCommand(comando.BecaId, texto), "Justificacion");
+        }
+    }
+
     [Fact]
     public void Debe_ValidarElComandoDeEmision()
     {

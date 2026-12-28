@@ -11,5 +11,6 @@ public enum TipoPlazoVencimiento
     // RF-30 (HU-30A): plazos del postulante y del becario.
     SubsanacionDocumental = 3,
     AceptacionOferta = 4,
-    SolicitudRenovacion = 5
+    SolicitudRenovacion = 5,
+    RevisionSuspension = 6
 }

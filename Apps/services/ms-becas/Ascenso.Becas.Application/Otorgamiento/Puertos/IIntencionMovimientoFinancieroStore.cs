@@ -47,7 +47,9 @@ public sealed record IntencionMovimientoFinanciero(
     ReactivarPausaCommand? ReactivacionPausa = null,
     AplicarConsecuenciaPermanenciaCommand? ConsecuenciaAcademica = null,
     IntencionConfirmacionDesembolso? ConfirmacionDesembolso = null,
-    IntencionRevocacionBeca? Revocacion = null);
+    IntencionRevocacionBeca? Revocacion = null,
+    string? RolAutor = null,
+    string? NombreAutor = null);
 
 public sealed record IntencionConfirmacionDesembolso(
     Guid CalendarioId,

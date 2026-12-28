@@ -215,6 +215,50 @@ public sealed class CasosUsoDesembolsoTests
     }
 
     [Fact]
+    public async Task SuspensionPendienteImpideEjecutarYLaSuspendidaImpideReintentar()
+    {
+        await using var db = _fixture.CrearContexto();
+        var beca = DatosPrueba.CrearBecaActiva(DatosPrueba.CrearDatosBeca(),
+            DatosPrueba.CrearContextoOperacion());
+        db.Becas.Add(beca);
+        await db.SaveChangesAsync();
+        var casos = CrearCasos(db);
+        var inicio = new DateOnly(2026, 9, 1);
+        var calendarioId = await casos.HandleAsync(new ProgramarCalendarioDesembolsoCommand(
+            beca.Id, beca.PeriodoVigenteActualId, FrecuenciaDesembolso.Mensual,
+            DestinatarioPago.Institucion, 1500m, inicio, inicio,
+            [new CuotaProgramada(1, inicio, 100m)]));
+        var ejecutar = new RegistrarEjecucionDesembolsoCommand(calendarioId, 1, 100m, inicio,
+            DestinatarioPago.Institucion, null, "v1:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA==:AQ==",
+            MetodoPago.TransferenciaBancaria, "REF-SUSPENSION");
+        var movimiento = new MovimientoPresupuestoPrograma(beca.ProgramaBecaId, beca.Id,
+            beca.PeriodoVigenteActualId, beca.Id, TipoMovimientoPresupuestoPrograma.Suspension,
+            beca.MontoComprometidoPeriodoActual, $"suspension-{beca.Id:N}-{beca.Version}");
+        var suspension = new SuspenderBecaCommand(beca.Id, TipoSuspensionBeca.Manual,
+            "Suspensión documentada", "Entregar constancia", inicio, null, true,
+            "Suspensión autorizada por coordinación");
+        var store = new IntencionMovimientoFinancieroStore(db);
+        await store.GuardarAsync(new IntencionMovimientoFinanciero(movimiento, suspension,
+            null, DatosPrueba.CrearContextoOperacion()));
+        await Assert.ThrowsAsync<ConflictoOperacionException>(() => casos.HandleAsync(ejecutar));
+        await store.EliminarAsync(movimiento.ClaveIdempotencia);
+
+        await casos.HandleAsync(ejecutar);
+        var incidencia = await casos.HandleAsync(new RegistrarIncidenciaDesembolsoCommand(
+            calendarioId, 1, EstadoDesembolso.Fallido, "Rechazo", "El banco rechazó el abono"));
+        await casos.HandleAsync(new ResolverIncidenciaDesembolsoCommand(calendarioId, 1, incidencia));
+        beca.Suspender(suspension.Tipo, suspension.Motivo, suspension.RequisitosParaReanudar,
+            inicio, null, true, new ContextoOperacion(Guid.CreateVersion7(), Guid.CreateVersion7(),
+                DateTimeOffset.UtcNow, suspension.Justificacion));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await Assert.ThrowsAsync<ConflictoOperacionException>(() =>
+            casos.HandleAsync(new ReintentarDesembolsoCommand(calendarioId, 1)));
+        Assert.Equal(EstadoDesembolso.Fallido,
+            (await db.Desembolsos.SingleAsync(x => x.CalendarioDesembolsoId == calendarioId)).Estado);
+    }
+
+    [Fact]
     public async Task SinCuentaInstitucionalOficialNoAceptaSnapshotDelRequest()
     {
         await using var db = _fixture.CrearContexto();

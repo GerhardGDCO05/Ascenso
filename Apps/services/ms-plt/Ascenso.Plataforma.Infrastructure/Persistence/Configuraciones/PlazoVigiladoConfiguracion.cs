@@ -15,13 +15,13 @@ internal sealed class PlazoVigiladoConfiguracion : IEntityTypeConfiguration<Plaz
             {
                 tabla.HasCheckConstraint(
                     "ck_plazos_vigilados_datos_academicos",
-                    "(tipo_plazo <> 'ENTREGA_REPORTE_ACADEMICO') OR (beca_id IS NOT NULL AND periodo_academico_id IS NOT NULL)");
+                    "(tipo_plazo NOT IN ('ENTREGA_REPORTE_ACADEMICO', 'REVISION_SUSPENSION')) OR (beca_id IS NOT NULL AND periodo_academico_id IS NOT NULL)");
                 tabla.HasCheckConstraint(
                     "ck_plazos_vigilados_datos_comite",
                     "(tipo_plazo <> 'EVALUACION_COMITE') OR (convocatoria_id IS NOT NULL AND codigo_expediente IS NOT NULL AND nombre_programa IS NOT NULL)");
                 tabla.HasCheckConstraint(
                     "ck_plazos_vigilados_tipo_plazo",
-                    "tipo_plazo IN ('EVALUACION_COMITE', 'ENTREGA_REPORTE_ACADEMICO', 'SUBSANACION_DOCUMENTAL', 'ACEPTACION_OFERTA', 'SOLICITUD_RENOVACION')");
+                    "tipo_plazo IN ('EVALUACION_COMITE', 'ENTREGA_REPORTE_ACADEMICO', 'SUBSANACION_DOCUMENTAL', 'ACEPTACION_OFERTA', 'SOLICITUD_RENOVACION', 'REVISION_SUSPENSION')");
             });
 
         builder.HasKey(p => p.Id);
@@ -102,6 +102,11 @@ internal sealed class PlazoVigiladoConfiguracion : IEntityTypeConfiguration<Plaz
         builder.HasIndex(p => new { p.TipoPlazo, p.ReferenciaId, p.UsuarioDestinatarioId })
             .IsUnique()
             .HasDatabaseName("ux_plazos_vigilados_clave");
+
+        builder.HasIndex(p => p.ReferenciaId)
+            .IsUnique()
+            .HasFilter("tipo_plazo = 'REVISION_SUSPENSION'")
+            .HasDatabaseName("ux_plazos_vigilados_revision_suspension");
 
         builder.HasIndex(p => new { p.TipoPlazo, p.Cumplido, p.FechaLimite })
             .HasDatabaseName("ix_plazos_vigilados_pendientes");

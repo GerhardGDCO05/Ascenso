@@ -235,6 +235,14 @@ export interface BecaDto {
   fechaConclusionORevocacion: string | null;
   oferta: OfertaBecaDto | null;
   compromiso: CompromisoBecarioDto | null;
+  suspensionVigente?: {
+    suspensionId: string;
+    motivoSuspension: string;
+    requisitosParaReanudar: string;
+    fechaInicio: string;
+    fechaRevisionProgramada: string | null;
+    esIndefinida: boolean;
+  } | null;
   historial: HistorialEstadoBecaDto[];
 }
 

@@ -125,9 +125,11 @@ MS-BEC que la suspensión detiene las cuotas y publica
 pendiente, cancela cuotas futuras y publica `BecaRevocadaDefinitivamente` junto
 con `DesembolsoCancelado`. Las pruebas de persistencia también cubren rollback
 tras ACK incierto y recuperación con la misma clave sin volver a consumir OTP.
-Esta evidencia usa PostgreSQL real y dobles en las fronteras externas; la
-aceptación del movimiento financiero por MS-PRG y del OTP por MS-PLT continúa
-siendo una compuerta externa.
+Además de los dobles, el [recorrido de RF-21](evidencia-rf.md#suspension-rf21)
+verificó los movimientos con MS-PRG, los avisos con MS-PLT y, por separado,
+la reentrega de historial y decisiones en MS-AUD. La conciliación conserva
+el autor inicial. Suspender y reanudar requieren 2FA, pero no consumen OTP
+de negocio. La [prueba complementaria](evidencia-rf.md#plazo-rf21) cubre el plazo de revisión de RF-21. La revocación se verifica en RF-22.
 
 ## Aporte de MS-BEC a RF-18 y RF-28
 
@@ -162,12 +164,10 @@ pero comparten correlación. MS-PLT debe definir una sola notificación para esa
 acción. La fecha de revisión de una pausa viaja en `PausaBecaAprobada`; el
 evento de suspensión asociado lleva `fechaRevisionProgramada: null` para no
 abrir un plazo duplicado. Una suspensión indefinida tampoco inventa fecha.
-`DesembolsosBecaReanudados` permite cerrar el plazo de suspensión por
-`suspensionId` y `BecaReactivadaTrasPausa` el de pausa por `pausaId` cuando
-MS-PLT acuerde esa semántica. La prueba de efectos sobre Inbox, correos,
-plazos y auditoría requiere
-los consumidores reales; MS-BEC solo prueba la estabilidad del sobre y la
-entrega Outbox/RabbitMQ.
+`DesembolsosBecaReanudados` cierra la revisión de suspensión por
+`suspensionId` según el [contrato de MS-PLT](../ms-plt/hitos-postulante-becario.md).
+El plazo propio de pausa por `pausaId` corresponde a RF-27 y conserva su
+validación independiente.
 
 ## Consultas y mutaciones entre servicios
 

@@ -37,6 +37,10 @@ internal sealed class EventoIntegracionProcesadoRepository : IEventoIntegracionP
                             || e.TipoEvento == TipoEventoRevocacionBeca)),
                 ct);
 
+    public Task<bool> ExistePorClaveAsync(string clave, CancellationToken ct = default)
+        => _dbContext.EventosIntegracionProcesados.AsNoTracking()
+            .AnyAsync(e => e.ClaveDeduplicacionCorrelacion == clave, ct);
+
     public async Task AgregarAsync(EventoIntegracionProcesado evento, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(evento);

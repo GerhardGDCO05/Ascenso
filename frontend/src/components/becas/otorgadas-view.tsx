@@ -1517,6 +1517,7 @@ export function OtorgadasView() {
                 <textarea
                   id="susp-motivo"
                   value={motivoSusp}
+                  maxLength={1000}
                   onChange={(event) => {
                     setMotivoSusp(event.target.value);
                     if (!motivoSuspTocado) setMotivoSuspTocado(true);
@@ -1541,6 +1542,7 @@ export function OtorgadasView() {
                   id="susp-requisitos"
                   type="text"
                   value={requisitosReanudar}
+                  maxLength={1000}
                   onChange={(event) => {
                     setRequisitosReanudar(event.target.value);
                     if (!requisitosTocados) setRequisitosTocados(true);
@@ -1622,6 +1624,7 @@ export function OtorgadasView() {
                 <textarea
                   id="susp-justificacion"
                   value={justificacionSusp}
+                  maxLength={2000}
                   onChange={(event) => {
                     setJustificacionSusp(event.target.value);
                     if (!justificacionSuspTocada) setJustificacionSuspTocada(true);
@@ -1652,6 +1655,7 @@ export function OtorgadasView() {
                 <textarea
                   id="reanudar-justificacion"
                   value={justificacionReanudar}
+                  maxLength={2000}
                   onChange={(event) => {
                     setJustificacionReanudar(event.target.value);
                     if (!justificacionReanudarTocada) setJustificacionReanudarTocada(true);

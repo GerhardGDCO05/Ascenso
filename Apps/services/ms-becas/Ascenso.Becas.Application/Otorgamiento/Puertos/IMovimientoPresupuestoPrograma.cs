@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Ascenso.Becas.Application.Excepciones;
 
 namespace Ascenso.Becas.Application.Otorgamiento.Puertos;
 
@@ -61,7 +62,23 @@ public sealed record ResultadoMovimientoPresupuesto(
     Guid ReferenciaId,
     string ClaveIdempotencia,
     string Estado,
-    string? HuellaPayload = null);
+    string? HuellaPayload = null)
+{
+    public void ValidarContra(MovimientoPresupuestoPrograma movimiento)
+    {
+        if (MovimientoId == Guid.Empty
+            || ReferenciaId != movimiento.ReferenciaId
+            || !string.Equals(ClaveIdempotencia, movimiento.ClaveIdempotencia,
+                StringComparison.Ordinal)
+            || !string.Equals(Estado, "REGISTRADO", StringComparison.Ordinal)
+            || !string.Equals(HuellaPayload,
+                HuellaMovimientoPresupuesto.Calcular(movimiento),
+                StringComparison.Ordinal))
+            throw new DependenciaNoDisponibleException("MS-PRG",
+                new InvalidOperationException(
+                    "MS-PRG devolvió un acuse de reconciliación que no coincide con el movimiento."));
+    }
+}
 
 /// <summary>Movimiento contable síncrono que debe confirmarse antes del commit local.</summary>
 public interface IMovimientoPresupuestoPrograma

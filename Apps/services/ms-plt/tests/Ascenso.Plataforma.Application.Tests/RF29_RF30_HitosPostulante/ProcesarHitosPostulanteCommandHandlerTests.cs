@@ -435,4 +435,67 @@ public sealed class ProcesarHitosPostulanteCommandHandlerTests
         plazo.FechaLimite.Should().Be(new DateOnly(2027, 1, 8));
         _notificacionesCreadas.Should().ContainSingle(n => n.TipoHito == TipoHitoNotificacion.SubsanacionDocumentalReabierta);
     }
+
+    private static ProcesarRevisionSuspensionCommand Revision() =>
+        new(M.EventId, M.CorrelationId, M.BecaId, Guid.NewGuid(), M.ProgramaId, M.PeriodoId,
+            M.HoyCaracas.AddDays(7), Reanudada: false);
+
+    [Fact]
+    public async Task Revision_UsaElSujetoDelTitularSinRepetirElAvisoDelHistorial()
+    {
+        _expedientes.ObtenerAsync(TipoExpedienteDestinatario.Beca, M.BecaId, Arg.Any<CancellationToken>())
+            .Returns(M.ExpedienteBeca());
+        var command = Revision();
+
+        var resultado = await CrearSut().EjecutarAsync(command);
+
+        resultado.PlazosRegistrados.Should().Be(1);
+        var plazo = _plazosCreados.Should().ContainSingle().Subject;
+        plazo.ReferenciaId.Should().Be(command.SuspensionId);
+        plazo.UsuarioDestinatarioId.Should().Be(M.UsuarioSub);
+        plazo.FechaLimite.Should().Be(command.FechaRevisionProgramada!.Value);
+        _notificacionesCreadas.Should().BeEmpty();
+        _cuerposCorreo.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Revision_SinProyeccionOIdentidad_NoConfirmaElEventoParaPermitirReentrega(bool proyectado)
+    {
+        if (proyectado)
+        {
+            _expedientes.ObtenerAsync(TipoExpedienteDestinatario.Beca, M.BecaId, Arg.Any<CancellationToken>())
+                .Returns(M.ExpedienteBeca());
+        }
+
+        _resolvedor = Substitute.For<IResolvedorUsuarioPostulante>();
+        var accion = () => CrearSut().EjecutarAsync(Revision());
+
+        await accion.Should().ThrowAsync<ExpedienteDestinatarioNoProyectadoException>();
+        await _eventos.DidNotReceiveWithAnyArgs().AgregarAsync(default!, default);
+        _plazosCreados.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Revision_ProgramaDistintoAlExpediente_RechazaSinAbrirPlazo()
+    {
+        _expedientes.ObtenerAsync(TipoExpedienteDestinatario.Beca, M.BecaId, Arg.Any<CancellationToken>())
+            .Returns(M.ExpedienteBeca());
+        var accion = () => CrearSut().EjecutarAsync(Revision() with { ProgramaBecaId = Guid.NewGuid() });
+
+        await accion.Should().ThrowAsync<NotificacionComiteInvalidaException>();
+        await _eventos.DidNotReceiveWithAnyArgs().AgregarAsync(default!, default);
+        _plazosCreados.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Revision_Indefinida_NoRequiereTitularNiGeneraPlazo()
+    {
+        var resultado = await CrearSut().EjecutarAsync(Revision() with { FechaRevisionProgramada = null });
+
+        resultado.Procesado.Should().BeTrue();
+        _plazosCreados.Should().BeEmpty();
+        await _resolvedor.DidNotReceiveWithAnyArgs().ResolverPorPostulanteIdAsync(default, default);
+    }
 }

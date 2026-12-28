@@ -86,6 +86,7 @@ internal sealed class ConfiguracionRecordatorioConfiguracion : IEntityTypeConfig
         TipoPlazoVencimiento.SubsanacionDocumental => "SUBSANACION_DOCUMENTAL",
         TipoPlazoVencimiento.AceptacionOferta => "ACEPTACION_OFERTA",
         TipoPlazoVencimiento.SolicitudRenovacion => "SOLICITUD_RENOVACION",
+        TipoPlazoVencimiento.RevisionSuspension => "REVISION_SUSPENSION",
         _ => throw new InvalidOperationException($"Tipo de plazo no soportado: {valor}.")
     };
 
@@ -96,6 +97,7 @@ internal sealed class ConfiguracionRecordatorioConfiguracion : IEntityTypeConfig
         "SUBSANACION_DOCUMENTAL" => TipoPlazoVencimiento.SubsanacionDocumental,
         "ACEPTACION_OFERTA" => TipoPlazoVencimiento.AceptacionOferta,
         "SOLICITUD_RENOVACION" => TipoPlazoVencimiento.SolicitudRenovacion,
+        "REVISION_SUSPENSION" => TipoPlazoVencimiento.RevisionSuspension,
         _ => throw new InvalidOperationException($"Valor tipo_plazo inválido en BD: '{texto}'.")
     };
 

@@ -79,6 +79,38 @@ public sealed class HitosPostulanteDominioTests
         accion.Should().Throw<NotificacionComiteInvalidaException>();
     }
 
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public void RevisionSuspension_ExigeBecaPeriodoYFecha(bool sinBeca, bool sinPeriodo, bool sinFecha)
+    {
+        var crear = () => PlazoVigilado.RegistrarParaPostulante(
+            Guid.NewGuid(), TipoPlazoVencimiento.RevisionSuspension, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            sinBeca ? null : Guid.NewGuid(), sinPeriodo ? Guid.Empty : Guid.NewGuid(), null,
+            sinFecha ? default : new DateOnly(2027, 1, 10), _actor, _ahora);
+
+        crear.Should().Throw<NotificacionComiteInvalidaException>();
+    }
+
+    [Fact]
+    public void RevisionSuspension_ElCierreEsIdempotenteYNoSeReabre()
+    {
+        var suspensionId = Guid.NewGuid();
+        var plazo = PlazoVigilado.RegistrarParaPostulante(
+            Guid.NewGuid(), TipoPlazoVencimiento.RevisionSuspension, suspensionId, Guid.NewGuid(), Guid.NewGuid(),
+            Guid.NewGuid(), Guid.NewGuid(), null, new DateOnly(2027, 1, 10), _actor, _ahora);
+
+        plazo.MarcarCumplido(_ahora);
+        plazo.MarcarCumplido(_ahora.AddHours(1));
+        var reabrir = () => plazo.Reprogramar(new DateOnly(2027, 1, 12), _ahora.AddHours(2));
+
+        reabrir.Should().Throw<NotificacionComiteInvalidaException>();
+        plazo.Cumplido.Should().BeTrue();
+        plazo.FechaCumplimiento.Should().Be(_ahora);
+        plazo.ReferenciaId.Should().Be(suspensionId);
+    }
+
     [Fact]
     public void Reprogramar_ReabreUnPlazoCumplidoConNuevaFecha()
     {

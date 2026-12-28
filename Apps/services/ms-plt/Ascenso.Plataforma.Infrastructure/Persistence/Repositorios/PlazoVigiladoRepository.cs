@@ -15,6 +15,17 @@ internal sealed class PlazoVigiladoRepository : IPlazoVigiladoRepository
         _dbContext = dbContext;
     }
 
+    public Task BloquearRevisionSuspensionAsync(Guid suspensionId, CancellationToken ct = default)
+    {
+        if (_dbContext.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("El bloqueo de revisión requiere una transacción activa.");
+        }
+
+        return _dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({suspensionId.ToString("D")}, 21))", ct);
+    }
+
     public Task<bool> ExisteAsync(
         TipoPlazoVencimiento tipoPlazo,
         Guid referenciaId,

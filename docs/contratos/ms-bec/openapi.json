@@ -6345,6 +6345,16 @@
             "items": {
               "$ref": "#/components/schemas/HistorialEstadoBecaDto"
             }
+          },
+          "suspensionVigente": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SuspensionVigenteDto"
+              }
+            ]
           }
         },
         "description": "Vista de lectura de una beca con su oferta, compromiso e historial."
@@ -7419,7 +7429,9 @@
         "type": "object",
         "properties": {
           "justificacion": {
-            "type": "string"
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 2000
           }
         }
       },
@@ -7804,10 +7816,14 @@
         "type": "object",
         "properties": {
           "motivo": {
-            "type": "string"
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000
           },
           "requisitosParaReanudar": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
           },
           "fechaInicio": {
             "type": "string",
@@ -7824,9 +7840,49 @@
             "type": "boolean"
           },
           "justificacion": {
-            "type": "string"
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 2000
           }
         }
+      },
+      "SuspensionVigenteDto": {
+        "required": [
+          "suspensionId",
+          "motivoSuspension",
+          "requisitosParaReanudar",
+          "fechaInicio",
+          "fechaRevisionProgramada",
+          "esIndefinida"
+        ],
+        "type": "object",
+        "properties": {
+          "suspensionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "motivoSuspension": {
+            "type": "string"
+          },
+          "requisitosParaReanudar": {
+            "type": "string"
+          },
+          "fechaInicio": {
+            "type": "string",
+            "format": "date"
+          },
+          "fechaRevisionProgramada": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "esIndefinida": {
+            "type": "boolean"
+          }
+        },
+        "description": "Información para subsanar la suspensión, solo en el detalle autorizado de la beca."
       },
       "TipoCondicionPermanencia": {
         "type": "integer"
