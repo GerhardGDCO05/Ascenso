@@ -47,8 +47,8 @@ oferta, aunque MS-PRG cambie después su configuración.
 `ReporteAcademicoEntregado` anuncia cada entrega sin datos personales ni
 calificaciones; `AlertaReporteAcademicoTardio` se emite solo cuando la fecha
 de recepción supera la fecha límite y solicita a MS-PLT alertar a la
-coordinación del programa. La [prueba RF-24](evidencia-rf24.md) verificó la alerta y detectó
-un fallo de resolución del destinatario del acuse del becario en MS-PLT.
+coordinación del programa. La [prueba RF-24](evidencia-rf24.md) verificó la alerta,
+el acuse al usuario resuelto por Keycloak y el cierre del plazo en MS-PLT.
 
 `EvaluacionPermanenciaRegistrada` anuncia el resultado y la consecuencia
 recomendada sin publicar calificaciones ni datos socioeconómicos.

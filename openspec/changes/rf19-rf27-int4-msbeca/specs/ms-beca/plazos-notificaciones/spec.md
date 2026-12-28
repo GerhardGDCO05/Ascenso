@@ -140,3 +140,16 @@ La idempotencia de historial, notificación y plazos SHALL verificarse con los c
 - **WHEN** se reenvía el mismo `eventId`
 - **THEN** `MS-AUD` confirma el mensaje sin insertar otra fila de auditoría ni de historial
 - **AND** las colas de error permanecen sin mensajes nuevos
+
+#### Scenario: Acuse de reporte con identidad de usuario diferente
+
+- **GIVEN** un titular cuyo identificador de postulante difiere del de usuario
+- **WHEN** MS-PLT consume `ReporteAcademicoEntregado` y recibe una reentrega con el mismo `eventId`
+- **THEN** resuelve al usuario mediante Keycloak y genera un único acuse para esa cuenta
+- **AND** cierra los plazos de la beca y periodo correspondientes sin enviar recordatorios posteriores
+
+#### Scenario: Reporte sin cuenta resoluble
+
+- **GIVEN** un reporte sin usuario resuelto ni destinatario válido en los plazos correspondientes
+- **WHEN** MS-PLT procesa la entrega
+- **THEN** conserva el cierre y la deduplicación, registra una advertencia y no usa el identificador de postulante como cuenta

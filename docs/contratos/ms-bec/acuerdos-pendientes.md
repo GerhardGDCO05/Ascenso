@@ -45,8 +45,9 @@ El DDD define `CalendarioAcademicoPrograma` con `programaBecaId`,
 `ventanaRenovacionInicio`, `ventanaRenovacionFin` y `activo`. Define también
 el calendario de desembolsos de MS-BEC con `frecuencia`, `destinatario`,
 `fechaInicio`, `fechaFin` y cuotas numeradas con fecha y monto. MS-PRG ya
-publica las dos consultas internas siguientes; la aceptación funcional por
-MS-BEC continúa pendiente:
+publica las dos consultas internas siguientes. MS-BEC acepta el calendario
+para [RF-24](evidencia-rf24.md#aceptación-funcional-de-rf-24). El plan de
+desembolsos tiene su propia evidencia en la tarea 2.4.
 
 | Consulta | Respuesta `200` requerida | Puerto consumidor |
 | :--- | :--- | :--- |
@@ -174,17 +175,11 @@ y `404` diferenciado `PROGRAMA_BECA_NO_ENCONTRADO` /
 handoff están documentados en
 [vinculo-programa-universidad.md](../ms-prg/vinculo-programa-universidad.md).
 
-Pasos pendientes fuera de `MS-PRG` para cerrar el flujo E2E de reportes
-académicos (`POST /api/v1/becas/{becaId}/reportes-academicos`):
-
-- **`MS-PLT` (Opción A confirmada):** emitir el claim `universidad_id` (UUID
-  exacto de `UniversidadAliada` en `MS-PRG`) en el JWT del rol
-  `ENLACE_UNIVERSIDAD` (sin 2FA obligatorio) y mantener coherencia con `sub`
-  cuando se vincule a `UsuarioEnlaceId`.
-- **`MS-BEC`:** implementó la comprobación del vínculo y la universidad de
-  origen. La [prueba RF-24](evidencia-rf24.md) utilizó un realm aislado.
-  Repetir con el token compartido antes de habilitar la compuerta por entorno.
-  No deducir la universidad de becas históricas a partir del formulario.
+La [aceptación RF-24](evidencia-rf24.md#aceptación-funcional-de-rf-24) cubre el portal en aislamiento y los tokens del realm compartido local. Antes de habilitar la compuerta en
+otro entorno, Identidad debe aplicar el perfil y los mappers, asignar
+`universidad_id` con el UUID de `UniversidadAliada` y comprobar el token
+junto con MS-BEC. Si hay `UsuarioEnlaceId`, debe coincidir con `sub`.
+El formulario nunca determina la universidad de una beca histórica.
 
 ## MS-PLT: consumo OTP y recuperación sin reutilizar el código
 

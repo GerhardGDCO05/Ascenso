@@ -23,7 +23,8 @@ public sealed class ProcesarReporteAcademicoEntregadoCommandHandlerTests
         IUnitOfWork? unitOfWork = null,
         IResolvedorDestinatarioCorreo? resolvedorCorreo = null,
         IServicioCorreoElectronico? servicioCorreo = null,
-        TimeProvider? reloj = null)
+        TimeProvider? reloj = null,
+        IResolvedorUsuarioPostulante? usuarios = null)
         => new(
             eventosRepo ?? Substitute.For<IEventoIntegracionProcesadoRepository>(),
             plazosRepo ?? Substitute.For<IPlazoVigiladoRepository>(),
@@ -31,7 +32,8 @@ public sealed class ProcesarReporteAcademicoEntregadoCommandHandlerTests
             unitOfWork ?? EventosAcademicosAplicacionMother.CrearUnitOfWorkTransaccional(),
             resolvedorCorreo ?? Substitute.For<IResolvedorDestinatarioCorreo>(),
             servicioCorreo ?? Substitute.For<IServicioCorreoElectronico>(),
-            reloj ?? new FakeTimeProviderEventosAcademicos(EventosAcademicosAplicacionMother.FechaBaseUtc));
+            reloj ?? new FakeTimeProviderEventosAcademicos(EventosAcademicosAplicacionMother.FechaBaseUtc),
+            usuarios ?? Substitute.For<IResolvedorUsuarioPostulante>());
 
     // RN-PLT-06: Cierra el plazo vigilado pendiente y notifica al UsuarioDestinatarioId asociado cuando PostulanteEstudianteId se omite.
     [Fact]
@@ -143,30 +145,86 @@ public sealed class ProcesarReporteAcademicoEntregadoCommandHandlerTests
         plazosRepo.ListarPendientesPorBecaYPeriodoAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns([]);
 
-        var resolvedorCorreo = Substitute.For<IResolvedorDestinatarioCorreo>();
-        resolvedorCorreo.ResolverPorUsuarioIdAsync(EventosAcademicosAplicacionMother.EstudianteIdDefecto, Arg.Any<CancellationToken>())
-            .Returns(new DestinatarioCorreo(EventosAcademicosAplicacionMother.EstudianteIdDefecto, "estudiante@ascenso.edu", Activo: true));
-
+        var usuarioId = Guid.CreateVersion7();
+        var usuarios = Substitute.For<IResolvedorUsuarioPostulante>();
+        usuarios.ResolverPorPostulanteIdAsync(EventosAcademicosAplicacionMother.EstudianteIdDefecto,
+                Arg.Any<CancellationToken>())
+            .Returns(new UsuarioPostulanteResuelto(usuarioId, "becario@example.test", true));
+        var correo = Substitute.For<IServicioCorreoElectronico>();
         var notificacionesRepo = Substitute.For<INotificacionRepository>();
-        var sut = CrearSut(
-            plazosRepo: plazosRepo,
-            notificacionesRepo: notificacionesRepo,
-            resolvedorCorreo: resolvedorCorreo);
+        var sut = CrearSut(plazosRepo: plazosRepo, notificacionesRepo: notificacionesRepo,
+            usuarios: usuarios, servicioCorreo: correo);
 
         var comando = EventosAcademicosAplicacionMother.CrearComandoReporteEntregado(
             postulanteEstudianteId: EventosAcademicosAplicacionMother.EstudianteIdDefecto);
-
-        // Act
         var resultado = await sut.EjecutarAsync(comando, CancellationToken.None);
 
-        // Assert
         resultado.Procesado.Should().BeTrue();
         resultado.PlazosCerrados.Should().Be(0);
         resultado.NotificacionesGeneradas.Should().Be(1);
         resultado.CodigoAdvertencia.Should().BeNull();
         await notificacionesRepo.Received(1).AgregarAsync(
-            Arg.Is<Notificacion>(n => n.UsuarioDestinatarioId == EventosAcademicosAplicacionMother.EstudianteIdDefecto),
+            Arg.Is<Notificacion>(n => n.UsuarioDestinatarioId == usuarioId),
             Arg.Any<CancellationToken>());
+        await correo.Received(1).EnviarAsync("becario@example.test", Arg.Any<string>(),
+            Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SinIdentidadNiPlazo_NoUsaElIdDelExpedienteComoUsuario()
+    {
+        var comando = EventosAcademicosAplicacionMother.CrearComandoReporteEntregado(
+            postulanteEstudianteId: EventosAcademicosAplicacionMother.EstudianteIdDefecto);
+        var correo = Substitute.For<IServicioCorreoElectronico>();
+        var sut = CrearSut(servicioCorreo: correo);
+        var resultado = await sut.EjecutarAsync(comando);
+
+        resultado.Procesado.Should().BeTrue();
+        resultado.NotificacionesGeneradas.Should().Be(0);
+        resultado.CodigoAdvertencia.Should().Be(ResultadoProcesamientoEventoAcademico.AdvertenciaDestinatarioNoResoluble);
+        correo.ReceivedCalls().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ConExpedienteSinMapper_UsaElSujetoExternoDelPlazo()
+    {
+        var plazo = EventosAcademicosAplicacionMother.CrearPlazoReportePendiente();
+        var plazos = Substitute.For<IPlazoVigiladoRepository>();
+        plazos.ListarPendientesPorBecaYPeriodoAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns([plazo]);
+        var usuarios = Substitute.For<IResolvedorUsuarioPostulante>();
+        usuarios.ResolverPorUsuarioIdAsync(plazo.UsuarioDestinatarioId, Arg.Any<CancellationToken>())
+            .Returns(new UsuarioPostulanteResuelto(plazo.UsuarioDestinatarioId, "titular@example.test", true));
+        var correo = Substitute.For<IServicioCorreoElectronico>();
+        var sut = CrearSut(plazosRepo: plazos, usuarios: usuarios, servicioCorreo: correo);
+        var comando = EventosAcademicosAplicacionMother.CrearComandoReporteEntregado(
+            postulanteEstudianteId: Guid.CreateVersion7());
+
+        var resultado = await sut.EjecutarAsync(comando);
+
+        resultado.PlazosCerrados.Should().Be(1);
+        resultado.NotificacionesGeneradas.Should().Be(1);
+        await correo.Received(1).EnviarAsync("titular@example.test", Arg.Any<string>(),
+            Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task IdentidadInactiva_NoEnviaCorreoNiBuscaUnDestinatarioAlternativo()
+    {
+        var usuarios = Substitute.For<IResolvedorUsuarioPostulante>();
+        usuarios.ResolverPorPostulanteIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(new UsuarioPostulanteResuelto(Guid.CreateVersion7(), "inactivo@example.test", false));
+        var correo = Substitute.For<IServicioCorreoElectronico>();
+        var local = Substitute.For<IResolvedorDestinatarioCorreo>();
+        var sut = CrearSut(usuarios: usuarios, servicioCorreo: correo, resolvedorCorreo: local);
+        var comando = EventosAcademicosAplicacionMother.CrearComandoReporteEntregado(
+            postulanteEstudianteId: Guid.CreateVersion7());
+
+        var resultado = await sut.EjecutarAsync(comando);
+
+        resultado.Procesado.Should().BeTrue();
+        correo.ReceivedCalls().Should().BeEmpty();
+        local.ReceivedCalls().Should().BeEmpty();
     }
 
     // Idempotencia: un eventId ya procesado se omite sin crear notificaciones ni modificar plazos.

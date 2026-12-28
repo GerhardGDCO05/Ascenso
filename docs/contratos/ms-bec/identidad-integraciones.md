@@ -34,8 +34,10 @@ Para entregar como `ENLACE_UNIVERSIDAD`, MS-BEC requiere un único `sub` y
 un único `universidad_id` válidos, la universidad de origen de la beca y
 el [vínculo vigente de MS-PRG](../ms-prg/vinculo-programa-universidad.md).
 Si existe un enlace individual, su identificador debe coincidir con `sub`.
-El formulario por sí solo nunca acredita el vínculo. Falta desplegar y probar
-el mapper de universidad en el realm compartido. Véase [RF-24](seguimiento-academico.md#entrega-universitaria).
+El formulario por sí solo nunca acredita el vínculo. El realm versionado incluye
+el atributo de valor único editable solo por administración y los mappers
+de `ascenso-web` y `ms-bec`. En entornos existentes se debe aplicar la
+configuración y verificar el token antes de habilitar la integración. Véase [RF-24](seguimiento-academico.md#entrega-universitaria).
 
 El estándar de permisos define nueve roles base. Solo los seis roles internos
 `DIRECCION`, `COORDINADOR_PROGRAMA`, `MIEMBRO_COMITE`, `ADMIN_FINANCIERO`,

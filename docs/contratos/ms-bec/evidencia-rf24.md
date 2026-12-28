@@ -2,8 +2,7 @@
 
 Prueba local del 28 de diciembre de 2026, rama
 `feature/rf24-reportes-academicos-periodicos`, base `79755e2` con cambios
-de trabajo. Es evidencia técnica de MS-BEC. La aceptación interequipos
-permanece pendiente.
+de trabajo. Es evidencia técnica de MS-BEC. La aceptación se registra al final del documento.
 
 ## Preparación y alcance
 
@@ -46,14 +45,71 @@ dotnet test Apps/services/ms-becas/Ascenso.Becas.sln -c Release -m:1 -warnaserro
 dotnet format Apps/services/ms-becas/Ascenso.Becas.sln --verify-no-changes --no-restore
 ```
 
-## Pendientes de cierre
+## Segunda corrida · Identidad, portal y plazos de MS-PLT
 
-- MS-PLT/Identidad debe emitir el claim en el entorno compartido y comprobar
-  con MS-BEC la entrega desde el portal con una identidad vinculada.
-- En MS-PLT, `ProcesarReporteAcademicoEntregadoCommandHandler.ResolverDestinatarios`
-  prioriza el identificador de postulante como si fuera el de usuario.
-  Probar la resolución con identificadores distintos, correo registrado y
-  plazo creado desde la activación. Aquí no existía ese plazo ni se acreditó
-  un acuse entregado al titular. La alerta al coordinador es independiente.
-- Registrar la aceptación de calendario y consumidores. No se acreditan
-  consecuencias académicas de RF-25, Firebase real ni despliegue productivo.
+El 28 de diciembre de 2026 se verificaron los cambios locales sobre `5fc66d0`.
+Se importó el realm actualizado en Keycloak 26 aislado con un enlace sintético.
+Se usaron bases PostgreSQL de prueba, RabbitMQ, Mailpit, MS-BEC, MS-PRG,
+MS-PLT y el portal con autenticación PKCE. Se habilitaron el vínculo y el
+calendario solo en los procesos de prueba. Se prepararon cinco becas activas
+y se inyectaron sus eventos de activación en RabbitMQ. El otorgamiento y
+MS-AUD quedaron fuera de esta segunda corrida.
+
+| Comprobación | Resultado observado |
+| --- | --- |
+| Entrega universitaria | Dos entregas por API y tres en el navegador desde Reportes con código y PDF. Destino HTTP 200 y alta 201. En las dos pruebas de API, repetir la clave devolvió el mismo ID y cambiarla dio 409. |
+| Portal | La primera consulta de la campana dio 503 por falta de `MS_PLT_API_URL`. Tras configurarla en el portal temporal las dos últimas consultas dieron 200. |
+| Destinatario | Con `postulanteEstudianteId` distinto del usuario de Keycloak se recibieron cinco acuses en Mailpit. Cuatro entregas puntuales y una tardía generaron una única alerta a coordinación. |
+| Plazos | La activación con fecha ya vencida no abrió plazo. Las cuatro restantes generaron cuatro plazos de entrega. Los cuatro quedaron cumplidos. |
+| Recordatorio | Para la fecha 2026-12-30 se invocó dos veces el manejador real de recordatorios antes de entregar. Envió uno y omitió el duplicado. Dos ejecuciones tras entregar enviaron cero. Se verificó el manejador, sin esperar al disparador programado. |
+| Reentregas | Se duplicó una activación y se reenviaron los cinco eventos de entrega y la alerta conservando cada `eventId`. Quedaron 11 eventos procesados, cuatro plazos y 12 correos contando los cinco de activación. Ningún mensaje pendiente en las colas de MS-PLT. |
+
+Las suites Release de MS-PLT y MS-BEC pasaron con 764 y 1.177 pruebas
+respectivamente. Se omitió la prueba opcional del emulador de Firebase.
+Se verificaron el formato de MS-PLT y la generación del realm local.
+
+## Aceptación funcional de RF-24
+
+**Aprobado el 28 de diciembre de 2026** para registro periódico por becario
+y universidad. MS-BEC registra la aceptación por autorización del equipo,
+comunicada por el responsable de la rama. El alcance es el RF-24 del PRD
+y los contratos verificados en estas tres corridas sobre la rama indicada.
+La tercera utiliza la base `5fc66d0` y los cambios locales de identidad y acuses.
+
+### Verificación con el realm compartido local
+
+- Se añadió al perfil del realm `ascenso` el atributo único `universidad_id`,
+  editable solo por administración, y sus mappers de acceso para
+  `ascenso-web` y `ms-bec`. Se comprobaron los valores contra el JSON
+  versionado. Se conservaron los mappers anteriores.
+- Se emplearon cuentas temporales con el rol `ENLACE_UNIVERSIDAD` y
+  Authorization Code con PKCE S256. Se verificó `sub` y el valor del
+  atributo para ambos clientes. Sin universidad y con una distinta,
+  la consulta de destino devolvió `403`. Con `UNI-LOCAL` devolvió `200`
+  para ambos clientes. El convenio estaba vigente y permitía intercambio.
+- Se usó una beca de prueba con origen universitario en una copia aislada
+  de datos. Se probó la API con el token de `ascenso-web` y un PDF con
+  SHA-256. Alta `201`, repetición `201`, clave distinta `409`. PostgreSQL
+  confirmó un único reporte `UNIVERSIDAD` tardío
+  (`01a2bcfa-ef22-7804-9867-fdcbede80352`). Se retiraron las cuentas de
+  prueba. El alta de enlaces reales requiere verificar su universidad.
+- MS-PRG en Docker rechazó con `401` el token emitido para el nombre
+  de host local. Con el emisor interno `http://keycloak:8080/realms/ascenso`
+  devolvió `200` en vínculo y calendario. El recorrido de escritura usó
+  MS-BEC y MS-PRG locales con `http://localhost:8080/realms/ascenso`,
+  bases aisladas y las dos compuertas habilitadas solo para la prueba.
+
+### Contratos aceptados
+
+1. Identidad y [vínculo](../ms-prg/vinculo-programa-universidad.md) permiten
+   entregar únicamente para la universidad de origen con convenio y vínculo
+   vigentes. Si existe un enlace individual, se exige coincidencia con `sub`.
+2. Se acepta el calendario académico de MS-PRG para el programa y periodo
+   consultados, con fecha oficial de entrega y estado activo. Una entrega
+   posterior genera la alerta de coordinación.
+3. Se aceptan los [consumidores de MS-PLT](../ms-plt/eventos-academicos-becas.md)
+   para acuse, alerta, recordatorio y cierre idempotente, y la proyección
+   de MS-AUD del resultado académico según las pruebas anteriores.
+
+La aceptación no habilita producción, almacenamiento en Firebase, ventanas
+de renovación ni consecuencias de permanencia de RF-25.
