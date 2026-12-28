@@ -25,6 +25,15 @@ public sealed class ConsultasBeca : IConsultasBeca
         _contexto = contexto ?? throw new ArgumentNullException(nameof(contexto));
     }
 
+    public Task<DestinoReporteAcademicoDto?> ObtenerDestinoReporteAsync(
+        string codigoBeca, CancellationToken cancellationToken = default)
+        => _contexto.Becas.AsNoTracking()
+            .Where(b => b.CodigoBeca == codigoBeca && b.UniversidadAliadaId.HasValue
+                && (b.Estado == EstadoBeca.Activa || b.Estado == EstadoBeca.Suspendida))
+            .Select(b => new DestinoReporteAcademicoDto(b.Id, b.ProgramaBecaId,
+                b.PeriodoVigenteActualId, b.UniversidadAliadaId!.Value))
+            .SingleOrDefaultAsync(cancellationToken);
+
     public async Task<OfertaBecaDto?> ObtenerOfertaAsync(
         Guid ofertaId,
         CancellationToken cancellationToken = default)
@@ -87,7 +96,8 @@ public sealed class ConsultasBeca : IConsultasBeca
             .Select(beca => new RecursoBecaDto(
                 beca.Id,
                 beca.ProgramaBecaId,
-                beca.PostulanteEstudianteId))
+                beca.PostulanteEstudianteId,
+                beca.UniversidadAliadaId))
             .SingleOrDefaultAsync(cancellationToken);
 
     public async Task<RecursoCompromisoDto?> ObtenerRecursoCompromisoAsync(

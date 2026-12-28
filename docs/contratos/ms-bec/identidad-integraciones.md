@@ -30,10 +30,12 @@ SEGUNDO_FACTOR_REQUERIDO` cuando un rol administrativo no presenta evidencia
 de 2FA, y `403 PERMISO_DENEGADO` cuando el usuario no tiene propiedad o
 alcance.
 
-La carga académica del rol `ENLACE_UNIVERSIDAD` permanece cerrada con `403`:
-MS-BEC todavía no dispone de un claim universitario acordado ni de un contrato
-para verificar que esa universidad puede reportar sobre la beca concreta.
-El identificador enviado en el formulario no prueba esa relación.
+Para entregar como `ENLACE_UNIVERSIDAD`, MS-BEC requiere un único `sub` y
+un único `universidad_id` válidos, la universidad de origen de la beca y
+el [vínculo vigente de MS-PRG](../ms-prg/vinculo-programa-universidad.md).
+Si existe un enlace individual, su identificador debe coincidir con `sub`.
+El formulario por sí solo nunca acredita el vínculo. Falta desplegar y probar
+el mapper de universidad en el realm compartido. Véase [RF-24](seguimiento-academico.md#entrega-universitaria).
 
 El estándar de permisos define nueve roles base. Solo los seis roles internos
 `DIRECCION`, `COORDINADOR_PROGRAMA`, `MIEMBRO_COMITE`, `ADMIN_FINANCIERO`,

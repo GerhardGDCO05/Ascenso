@@ -20,6 +20,7 @@ using Ascenso.Becas.Domain.SeguimientoAcademico.Datos;
 using Ascenso.Becas.Domain.SeguimientoAcademico.Eventos;
 using Ascenso.Becas.Domain.Servicios;
 using Ascenso.Becas.Domain.ValueObjects;
+using Ascenso.Becas.Infrastructure.Adapters.Persistence.Consultas;
 using Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios;
 using Ascenso.Becas.Infrastructure.Adapters.Persistence.UnidadDeTrabajo;
 using Ascenso.Becas.Infrastructure.Adapters.Trabajos;
@@ -46,7 +47,10 @@ public sealed class SeguimientoAcademicoPersistenciaTests
     public async Task RegistraDesdeAmbasFuentesYAlertaSoloSiEsTardio(
         FuenteReporte fuente, bool tardio)
     {
-        var beca = DatosPrueba.CrearBecaActiva(DatosPrueba.CrearDatosBeca(),
+        var beca = DatosPrueba.CrearBecaActiva(DatosPrueba.CrearDatosBeca() with
+        {
+            UniversidadAliadaId = Guid.CreateVersion7()
+        },
             DatosPrueba.CrearContextoOperacion());
         await using (var escritura = _fixture.CrearContexto())
         {
@@ -55,6 +59,12 @@ public sealed class SeguimientoAcademicoPersistenciaTests
         }
 
         await using var contexto = _fixture.CrearContexto();
+        var consultas = new ConsultasBeca(contexto);
+        var destino = await consultas.ObtenerDestinoReporteAsync(beca.CodigoBeca);
+        Assert.Equal(beca.Id, destino!.BecaId);
+        Assert.Equal(beca.UniversidadAliadaId, destino.UniversidadAliadaId);
+        Assert.Equal(beca.PeriodoVigenteActualId, destino.PeriodoAcademicoId);
+        Assert.Null(await consultas.ObtenerDestinoReporteAsync("INEXISTENTE"));
         var calendario = Substitute.For<ICalendarioAcademicoPrograma>();
         calendario.ObtenerFechaLimiteReporteAsync(beca.ProgramaBecaId,
             beca.PeriodoVigenteActualId, Arg.Any<CancellationToken>())
@@ -75,10 +85,20 @@ public sealed class SeguimientoAcademicoPersistenciaTests
             new BecaRepository(contexto), new ReporteAcademicoRepository(contexto),
             calendario, new UnidadDeTrabajo(contexto), outbox, contextoActual, reloj);
 
-        var resultado = await registrar.HandleAsync(CrearComandoRegistro(beca.Id,
-            beca.PeriodoVigenteActualId, fuente));
+        var comando = CrearComandoRegistro(beca.Id, beca.PeriodoVigenteActualId, fuente) with
+        {
+            UniversidadAliadaId = beca.UniversidadAliadaId!.Value
+        };
+        var resultado = await registrar.HandleAsync(comando);
+        await Assert.ThrowsAsync<ConflictoOperacionException>(() => registrar.HandleAsync(comando));
 
         Assert.Equal(tardio, resultado.EntregaTardia);
+        await outbox.Received(1).EncolarMensajeAsync(
+            Arg.Is<Ascenso.Contratos.Auditoria.EventoIntegracion<Ascenso.Contratos.Auditoria.HechoReportable>>(
+                hecho => hecho.Payload.TipoHecho == "RESULTADO_ACADEMICO_REGISTRADO"
+                    && hecho.Payload.BecaId == beca.Id
+                    && hecho.Payload.PromedioAcademico == comando.PromedioPeriodo),
+            Arg.Any<CancellationToken>());
         Assert.Single(eventos.OfType<ReporteAcademicoEntregadoEvento>());
         Assert.Equal(tardio ? 1 : 0,
             eventos.OfType<AlertaReporteAcademicoTardioEvento>().Count());

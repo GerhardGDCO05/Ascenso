@@ -25,13 +25,13 @@ Definir los hitos de comunicación y los plazos vigilados que `MS-BEC` publica p
 
 ### Requirement: Apertura de plazos vigilados con fechas oficiales
 
-`MS-BEC` SHALL publicar la apertura de plazos vigilados de reportes académicos, ventana de renovación y fechas de revisión de suspensiones o pausas con claves lógicas estables por tipo y referencia. Las fechas de reporte y renovación SHALL provenir de las fuentes oficiales de `MS-PRG`; una fecha ausente o no confirmada SHALL impedir la apertura del plazo y no generar una fecha inventada.
+`MS-BEC` SHALL publicar el hito de activación para el plazo del reporte académico y la apertura de plazos vigilados de ventana de renovación y fechas de revisión de suspensiones o pausas con claves lógicas estables por tipo y referencia. Las fechas de reporte y renovación SHALL provenir de las fuentes oficiales de `MS-PRG`; una fecha ausente o no confirmada SHALL impedir la apertura del plazo y no generar una fecha inventada.
 
 #### Scenario: Apertura del plazo de reporte académico
 
 - **GIVEN** un calendario académico oficial con `fechaLimiteReporteAcademico` para el programa y periodo
 - **WHEN** corresponde vigilar el plazo del reporte de una beca
-- **THEN** `MS-BEC` publica la apertura del plazo con tipo, referencia de la beca, programa, periodo y fecha de vencimiento oficial
+- **THEN** `MS-BEC` publica la activación en `HechoHistorialBecario` con beca, programa, periodo y postulante. MS-PLT resuelve al destinatario y consulta la fecha oficial en MS-PRG para abrir `ENTREGA_REPORTE_ACADEMICO`
 - **AND** la clave lógica es estable para esa beca y tipo de plazo
 
 #### Scenario: Apertura del plazo de ventana de renovación

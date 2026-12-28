@@ -12,6 +12,10 @@ namespace Ascenso.Becas.Application.Tests.Dobles;
 /// </summary>
 public sealed class ConsultasBecaFalsas : IConsultasBeca
 {
+    public Task<DestinoReporteAcademicoDto?> ObtenerDestinoReporteAsync(
+        string codigoBeca, CancellationToken cancellationToken = default)
+        => Task.FromResult<DestinoReporteAcademicoDto?>(null);
+
     public OfertaBecaDto? Oferta { get; set; }
 
     public RecursoOfertaDto? RecursoOferta { get; set; }

@@ -181,12 +181,10 @@ académicos (`POST /api/v1/becas/{becaId}/reportes-academicos`):
   exacto de `UniversidadAliada` en `MS-PRG`) en el JWT del rol
   `ENLACE_UNIVERSIDAD` (sin 2FA obligatorio) y mantener coherencia con `sub`
   cuando se vincule a `UsuarioEnlaceId`.
-- **`MS-BEC`:** reemplazar `UniversidadBecaAutorizacionNoDisponible` por la
-  implementación real de `IUniversidadBecaAutorizacion` consumiendo el endpoint
-  de `MS-PRG`, validando los 4 campos de vigencia/vínculo, contrastando
-  opcionalmente `sub == usuarioEnlaceId`, verificando la pertenencia de la
-  universidad a la beca concreta (`becaId`) y ejecutando el E2E
-  `ENLACE_UNIVERSIDAD → MS-BEC → MS-PRG`.
+- **`MS-BEC`:** implementó la comprobación del vínculo y la universidad de
+  origen. La [prueba RF-24](evidencia-rf24.md) utilizó un realm aislado.
+  Repetir con el token compartido antes de habilitar la compuerta por entorno.
+  No deducir la universidad de becas históricas a partir del formulario.
 
 ## MS-PLT: consumo OTP y recuperación sin reutilizar el código
 

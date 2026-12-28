@@ -48,6 +48,8 @@ public sealed class Beca : AggregateRoot
 
     public Guid ProgramaBecaId { get; private set; }
 
+    public Guid? UniversidadAliadaId { get; private set; }
+
     public string? NombreProgramaSnapshot { get; private set; }
 
     public Guid ConvocatoriaOrigenId { get; private set; }
@@ -122,6 +124,7 @@ public sealed class Beca : AggregateRoot
             NumeroDocumentoEstudiante = datos.NumeroDocumentoEstudiante.Trim(),
             PostulacionOrigenId = datos.PostulacionOrigenId,
             ProgramaBecaId = datos.ProgramaBecaId,
+            UniversidadAliadaId = datos.UniversidadAliadaId,
             NombreProgramaSnapshot = datos.NombreProgramaSnapshot?.Trim(),
             ConvocatoriaOrigenId = datos.ConvocatoriaOrigenId,
             PeriodoOtorgamientoId = datos.PeriodoOtorgamientoId,
@@ -568,6 +571,7 @@ public sealed class Beca : AggregateRoot
             NumeroDocumentoEstudiante = NumeroDocumentoEstudiante,
             PostulacionOrigenId = PostulacionOrigenId,
             ProgramaBecaId = ProgramaBecaId,
+            UniversidadAliadaId = this.UniversidadAliadaId,
             NombreProgramaSnapshot = datos.NombreProgramaSnapshot.Trim(),
             ConvocatoriaOrigenId = ConvocatoriaOrigenId,
             PeriodoOtorgamientoId = datos.PeriodoSolicitadoId,
@@ -819,6 +823,9 @@ public sealed class Beca : AggregateRoot
 
     private static void ValidarDatosCreacion(DatosCreacionBeca datos)
     {
+        if (datos.UniversidadAliadaId == Guid.Empty)
+            throw new ArgumentException("La universidad de origen no puede estar vacía.", nameof(datos));
+
         if (datos.PostulanteEstudianteId == Guid.Empty)
         {
             throw new ArgumentException("El estudiante de la beca es obligatorio.", nameof(datos));

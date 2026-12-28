@@ -17,6 +17,26 @@ Definir el registro de reportes académicos, la evaluación de permanencia y la 
 - **THEN** `MS-BEC` responde `201` y persiste el reporte con fuente `BECARIO`
 - **AND** encola los eventos correspondientes en la misma transacción local
 
+#### Scenario: Enlace con convenio vigente registra sin consultar la cartera
+
+- **GIVEN** un enlace con `sub` y `universidad_id` únicos y una beca cuya adjudicación acredita esa universidad
+- **WHEN** busca el código exacto en Reportes y MS-PRG confirma el programa activo, la universidad activa, el convenio vigente, el vínculo y el enlace si está asignado
+- **THEN** obtiene solo los identificadores de beca, programa, periodo y universidad
+- **AND** el POST revalida la autorización y persiste la fuente `UNIVERSIDAD` sin abrir los listados generales
+
+#### Scenario: Duplicado de un reporte del periodo
+
+- **GIVEN** una entrega ya registrada para la beca y el periodo
+- **WHEN** se repite el mismo contenido y clave
+- **THEN** se conserva la respuesta original y con otra clave se rechaza con `409`
+- **AND** no se duplica el reporte ni la alerta ni el hecho institucional
+
+#### Scenario: Resultado académico proyectado en auditoría
+
+- **WHEN** se registra un reporte académico
+- **THEN** el hecho `RESULTADO_ACADEMICO_REGISTRADO` lleva el mismo `eventId` que la entrega, la beca y su promedio de 0 a 20
+- **AND** la entrega y la alerta para MS-PLT omiten el promedio
+
 #### Scenario: Enlace universitaria sin vínculo verificable
 
 - **GIVEN** un usuario con rol `ENLACE_UNIVERSIDAD` y un identificador de universidad enviado en el formulario

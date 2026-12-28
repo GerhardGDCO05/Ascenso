@@ -7,8 +7,8 @@ using Ascenso.Becas.Application.SeguimientoAcademico.Puertos;
 namespace Ascenso.Becas.Infrastructure.Adapters.Clientes;
 
 /// <summary>
-/// Consulta la fecha oficial de MS-PRG. La ruta y el acuse siguen siendo una
-/// propuesta; el registro de dependencias lo habilita solo por configuración.
+/// Consulta la fecha oficial de MS-PRG. El adaptador exige
+/// confirmación del contrato y autenticación de servicio.
 /// </summary>
 public sealed class CalendarioAcademicoProgramaClient : ICalendarioAcademicoPrograma
 {
@@ -75,12 +75,11 @@ public sealed class CalendarioAcademicoProgramaClient : ICalendarioAcademicoProg
 
             if (calendario is null || calendario.ProgramaBecaId != programaBecaId
                 || calendario.PeriodoAcademicoId != periodoAcademicoId
-                || calendario.FechaLimiteReporteAcademico is null
-                || calendario.FechaLimiteReporteAcademico == default(DateOnly)
                 || calendario.Activo != true)
                 throw Invalido();
 
-            return calendario.FechaLimiteReporteAcademico.Value;
+            return calendario.FechaLimiteReporteAcademico == default(DateOnly)
+                ? null : calendario.FechaLimiteReporteAcademico;
         }
     }
 

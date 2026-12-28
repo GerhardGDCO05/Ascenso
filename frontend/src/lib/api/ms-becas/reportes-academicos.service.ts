@@ -200,3 +200,12 @@ export async function consultarReportesAcademicos(
     })),
   };
 }
+
+export function resolverDestinoReporte(codigoBeca: string) {
+  return apiGet<{
+    becaId: string;
+    programaBecaId: string;
+    periodoAcademicoId: string;
+    universidadAliadaId: string;
+  }>("becas", `${BASE}/reportes-academicos/destino`, { query: { codigoBeca } });
+}

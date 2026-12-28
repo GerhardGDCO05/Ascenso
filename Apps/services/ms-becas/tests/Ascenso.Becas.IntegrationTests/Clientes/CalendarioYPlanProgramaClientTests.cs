@@ -14,6 +14,76 @@ public sealed class CalendarioYPlanProgramaClientTests
     private readonly Guid _programaId = Guid.CreateVersion7();
     private readonly Guid _periodoId = Guid.CreateVersion7();
 
+    [Theory]
+    [InlineData("asignado", true)]
+    [InlineData("sin-asignar", true)]
+    [InlineData("otro-enlace", false)]
+    [InlineData("sin-convenio", false)]
+    [InlineData("inactiva", false)]
+    [InlineData("sin-vinculo", false)]
+    [InlineData("programa-cerrado", false)]
+    [InlineData("otro-programa", false)]
+    [InlineData("otra-universidad", false)]
+    [InlineData("no-encontrada", false)]
+    [InlineData("deshabilitado", false)]
+    public async Task VerificaVinculoDeProgramaConUniversidadYEnlace(string caso, bool autorizado)
+    {
+        var universidad = Guid.CreateVersion7();
+        var usuario = Guid.CreateVersion7();
+        using var servidor = WireMockServer.Start();
+        var ruta = $"/internal/v1/programas/{_programaId}/universidades/{universidad}/vinculo";
+        servidor.Given(Request.Create().WithPath(ruta).UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(caso == "no-encontrada" ? 404 : 200)
+                .WithBody(JsonSerializer.Serialize(new
+                {
+                    programaBecaId = caso == "otro-programa" ? Guid.CreateVersion7() : _programaId,
+                    universidadAliadaId = caso == "otra-universidad" ? Guid.CreateVersion7() : universidad,
+                    programaEstado = caso == "programa-cerrado" ? "CERRADO" : "ACTIVO",
+                    universidadActiva = caso != "inactiva",
+                    tieneConvenioVigente = caso != "sin-convenio",
+                    vinculadaAlPrograma = caso != "sin-vinculo",
+                    usuarioEnlaceId = caso switch
+                    {
+                        "otro-enlace" => Guid.CreateVersion7(),
+                        "sin-asignar" => (Guid?)null,
+                        _ => usuario
+                    }
+                })));
+        using var http = CrearHttp(servidor.Url);
+        var cliente = new VinculoProgramaUniversidadClient(http, new CorrelacionFija(), caso != "deshabilitado");
+        Assert.Equal(autorizado, await cliente.VerificarAsync(_programaId, universidad, usuario));
+        if (caso == "deshabilitado")
+            Assert.Empty(servidor.LogEntries);
+        else
+            Assert.Equal("correlacion-contrato", Assert.Single(Assert.Single(servidor.LogEntries)
+                .RequestMessage!.Headers![CorrelacionConstantes.Encabezado]!));
+    }
+
+    [Theory]
+    [InlineData(200)]
+    [InlineData(401)]
+    [InlineData(403)]
+    [InlineData(503)]
+    public async Task VinculoSinCampoDeEnlaceOConErrorTecnicoNoAutoriza(int estado)
+    {
+        var universidad = Guid.CreateVersion7();
+        using var servidor = WireMockServer.Start();
+        servidor.Given(Request.Create().UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(estado).WithBody(JsonSerializer.Serialize(new
+            {
+                programaBecaId = _programaId,
+                universidadAliadaId = universidad,
+                programaEstado = "ACTIVO",
+                universidadActiva = true,
+                tieneConvenioVigente = true,
+                vinculadaAlPrograma = true
+            })));
+        using var http = CrearHttp(servidor.Url);
+        var cliente = new VinculoProgramaUniversidadClient(http, new CorrelacionFija(), true);
+        await Assert.ThrowsAsync<DependenciaNoDisponibleException>(() =>
+            cliente.VerificarAsync(_programaId, universidad, Guid.CreateVersion7()));
+    }
+
     [Fact]
     public async Task CalendarioLeeFechaOficialYPropagaCorrelacion()
     {
@@ -39,6 +109,22 @@ public sealed class CalendarioYPlanProgramaClientTests
             $"/internal/v1/programas/{_programaId}/periodos/{_periodoId}/calendario-academico");
         peticion.Headers![CorrelacionConstantes.Encabezado]!.Single()
             .Should().Be("correlacion-contrato");
+    }
+
+    [Fact]
+    public async Task CalendarioIdentificadoSinFechaNoInventaUnaFechaLimite()
+    {
+        using var servidor = WireMockServer.Start();
+        servidor.Given(Request.Create().UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(JsonSerializer.Serialize(new
+            {
+                programaBecaId = _programaId,
+                periodoAcademicoId = _periodoId,
+                activo = true
+            })));
+        using var http = CrearHttp(servidor.Url);
+        var cliente = new CalendarioAcademicoProgramaClient(http, new CorrelacionFija());
+        Assert.Null(await cliente.ObtenerFechaLimiteReporteAsync(_programaId, _periodoId));
     }
 
     [Theory]

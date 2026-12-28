@@ -47,12 +47,18 @@ public sealed class RegistrarReporteAcademicoHandler
         ReporteAcademicoDto? resultado = null;
         await _unidadDeTrabajo.EjecutarEnTransaccionAsync(async token =>
         {
-            var beca = await _becas.ObtenerPorIdAsync(command.BecaId, token)
+            var beca = await _becas.ObtenerBecaParaActualizarAsync(command.BecaId, token)
                 ?? throw new RecursoNoEncontradoException("beca", command.BecaId);
             if (beca.PeriodoVigenteActualId != command.PeriodoAcademicoId
                 || beca.Estado is not (EstadoBeca.Activa or EstadoBeca.Suspendida))
                 throw new ConflictoOperacionException(
                     "La beca no está vigente en el periodo del reporte.");
+
+            if (beca.UniversidadAliadaId is { } origen && origen != command.UniversidadAliadaId
+                || command.FuenteEntrega == FuenteReporte.Universidad && beca.UniversidadAliadaId is null)
+                throw new OperacionNoPermitidaException("La universidad no corresponde a la beca.");
+            if (await _reportes.ExistePorBecaYPeriodoAsync(beca.Id, command.PeriodoAcademicoId, token))
+                throw new ConflictoOperacionException("Ya se entregó un reporte para esta beca y periodo.");
 
             var fechaLimite = await _calendario.ObtenerFechaLimiteReporteAsync(
                 beca.ProgramaBecaId, command.PeriodoAcademicoId, token);
@@ -101,7 +107,8 @@ public sealed class RegistrarReporteAcademicoHandler
                     beca.PostulanteEstudianteId,
                     contexto,
                     reporte.Version,
-                    eventoEntrega.EventId), token);
+                    eventoEntrega.EventId,
+                    promedioAcademico: reporte.PromedioPeriodo), token);
             await _unidadDeTrabajo.GuardarCambiosAsync(token);
             resultado = ReporteAcademicoDto.Desde(reporte);
         }, cancellationToken);

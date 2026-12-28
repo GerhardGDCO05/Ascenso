@@ -766,6 +766,7 @@
       "ReporteAcademicoEntregado": {
         "name": "ReporteAcademicoEntregado",
         "title": "ReporteAcademicoEntregado",
+        "description": "Una entrega por beca y periodo. MS-PLT cierra el plazo. El identificador de postulante debe resolverse al usuario destinatario. No incluye notas.",
         "contentType": "application/json",
         "payload": {
           "$ref": "#/components/schemas/EventoReporteAcademicoEntregado"
@@ -774,6 +775,7 @@
       "AlertaReporteAcademicoTardio": {
         "name": "AlertaReporteAcademicoTardio",
         "title": "AlertaReporteAcademicoTardio",
+        "description": "Solo cuando la entrega supera la fecha oficial. MS-PLT avisa a la coordinación del programa y deduplica por eventId.",
         "contentType": "application/json",
         "payload": {
           "$ref": "#/components/schemas/EventoAlertaReporteAcademicoTardio"
