@@ -10,7 +10,7 @@ Los nombres de archivo de las tres columnas se resuelven desde
 `Application` significa `Ascenso.Becas.Application.Tests` e `Integration`
 significa `Ascenso.Becas.IntegrationTests`.
 
-| RF | Camino feliz local | Error o compuerta local | Contrato local / aceptación externa pendiente |
+| RF | Camino feliz local | Error o compuerta local | Contrato y evidencia del colaborador |
 | --- | --- | --- | --- |
 | RF-15, emisión | `Integration/EndToEnd/OtorgamientoExtremoAExtremoTests.cs` | `Application/Otorgamiento/EmitirOfertaBecaHandlerTests.cs`, `Application/IntegracionEventos/EventosAuditoriaOtorgamientoTests.cs` | `Integration/Clientes/ClientesInternosTests.cs` (incluye `409 TRANSICION_ESTADO_RESERVA_INVALIDA`); contratos internos validados 1:1 contra `MS-POS` (PR `#115`), `MS-PRG` ([reservas-internas.md](../ms-prg/reservas-internas.md) y [evidencia-integracion.md](../ms-prg/evidencia-integracion.md) — Tarea 1.3 cerrada en `MS-PRG`), `MS-PLT` (`PeriodosAcademicosInternosController`) y `MS-AUD` (`DecisionAuditable`). |
 | RF-16, respuesta de oferta | `Integration/EndToEnd/OtorgamientoExtremoAExtremoTests.cs` | `Application/Otorgamiento/AceptarOfertaBecaHandlerTests.cs` (desacoplado de `RF-19`), `Application/IntegracionEventos/EventosAuditoriaOtorgamientoTests.cs` | `Integration/Clientes/ClientesInternosTests.cs`; ciclo `/activar` y `/liberar` alineado 1:1 y cerrado en `MS-PRG` ([reservas-internas.md](../ms-prg/reservas-internas.md), [eventos.md](../ms-prg/eventos.md) — `MS-BEC` usa `/activar` síncrono sin consumir `PresupuestoProgramaConfirmado`), más publicación de `DecisionAuditable` y `HechoReportable` (`BECA_ACTIVADA`) hacia `MS-AUD`. |
@@ -58,7 +58,7 @@ y la evidencia formal de MS-PRG está en
 constancias y las pruebas de contrato en verde, la tarea 1.3 queda cerrada.
 
 | RF-17, compromiso | `Integration/Controllers/CompromisosControllerTests.cs` | `Domain/Otorgamiento/CompromisoBecarioTests.cs` | `Integration/OpenApi/OpenApiDocumentoTests.cs`; no requiere aceptación de otro MS para la firma local. |
-| RF-18, historial por persona | `Application/IntegracionEventos/HechoHistorialBecarioTests.cs` | `Domain/Otorgamiento/HistorialEstadoBecaTests.cs` | `Integration/Mensajeria/MensajeriaRabbitMqTests.cs`; la publicación local y los dobles están cubiertos, pero falta evidencia actual de una sola fila ante reentrega y de consumidores reales MS-AUD. |
+| RF-18, historial por persona | `Application/IntegracionEventos/HechoHistorialBecarioTests.cs` | `Domain/Otorgamiento/HistorialEstadoBecaTests.cs` | `Integration/Mensajeria/MensajeriaRabbitMqTests.cs`; ver [proyección y reentrega en MS-AUD](eventos.md#aporte-de-ms-bec-a-rf-18-y-rf-28). |
 | RF-19, calendario | `Integration/Persistencia/CasosUsoDesembolsoTests.cs`, `Integration/Persistencia/GenerarCalendarioInicialTests.cs`, `Integration/Trabajos/ReconciliarCalendariosInicialesJobTests.cs` | `Domain/Desembolsos/CalendarioDesembolsoTests.cs`, plan ausente, discrepancias sin persistencia ni Outbox y reconciliación paginada | `Integration/Clientes/CalendarioYPlanProgramaClientTests.cs` y `Integration/Clientes/PlanNuevoPeriodoProgramaClientTests.cs` verifican ambos identificadores y fechas. [Recorrido real de 2.4](#periodos-24). |
 | RF-19, programación manual y ejecución | `Integration/EndToEnd/DesembolsosExtremoAExtremoTests.cs` | HTTP `409` por discrepancia y `422 EXCEDE_OFERTA` por exceso de máximo, cuotas o ejecución | Regresión local con plan de prueba. No representa otra ejecución contra los proveedores reales. |
 | RF-20, pago y datos de pago | `Integration/EndToEnd/DesembolsosExtremoAExtremoTests.cs` recorre fallo, devolución, reintentos, pago, replay idempotente y carrera confirmación–revocación | `Integration/Persistencia/CasosUsoDesembolsoTests.cs` cubre concurrencia; `Integration/Clientes/MovimientosPresupuestoProgramaClientTests.cs` valida acuse, huella y conciliación local | [Confirmación real y conciliación por clave](#conciliacion-rf20). Las pérdidas de respuesta se simulan localmente. |
@@ -301,7 +301,7 @@ Control local con PostgreSQL y dobles externos, 3/3 pruebas correctas desde
 dotnet test tests/Ascenso.Becas.IntegrationTests --filter 'FullyQualifiedName~DesembolsosExtremoAExtremoTests|FullyQualifiedName~RevocacionQueObtieneElBloqueoPrimeroImpideConfirmarYConsumirOtp'
 ```
 
-| RF | Camino feliz local | Error o compuerta local | Contrato local / aceptación externa pendiente |
+| RF | Camino feliz local | Error o compuerta local | Contrato y evidencia del colaborador |
 | --- | --- | --- | --- |
 | RF-21, suspensión y reanudación | `CicloVidaExtremoAExtremoTests`, `CasosUsoCicloVidaBecaTests`, `DetalleSuspensionTests` y `RevisarSuspensionesJobTests` | Dos ciclos con 2FA, bloqueo de pago, recuperación de acuse, avisos y auditoría con reentrega | [Prueba real](#suspension-rf21). [Plazo verificado en MS-PLT](#plazo-rf21). |
 | RF-22, revocación | `Integration/EndToEnd/CicloVidaExtremoAExtremoTests.cs` verifica OTP, cuotas futuras canceladas, saldo y eventos; persistencia cubre ACK incierto sin reconsumir OTP | `Integration/Persistencia/CasosUsoCicloVidaBecaTests.cs` cubre OTP rechazado, compuerta financiera y rollback | [Revocación real, recuperación y reentrega](#revocacion-rf22). |
@@ -309,30 +309,30 @@ dotnet test tests/Ascenso.Becas.IntegrationTests --filter 'FullyQualifiedName~De
 | RF-24, reporte académico | [Recorrido de ambas fuentes, calendario, alerta y auditoría](evidencia-rf24.md) | `ReportesAcademicosControllerTests`, `SeguimientoAcademicoPersistenciaTests`, `CalendarioYPlanProgramaClientTests` | [Aceptado el 2026-12-28](evidencia-rf24.md#aceptación-funcional-de-rf-24). Identidad compartida local, portal, acuse, alerta, recordatorio, cierre y deduplicación verificados. |
 | RF-25, permanencia | [Cinco escenarios con los cuatro servicios](evidencia-rf25.md), consulta del titular y efectos financieros | Acceso ajeno denegado, rechazo y conciliación OTP, fallo financiero y reentrega de 28 mensajes sin duplicados | [Aceptación de MS-PLT y MS-AUD por delegación](evidencia-rf25.md#aceptación-funcional-de-rf-25) registrada el 28 de diciembre de 2026. Tarea 4.5 cerrada. |
 | RF-26, renovación | `Integration/EndToEnd/RenovacionExtremoAExtremoTests.cs` (sucesora única y recuperación tras ACK) | `Application/Renovacion/EvaluadorElegibilidadRenovacionTests.cs` | `Integration/Clientes/ClientesInternosTests.cs`; [aceptación delegada de MS-PRG y MS-PLT](evidencia-rf26.md#aceptación-funcional-de-rf-26) con reserva, conclusión y recordatorio verificados. |
-| RF-27, pausa | `Integration/Persistencia/PausaAplazamientoPersistenciaTests.cs` | `Application/Pausas/CasosUsoPausaTests.cs` | `Integration/Clientes/PoliticaPausaProgramaClientTests.cs`; falta aceptación de la política y del movimiento por MS-PRG. |
+| RF-27, pausa | `Integration/Persistencia/PausaAplazamientoPersistenciaTests.cs` | `Application/Pausas/CasosUsoPausaTests.cs` | `Integration/Clientes/PoliticaPausaProgramaClientTests.cs`; [política, movimientos, plazo, correo y auditoría](evidencia-rf27.md). |
 | RF-28, aporte a línea de tiempo | `Application/IntegracionEventos/HechoHistorialBecarioTests.cs` | `Domain/Otorgamiento/HistorialEstadoBecaTests.cs` | `Integration/Mensajeria/MensajeriaRabbitMqTests.cs`; consulta y deduplicación pertenecen a MS-AUD. |
-| RF-29, aporte a notificaciones | `Application/IntegracionEventos/HitosNotificacionTests.cs` | `Application/IntegracionEventos/EventosIntegracionTests.cs` rechaza un evento sin contrato; el error de envío pertenece a MS-PLT. | MS-PLT debe aceptar los hitos y probar el envío/deduplicación. |
-| RF-30, aporte a recordatorios | `Application/IntegracionEventos/HitosNotificacionTests.cs` y pruebas de suspensión/pausa cubren hitos y fechas locales conocidas, no el recordatorio de MS-PLT. | `Integration/Trabajos/RevisarSuspensionesJobTests.cs` cubre revisión local y las suspensiones indefinidas no publican una fecha supuesta. | Falta acordar con MS-PLT el alta/cierre idempotente de plazos y el destinatario; las fechas oficiales de reporte/renovación dependen de MS-PRG. |
+| RF-29, aporte a notificaciones | `Application/IntegracionEventos/HitosNotificacionTests.cs` | `Application/IntegracionEventos/EventosIntegracionTests.cs` rechaza un evento sin contrato; el error de envío pertenece a MS-PLT. | [Reentrega y correo](evidencia-rf27.md) y [avisos académicos](evidencia-rf25.md). |
+| RF-30, aporte a recordatorios | `Application/IntegracionEventos/HitosNotificacionTests.cs` y pruebas de suspensión/pausa cubren hitos y fechas locales conocidas, no el recordatorio de MS-PLT. | `Integration/Trabajos/RevisarSuspensionesJobTests.cs` cubre revisión local y las suspensiones indefinidas no publican una fecha supuesta. | [Reporte](evidencia-rf24.md), [renovación](evidencia-rf26.md) y [pausa](evidencia-rf27.md) con MS-PLT. |
 
-## Evidencia transversal que falta
+## Verificación transversal del 28 de diciembre de 2026
 
-- `Integration/EndToEnd/CicloBecaCompletoLocalTests.cs` recorre sobre la misma
-  cadena de becas otorgamiento, compromiso, desembolso con OTP, suspensión,
-  reanudación, reporte, renovación y solicitud, aprobación y reactivación de
-  pausa de la sucesora tras un reporte nuevo favorable. Usa PostgreSQL y la
-  API de MS-BEC, con WireMock y dobles de los servicios propietarios; por ello
-  acredita coordinación local, no integración real.
-- Los recorridos específicos de `DesembolsosExtremoAExtremoTests`,
-  `CicloVidaExtremoAExtremoTests` y
-  `SeguimientoAcademicoExtremoAExtremoTests` completan la evidencia local de
-  16.14, 17.9 y 18.11 con API y PostgreSQL; sus respuestas externas se
-  simulan y las tres tareas conservan pendiente su aceptación entre MS.
-- Para cerrar la exigencia de contrato de la tarea 22.2, cada fila debe contar
-  con aceptación del microservicio colaborador. Una prueba local que simula su
-  respuesta no sustituye esa aceptación.
+Sobre la base `f46c9b4` con RF-27, la compilación Release con advertencias como errores y la verificación de formato de MS-BEC pasaron. Las soluciones de MS-PRG y MS-PLT también pasaron la verificación de formato.
 
+| Suite de MS-BEC | Correctas | Fallidas | Omitidas |
+| --- | ---: | ---: | ---: |
+| Domain | 215 | 0 | 0 |
+| Application | 224 | 0 | 0 |
+| Architecture | 8 | 0 | 0 |
+| Integration | 766 | 0 | 1 |
 
-<a id="suspension-rf21"></a>
+La prueba opcional del emulador Firebase se omitió por configuración. No se verificó una cuenta de almacenamiento externa. Con `dotnet test -c Release --no-build --collect:"XPlat Code Coverage;Format=cobertura"` y `scripts/verify_coverage.py` desde MS-BEC, las cuatro salidas combinadas dieron **10.060 de 11.335 líneas (88,75 %)** en Domain y Application. El umbral es 80 %.
+
+**Ciclo local.** `Integration/EndToEnd/CicloBecaCompletoLocalTests.cs` conserva la misma cadena desde otorgamiento y compromiso hasta pago, suspensión, reanudación, reporte, renovación y pausa con reactivación. La API y PostgreSQL son reales. Los colaboradores se sustituyen por dobles y WireMock, incluidos los 503 y reintentos de pausa.
+
+**Integración real por tramos.** [MS-POS y recuperación de ACK](acta-validacion-ms-pos-ack-2026-12-27.md), [identidad](acta-validacion-identidad-2026-12-28.md), [calendario](#periodos-24), [pago y OTP](#conciliacion-rf20), [suspensión](#suspension-rf21), [revocación](#revocacion-rf22), [reporte financiero](../ms-aud/evidencia-rf23.md), [reportes](evidencia-rf24.md), [permanencia](evidencia-rf25.md), [renovación](evidencia-rf26.md) y [pausa](evidencia-rf27.md). Estas ejecuciones acreditan los contratos de los respectivos servicios con distintos datos de prueba. No constituyen una única ejecución de los cinco servicios desde la postulación hasta la reactivación.
+
+La sincronización y el archivado de `rf19-rf27-int4-msbeca` requieren completar el cambio, verificar las aceptaciones y validar OpenSpec en modo estricto. El bootstrap archivado se conserva intacto.
+
 ## RF-21 · Suspensión y reanudación, 2026-12-28
 
 Entorno local aislado sobre la base `6a8ba88` con los cambios de RF-21.

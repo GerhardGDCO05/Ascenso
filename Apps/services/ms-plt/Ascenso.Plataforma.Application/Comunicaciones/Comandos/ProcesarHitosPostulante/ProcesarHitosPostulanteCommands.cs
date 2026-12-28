@@ -100,3 +100,12 @@ public sealed record ProcesarRevisionSuspensionCommand(
     Guid PeriodoAcademicoId,
     DateOnly? FechaRevisionProgramada,
     bool Reanudada);
+
+public sealed record ProcesarRevisionPausaCommand(
+    Guid EventId,
+    Guid CorrelationId,
+    Guid BecaId,
+    Guid PausaId,
+    Guid SuspensionId,
+    DateOnly? FechaRevisionObligatoria,
+    bool Reactivada);

@@ -88,3 +88,11 @@ Los dos eventos usan el sobre v1 y las claves `becaId`, `suspensionId`, `program
 - El barrido comprueba de nuevo el plazo dentro del bloqueo de la suspensión. La unicidad por referencia, destinatario y anticipación impide otro recordatorio en el mismo intervalo. La acción conduce a `/mis-becas`, sin datos bancarios ni motivos libres.
 
 Aplicar `20261228061213_AgregarRevisionSuspension` antes de desplegar el consumidor. El entorno requiere RabbitMQ, Keycloak Admin, SMTP y el trabajo de Hangfire habilitados para el envío automático. Un retroceso de esquema requiere tratar antes las filas del nuevo tipo, sin borrar el historial.
+
+## Revisión de pausa de beca · RF-27
+
+La cola `ms-plt.hitos-becario` recibe `Ascenso.Becas:PausaBecaAprobada` y `Ascenso.Becas:BecaReactivadaTrasPausa` v1. Ambos sobres de MS-BEC identifican la pausa en `aggregateId` y el payload en `pausaId`. También incluyen `becaId` y un `suspensionId` distinto. El expediente de beca aporta programa, periodo y postulante. El resolvedor de identidad obtiene el usuario. La reactivación no consulta Keycloak.
+
+La aprobación abre un plazo del tipo existente `REVISION_SUSPENSION`, referenciado por **pausaId** y con fecha obligatoria `fechaRevisionObligatoria`. Se aplican los días configurados para revisión de suspensión. La suspensión técnica no aporta fecha. Su reanudación no cierra el plazo de la pausa. Solo la reactivación de la pausa lo cierra. Las claves de Inbox `REVISION_PAUSA:{ALTA|CIERRE}:{becaId:N}:{pausaId:N}` distinguen los dos hechos y conservan el cierre si llega primero. La revisión no envía otro aviso de cambio de estado.
+
+Se requiere la migración `20261228061213_AgregarRevisionSuspension`. Ver [prueba RabbitMQ, Mailpit y aceptación](../ms-bec/evidencia-rf27.md).

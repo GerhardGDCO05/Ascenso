@@ -77,7 +77,7 @@
 ---
 
 ## 👥 Integrante 5 (Pausas, Auditoría, Reportería y Comunicaciones)
-- [x] **RF-27**: Solicitud de pausa o aplazamiento (Microservicio BEC)
+- [x] **RF-27**: Solicitud de pausa o aplazamiento (Microservicio BEC) ([aceptación RF-27](../../docs/contratos/ms-bec/evidencia-rf27.md))
   - [x] Solicitud, evaluación y reactivación de pausas en MS-BEC con UI `/becas/pausas`
   - [x] Aporte de MS-AUD: hitos de pausa en el historial del becario (`rf27-int5-msaud`, 2026-12-22); la lógica de la pausa corresponde a MS-BEC
 - [x] **RF-28**: Historial completo y consolidado del becario (Microservicio AUD)

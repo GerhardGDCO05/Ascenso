@@ -36,16 +36,9 @@ La ruta ya está **publicada por `MS-PRG`** en `ProgramasInternosController`:
 
 ### Semántica en el consumidor (`MS-BEC`)
 
-`0` significa que el programa no habilita pausas en ese periodo. En
+`0` significa que el programa no habilita pausas en ese periodo.
 `PoliticaPausaProgramaClient` conserva el `codigo` del `ProblemDetails` de
 `MS-PRG` y lo expone como un error `422` diferenciable: `PROGRAMA_BECA_NO_ENCONTRADO`,
-`PROGRAMA_BECA_INACTIVO` o `POLITICA_PAUSA_NO_ENCONTRADA`. Un cuerpo vacío usa
-`POLITICA_PAUSA_NO_ENCONTRADA` como código seguro. Un cuerpo vacío, campos
-omitidos, identificadores distintos, duración negativa o estado distinto de
-`ACTIVO` bloquean la operación antes de escribir datos locales (`422`), y una
-caída o error remoto de `MS-PRG` produce `503`. Del lado proveedor (`MS-PRG`),
-la ruta, el esquema y la validación de vigencia del período quedan publicados y
-cubiertos por pruebas de aplicación e integración; la activación del cliente en
-`MS-BEC` depende únicamente de su configuración y pruebas E2E en ese servicio.
-El adaptador queda en fallo cerrado mientras
-`Clientes:Programas:PoliticaPausaContratoConfirmado=false` (valor por defecto).
+`PROGRAMA_BECA_INACTIVO` o `POLITICA_PAUSA_NO_ENCONTRADA`. Si el último código incluye la extensión `causa`, MS-BEC distingue `POLITICA_PAUSA_NO_CONFIGURADA` y `CALENDARIO_ACADEMICO_NO_ENCONTRADO`. Para un 404 sin causa reconocida conserva la respuesta genérica. No expone códigos arbitrarios del proveedor.
+
+Una respuesta de éxito debe ser 200, con ambas identidades correctas, duración no negativa y estado activo. Una política mal formada produce 422 sin persistir y un fallo de transporte produce 503. La activación es explícita mediante `Clientes:Programas:PoliticaPausaContratoConfirmado`. El valor por defecto sigue en falso. Ver [contrato de MS-PRG](../ms-prg/politica-pausa.md) y [aceptación](evidencia-rf27.md).

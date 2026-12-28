@@ -1,5 +1,7 @@
 using Ascenso.Becas.Application.Comun;
 using Ascenso.Becas.Domain.Comun;
+using Ascenso.Becas.Domain.Otorgamiento.Agregados;
+using Ascenso.Becas.Domain.Otorgamiento.Eventos;
 using Ascenso.Becas.Domain.Otorgamiento.ValueObjects;
 using Ascenso.Contratos.Auditoria;
 
@@ -110,7 +112,9 @@ internal static class FabricaEventosAuditoria
             ContextoOperacion contexto,
             int aggregateVersion,
             Guid eventId,
-            decimal? promedioAcademico = null)
+            decimal? promedioAcademico = null,
+            decimal? monto = null,
+            string? moneda = null)
     {
         ArgumentNullException.ThrowIfNull(contexto);
         if (eventId == Guid.Empty)
@@ -129,8 +133,16 @@ internal static class FabricaEventosAuditoria
             Payload = new HechoReportable(
                 tipoHecho.Trim().ToUpperInvariant(), programaBecaId,
                 periodoAcademicoId, null, null, postulanteEstudianteId,
-                becaId, null, null, PromedioAcademico: promedioAcademico)
+                becaId, monto, moneda, PromedioAcademico: promedioAcademico)
         };
+    }
+
+    public static Ascenso.Contratos.Auditoria.EventoIntegracion<HechoReportable>
+        CrearFinalizacionPorRevocacion(Beca beca, ContextoOperacion contexto)
+    {
+        var revocacion = beca.EventosDominio.OfType<BecaRevocadaDefinitivamenteEvento>().Single();
+        return CrearHechoReportable("BECA_FINALIZADA", revocacion.ProgramaBecaId,
+            revocacion.PeriodoAcademicoId, beca.Id, null, contexto, beca.Version, revocacion.EventId);
     }
 
     private static string? Normalizar(string? valor)

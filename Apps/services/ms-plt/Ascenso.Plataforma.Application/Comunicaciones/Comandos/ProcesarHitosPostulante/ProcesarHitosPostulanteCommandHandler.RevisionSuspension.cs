@@ -15,9 +15,39 @@ public sealed partial class ProcesarHitosPostulanteCommandHandler
         ExigirEvento(command.EventId, command.CorrelationId);
         ExigirIdentificadores(command.BecaId, command.ProgramaBecaId, command.PeriodoAcademicoId, command.SuspensionId);
 
+        return await ProcesarPlazoRevisionAsync(command, false, ct);
+    }
+
+    public async Task<ResultadoProcesamientoHitoPostulante> EjecutarAsync(
+        ProcesarRevisionPausaCommand command, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        ExigirEvento(command.EventId, command.CorrelationId);
+        ExigirIdentificadores(command.BecaId, command.PausaId, command.SuspensionId);
+        if (!command.Reactivada && command.FechaRevisionObligatoria is null)
+        {
+            throw new NotificacionComiteInvalidaException("La aprobación de pausa requiere fecha de revisión.");
+        }
+
+        var expediente = await _expedienteRepository.ObtenerAsync(TipoExpedienteDestinatario.Beca, command.BecaId, ct);
+        if (expediente?.ProgramaBecaId is not Guid programa || expediente.PeriodoAcademicoId is not Guid periodo)
+        {
+            throw new ExpedienteDestinatarioNoProyectadoException("Falta proyectar el programa y período de la beca.");
+        }
+
+        // El tipo de recordatorio es el mismo de la suspensión, pero la referencia es la pausa.
+        return await ProcesarPlazoRevisionAsync(new ProcesarRevisionSuspensionCommand(
+            command.EventId, command.CorrelationId, command.BecaId, command.PausaId, programa,
+            periodo, command.FechaRevisionObligatoria, command.Reactivada), true, ct);
+    }
+
+    private async Task<ResultadoProcesamientoHitoPostulante> ProcesarPlazoRevisionAsync(
+        ProcesarRevisionSuspensionCommand command, bool esPausa, CancellationToken ct)
+    {
+        var prefijo = esPausa ? "REVISION_PAUSA" : "REVISION_SUSPENSION";
         var referencia = $"{command.BecaId:N}:{command.SuspensionId:N}";
-        var cierre = $"REVISION_SUSPENSION:CIERRE:{referencia}";
-        var clave = command.Reanudada ? cierre : $"REVISION_SUSPENSION:ALTA:{referencia}";
+        var cierre = $"{prefijo}:CIERRE:{referencia}";
+        var clave = command.Reanudada ? cierre : $"{prefijo}:ALTA:{referencia}";
         if (await _eventosProcesadosRepository.ExistePorEventIdAsync(command.EventId, ct)
             || await _eventosProcesadosRepository.ExistePorClaveAsync(clave, ct))
         {
@@ -64,7 +94,9 @@ public sealed partial class ProcesarHitosPostulanteCommandHandler
                     null, command.FechaRevisionProgramada, reprogramarSiExiste: false, token);
             }
 
-            var tipo = command.Reanudada ? "DesembolsosBecaReanudados" : "DesembolsosBecaSuspendidos";
+            var tipo = esPausa
+                ? (command.Reanudada ? "BecaReactivadaTrasPausa" : "PausaBecaAprobada")
+                : (command.Reanudada ? "DesembolsosBecaReanudados" : "DesembolsosBecaSuspendidos");
             await _eventosProcesadosRepository.AgregarAsync(EventoIntegracionProcesado.Crear(
                 command.EventId, tipo, command.CorrelationId, command.BecaId, clave, contexto.AhoraUtc), token);
             await _unitOfWork.GuardarCambiosAsync(token);

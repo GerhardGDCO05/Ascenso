@@ -31,7 +31,7 @@ Se revisaron los contratos internos HTTP v1 y los eventos v1 de la base
 `f980b3d3da93a55b9512b136c4d0af82733c6148` con los cambios locales de RF-26
 descritos en esta acta. Aplican el [PRD](../../Enunciado/PRD%20Desarrollo.md),
 BC-07 y RN-BEC-05 del [DDD V7](../../Explicacion_del_DDD_V7.md) y la
-[especificación de renovación](../../../openspec/changes/rf19-rf27-int4-msbeca/specs/ms-beca/renovacion-conclusion/spec.md).
+[especificación de renovación](../../../openspec/specs/ms-beca/renovacion-conclusion/spec.md).
 
 ### MS-PRG — aprobado
 

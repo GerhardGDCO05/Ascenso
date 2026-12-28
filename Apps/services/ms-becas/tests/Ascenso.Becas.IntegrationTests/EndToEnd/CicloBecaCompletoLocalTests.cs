@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using Ascenso.Becas.Api.Contexto;
 using Ascenso.Becas.Application.Comun;
+using Ascenso.Becas.Application.Correlacion;
 using Ascenso.Becas.Application.Otorgamiento.Dtos;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Application.Pausas.Puertos;
@@ -12,13 +13,18 @@ using Ascenso.Becas.Application.SeguimientoAcademico.Comandos.ConfirmarEvaluacio
 using Ascenso.Becas.Application.SeguimientoAcademico.Dtos;
 using Ascenso.Becas.Application.SeguimientoAcademico.Puertos;
 using Ascenso.Becas.Domain.Desembolsos.Datos;
+using Ascenso.Becas.Domain.Desembolsos.Eventos;
 using Ascenso.Becas.Domain.Enums;
+using Ascenso.Becas.Domain.Otorgamiento.Eventos;
+using Ascenso.Becas.Domain.Pausas.Eventos;
 using Ascenso.Becas.Domain.Ports;
 using Ascenso.Becas.Domain.Servicios;
 using Ascenso.Becas.Domain.ValueObjects;
+using Ascenso.Becas.Infrastructure.Adapters.Clientes;
 using Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios;
 using Ascenso.Becas.Infrastructure.Adapters.Persistence.UnidadDeTrabajo;
 using Ascenso.Becas.Infrastructure.Adapters.Seguridad;
+using Ascenso.Contratos.Auditoria;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -26,6 +32,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using NSubstitute;
+using WireMock.RequestBuilders;
+using WireMock.ResponseBuilders;
+using WireMock.Server;
 
 namespace Ascenso.Becas.IntegrationTests.EndToEnd;
 
@@ -246,6 +255,10 @@ public sealed class CicloBecaCompletoLocalTests
             TimeSpan.Zero);
         var relojSegundo = Substitute.For<IClock>();
         relojSegundo.UtcNow.Returns(_ => fechaOperacion);
+        using var servidor = WireMockServer.Start();
+        using var http = servidor.CreateClient();
+        var correlacion = Substitute.For<ICorrelacionContexto>();
+        correlacion.CorrelationId.Returns(Guid.CreateVersion7().ToString());
         using var segunda = baseFabrica.WithWebHostBuilder(builder =>
             builder.ConfigureTestServices(servicios =>
             {
@@ -257,6 +270,8 @@ public sealed class CicloBecaCompletoLocalTests
                 Reemplazar(servicios, presupuesto);
                 Reemplazar(servicios, periodos);
                 Reemplazar(servicios, politicaPausa);
+                Reemplazar<IMovimientoPresupuestoPrograma>(servicios,
+                    new MovimientosPresupuestoProgramaClient(http, correlacion, true));
                 Reemplazar(servicios, relojSegundo);
                 servicios.RemoveAll<IAlmacenamientoArchivos>();
                 servicios.AddSingleton<IAlmacenamientoArchivos, AlmacenHonesto>();
@@ -276,6 +291,13 @@ public sealed class CicloBecaCompletoLocalTests
             $"/api/v1/renovaciones/{solicitudId}/evaluacion",
             new { aprobar = true, motivoDecision = "Cumple condiciones académicas" }),
             HttpStatusCode.OK);
+
+        var pago = Assert.Single(baseFabrica.Outbox.Eventos.OfType<DesembolsoConfirmadoConOtpEvento>());
+        var hecho = Assert.Single(baseFabrica.Outbox.Mensajes.OfType<EventoIntegracion<HechoReportable>>(),
+            mensaje => mensaje.Payload.TipoHecho == "DESEMBOLSO_CONFIRMADO");
+        Assert.Equal(pago.EventId, hecho.EventId);
+        Assert.Equal(100m, hecho.Payload.Monto);
+        Assert.Equal("USD", hecho.Payload.Moneda);
 
         Guid sucesoraId;
         await using (var lectura = _fixture.CrearContexto())
@@ -303,14 +325,31 @@ public sealed class CicloBecaCompletoLocalTests
         using var documentoPausa = System.Text.Json.JsonDocument.Parse(
             await pausa.Content.ReadAsStringAsync());
         var pausaId = documentoPausa.RootElement.GetProperty("pausaId").GetGuid();
-        await ExigirAsync(await PostAsync(coordSegundo,
+        await VerificarReintentoAsync(servidor, coordSegundo, inicio.ProgramaId, sucesoraId,
+            TipoMovimientoPresupuestoPrograma.Suspension, EstadoBeca.Activa,
             $"/api/v1/pausas/{pausaId}/evaluacion",
             new
             {
                 aprobar = true,
                 justificacionDictamen = "Pausa temporal aprobada",
                 fechaRevisionObligatoria = "2027-01-31"
-            }), HttpStatusCode.OK);
+            });
+
+        var apertura = Assert.Single(baseFabrica.Outbox.Eventos.OfType<PausaBecaAprobadaEvento>());
+        var suspension = Assert.Single(baseFabrica.Outbox.Eventos.OfType<DesembolsosBecaSuspendidosEvento>(),
+            evento => evento.SuspensionId == apertura.SuspensionId);
+        Assert.Equal(pausaId, apertura.PausaId);
+        Assert.Equal(new DateOnly(2027, 1, 31), apertura.FechaRevisionObligatoria);
+        Assert.Equal(apertura.CorrelationId, suspension.CorrelationId);
+        Assert.Null(suspension.FechaRevisionProgramada);
+        Guid calendarioSucesora;
+        await using (var consulta = _fixture.CrearContexto())
+        {
+            calendarioSucesora = (await consulta.CalendariosDesembolso.SingleAsync(c => c.BecaId == sucesoraId)).Id;
+            Assert.Equal(EstadoBeca.Suspendida, (await consulta.Becas.SingleAsync(b => b.Id == sucesoraId)).Estado);
+            Assert.Equal(EstadoDesembolso.Suspendido,
+                (await consulta.Desembolsos.SingleAsync(d => d.CalendarioDesembolsoId == calendarioSucesora)).Estado);
+        }
 
         fechaOperacion = fechaOperacion.AddDays(1);
         using var formularioReactivacion = FormularioPdf(notas, "archivo", "notas-nuevas.pdf");
@@ -353,22 +392,60 @@ public sealed class CicloBecaCompletoLocalTests
                 "Continuar la beca del nuevo periodo"));
         }
         fechaOperacion = fechaOperacion.AddHours(1);
-        await ExigirAsync(await PostAsync(coordSegundo,
+        await VerificarReintentoAsync(servidor, coordSegundo, inicio.ProgramaId, sucesoraId,
+            TipoMovimientoPresupuestoPrograma.Reanudacion, EstadoBeca.Suspendida,
             $"/api/v1/pausas/{pausaId}/reactivacion",
             new
             {
                 reporteAcademicoId = reporteNuevo.Id,
                 justificacion = "Reporte nuevo aprobado y evaluación favorable"
-            }),
-            HttpStatusCode.OK);
+            });
         await using var final = _fixture.CrearContexto();
         Assert.Equal(EstadoPausa.Reactivada,
             (await final.PausasAplazamientos.SingleAsync(item => item.Id == pausaId)).Estado);
-        Assert.True(await final.CalendariosDesembolso.AnyAsync(item => item.BecaId == sucesoraId));
+        var cierre = Assert.Single(baseFabrica.Outbox.Eventos.OfType<BecaReactivadaTrasPausaEvento>());
+        Assert.Equal(apertura.PausaId, cierre.PausaId);
+        Assert.Equal(apertura.SuspensionId, cierre.SuspensionId);
+        Assert.Equal(reporteNuevo.Id, cierre.ReporteAcademicoId);
+        Assert.Equal(EstadoDesembolso.Programado,
+            (await final.Desembolsos.SingleAsync(d => d.CalendarioDesembolsoId == calendarioSucesora)).Estado);
         Assert.Equal(EstadoBeca.Activa,
             (await final.Becas.SingleAsync(item => item.Id == sucesoraId)).Estado);
         await movimientos.Received().RegistrarAsync(Arg.Any<MovimientoPresupuestoPrograma>(),
             Arg.Any<CancellationToken>());
+    }
+
+    private async Task VerificarReintentoAsync(WireMockServer servidor, HttpClient cliente,
+        Guid programaId, Guid becaId, TipoMovimientoPresupuestoPrograma tipo,
+        EstadoBeca estadoPrevio, string ruta, object datos)
+    {
+        var endpoint = $"/internal/v1/programas/{programaId}/movimientos-presupuesto";
+        servidor.Reset();
+        servidor.Given(Request.Create().WithPath(endpoint).UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(503));
+        await ExigirAsync(await PostAsync(cliente, ruta, datos), HttpStatusCode.ServiceUnavailable);
+        var intento = Assert.Single(servidor.LogEntries).RequestMessage!;
+        await using var db = _fixture.CrearContexto();
+        var almacen = new IntencionMovimientoFinancieroStore(db);
+        var movimiento = Assert.Single(await almacen.ObtenerPorBecaAsync(becaId)).Movimiento;
+        Assert.Equal(tipo, movimiento.Tipo);
+        Assert.Equal(estadoPrevio, (await db.Becas.AsNoTracking().SingleAsync(b => b.Id == becaId)).Estado);
+        Assert.Equal(movimiento.ClaveIdempotencia, intento.Headers!["Idempotency-Key"]!.Single());
+
+        servidor.Reset();
+        servidor.Given(Request.Create().WithPath(endpoint).UsingPost()
+                .WithHeader("Idempotency-Key", movimiento.ClaveIdempotencia))
+            .RespondWith(Response.Create().WithStatusCode(200).WithBodyAsJson(new
+            {
+                movimientoId = Guid.CreateVersion7(),
+                referenciaId = movimiento.ReferenciaId,
+                claveIdempotencia = movimiento.ClaveIdempotencia,
+                estado = "REGISTRADO",
+                huellaPayload = HuellaMovimientoPresupuesto.Calcular(movimiento)
+            }));
+        await ExigirAsync(await PostAsync(cliente, ruta, datos), HttpStatusCode.OK);
+        Assert.Equal(intento.Body, Assert.Single(servidor.LogEntries).RequestMessage!.Body);
+        Assert.Empty(await almacen.ObtenerPorBecaAsync(becaId));
     }
 
     private static void Sustituir(IServiceCollection servicios,

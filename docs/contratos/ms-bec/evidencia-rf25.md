@@ -115,7 +115,7 @@ producción del portal finalizaron correctamente.
 **Aprobado el 28 de diciembre de 2026** para la tarea 4.5. El responsable
 de MS-BEC toma y registra la decisión por delegación de los equipos de
 MS-PLT y MS-AUD, según la autorización comunicada en este trabajo.
-El alcance corresponde a BC-07, RN-BEC-05 y al [cambio de seguimiento académico](../../../openspec/changes/rf19-rf27-int4-msbeca/specs/ms-beca/seguimiento-academico/spec.md)
+El alcance corresponde a BC-07, RN-BEC-05 y al [cambio de seguimiento académico](../../../openspec/specs/ms-beca/seguimiento-academico/spec.md)
 sobre la base `399ce10` con los cambios locales de RF-25.
 
 | Evento de MS-BEC | Campo aditivo del payload | Uso aceptado en MS-PLT |
