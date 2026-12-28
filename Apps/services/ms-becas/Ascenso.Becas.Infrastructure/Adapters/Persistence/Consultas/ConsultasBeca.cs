@@ -884,7 +884,8 @@ public sealed class ConsultasBeca : IConsultasBeca
         }
 
         var consulta =
-            from reporte in _contexto.ReportesAcademicos.AsNoTracking().Include(r => r.Evaluacion)
+            from reporte in _contexto.ReportesAcademicos.AsNoTracking()
+                .Include(r => r.Evaluacion!).ThenInclude(e => e.DetalleCondiciones)
             join beca in _contexto.Becas.AsNoTracking()
                 on reporte.BecaId equals beca.Id
             select new { Reporte = reporte, Beca = beca };

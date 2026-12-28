@@ -33,6 +33,24 @@ public sealed class OpenApiDocumentoTests : IClassFixture<OfertasBecaApiFactory>
     }
 
     [Fact]
+    public async Task ReporteAcademicoDocumentaConstanciaYAutorizacionCondicional()
+    {
+        using var cliente = _fabrica.CreateClient();
+        using var documento = JsonDocument.Parse(await cliente.GetStringAsync("/openapi/v1.json"));
+        var rutas = documento.RootElement.GetProperty("paths");
+        const string ruta = "/api/v1/becas/{becaId}/reportes-academicos";
+        var campos = rutas.GetProperty(ruta).GetProperty("post").GetProperty("requestBody")
+            .GetProperty("content").GetProperty("multipart/form-data").GetProperty("schema").GetProperty("properties");
+        campos.TryGetProperty("ArchivoServicio", out _).Should().BeTrue();
+        campos.TryGetProperty("HashComprobanteServicioSha256", out _).Should().BeTrue();
+        var parametro = rutas.GetProperty(ruta + "/{reporteId}/consecuencia").GetProperty("post")
+            .GetProperty("parameters").EnumerateArray().Single(p => p.GetProperty("name").GetString() == "X-Autorizacion-OTP-Id");
+        parametro.GetProperty("in").GetString().Should().Be("header");
+        (parametro.TryGetProperty("required", out var requerido) && requerido.GetBoolean()).Should().BeFalse();
+        parametro.GetProperty("description").GetString().Should().Contain("revocación");
+    }
+
+    [Fact]
     public async Task Debe_PublicarElDocumentoSwagger_ValidoYConTodasLasRutas()
     {
         using var cliente = _fabrica.CreateClient();

@@ -117,6 +117,22 @@ public sealed class EvaluacionPermanenciaTests
         Assert.Equal(EstadoReporteAcademico.Aprobado, reporte.Estado);
     }
 
+    [Theory]
+    [InlineData(ConsecuenciaPermanencia.Suspension)]
+    [InlineData(ConsecuenciaPermanencia.Revocacion)]
+    public void MotivoInsuficienteNoBloqueaUnaConfirmacionPosterior(ConsecuenciaPermanencia consecuencia)
+    {
+        var reporte = CrearReporte(10m, 5, 0, 20);
+        var evaluacion = reporte.Evaluar(
+            new CondicionesPermanencia(17m, 5, 1, 20, consecuencia), CrearContexto());
+
+        Assert.Throws<ArgumentException>(() =>
+            reporte.DecidirConsecuencia(true, "   breve   ", "Contactar al programa", CrearContexto()));
+        Assert.Equal(EstadoConsecuencia.PendienteConfirmacion, evaluacion.EstadoConfirmacion);
+        reporte.DecidirConsecuencia(true, "Promedio por debajo del mínimo", "Contactar al programa", CrearContexto());
+        Assert.Equal(EstadoConsecuencia.Confirmada, evaluacion.EstadoConfirmacion);
+    }
+
     private static ReporteAcademico CrearReporte(decimal promedio,
         int aprobadas, int reprobadas, int? horas, bool incluirComprobanteServicio = true)
     {

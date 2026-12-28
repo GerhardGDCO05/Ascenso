@@ -141,27 +141,68 @@ public sealed class ReportesAcademicosController : ControllerBase
         var recurso = await ObtenerRecursoBecaAsync(becaId, cancellationToken);
         var fuente = await AutorizarEntregaAsync(recurso,
             solicitud.UniversidadAliadaId, cancellationToken);
-        var archivo = solicitud.Archivo;
+        var notas = await ValidarPdfAsync(solicitud.Archivo, solicitud.HashSha256, cancellationToken);
+        if (solicitud.ArchivoServicio is not null
+            && (solicitud.HorasServicioCumplidas is not > 0
+                || !string.IsNullOrWhiteSpace(solicitud.UrlComprobanteServicio)))
+            throw new SolicitudInvalidaException(
+                "El archivo de servicio requiere horas positivas y no admite otra referencia.");
+        if (solicitud.HorasServicioCumplidas is > 0 && solicitud.ArchivoServicio is null
+            && string.IsNullOrWhiteSpace(solicitud.UrlComprobanteServicio))
+            throw new SolicitudInvalidaException("Falta el comprobante de las horas de servicio.");
+        var servicio = solicitud.ArchivoServicio is null ? null : await ValidarPdfAsync(
+            solicitud.ArchivoServicio, solicitud.HashComprobanteServicioSha256, cancellationToken);
+
+        var almacenado = await SubirPdfAsync(becaId, notas, cancellationToken);
+        ArchivoAlmacenado? constancia = null;
+        try
+        {
+            if (servicio is not null)
+                constancia = await SubirPdfAsync(becaId, servicio, cancellationToken);
+            var resultado = await _comandos.EnviarAsync<
+                RegistrarReporteAcademicoCommand, ReporteAcademicoDto>(
+                new RegistrarReporteAcademicoCommand(becaId,
+                    solicitud.PeriodoAcademicoId, solicitud.PromedioPeriodo,
+                    solicitud.MateriasAprobadas, solicitud.MateriasReprobadas,
+                    solicitud.MateriasCursando, solicitud.CreditosAprobados,
+                    solicitud.EstadoMatricula, almacenado.Url, almacenado.HashSha256,
+                    notas.Length, "application/pdf", fuente,
+                    solicitud.UniversidadAliadaId, solicitud.HorasServicioCumplidas,
+                    constancia?.Url ?? solicitud.UrlComprobanteServicio,
+                    constancia?.HashSha256 ?? solicitud.HashComprobanteServicioSha256), cancellationToken);
+            return StatusCode(StatusCodes.Status201Created, resultado);
+        }
+        catch
+        {
+            if (constancia is not null)
+                await EliminarArchivoSilenciosoAsync(constancia.Url);
+            await EliminarArchivoSilenciosoAsync(almacenado.Url);
+            throw;
+        }
+    }
+
+    private static async Task<byte[]> ValidarPdfAsync(
+        IFormFile? archivo, string? hash, CancellationToken cancellationToken)
+    {
         if (archivo is null || archivo.Length is <= 0 or > TamanioMaximoPdf
             || !string.Equals(archivo.ContentType, "application/pdf", StringComparison.OrdinalIgnoreCase)
             || !string.Equals(Path.GetExtension(archivo.FileName), ".pdf", StringComparison.OrdinalIgnoreCase))
             throw new SolicitudInvalidaException("El comprobante debe ser un PDF de hasta 5 MB.");
 
-        byte[] contenido;
-        await using (var memoria = new MemoryStream((int)archivo.Length))
-        {
-            await archivo.CopyToAsync(memoria, cancellationToken);
-            contenido = memoria.ToArray();
-        }
+        await using var memoria = new MemoryStream((int)archivo.Length);
+        await archivo.CopyToAsync(memoria, cancellationToken);
+        var contenido = memoria.ToArray();
         if (contenido.Length is <= 0 or > TamanioMaximoPdf
             || !contenido.AsSpan().StartsWith("%PDF-"u8))
             throw new SolicitudInvalidaException("El contenido no corresponde a un PDF válido.");
-
-        var hash = Convert.ToHexString(SHA256.HashData(contenido));
-        if (solicitud.HashSha256?.Length != 64
-            || !string.Equals(solicitud.HashSha256, hash, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(hash, Convert.ToHexString(SHA256.HashData(contenido)), StringComparison.OrdinalIgnoreCase))
             throw new SolicitudInvalidaException("El hash SHA-256 del PDF no coincide.");
+        return contenido;
+    }
 
+    private async Task<ArchivoAlmacenado> SubirPdfAsync(
+        Guid becaId, byte[] contenido, CancellationToken cancellationToken)
+    {
         ArchivoAlmacenado almacenado;
         try
         {
@@ -177,32 +218,13 @@ public sealed class ReportesAcademicosController : ControllerBase
 
         if (string.IsNullOrWhiteSpace(almacenado.Url)
             || almacenado.TamanioBytes != contenido.Length
-            || !string.Equals(almacenado.HashSha256, hash, StringComparison.OrdinalIgnoreCase))
+            || !string.Equals(almacenado.HashSha256, Convert.ToHexString(SHA256.HashData(contenido)),
+                StringComparison.OrdinalIgnoreCase))
         {
             await EliminarArchivoSilenciosoAsync(almacenado.Url);
             throw new DependenciaNoDisponibleException("almacenamiento");
         }
-
-        try
-        {
-            var resultado = await _comandos.EnviarAsync<
-                RegistrarReporteAcademicoCommand, ReporteAcademicoDto>(
-                new RegistrarReporteAcademicoCommand(becaId,
-                    solicitud.PeriodoAcademicoId, solicitud.PromedioPeriodo,
-                    solicitud.MateriasAprobadas, solicitud.MateriasReprobadas,
-                    solicitud.MateriasCursando, solicitud.CreditosAprobados,
-                    solicitud.EstadoMatricula, almacenado.Url, hash,
-                    contenido.Length, "application/pdf", fuente,
-                    solicitud.UniversidadAliadaId, solicitud.HorasServicioCumplidas,
-                    solicitud.UrlComprobanteServicio,
-                    solicitud.HashComprobanteServicioSha256), cancellationToken);
-            return StatusCode(StatusCodes.Status201Created, resultado);
-        }
-        catch
-        {
-            await EliminarArchivoSilenciosoAsync(almacenado.Url);
-            throw;
-        }
+        return almacenado;
     }
 
     [HttpPost("{reporteId:guid}/evaluaciones")]
@@ -365,7 +387,7 @@ public sealed class ReportesAcademicosController : ControllerBase
         int CreditosAprobados, EstadoMatricula EstadoMatricula,
         Guid UniversidadAliadaId, IFormFile? Archivo, string? HashSha256,
         int? HorasServicioCumplidas, string? UrlComprobanteServicio,
-        string? HashComprobanteServicioSha256);
+        string? HashComprobanteServicioSha256, IFormFile? ArchivoServicio = null);
 
     public sealed record AplicarConsecuenciaRequest(string? CodigoOtp);
 

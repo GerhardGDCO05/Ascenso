@@ -268,7 +268,8 @@ contrato v1 + Outbox de `PresupuestoProgramaConfirmado` (Tarea 1.6, con decisió
 formal de consumo síncrono vía `/activar` en `MS-BEC`) ya están publicados y
 verificados en [reservas-internas.md](../ms-prg/reservas-internas.md),
 [eventos.md](../ms-prg/eventos.md), [asyncapi.json](../ms-prg/asyncapi.json) y
-[evidencia-integracion.md](../ms-prg/evidencia-integracion.md). Siguen
-pendientes las pruebas E2E con el resto de proveedores desplegados (movimientos,
+[evidencia-integracion.md](../ms-prg/evidencia-integracion.md). Para permanencia, véase el [recorrido RF-25](evidencia-rf25.md).
+En los demás flujos que aún no tengan evidencia específica siguen
+pendientes las pruebas E2E con los proveedores desplegados (movimientos,
 renovación, pausas, OTP y plazos), ausencia de duplicados en MS-PLT/MS-AUD y el
 recorrido entre microservicios para 16.14, 17.9 y 21.4.

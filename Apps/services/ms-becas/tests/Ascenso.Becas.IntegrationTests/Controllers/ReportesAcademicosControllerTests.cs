@@ -315,6 +315,76 @@ public sealed class ReportesAcademicosControllerTests : IClassFixture<OfertasBec
             Arg.Any<EvaluarPermanenciaCommand>(), Arg.Any<CancellationToken>());
     }
 
+    [Theory]
+    [InlineData("evaluaciones/confirmacion", "BECARIO", false, 403)]
+    [InlineData("consecuencia", "BECARIO", false, 403)]
+    [InlineData("evaluaciones/confirmacion", "COORDINADOR_PROGRAMA", false, 401)]
+    [InlineData("consecuencia", "COORDINADOR_PROGRAMA", false, 401)]
+    [InlineData("evaluaciones/confirmacion", "COORDINADOR_PROGRAMA", true, 403)]
+    [InlineData("consecuencia", "COORDINADOR_PROGRAMA", true, 403)]
+    public async Task DecisionYAplicacionExigenRolSegundoFactorYPrograma(
+        string operacion, string rol, bool con2Fa, int estado)
+    {
+        var becaId = Guid.CreateVersion7();
+        var reporte = CrearReporte(becaId);
+        var comandos = Substitute.For<ICommandDispatcher>();
+        using var fabrica = CrearFabrica(becaId, Guid.CreateVersion7(), comandos, CrearAlmacen(), reporte);
+        using var cliente = fabrica.CreateClient();
+        Autenticar(cliente, rol, programaId: con2Fa ? Guid.CreateVersion7() : _programaId, con2Fa: con2Fa);
+
+        var respuesta = await cliente.PostAsJsonAsync($"{Ruta(becaId)}/{reporte.Id}/{operacion}",
+            new { Confirmar = true, MotivoDecision = "Promedio insuficiente", SiguientePasoBecario = "Acudir a tutoría" });
+
+        Assert.Equal(estado, (int)respuesta.StatusCode);
+        Assert.Empty(comandos.ReceivedCalls());
+    }
+
+    [Theory]
+    [InlineData("correcto", 201)]
+    [InlineData("hash", 400)]
+    [InlineData("fallo-registro", 409)]
+    [InlineData("sin-constancia", 400)]
+    public async Task ValidaAmbosPdfYCompensaSoloLosArchivosSubidos(string caso, int estado)
+    {
+        var becaId = Guid.CreateVersion7();
+        var titular = Guid.CreateVersion7();
+        var comandos = Substitute.For<ICommandDispatcher>();
+        comandos.EnviarAsync<RegistrarReporteAcademicoCommand, ReporteAcademicoDto>(
+                Arg.Any<RegistrarReporteAcademicoCommand>(), Arg.Any<CancellationToken>())
+            .Returns(_ => caso == "fallo-registro" ? throw new ConflictoOperacionException("Duplicado")
+                : ReporteAcademicoDto.Desde(CrearReporte(becaId)));
+        var archivos = Substitute.For<IAlmacenamientoArchivos>();
+        var hash = Convert.ToHexString(SHA256.HashData(_pdf));
+        var notas = new ArchivoAlmacenado("gs://becas/notas.pdf", hash, _pdf.Length);
+        var servicio = new ArchivoAlmacenado("gs://becas/horas.pdf", hash, _pdf.Length);
+        archivos.SubirAsync(Arg.Any<Stream>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(notas, servicio);
+        using var fabrica = CrearFabrica(becaId, titular, comandos, archivos);
+        using var cliente = fabrica.CreateClient();
+        Autenticar(cliente, "BECARIO", titular);
+        using var formulario = CrearFormulario();
+        formulario.Add(new StringContent("40"), "horasServicioCumplidas");
+        if (caso != "sin-constancia")
+        {
+            var pdf = new ByteArrayContent(_pdf);
+            pdf.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+            formulario.Add(pdf, "archivoServicio", "constancia.pdf");
+            formulario.Add(new StringContent(caso == "hash" ? new string('0', 64) : hash),
+                "hashComprobanteServicioSha256");
+        }
+
+        var respuesta = await cliente.PostAsync(Ruta(becaId), formulario);
+
+        Assert.Equal(estado, (int)respuesta.StatusCode);
+        await archivos.Received(estado == 400 ? 0 : 2).SubirAsync(
+            Arg.Any<Stream>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        foreach (var archivo in new[] { notas, servicio })
+            await archivos.Received(estado == 409 ? 1 : 0).EliminarAsync(archivo.Url, Arg.Any<CancellationToken>());
+        await comandos.Received(estado == 400 ? 0 : 1).EnviarAsync<RegistrarReporteAcademicoCommand, ReporteAcademicoDto>(
+            Arg.Is<RegistrarReporteAcademicoCommand>(c => c.UrlComprobanteServicio == servicio.Url
+                && c.HashComprobanteServicioSha256 == hash), Arg.Any<CancellationToken>());
+    }
+
     private static readonly Guid _programaId = Guid.CreateVersion7();
 
     private WebApplicationFactory<Program> CrearFabrica(

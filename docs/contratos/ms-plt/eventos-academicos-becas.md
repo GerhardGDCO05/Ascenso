@@ -64,7 +64,7 @@ Ninguna notificación ni correo generado incluye PII socioeconómica, nombres, c
 | `ReporteAcademicoEntregado` | `reporteAcademicoId`, `becaId`, `periodoAcademicoId`, `fechaLimitePeriodo`, `entregaTardia` | `postulanteEstudianteId` (`Guid?`) | Cierra `PlazoVigilado` activo por `(becaId, periodoAcademicoId)` (`cumplido = true`). Resuelve el usuario en Keycloak por `postulanteEstudianteId`. Si no se resuelve, usa los usuarios distintos de los plazos cerrados, excluyendo el ID de postulante sin verificar. | `REPORTE_ACADEMICO_ENTREGADO` (`NORMAL`, `entidadTipo = REPORTE_ACADEMICO`) | Registra `eventId` + `Warning` (`DESTINATARIO_NO_RESOLUBLE`) sin fallar la cola. |
 | `AlertaReporteAcademicoTardio` | `reporteAcademicoId`, `becaId`, `programaBecaId`, `periodoAcademicoId`, `fechaLimitePeriodo` | — | Consulta usuarios activos con rol `COORDINADOR_PROGRAMA` asignados a `programaBecaId` en `plataforma.asignaciones_roles` y envía notificación + correo a cada coordinador activo (`RN-BEC-05`). | `ALERTA_REPORTE_ACADEMICO_TARDIO` (`ALTA`, `entidadTipo = REPORTE_ACADEMICO`) | Si no hay coordinadores activos, registra `eventId` + `Warning` (`SIN_COORDINADORES_ACTIVOS`). |
 | `EvaluacionPermanenciaRegistrada` | `evaluacionPermanenciaId`, `reporteAcademicoId`, `becaId`, `cumpleCondiciones`, `consecuenciaRecomendada` (`string?`) | `programaBecaId` (`Guid?`) | Si `cumpleCondiciones == true`: solo deduplica (`0` notificaciones). Si `cumpleCondiciones == false` y `programaBecaId` está presente: alerta a los coordinadores activos del programa indicando `consecuenciaRecomendada` e IDs. | `EVALUACION_PERMANENCIA_INCUMPLIMIENTO` (`ALTA`, `entidadTipo = EVALUACION_PERMANENCIA`) | Si falta `programaBecaId`, registra `eventId` + `Warning` (`PROGRAMA_BECA_NO_INFORMADO`). Si no hay coordinadores activos, `Warning` (`SIN_COORDINADORES_ACTIVOS`). |
-| `ConsecuenciaPermanenciaAplicada` | `evaluacionPermanenciaId`, `reporteAcademicoId`, `becaId`, `consecuenciaAplicada` | `postulanteEstudianteId` (`Guid?`) | Nunca muta estados de beca. Normaliza `consecuenciaAplicada` a MAYÚSCULAS: para `LLAMADO_ATENCION` notifica si `postulanteEstudianteId` está presente; para `SUSPENSION` / `REVOCACION` aplica deduplicación por `(correlationId, becaId)` evitando avisos dobles con eventos de ciclo de vida de beca. | `CONSECUENCIA_PERMANENCIA_APLICADA` (`ALTA`, `entidadTipo = BECA`) | Si falta `postulanteEstudianteId`, registra `eventId` (y clave de correlación si aplica) + `Warning` (`DESTINATARIO_NO_RESOLUBLE`). Si la consecuencia no es reconocida, `Warning` (`CONSECUENCIA_NO_RECONOCIDA`). |
+| `ConsecuenciaPermanenciaAplicada` | `evaluacionPermanenciaId`, `reporteAcademicoId`, `becaId`, `consecuenciaAplicada` | `postulanteEstudianteId` (`Guid?`) | Resuelve el usuario en Keycloak. Para `LLAMADO_ATENCION` avisa al titular. Para `SUSPENSION` y `REVOCACION` comparte la clave de aviso con el historial. Conserva el estado de beca de MS-BEC. | `CONSECUENCIA_PERMANENCIA_APLICADA` (`ALTA`, `entidadTipo = BECA`) si el aviso se origina en este consumidor. | Ante identidad ausente registra `eventId` y `DESTINATARIO_NO_RESOLUBLE` sin reservar el aviso. Para valores desconocidos registra `CONSECUENCIA_NO_RECONOCIDA`. |
 
 ---
 
@@ -77,5 +77,39 @@ el titular resuelto como un destinatario válido de plazo, se registra la
 advertencia y se conserva el cierre sin enviar a una cuenta inferida.
 
 La [prueba de RF-24](../ms-bec/evidencia-rf24.md) cubre entrega, recordatorio,
-cierre, acuse y alerta tardía en local. La evaluación y las consecuencias
-de permanencia requieren su propia verificación en RF-25.
+cierre, acuse y alerta tardía en local.
+
+## 6. Avisos de permanencia de RF-25
+
+El consumidor resuelve `postulanteEstudianteId` por el atributo `postulante_id`
+de Keycloak antes de abrir la transacción. Guarda el identificador del usuario
+resuelto (`sub`) en la bandeja y utiliza el correo y el estado de esa cuenta.
+Un fallo transitorio de identidad se propaga al bus antes de registrar el
+evento. Si la consulta termina sin titular, se conserva la advertencia y se
+permite que el historial resuelva al destinatario por su flujo habitual.
+
+Para suspensión y revocación, `HechoHistorialBecario` de entidad `BECA` y
+`ConsecuenciaPermanenciaAplicada` comparten una reserva de aviso. Ambos
+consumidores bloquean la clave por correlación y beca en PostgreSQL durante
+la transacción. El primero que crea la notificación guarda la clave. El otro
+registra su propio `eventId` sin duplicar el aviso. El historial conserva la
+proyección del expediente y el cierre de plazos aunque llegue después.
+`DesembolsosBecaSuspendidos` gestiona la revisión de suspensión por su
+propia clave y no consume la reserva de aviso.
+
+Para comprobarlo, ejecutar las pruebas de `RF_EventosAcademicosBecas` de
+MS-PLT con Docker disponible. El arnés MassTransit comprueba ambos órdenes
+de llegada. `ConsecuenciasRabbitMqTests` utiliza PostgreSQL, RabbitMQ, Mailpit
+y un doble de identidad con identificadores distintos para el postulante y
+el usuario. La validación del realm real se realiza por separado.
+
+### Aceptación funcional de RF-25
+
+**Aprobado el 28 de diciembre de 2026 por delegación del equipo de MS-PLT.**
+Se acepta la matriz de la sección 4 para los tres hitos de la
+[decisión conjunta de consumo](../ms-bec/evidencia-rf25.md#aceptación-funcional-de-rf-25).
+Se mantiene la lectura de eventos anteriores sin los campos aditivos.
+`postulanteEstudianteId` identifica al postulante y debe resolverse antes de
+dirigir el aviso a una cuenta. `programaBecaId` delimita la coordinación
+que recibe el aviso de incumplimiento. La reentrega del mismo `eventId`
+conserva los efectos registrados y se mantiene la deduplicación de la sección 6.

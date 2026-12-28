@@ -24,9 +24,10 @@ La decisión del coordinador registra el motivo y el siguiente paso visible
 para el becario. Una consecuencia confirmada queda pendiente de aplicación
 hasta que el caso de uso ejecute el cambio correspondiente; el modelo distingue
 `consecuenciaRecomendada` de `consecuenciaAplicada`. El reporte no se puede
-aprobar sin evaluación confirmada. Los códigos locales de las enumeraciones
-requieren revisión con los consumidores antes de publicarse como contrato
-compartido.
+aprobar sin evaluación confirmada. Los valores de consecuencia compartidos en RF-25 son
+`LLAMADO_ATENCION`, `SUSPENSION` y `REVOCACION`, según el
+[acuerdo de consumo](evidencia-rf25.md#aceptación-funcional-de-rf-25).
+Cualquier valor nuevo requiere revisión con ambos consumidores.
 
 La API expone `POST /api/v1/becas/{becaId}/reportes-academicos` con formulario
 multipart y `POST /api/v1/becas/{becaId}/reportes-academicos/{reporteId}/evaluaciones`
@@ -94,3 +95,37 @@ se bloquea la beca, se valida su periodo y estado (`ACTIVA` o `SUSPENDIDA`)
 y se impide un segundo reporte del mismo periodo (`409` con otra clave).
 El titular y la coordinación con alcance consultan el reporte mediante
 `GET /api/v1/becas/{becaId}/reportes-academicos/{reporteId}`.
+
+## Permanencia y consecuencias de RF-25
+
+En el formulario, el PDF de notas se envía como `archivo` y `hashSha256`.
+Si hay un mínimo de servicio, se declara `horasServicioCumplidas`, incluso
+cuando sea cero. Con horas positivas el portal adjunta otro PDF mediante
+`archivoServicio` y `hashComprobanteServicioSha256`. Cada PDF tiene límite
+de 5 MB y hash propio. El contrato conserva la opción de referencia estable
+`urlComprobanteServicio` con su hash en lugar del segundo archivo. Se
+rechaza mezclar las dos representaciones. Si falla la operación, se retiran
+los archivos subidos en ese intento.
+
+Bajo `/api/v1/becas/{becaId}/reportes-academicos/{reporteId}`, los POST
+requieren `Idempotency-Key`, coordinación con alcance de programa y 2FA.
+
+| Operación | Resultado |
+| --- | --- |
+| POST `/evaluaciones` | Compara las cuatro condiciones congeladas al otorgar. El resultado queda pendiente de decisión. |
+| POST `/evaluaciones/confirmacion` | Registra decisión, motivo y siguiente paso. Para confirmar suspensión o revocación, el motivo debe tener al menos diez caracteres tras recortarlo. |
+| POST `/consecuencia` | Aplica una sola vez la consecuencia recomendada y confirmada. Rechaza una evaluación sin consecuencia, rechazada o ya aplicada. |
+| GET `/evaluacion` | Devuelve al titular o equipo autorizado las condiciones con sus valores y el siguiente paso, incluso después de suspender o revocar. |
+
+La revocación solicita a MS-PLT la operación `REVOCAR_BECA` sobre `BECA`,
+vinculada al ID de beca y al SHA-256 de su ID sin guiones, una barra vertical
+y la justificación recortada. El primer intento lleva `codigoOtp` y
+`X-Autorizacion-OTP-Id`. Si se pierde la respuesta, se consulta el consumo
+por clave. El portal permite recuperar sin reenviar código y el trabajo de
+conciliación conserva el autor original. Una operación financiera pendiente
+impide ejecutar operaciones incompatibles sobre la misma beca.
+
+La suspensión deja las cuotas programadas suspendidas y la revocación cancela
+las cuotas que corresponden. En recuperación se consulta el acuse de MS-PRG
+por clave y se valida contra el movimiento antes de confirmar localmente.
+El llamado no requiere movimiento. Véanse los [recorridos de RF-25](evidencia-rf25.md).

@@ -17,6 +17,7 @@ import {
   CLASE_ETIQUETA_BECA,
   SelectorPdfBeca,
 } from "@/components/becas/campos-beca";
+import { PermanenciaBecario } from "@/components/becas/evaluacion-permanencia";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
@@ -93,6 +94,7 @@ export function MisBecasTramitesPanel({
   const [cargando, setCargando] = useState(false);
   const [renovaciones, setRenovaciones] = useState<RenovacionResumenDto[]>([]);
   const [pausas, setPausas] = useState<PausaResumenDto[]>([]);
+  const [errorReportes, setErrorReportes] = useState<unknown>(null);
   const [reportes, setReportes] = useState<ReporteAcademicoResumenDto[]>([]);
 
   // Form renovación
@@ -117,6 +119,8 @@ export function MisBecasTramitesPanel({
   const [reprobadas, setReprobadas] = useState("0");
   const [cursando, setCursando] = useState("0");
   const [creditos, setCreditos] = useState("");
+  const [archivoServicio, setArchivoServicio] = useState<File | null>(null);
+  const horasRequeridas = beca.oferta?.condicionesSnapshot?.horasServicioPorPeriodo ?? 0;
   const [horasServicio, setHorasServicio] = useState("");
   const [estadoMatricula, setEstadoMatricula] = useState<EstadoMatricula>("MATRICULADO");
   const [archivoReporte, setArchivoReporte] = useState<File | null>(null);
@@ -146,6 +150,7 @@ export function MisBecasTramitesPanel({
     setPausas(
       pauRes.status === "fulfilled" && pauRes.value ? (pauRes.value.items ?? []) : [],
     );
+    setErrorReportes(repRes.status === "rejected" ? repRes.reason : null);
     setReportes(
       repRes.status === "fulfilled" && repRes.value ? (repRes.value.items ?? []) : [],
     );
@@ -221,6 +226,7 @@ export function MisBecasTramitesPanel({
       setCursando("0");
       setCreditos("");
       setHorasServicio("");
+      setArchivoServicio(null);
       setEstadoMatricula("MATRICULADO");
       setArchivoReporte(null);
       setTocadosReporte({});
@@ -324,6 +330,10 @@ export function MisBecasTramitesPanel({
       ? Number.parseInt(horasServicio, 10)
       : null;
 
+    if (horasRequeridas > 0 && numHoras === null) {
+      setErrorModal(new Error("Indica las horas de servicio cumplidas. Escribe 0 si no realizaste ninguna."));
+      return;
+    }
     if (numCreditos > 0 && numAprobadas === 0) {
       setErrorModal(
         new Error("No puedes registrar créditos aprobados sin materias aprobadas."),
@@ -358,6 +368,7 @@ export function MisBecasTramitesPanel({
         creditosAprobados: numCreditos,
         estadoMatricula,
         horasServicioCumplidas: numHoras,
+        archivoServicio,
         archivo: archivoReporte,
       });
       setModal(null);
@@ -432,7 +443,7 @@ export function MisBecasTramitesPanel({
           <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-1">
             {(
               [
-                { key: "reportes", label: `Reportes (${reportes.length})` },
+                { key: "reportes", label: errorReportes ? "Reportes" : `Reportes (${reportes.length})` },
                 { key: "renovaciones", label: `Renovaciones (${renovaciones.length})` },
                 { key: "pausas", label: `Pausas (${pausas.length})` },
               ] as const
@@ -455,7 +466,17 @@ export function MisBecasTramitesPanel({
           {cargando ? (
             <Skeleton className="h-24 w-full rounded-xl" />
           ) : tab === "reportes" ? (
-            reportes.length === 0 ? (
+            errorReportes ? (
+              <div className="space-y-2">
+                <ProblemAlert
+                  error={humanizarErrorServidor(errorReportes, mapaNombresErrores)}
+                  ocultarMetadatosTecnicos
+                />
+                <button type="button" className={CLASE_BOTON_SECUNDARIO} onClick={() => void cargarDatos()}>
+                  Reintentar consulta de reportes
+                </button>
+              </div>
+            ) : reportes.length === 0 ? (
               <p className="text-xs text-[#64748B]">
                 Aún no has registrado reportes académicos para esta beca.
               </p>
@@ -492,6 +513,7 @@ export function MisBecasTramitesPanel({
                         {etiquetaCodigo(rep.estado)}
                       </Badge>
                     </div>
+                    <PermanenciaBecario evaluacion={rep.evaluacion} />
                   </div>
                 ))}
               </div>
@@ -942,12 +964,19 @@ export function MisBecasTramitesPanel({
                 type="text"
                 inputMode="numeric"
                 value={horasServicio}
-                onChange={(event) =>
-                  setHorasServicio(sanitizarEnteroPositivo(event.target.value, 4))
-                }
-                placeholder="Opcional"
+                onChange={(event) => {
+                  const valor = sanitizarEnteroPositivo(event.target.value, 4);
+                  setHorasServicio(valor);
+                  if (!Number(valor)) setArchivoServicio(null);
+                }}
+                placeholder={horasRequeridas > 0 ? "Horas cumplidas" : "Opcional"}
                 className={CLASE_CAMPO_BECA}
               />
+              {horasRequeridas > 0 && (
+                <p className="mt-1 text-xs text-[#475569]">
+                  El programa exige {horasRequeridas} h. Escribe 0 si no realizaste ninguna.
+                </p>
+              )}
             </div>
           </div>
 
@@ -965,6 +994,14 @@ export function MisBecasTramitesPanel({
               <option value="RETIRADO">Retirado</option>
             </select>
           </div>
+
+          {Number(horasServicio) > 0 && (
+            <SelectorPdfBeca
+              archivo={archivoServicio}
+              onCambiar={setArchivoServicio}
+              label="Comprobante de horas de servicio (PDF)"
+            />
+          )}
 
           <SelectorPdfBeca
             archivo={archivoReporte}

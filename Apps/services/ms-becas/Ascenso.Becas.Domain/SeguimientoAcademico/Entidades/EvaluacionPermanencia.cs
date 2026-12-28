@@ -67,6 +67,9 @@ public sealed class EvaluacionPermanencia : EntidadAuditable
         if (string.IsNullOrWhiteSpace(motivoDecision)
             || string.IsNullOrWhiteSpace(siguientePasoBecario))
             throw new ArgumentException("La decisión y el siguiente paso son obligatorios.");
+        if (confirmar && ConsecuenciaRecomendada is ConsecuenciaPermanencia.Suspension or ConsecuenciaPermanencia.Revocacion
+            && motivoDecision.Trim().Length < 10)
+            throw new ArgumentException("El motivo de suspensión o revocación debe tener al menos 10 caracteres.");
         EstadoConfirmacion = confirmar ? EstadoConsecuencia.Confirmada : EstadoConsecuencia.Rechazada;
         MotivoDecision = motivoDecision.Trim();
         SiguientePasoBecario = siguientePasoBecario.Trim();

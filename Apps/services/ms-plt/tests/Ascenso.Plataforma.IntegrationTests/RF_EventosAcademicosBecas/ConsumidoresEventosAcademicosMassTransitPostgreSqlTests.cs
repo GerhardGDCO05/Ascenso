@@ -28,7 +28,8 @@ public sealed class ConsumidoresEventosAcademicosMassTransitPostgreSqlTests(Post
     private ServiceProvider CrearProveedorHarness(
         IResolvedorDestinatarioCorreo? resolvedorCorreo = null,
         IServicioCorreoElectronico? servicioCorreo = null,
-        TimeProvider? reloj = null)
+        TimeProvider? reloj = null,
+        IResolvedorUsuarioPostulante? usuarios = null)
     {
         var servicios = new ServiceCollection()
             .AddLogging()
@@ -39,6 +40,11 @@ public sealed class ConsumidoresEventosAcademicosMassTransitPostgreSqlTests(Post
         if (resolvedorCorreo is not null)
         {
             servicios.Replace(ServiceDescriptor.Scoped(_ => resolvedorCorreo));
+        }
+
+        if (usuarios is not null)
+        {
+            servicios.Replace(ServiceDescriptor.Scoped(_ => usuarios));
         }
 
         if (servicioCorreo is not null)
@@ -54,6 +60,7 @@ public sealed class ConsumidoresEventosAcademicosMassTransitPostgreSqlTests(Post
             cfg.AddConsumer<AlertaReporteAcademicoTardioConsumidor>();
             cfg.AddConsumer<EvaluacionPermanenciaRegistradaConsumidor>();
             cfg.AddConsumer<ConsecuenciaPermanenciaAplicadaConsumidor>();
+            cfg.AddConsumer<HitosBecarioConsumidor>();
         });
 
         return servicios.BuildServiceProvider(true);
@@ -327,9 +334,10 @@ public sealed class ConsumidoresEventosAcademicosMassTransitPostgreSqlTests(Post
         var eventId1 = Guid.CreateVersion7();
         var eventId2 = Guid.CreateVersion7();
 
-        var resolvedorCorreo = Substitute.For<IResolvedorDestinatarioCorreo>();
-        resolvedorCorreo.ResolverPorUsuarioIdAsync(estudianteId, Arg.Any<CancellationToken>())
-            .Returns(new DestinatarioCorreo(estudianteId, "becario.consecuencia@ascenso.edu", Activo: true));
+        var usuarioId = Guid.CreateVersion7();
+        var usuarios = Substitute.For<IResolvedorUsuarioPostulante>();
+        usuarios.ResolverPorPostulanteIdAsync(estudianteId, Arg.Any<CancellationToken>())
+            .Returns(new UsuarioPostulanteResuelto(usuarioId, "becario.consecuencia@ascenso.edu", true));
 
         var correosEnviados = new List<string>();
         var servicioCorreo = Substitute.For<IServicioCorreoElectronico>();
@@ -340,7 +348,7 @@ public sealed class ConsumidoresEventosAcademicosMassTransitPostgreSqlTests(Post
                 Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
 
-        await using var provider = CrearProveedorHarness(resolvedorCorreo, servicioCorreo);
+        await using var provider = CrearProveedorHarness(servicioCorreo: servicioCorreo, usuarios: usuarios);
         var harness = provider.GetRequiredService<ITestHarness>();
         await harness.Start();
 
@@ -359,9 +367,10 @@ public sealed class ConsumidoresEventosAcademicosMassTransitPostgreSqlTests(Post
         await using var ctxVerificar = fixture.CrearContexto();
         var notificaciones = await ctxVerificar.Notificaciones
             .AsNoTracking()
-            .Where(n => n.UsuarioDestinatarioId == estudianteId && n.EntidadId == becaId)
+            .Where(n => n.EntidadId == becaId)
             .ToListAsync();
         notificaciones.Should().ContainSingle();
+        notificaciones[0].UsuarioDestinatarioId.Should().Be(usuarioId);
         notificaciones[0].TipoHito.Should().Be(TipoHitoNotificacion.ConsecuenciaPermanenciaAplicada);
 
         correosEnviados.Should().ContainSingle();
@@ -371,5 +380,70 @@ public sealed class ConsumidoresEventosAcademicosMassTransitPostgreSqlTests(Post
             .Where(e => e.Id == eventId1 || e.Id == eventId2)
             .ToListAsync();
         eventosPersistidos.Should().HaveCount(2);
+    }
+
+    [Theory]
+    [InlineData("SUSPENSION", "SUSPENDIDA", true)]
+    [InlineData("SUSPENSION", "SUSPENDIDA", false)]
+    [InlineData("REVOCACION", "REVOCADA", true)]
+    [InlineData("REVOCACION", "REVOCADA", false)]
+    public async Task ConsecuenciaEHistorial_EnAmbosOrdenes_ProyectaYEmiteUnSoloAviso(
+        string consecuencia, string estado, bool historialPrimero)
+    {
+        var beca = Guid.CreateVersion7();
+        var postulante = Guid.CreateVersion7();
+        var usuario = Guid.CreateVersion7();
+        var correlacion = Guid.CreateVersion7();
+        var usuarios = Substitute.For<IResolvedorUsuarioPostulante>();
+        usuarios.ResolverPorPostulanteIdAsync(postulante, Arg.Any<CancellationToken>())
+            .Returns(new UsuarioPostulanteResuelto(usuario, "titular@example.test", true));
+        var correo = Substitute.For<IServicioCorreoElectronico>();
+        await using var provider = CrearProveedorHarness(servicioCorreo: correo, usuarios: usuarios);
+        var harness = provider.GetRequiredService<ITestHarness>();
+        await harness.Start();
+        var aplicado = EventosAcademicosIntegracionMother.CrearMensajeConsecuencia(
+            Guid.CreateVersion7(), correlacion, Guid.CreateVersion7(), Guid.CreateVersion7(), beca, consecuencia, postulante);
+        var historial = new HechoHistorialBecarioMensaje
+        {
+            EventId = Guid.CreateVersion7(),
+            CorrelationId = correlacion,
+            OccurredAt = EventosAcademicosIntegracionMother.FechaBaseUtc,
+            Payload = new HechoHistorialBecarioPayload(postulante, beca, Guid.CreateVersion7(), Guid.CreateVersion7(),
+                "BECA", beca, "ACTIVA", estado)
+        };
+
+        async Task ConsumirHistorial()
+        {
+            await harness.Bus.Publish(historial);
+            (await harness.Consumed.Any<HechoHistorialBecarioMensaje>(
+                m => m.Context.Message.EventId == historial.EventId)).Should().BeTrue();
+        }
+
+        async Task ConsumirConsecuencia()
+        {
+            await harness.Bus.Publish(aplicado);
+            (await harness.Consumed.Any<ConsecuenciaPermanenciaAplicadaMensaje>(
+                m => m.Context.Message.EventId == aplicado.EventId)).Should().BeTrue();
+        }
+
+        if (historialPrimero)
+        {
+            await ConsumirHistorial();
+            await ConsumirConsecuencia();
+        }
+        else
+        {
+            await ConsumirConsecuencia();
+            await ConsumirHistorial();
+        }
+
+        await using var ctx = fixture.CrearContexto();
+        var eventos = await ctx.EventosIntegracionProcesados.Where(e => e.BecaId == beca).ToListAsync();
+        eventos.Should().HaveCount(2);
+        eventos.Should().ContainSingle(e => e.ClaveDeduplicacionCorrelacion != null);
+        (await ctx.ExpedientesDestinatario.AnyAsync(e => e.PostulanteId == postulante)).Should().BeTrue();
+        var notificaciones = await ctx.Notificaciones.Where(n => n.EntidadId == beca).ToListAsync();
+        notificaciones.Should().ContainSingle().Which.UsuarioDestinatarioId.Should().Be(usuario);
+        await correo.Received(1).EnviarAsync("titular@example.test", Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 }
