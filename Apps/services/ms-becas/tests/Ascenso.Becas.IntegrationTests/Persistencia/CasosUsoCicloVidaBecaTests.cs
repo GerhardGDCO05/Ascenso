@@ -190,11 +190,11 @@ public sealed class CasosUsoCicloVidaBecaTests
         Assert.Equal(EstadoBeca.Activa, (await db.Becas.SingleAsync(x => x.Id == becaId)).Estado);
         Assert.All(await db.Desembolsos.Where(x => x.CalendarioDesembolsoId == calendarioId)
             .ToListAsync(), cuota => Assert.Equal(EstadoDesembolso.Programado, cuota.Estado));
-
-        static ResultadoMovimientoPresupuesto Acuse(MovimientoPresupuestoPrograma movimiento)
-            => new(Guid.CreateVersion7(), movimiento.ReferenciaId, movimiento.ClaveIdempotencia,
-                "REGISTRADO", HuellaMovimientoPresupuesto.Calcular(movimiento));
     }
+
+    private static ResultadoMovimientoPresupuesto Acuse(MovimientoPresupuestoPrograma movimiento)
+        => new(Guid.CreateVersion7(), movimiento.ReferenciaId, movimiento.ClaveIdempotencia,
+            "REGISTRADO", HuellaMovimientoPresupuesto.Calcular(movimiento));
 
     [Fact]
     public async Task ElJobNoGuardaLaSuspensionSinAcuseAlResolverLaSiguienteBeca()
@@ -263,8 +263,86 @@ public sealed class CasosUsoCicloVidaBecaTests
         Assert.Empty(movimientos.Registrados);
     }
 
-    [Fact]
-    public async Task RecuperaRevocacionTrasAckInciertoConLaMismaClaveSinReconsumirOtp()
+    [Theory]
+    [InlineData(EstadoConciliacionOtp.Consumido)]
+    [InlineData(EstadoConciliacionOtp.Expirado)]
+    [InlineData(EstadoConciliacionOtp.Bloqueado)]
+    public async Task JobConciliaOtpAmbiguoSinReenviarloYExigeVinculacion(EstadoConciliacionOtp estado)
+    {
+        await using var db = _fixture.CrearContexto();
+        var (becaId, calendarioId) = await CrearBecaYCalendarioAsync(db);
+        var otp = new OtpPrueba { PerderRespuesta = true };
+        var movimientos = new MovimientosPrueba();
+        var outbox = new OutboxPrueba();
+        var autor = new ContextoPrueba { RolAutor = "DIRECCION", NombreAutor = "Dirección de prueba" };
+        var casos = CrearCasos(db, otp, outbox, movimientos: movimientos, contexto: autor);
+        await Assert.ThrowsAsync<DependenciaNoDisponibleException>(() =>
+            casos.HandleAsync(new RevocarBecaDefinitivamenteCommand(becaId,
+                "Revocación documentada por dirección", "123456")));
+        var store = new IntencionMovimientoFinancieroStore(db);
+        var pendiente = Assert.Single(await store.ObtenerPorBecaAsync(becaId));
+        var revocacion = Assert.IsType<IntencionRevocacionBeca>(pendiente.Revocacion);
+        Assert.True(revocacion.OtpIntentado);
+        Assert.False(revocacion.OtpConsumido);
+        Assert.Null(revocacion.Recibo);
+        Assert.Equal(1, otp.Consultas);
+
+        await using var proveedor = new ServiceCollection()
+            .AddScoped(_ => _fixture.CrearContexto())
+            .AddScoped(servicios => CrearCasos(
+                servicios.GetRequiredService<Infrastructure.Adapters.Persistence.BecasDbContext>(),
+                otp, outbox, movimientos: movimientos))
+            .BuildServiceProvider();
+        var job = new ReconciliarMovimientosFinancierosJob(store, proveedor,
+            Options.Create(new OpcionesTrabajosHangfire()),
+            NullLogger<ReconciliarMovimientosFinancierosJob>.Instance);
+        var consumido = estado == EstadoConciliacionOtp.Consumido;
+        var respuesta = new ResultadoConsultaConsumoOtp(estado,
+            consumido ? Guid.CreateVersion7() : null, revocacion.AutorizacionOtpId,
+            revocacion.ClaveIdempotencia, revocacion.HuellaVinculacion,
+            consumido ? DateTimeOffset.UtcNow : null);
+        otp.Respuesta = respuesta with { HuellaVinculacion = new string('0', 64) };
+        await job.Ejecutar();
+
+        Assert.Equal(2, otp.Consultas);
+        Assert.Single(await store.ObtenerPorBecaAsync(becaId));
+        Assert.Empty(movimientos.Intentos);
+        Assert.Empty(outbox.Eventos);
+        Assert.Equal(EstadoBeca.Activa, (await db.Becas.AsNoTracking().SingleAsync(x => x.Id == becaId)).Estado);
+
+        otp.Respuesta = respuesta;
+        await job.Ejecutar();
+        await job.Ejecutar();
+        Assert.Empty(await store.ObtenerPorBecaAsync(becaId));
+        Assert.Equal(1, otp.Consumos);
+        Assert.Equal(3, otp.Consultas);
+        Assert.Equal(consumido ? EstadoBeca.Revocada : EstadoBeca.Activa,
+            (await db.Becas.AsNoTracking().SingleAsync(x => x.Id == becaId)).Estado);
+        Assert.All(await db.Desembolsos.AsNoTracking().Where(x => x.CalendarioDesembolsoId == calendarioId)
+            .ToListAsync(), cuota => Assert.Equal(consumido ? EstadoDesembolso.Cancelado
+                : EstadoDesembolso.Programado, cuota.Estado));
+        if (consumido)
+        {
+            Assert.Equal(pendiente.Movimiento, Assert.Single(movimientos.Intentos));
+            Assert.Single(outbox.Eventos.OfType<BecaRevocadaDefinitivamenteEvento>());
+            var decision = Assert.Single(outbox.Decisiones);
+            Assert.Equal(autor.UsuarioId, decision.UsuarioAutorId);
+            Assert.Equal(autor.RolAutor, decision.RolAutor);
+            Assert.Equal(autor.NombreAutor, decision.NombreAutor);
+            Assert.True(decision.OperacionCriticaConOtp);
+        }
+        else
+        {
+            Assert.Empty(movimientos.Intentos);
+            Assert.Empty(outbox.Eventos);
+            Assert.Empty(outbox.Decisiones);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RecuperaRevocacionTrasAckInciertoConLaMismaClaveSinReconsumirOtp(bool existeAcuse)
     {
         await using var db = _fixture.CrearContexto();
         var (becaId, calendarioId) = await CrearBecaYCalendarioAsync(db);
@@ -299,9 +377,20 @@ public sealed class CasosUsoCicloVidaBecaTests
         var job = new ReconciliarMovimientosFinancierosJob(store, proveedor,
             Options.Create(new OpcionesTrabajosHangfire()),
             NullLogger<ReconciliarMovimientosFinancierosJob>.Instance);
+        movimientos.Acuse = Acuse(pendiente.Movimiento) with { HuellaPayload = new string('0', 64) };
         await job.Ejecutar();
+        db.ChangeTracker.Clear();
+        Assert.NotNull(await store.ObtenerAsync(clave));
+        Assert.Single(movimientos.Intentos);
+        Assert.Equal(EstadoBeca.Activa, (await db.Becas.SingleAsync(item => item.Id == becaId)).Estado);
+        Assert.All(await db.Desembolsos.Where(item => item.CalendarioDesembolsoId == calendarioId)
+            .ToListAsync(), cuota => Assert.Equal(EstadoDesembolso.Programado, cuota.Estado));
 
-        Assert.Equal([clave, clave], movimientos.Intentos.Select(item => item.ClaveIdempotencia));
+        db.ChangeTracker.Clear();
+        movimientos.Acuse = existeAcuse ? Acuse(pendiente.Movimiento) : null;
+        await job.Ejecutar();
+        Assert.Equal(existeAcuse ? 1 : 2, movimientos.Intentos.Count);
+        Assert.All(movimientos.Intentos, intento => Assert.Equal(pendiente.Movimiento, intento));
         Assert.Single(movimientos.Registrados);
         Assert.Equal(1, otp.Consumos);
         Assert.Null(await store.ObtenerAsync(clave));
@@ -399,7 +488,8 @@ public sealed class CasosUsoCicloVidaBecaTests
 
         var otp = new OtpPrueba();
         var outbox = new OutboxPrueba();
-        var casos = CrearCasos(db, otp, outbox);
+        var movimientos = new MovimientosPrueba();
+        var casos = CrearCasos(db, otp, outbox, movimientos: movimientos);
         await casos.HandleAsync(new RevocarBecaDefinitivamenteCommand(becaId,
             "Revocación documentada por coordinación", "123456"));
 
@@ -408,6 +498,9 @@ public sealed class CasosUsoCicloVidaBecaTests
         Assert.Equal(EstadoBeca.Revocada, revocada.Estado);
         Assert.Equal(0m, revocada.MontoComprometidoPeriodoActual);
         Assert.Equal(100m, revocada.MontoDesembolsadoPeriodoActual);
+        var movimiento = Assert.Single(movimientos.Intentos);
+        Assert.Equal(TipoMovimientoPresupuestoPrograma.Revocacion, movimiento.Tipo);
+        Assert.Equal(1400m, movimiento.Monto);
         var cuotas = await db.Desembolsos.Where(item => item.CalendarioDesembolsoId == calendarioId)
             .OrderBy(item => item.NumeroCuota).ToArrayAsync();
         Assert.Equal(EstadoDesembolso.PagadoConfirmado, cuotas[0].Estado);
@@ -576,6 +669,9 @@ public sealed class CasosUsoCicloVidaBecaTests
     private sealed class OtpPrueba(string? codigoError = null) : IOtpClient
     {
         public int Consumos { get; private set; }
+        public int Consultas { get; private set; }
+        public bool PerderRespuesta { get; init; }
+        public ResultadoConsultaConsumoOtp Respuesta { get; set; } = new(EstadoConciliacionOtp.Pendiente);
         public TipoOperacionOTP? UltimaOperacion { get; private set; }
         public string? UltimoRecursoTipo { get; private set; }
         public Guid? UltimoRecursoId { get; private set; }
@@ -589,6 +685,8 @@ public sealed class CasosUsoCicloVidaBecaTests
             UltimaOperacion = operacion;
             UltimoRecursoTipo = recursoTipo;
             UltimoRecursoId = recursoId;
+            if (PerderRespuesta)
+                throw new DependenciaNoDisponibleException("MS-PLT");
             if (codigoError is not null)
                 return Task.FromResult(new ResultadoConsumoOtp(false, codigoError));
             var huella = CalculadorHuellaVinculacionOtp.Calcular(
@@ -601,7 +699,10 @@ public sealed class CasosUsoCicloVidaBecaTests
         public Task<ResultadoConsultaConsumoOtp> ConsultarConsumoAsync(Guid autorizacionOtpId,
             Guid usuarioId, TipoOperacionOTP operacion, string recursoTipo, Guid recursoId,
             string huellaPayload, CancellationToken cancellationToken = default)
-            => Task.FromResult(new ResultadoConsultaConsumoOtp(EstadoConciliacionOtp.Pendiente));
+        {
+            Consultas++;
+            return Task.FromResult(Respuesta);
+        }
     }
 
     private sealed class OutboxPrueba : IOutboxBeca

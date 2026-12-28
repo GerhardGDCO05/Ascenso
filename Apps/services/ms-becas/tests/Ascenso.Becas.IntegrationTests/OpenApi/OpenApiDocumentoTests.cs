@@ -16,6 +16,7 @@ public sealed class OpenApiDocumentoTests : IClassFixture<OfertasBecaApiFactory>
         "/api/v1/becas/ofertas/{ofertaId}/rechazar",
         "/api/v1/becas/ofertas/{ofertaId}/anular",
         "/api/v1/becas/{becaId}",
+        "/api/v1/becas/{becaId}/revocar",
         "/api/v1/becas/{becaId}/compromisos",
         "/api/v1/becas/{becaId}/pausas",
         "/api/v1/becas/compromisos/{compromisoId}/revision",
@@ -63,6 +64,23 @@ public sealed class OpenApiDocumentoTests : IClassFixture<OfertasBecaApiFactory>
             rutas.TryGetProperty(ruta, out _).Should().BeTrue(
                 $"el documento OpenAPI debe contener la ruta {ruta}.");
         }
+    }
+
+    [Fact]
+    public async Task RevocacionExigeAutorizacionOtpYJustificacionAcotada()
+    {
+        using var cliente = _fabrica.CreateClient();
+        using var documento = JsonDocument.Parse(await cliente.GetStringAsync("/openapi/v1.json"));
+        var raiz = documento.RootElement;
+        var revocar = raiz.GetProperty("paths").GetProperty("/api/v1/becas/{becaId}/revocar").GetProperty("post");
+        var autorizacion = revocar.GetProperty("parameters").EnumerateArray()
+            .Single(p => p.GetProperty("name").GetString() == "X-Autorizacion-OTP-Id");
+        autorizacion.GetProperty("in").GetString().Should().Be("header");
+        autorizacion.GetProperty("required").GetBoolean().Should().BeTrue();
+        var justificacion = raiz.GetProperty("components").GetProperty("schemas")
+            .GetProperty("RevocarBecaRequest").GetProperty("properties").GetProperty("justificacion");
+        justificacion.GetProperty("minLength").GetInt32().Should().Be(10);
+        justificacion.GetProperty("maxLength").GetInt32().Should().Be(2000);
     }
 
     [Fact]

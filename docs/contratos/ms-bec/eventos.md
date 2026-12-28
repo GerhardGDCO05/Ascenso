@@ -116,6 +116,26 @@ encolan únicamente cuando la aprobación confirma la reserva por su puerto y
 crea la beca sucesora. No se emiten desde solicitudes pendientes. La
 integración real con MS-PRG continúa pendiente.
 
+## Revocación definitiva (RF-22)
+
+Una vez confirmados el consumo OTP y el movimiento financiero, MS-BEC
+encola `BecaRevocadaDefinitivamente` con `estadoBeca = REVOCADA` y
+`tipoCierre = REVOCACION_DEFINITIVA`. Por cada cuota cancelada en el
+calendario vigente encola un `DesembolsoCancelado`. Las cuotas pagadas
+se conservan. Si la respuesta remota es ambigua, la
+[conciliación](desembolsos-api.md#revocacion-definitiva-rf-22) debe
+resolverla antes del cierre local.
+
+- MS-PLT utiliza `HechoHistorialBecario` con `tipoEntidad = BECA` y
+  `estadoNuevo = REVOCADA` para notificar al becario y cerrar los plazos
+  pendientes de la beca. Este aviso se origina en el historial. Procesar
+  además el evento específico como otro aviso duplicaría la notificación.
+- MS-AUD recibe el historial terminal y `DecisionAuditable` de tipo
+  `REVOCACION`. La decisión reutiliza el `eventId` del cambio de historial.
+  Cada consumidor deduplica sus propias entregas. El autor se conserva
+  aunque el trabajo de conciliación termine la operación.
+- Ni el código OTP ni la justificación libre se publican en estos eventos.
+
 ## Evidencia local de RF-21 y RF-22
 
 `CicloVidaExtremoAExtremoTests` y `CasosUsoCicloVidaBecaTests` verifican en

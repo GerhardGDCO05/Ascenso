@@ -891,6 +891,7 @@ public sealed class ClientesInternosTests
     [Theory]
     [InlineData(TipoOperacionOTP.ConfirmarDesembolso, "DESEMBOLSO", "CONFIRMAR_DESEMBOLSO")]
     [InlineData(TipoOperacionOTP.ModificarDatosPago, "BECA", "MODIFICAR_DATOS_PAGO")]
+    [InlineData(TipoOperacionOTP.RevocarBeca, "BECA", "REVOCAR_BECA")]
     public async Task Debe_ConsumirElOtp_Cuando_MS_PLTConfirmaElConsumo(
         TipoOperacionOTP operacion, string recursoTipo, string codigoOperacion)
     {

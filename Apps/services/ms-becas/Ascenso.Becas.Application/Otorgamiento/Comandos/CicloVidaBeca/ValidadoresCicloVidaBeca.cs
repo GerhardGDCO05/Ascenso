@@ -39,7 +39,8 @@ public sealed class RevocarBecaDefinitivamenteValidator
     public RevocarBecaDefinitivamenteValidator()
     {
         RuleFor(item => item.BecaId).NotEmpty();
-        RuleFor(item => item.Justificacion).NotEmpty().MinimumLength(10);
+        RuleFor(item => item.Justificacion).NotEmpty().MaximumLength(2000)
+            .Must(valor => valor?.Trim().Length >= 10).WithMessage("La justificación requiere al menos 10 caracteres.");
         RuleFor(item => item.CodigoOtp).NotEmpty();
     }
 }

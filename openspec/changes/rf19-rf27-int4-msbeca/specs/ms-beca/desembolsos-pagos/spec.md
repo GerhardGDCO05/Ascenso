@@ -131,6 +131,20 @@ Al activarse una beca o crearse su sucesora por renovación, `MS-BEC` SHALL gene
 - **THEN** la beca no pasa a `REVOCADA` ni se cancelan cuotas en la transacción local
 - **AND** el intento no reintenta automáticamente el código OTP
 
+#### Scenario: Recuperación de una revocación con consumo incierto
+
+- **GIVEN** una intención persistida antes de enviar el OTP de revocación y una respuesta perdida de MS-PLT
+- **WHEN** el conciliador procesa el intento sin recibo
+- **THEN** consulta el consumo por clave sin reenviar el código y exige recibo con autorización, clave y huella coincidentes para continuar
+- **AND** conserva la intención si el resultado es ambiguo y la descarta si se confirma expiración o bloqueo de esa autorización sin consumo
+
+#### Scenario: Liberación aceptada con respuesta perdida
+
+- **GIVEN** el recibo OTP validado y una liberación de saldo y cupo registrada por MS-PRG sin acuse local
+- **WHEN** se recupera la intención bajo bloqueo de la beca
+- **THEN** se valida el acuse por clave antes de repetir el registro y solo se reenvía el movimiento idéntico ante ausencia confirmada
+- **AND** la revocación, cancelación de cuotas futuras, historial y Outbox se confirman juntos con la identidad original y sin alterar los pagos confirmados
+
 ## ADDED Requirements
 
 ### Requirement: Movimiento contable idempotente de confirmación de desembolso

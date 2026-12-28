@@ -22,10 +22,14 @@ public sealed class ValidadoresTests
     {
         var suspension = new SuspenderBecaValidator();
         var reanudacion = new ReanudarBecaValidator();
+        var revocacion = new RevocarBecaDefinitivamenteValidator();
         var comando = new SuspenderBecaCommand(Guid.CreateVersion7(), TipoSuspensionBeca.Manual,
             new string('m', 1000), new string('r', 1000), new DateOnly(2026, 9, 1),
             null, true, new string('j', 2000));
         DebeSerValido(suspension, comando);
+        var revocar = new RevocarBecaDefinitivamenteCommand(comando.BecaId, comando.Justificacion, "123456");
+        DebeSerValido(revocacion, revocar);
+        DebeSerInvalido(revocacion, revocar with { CodigoOtp = " " }, "CodigoOtp");
         DebeSerInvalido(suspension, comando with { Motivo = "corto      " }, "Motivo");
         DebeSerInvalido(suspension, comando with { Motivo = comando.Motivo + "x" }, "Motivo");
         DebeSerInvalido(suspension, comando with { RequisitosParaReanudar = new string('r', 1001) },
@@ -34,6 +38,7 @@ public sealed class ValidadoresTests
         {
             DebeSerInvalido(suspension, comando with { Justificacion = texto }, "Justificacion");
             DebeSerInvalido(reanudacion, new ReanudarBecaCommand(comando.BecaId, texto), "Justificacion");
+            DebeSerInvalido(revocacion, revocar with { Justificacion = texto }, "Justificacion");
         }
     }
 
