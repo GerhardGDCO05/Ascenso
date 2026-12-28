@@ -79,10 +79,9 @@ builder.Services
         var issuerNormalizado = string.IsNullOrWhiteSpace(keycloakIssuer)
             ? authorityNormalizada
             : keycloakIssuer.Trim();
-        var validIssuers = (builder.Configuration.GetSection("Keycloak:ValidIssuers").Get<string[]>() ?? [])
-            .Concat([issuerNormalizado, authorityNormalizada])
+        var validIssuersExplicitos = (builder.Configuration.GetSection("Keycloak:ValidIssuers").Get<string[]>() ?? [])
             .Where(valor => !string.IsNullOrWhiteSpace(valor))
-            .Select(valor => valor!.Trim())
+            .Select(valor => valor.Trim())
             .Distinct(StringComparer.Ordinal)
             .ToArray();
 
@@ -100,8 +99,9 @@ builder.Services
         {
             NameClaimType = "sub",
             RoleClaimType = "roles",
-            ValidateIssuer = validIssuers.Length > 0,
-            ValidIssuers = validIssuers.Length > 0 ? validIssuers : null,
+            ValidateIssuer = issuerNormalizado is not null || validIssuersExplicitos.Length > 0,
+            ValidIssuer = validIssuersExplicitos.Length == 0 ? issuerNormalizado : null,
+            ValidIssuers = validIssuersExplicitos.Length > 0 ? validIssuersExplicitos : null,
             ValidateAudience = audienceNormalizada is not null
         };
 
