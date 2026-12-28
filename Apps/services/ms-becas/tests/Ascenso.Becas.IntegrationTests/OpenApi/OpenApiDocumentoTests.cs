@@ -182,4 +182,32 @@ public sealed class OpenApiDocumentoTests : IClassFixture<OfertasBecaApiFactory>
             .GetProperty("example")
             .ValueKind.Should().Be(JsonValueKind.Array);
     }
+
+    [Fact]
+    public async Task Debe_PublicarLasTransicionesDeCicloDeVidaConSusCompuertas()
+    {
+        using var cliente = _fabrica.CreateClient();
+        using var respuesta = await cliente.GetAsync("/openapi/v1.json");
+        using var documento = JsonDocument.Parse(
+            await respuesta.Content.ReadAsStringAsync());
+        var rutas = documento.RootElement.GetProperty("paths");
+
+        foreach (var ruta in new[]
+        {
+            "/api/v1/becas/{becaId}/suspender",
+            "/api/v1/becas/{becaId}/reanudar",
+            "/api/v1/becas/{becaId}/revocar"
+        })
+        {
+            var post = rutas.GetProperty(ruta).GetProperty("post");
+            foreach (var codigo in new[] { "200", "400", "401", "403", "409", "412", "503" })
+                Assert.True(post.GetProperty("responses").TryGetProperty(codigo, out _),
+                    $"{ruta} debe documentar {codigo}.");
+
+            var idempotencia = post.GetProperty("parameters").EnumerateArray()
+                .Single(parametro => parametro.GetProperty("name").GetString()
+                    == "Idempotency-Key");
+            Assert.True(idempotencia.GetProperty("required").GetBoolean());
+        }
+    }
 }

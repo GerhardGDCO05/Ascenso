@@ -1,5 +1,6 @@
 using Ascenso.Becas.Application.Correlacion;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
+using Ascenso.Becas.Application.Pausas.Puertos;
 using Ascenso.Becas.Application.Renovacion.Puertos;
 using Ascenso.Becas.Application.SeguimientoAcademico.Puertos;
 using Ascenso.Becas.Infrastructure.Adapters.Clientes;
@@ -31,6 +32,8 @@ public sealed class RegistroClientesContratosPropuestosTests
             .Should().BeOfType<PresupuestoRenovacionProgramaNoDisponible>();
         ambito.ServiceProvider.GetRequiredService<ILiberacionCupoPrograma>()
             .Should().BeOfType<LiberacionCupoProgramaNoDisponible>();
+        ambito.ServiceProvider.GetRequiredService<IConfiguracionPausaPrograma>()
+            .Should().BeOfType<PoliticaPausaProgramaNoDisponible>();
     }
 
     [Fact]

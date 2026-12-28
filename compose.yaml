@@ -91,12 +91,26 @@ services:
       RabbitMq__Username: ${RABBITMQ_DEFAULT_USER:-becas}
       RabbitMq__Password: ${RABBITMQ_DEFAULT_PASS:-becas_local_only}
       Storage__Local__RutaBase: /app/almacenamiento
-      Clientes__Postulaciones__BaseUrl: http://dev-stubs:8080
-      Clientes__Postulaciones__UsaServiceToken: "false"
-      Clientes__Programas__BaseUrl: http://dev-stubs:8080
-      Clientes__Programas__UsaServiceToken: "false"
-      Clientes__Plataforma__BaseUrl: http://dev-stubs:8080
-      Clientes__Plataforma__UsaServiceToken: "false"
+      # WireMock se mantiene como valor por defecto para las pruebas locales.
+      # El perfil E2E puede apuntar a MS-POS mediante BECAS_POSTULACIONES_BASE_URL.
+      Clientes__Postulaciones__BaseUrl: ${BECAS_POSTULACIONES_BASE_URL:-http://dev-stubs:8080}
+      Clientes__Postulaciones__UsaServiceToken: ${BECAS_POSTULACIONES_USA_SERVICE_TOKEN:-false}
+      # Por defecto se conserva WireMock. Para la integración real con MS-PRG:
+      # BECAS_PROGRAMAS_BASE_URL=http://ms-prg:8080
+      # BECAS_PROGRAMAS_USA_SERVICE_TOKEN=true
+      # BECAS_PROGRAMAS_MOVIMIENTOS_CONTRATO_CONFIRMADO=true
+      Clientes__Programas__BaseUrl: ${BECAS_PROGRAMAS_BASE_URL:-http://dev-stubs:8080}
+      Clientes__Programas__UsaServiceToken: ${BECAS_PROGRAMAS_USA_SERVICE_TOKEN:-false}
+      Clientes__Programas__MovimientosPresupuestoContratoConfirmado: ${BECAS_PROGRAMAS_MOVIMIENTOS_CONTRATO_CONFIRMADO:-false}
+      # Por defecto se conserva WireMock. Para la integración real con MS-PLT:
+      # BECAS_PLATAFORMA_BASE_URL=http://ms-plt:8080
+      # BECAS_PLATAFORMA_USA_SERVICE_TOKEN=true
+      # BECAS_PLATAFORMA_PERIODO_POR_ID_CONTRATO_CONFIRMADO=true
+      # BECAS_PLATAFORMA_CONCILIACION_OTP_CONTRATO_CONFIRMADO=true
+      Clientes__Plataforma__BaseUrl: ${BECAS_PLATAFORMA_BASE_URL:-http://dev-stubs:8080}
+      Clientes__Plataforma__UsaServiceToken: ${BECAS_PLATAFORMA_USA_SERVICE_TOKEN:-false}
+      Clientes__Plataforma__PeriodoPorIdContratoConfirmado: ${BECAS_PLATAFORMA_PERIODO_POR_ID_CONTRATO_CONFIRMADO:-false}
+      Clientes__Plataforma__ConciliacionOtpContratoConfirmado: ${BECAS_PLATAFORMA_CONCILIACION_OTP_CONTRATO_CONFIRMADO:-false}
       Storage__Provider: ${STORAGE_PROVIDER:-Local}
       Storage__Firebase__Bucket: ${FIREBASE_STORAGE_BUCKET:-}
       Storage__Firebase__EmulatorHost: ${FIREBASE_STORAGE_EMULATOR_HOST_API:-}
@@ -164,6 +178,56 @@ services:
       keycloak:
         condition: service_healthy
 
+  postgres-pos:
+    profiles: ["ms-pos"]
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POS_POSTGRES_DB:-ascenso_postulaciones}
+      POSTGRES_USER: ${POS_POSTGRES_USER:-ascenso_postulaciones}
+      POSTGRES_PASSWORD: ${POS_POSTGRES_PASSWORD:-postulaciones_local_only}
+    ports:
+      - "${POS_POSTGRES_BIND_ADDRESS:-127.0.0.1}:${POS_POSTGRES_PORT:-5435}:5432"
+    volumes:
+      - postulaciones-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  ms-pos:
+    profiles: ["ms-pos"]
+    build:
+      context: ./Apps/services/ms-postulaciones
+      dockerfile: Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Postulaciones: Host=postgres-pos;Port=5432;Database=${POS_POSTGRES_DB:-ascenso_postulaciones};Username=${POS_POSTGRES_USER:-ascenso_postulaciones};Password=${POS_POSTGRES_PASSWORD:-postulaciones_local_only}
+      Keycloak__Authority: http://keycloak:8080/realms/ascenso
+      Keycloak__Issuer: http://localhost:8080/realms/ascenso
+      Keycloak__Audience: ascenso-api
+      Keycloak__RequireHttpsMetadata: "false"
+      Keycloak__ServiceToken__Authority: http://keycloak:8080/realms/ascenso
+      Keycloak__ServiceToken__ClientId: ms-pos-internal
+      Keycloak__ServiceToken__ClientSecret: ms_pos_internal_local_only
+      Mensajeria__Habilitada: "true"
+      Mensajeria__Host: rabbitmq
+      Mensajeria__Puerto: 5672
+      Mensajeria__VirtualHost: /
+      Mensajeria__Usuario: ${RABBITMQ_DEFAULT_USER:-becas}
+      Mensajeria__Contrasena: ${RABBITMQ_DEFAULT_PASS:-becas_local_only}
+    ports:
+      - "${POS_API_BIND_ADDRESS:-127.0.0.1}:${POS_API_PORT:-8084}:8080"
+    depends_on:
+      postgres-pos:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
   postgres-aud:
     profiles: ["ms-aud"]
     image: postgres:17-alpine
@@ -216,4 +280,5 @@ volumes:
   becas-rabbitmq-data:
   becas-storage:
   prg-postgres-data:
+  postulaciones-postgres-data:
   aud-postgres-data:

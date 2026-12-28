@@ -4,6 +4,8 @@ using Ascenso.Programas.Application.Programas.Abstracciones;
 using Ascenso.Programas.Application.Programas.Comandos.ExpirarReservasPendientes;
 using Ascenso.Programas.Application.Programas.Comandos.RegistrarMovimientoPresupuestoInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerBalancePrograma;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerMovimientoPresupuestoPorClave;
+using Ascenso.Programas.Application.Programas.DTOs;
 using Ascenso.Programas.Application.Programas.EventosIntegracion;
 using Ascenso.Programas.Domain.Enums;
 using Ascenso.Programas.Domain.Excepciones;
@@ -68,11 +70,14 @@ public sealed class MovimientosYExpiracionApplicationTests
         res1.Datos.Estado.Should().Be("REGISTRADO");
         res1.Datos.ReferenciaId.Should().Be(refDesembolso);
         res1.Datos.ClaveIdempotencia.Should().Be(claveDesembolso);
+        res1.Datos.HuellaPayload.Should().NotBeNullOrWhiteSpace();
+        res1.Datos.HuellaPayload!.Length.Should().Be(64);
 
         // Replay idéntico
         var replay = await handler.HandleAsync(cmdDesembolso);
         replay.EsReintento.Should().BeTrue();
         replay.Datos.Should().Be(res1.Datos);
+        replay.Datos.HuellaPayload.Should().Be(res1.Datos.HuellaPayload);
 
         // Conflicto de huella (mismo key, distinto monto)
         var cmdConflicto = cmdDesembolso with { Monto = 999.00m };
@@ -126,6 +131,68 @@ public sealed class MovimientosYExpiracionApplicationTests
         await FluentActions.Invoking(() => handler.HandleAsync(cmdTipo))
             .Should().ThrowAsync<ValidationException>()
             .Where(ex => ex.Errors.Any(e => e.ErrorCode == "VALIDACION_INVALIDA"));
+    }
+
+    [Fact]
+    public async Task Debe_ConsultarMovimientoPorClave_CompletarHuellaFallback_YValidar400Y404()
+    {
+        var programaId = Guid.NewGuid();
+        var otroProgramaId = Guid.NewGuid();
+        var movimientoId = Guid.NewGuid();
+        var referenciaId = Guid.NewGuid();
+        const string clave = "mov-reconciliacion-1";
+        var huellaPersistida = new string('a', 64);
+
+        var store = Substitute.For<IIdempotenciaOperacionStore>();
+        var reader = Substitute.For<IProgramaInternoReader>();
+
+        // Registro histórico sin HuellaPayload en el DTO deserializado -> debe completarse desde lectura.HuellaPayload
+        store.ObtenerAsync<MovimientoPresupuestoInternoAcuseDto>(
+                clave,
+                RegistrarMovimientoPresupuestoInternoCommandHandler.OperacionIdempotencia,
+                Arg.Any<CancellationToken>())
+            .Returns(new RegistroIdempotenciaLectura<MovimientoPresupuestoInternoAcuseDto>(
+                new MovimientoPresupuestoInternoAcuseDto(movimientoId, referenciaId, clave, "REGISTRADO", null),
+                huellaPersistida,
+                200,
+                _ahoraFijo));
+
+        reader.ExisteMovimientoEnProgramaAsync(programaId, movimientoId, Arg.Any<CancellationToken>())
+            .Returns(true);
+        reader.ExisteMovimientoEnProgramaAsync(otroProgramaId, movimientoId, Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        var handler = new ObtenerMovimientoPresupuestoPorClaveQueryHandler(store, reader);
+
+        var acuse = await handler.HandleAsync(new ObtenerMovimientoPresupuestoPorClaveQuery(programaId, clave));
+        acuse.MovimientoId.Should().Be(movimientoId);
+        acuse.ReferenciaId.Should().Be(referenciaId);
+        acuse.ClaveIdempotencia.Should().Be(clave);
+        acuse.Estado.Should().Be("REGISTRADO");
+        acuse.HuellaPayload.Should().Be(huellaPersistida);
+
+        // Otro programa -> 404 MOVIMIENTO_PRESUPUESTO_NO_ENCONTRADO
+        await FluentActions.Invoking(() =>
+                handler.HandleAsync(new ObtenerMovimientoPresupuestoPorClaveQuery(otroProgramaId, clave)))
+            .Should().ThrowAsync<MovimientoPresupuestoNoEncontradoException>()
+            .Where(ex => ex.EstadoHttp == 404 && ex.Codigo == "MOVIMIENTO_PRESUPUESTO_NO_ENCONTRADO");
+
+        // Clave inexistente -> 404 MOVIMIENTO_PRESUPUESTO_NO_ENCONTRADO
+        await FluentActions.Invoking(() =>
+                handler.HandleAsync(new ObtenerMovimientoPresupuestoPorClaveQuery(programaId, "clave-inexistente")))
+            .Should().ThrowAsync<MovimientoPresupuestoNoEncontradoException>()
+            .Where(ex => ex.EstadoHttp == 404 && ex.Codigo == "MOVIMIENTO_PRESUPUESTO_NO_ENCONTRADO");
+
+        // Programa vacío -> 400 ArgumentException
+        await FluentActions.Invoking(() =>
+                handler.HandleAsync(new ObtenerMovimientoPresupuestoPorClaveQuery(Guid.Empty, clave)))
+            .Should().ThrowAsync<ArgumentException>();
+
+        // Clave > 200 -> 400 IDEMPOTENCY_KEY_REQUERIDA
+        await FluentActions.Invoking(() =>
+                handler.HandleAsync(new ObtenerMovimientoPresupuestoPorClaveQuery(programaId, new string('x', 201))))
+            .Should().ThrowAsync<IdempotencyKeyRequeridaException>()
+            .Where(ex => ex.EstadoHttp == 400 && ex.Codigo == "IDEMPOTENCY_KEY_REQUERIDA");
     }
 
     [Fact]
@@ -284,6 +351,25 @@ public sealed class MovimientosYExpiracionApplicationTests
             var respuesta = await ejecutarOperacionAsync(cancellationToken);
             _registros[(claveIdempotencia, operacion)] = (huellaPayload, respuesta);
             return new ResultadoIdempotente<TResponse>(respuesta, estadoHttpExito, EsReintento: false);
+        }
+
+        public Task<RegistroIdempotenciaLectura<TResponse>?> ObtenerAsync<TResponse>(
+            string claveIdempotencia,
+            string operacion,
+            CancellationToken cancellationToken = default)
+            where TResponse : class
+        {
+            if (!_registros.TryGetValue((claveIdempotencia, operacion), out var existente))
+            {
+                return Task.FromResult<RegistroIdempotenciaLectura<TResponse>?>(null);
+            }
+
+            return Task.FromResult<RegistroIdempotenciaLectura<TResponse>?>(
+                new RegistroIdempotenciaLectura<TResponse>(
+                    (TResponse)existente.Respuesta,
+                    existente.Huella,
+                    200,
+                    _ahoraFijo));
         }
     }
 }

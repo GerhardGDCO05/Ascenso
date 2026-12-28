@@ -37,11 +37,24 @@ public sealed class PoliticaPausaProgramaClientTests
     }
 
     [Fact]
-    public async Task CuatroCeroCuatroNoInventaConfiguracion()
+    public async Task CuatroCeroCuatroConProgramaInactivoExponeCausa()
+    {
+        var cliente = CrearCliente(HttpStatusCode.NotFound,
+            "{\"codigo\":\"PROGRAMA_BECA_INACTIVO\"}");
+
+        var error = await Assert.ThrowsAsync<PoliticaPausaNoDisponibleException>(() =>
+            cliente.Adaptador.ObtenerAsync(_programaId, _periodoId));
+        Assert.Equal("PROGRAMA_BECA_INACTIVO", error.Codigo);
+    }
+
+    [Fact]
+    public async Task CuatroCeroCuatroSinCuerpoUsaCausaSegura()
     {
         var cliente = CrearCliente(HttpStatusCode.NotFound, string.Empty);
 
-        Assert.Null(await cliente.Adaptador.ObtenerAsync(_programaId, _periodoId));
+        var error = await Assert.ThrowsAsync<PoliticaPausaNoDisponibleException>(() =>
+            cliente.Adaptador.ObtenerAsync(_programaId, _periodoId));
+        Assert.Equal("POLITICA_PAUSA_NO_ENCONTRADA", error.Codigo);
     }
 
     [Fact]

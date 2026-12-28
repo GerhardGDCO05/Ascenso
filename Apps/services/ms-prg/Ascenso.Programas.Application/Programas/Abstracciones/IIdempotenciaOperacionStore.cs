@@ -9,6 +9,12 @@ public sealed record ResultadoIdempotente<TResponse>(
     int EstadoHttp,
     bool EsReintento);
 
+public sealed record RegistroIdempotenciaLectura<TResponse>(
+    TResponse Respuesta,
+    string HuellaPayload,
+    int EstadoHttp,
+    DateTimeOffset FechaCreacion);
+
 /// <summary>
 /// Puerto de persistencia transaccional para garantizar idempotencia real mediante <c>Idempotency-Key</c>.
 /// </summary>
@@ -20,6 +26,12 @@ public interface IIdempotenciaOperacionStore
         string huellaPayload,
         int estadoHttpExito,
         Func<CancellationToken, Task<TResponse>> ejecutarOperacionAsync,
+        CancellationToken cancellationToken = default)
+        where TResponse : class;
+
+    Task<RegistroIdempotenciaLectura<TResponse>?> ObtenerAsync<TResponse>(
+        string claveIdempotencia,
+        string operacion,
         CancellationToken cancellationToken = default)
         where TResponse : class;
 }

@@ -55,6 +55,18 @@ public sealed class Autorizacion2FATests
     }
 
     [Fact]
+    public async Task Debe_Autorizar_ConClaimsEfectivosDeKeycloak26_PasswordYTotp()
+    {
+        using var proveedor = CrearProveedor();
+
+        var resultado = await AutorizarAsync(
+            proveedor,
+            CrearUsuario(acr: "1", amr: ["password", "totp"]));
+
+        resultado.Succeeded.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Debe_Rechazar_Cuando_ElRolAdministrativoNoTieneSegundoFactor()
     {
         using var proveedor = CrearProveedor();

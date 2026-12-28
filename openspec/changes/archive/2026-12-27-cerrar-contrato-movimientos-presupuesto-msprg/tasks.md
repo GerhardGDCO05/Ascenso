@@ -1,0 +1,30 @@
+# Tasks
+
+## 1. DTO aditivo y acuse `huellaPayload` en `POST /movimientos-presupuesto`
+
+- [x] 1.1 Agregar `string? HuellaPayload = null` de forma aditiva a `MovimientoPresupuestoInternoAcuseDto` en `Ascenso.Programas.Application/Programas/DTOs/ProgramaInternoDtos.cs` y poblarlo con la huella SHA-256 hex calculada en `RegistrarMovimientoPresupuestoInternoCommandHandler`; verificar que la solución `Ascenso.Programas.sln` compila en `Release --warnaserror` y que `MovimientosYExpiracionApplicationTests` valida `HuellaPayload` tanto en ejecución inicial como en replay.
+
+## 2. Consulta de reconciliación `GET /internal/v1/programas/{programaBecaId:guid}/movimientos-presupuesto/por-clave/{clave}` (0 migraciones EF Core)
+
+- [x] 2.1 Crear `MovimientoPresupuestoNoEncontradoException` (`404`, código `MOVIMIENTO_PRESUPUESTO_NO_ENCONTRADO`) en `Ascenso.Programas.Domain/Excepciones/`, extender `IIdempotenciaOperacionStore` / `IdempotenciaOperacionStore` con `ObtenerAsync<TResponse>(string claveIdempotencia, string operacion, CancellationToken cancellationToken = default)` devolviendo `RegistroIdempotenciaLectura<TResponse>?`, y agregar `ExisteMovimientoEnProgramaAsync(Guid programaBecaId, Guid movimientoId, CancellationToken cancellationToken = default)` en `IProgramaInternoReader` / `ProgramaInternoReader` (confirmando 0 migraciones EF Core y que la capa `Domain` permanece libre de dependencias externas).
+- [x] 2.2 Implementar `ObtenerMovimientoPresupuestoPorClaveQuery` y `ObtenerMovimientoPresupuestoPorClaveQueryHandler` en `Ascenso.Programas.Application/Programas/Consultas/ObtenerMovimientoPresupuestoPorClave/` (validando `programaBecaId != Guid.Empty` y `HuellaIdempotencia.NormalizarClave(clave)`, consultando `IIdempotenciaOperacionStore.ObtenerAsync`, verificando pertenencia al programa con `ExisteMovimientoEnProgramaAsync` y completando `huellaPayload` desde `RegistroIdempotenciaLectura.HuellaPayload` si faltara en `respuesta_json`), registrar el handler en `Ascenso.Programas.Application/DependencyInjection.cs` y agregar pruebas unitarias en `Ascenso.Programas.Application.Tests` verificando `200`, `400` y `404`.
+- [x] 2.3 Exponer `GET {programaBecaId:guid}/movimientos-presupuesto/por-clave/{clave}` en `ProgramasInternosController` con `[Authorize(Policy = PermisosPrograma.Leer)]` (`programas:leer`) y atributos `[ProducesResponseType]` (`200`, `400`, `401`, `403`, `404`), ampliando `ContratosInternosApiIntegrationTests` (y su `IdempotenciaStoreEnMemoria`) para verificar `400 VALIDACION_INVALIDA`, `404 PROGRAMA_BECA_NO_ENCONTRADO` y `huellaPayload` en `POST /movimientos-presupuesto`, además de la matriz completa `200`/`400`/`401`/`403`/`404` en `GET /por-clave/{clave}` (incluyendo claves con caracteres codificados en URL y aislamiento entre programas distintos).
+
+## 3. Pruebas de integración en PostgreSQL real (`Testcontainers`)
+
+- [x] 3.1 Crear `Apps/services/ms-prg/tests/Ascenso.Programas.IntegrationTests/Persistencia/IdempotenciaMovimientosPostgreSqlTests.cs` (PostgreSQL 16 con `Testcontainers` y `RelojFijo`) cubriendo: (1) ACK durable + replay `200 OK` sin duplicar saldos ni filas en `movimientos_presupuestarios`, (2) misma clave + payload distinto → `409 IDEMPOTENCY_KEY_CONFLICTO`, (3) fallo financiero previo (`409 SALDO_COMPROMETIDO_INSUFICIENTE`) dejando `0` filas en `programas.idempotencia_operaciones`, (4) recuperación tras ACK perdido vía `GET /por-clave/{clave}` devolviendo el mismo acuse + `huellaPayload` y `404` para clave inexistente o de otro programa, y (5) colisión concurrente sobre `ux_idempotencia_operaciones_clave_operacion`; verificar que todas las pruebas pasan contra Docker/PostgreSQL real.
+
+## 4. Documentación contractual y evidencia formal (`docs/contratos/`)
+
+- [x] 4.1 Crear `docs/contratos/ms-prg/movimientos-presupuesto.md` documentando el contrato oficial de `POST /internal/v1/programas/{programaBecaId}/movimientos-presupuesto` y `GET /internal/v1/programas/{programaBecaId}/movimientos-presupuesto/por-clave/{clave}` (DTOs, ejemplos JSON, tabla de errores `400`/`401`/`403`/`404`/`409` aclarando `409` para reglas financieras y `409 IDEMPOTENCY_KEY_CONFLICTO`, scopes `programas:asignar_cupos` y `programas:leer`, audiencia `ascenso-api`, política de idempotencia/reconciliación y sección de Handoff para `MS-BEC`).
+- [x] 4.2 Actualizar `docs/contratos/ms-prg/evidencia-integracion.md` agregando la sección formal de cierre de la **Tarea 2.1** con el conteo real de pruebas ejecutadas en `Release` (incluyendo `IdempotenciaMovimientosPostgreSqlTests`), y actualizar únicamente las notas de estado del lado `MS-PRG` en `docs/contratos/ms-bec/acuerdos-pendientes.md` y `docs/contratos/ms-bec/identidad-integraciones.md` enlazando `docs/contratos/ms-prg/movimientos-presupuesto.md` sin sobrescribir el trabajo ni tareas exclusivas de `MS-BEC`.
+
+## 5. Verificación integral de `MS-PRG` y cierre de handoff
+
+- [x] 5.1 Verificar con `git status` y `git diff --name-only` que no se modificó ningún archivo en `Apps/services/ms-becas/`, `ms-pos`, `ms-plt`, `frontend/` ni `compose.yaml` y que existen `0` migraciones EF Core nuevas; ejecutar `dotnet build Apps/services/ms-prg/Ascenso.Programas.sln -c Release --warnaserror`, `dotnet test Apps/services/ms-prg/Ascenso.Programas.sln -c Release` (suite completa incluyendo Testcontainers) y `dotnet format Apps/services/ms-prg/Ascenso.Programas.sln --verify-no-changes --no-restore` con `0` fallos.
+- [x] 5.2 Entregar al cierre del `apply` un mensaje corto de handoff para Gerhard confirmando el push en `feature/rf19-movimientos-presupuesto-ms-beca` (con `POST` + `GET /por-clave/{clave}` verificados en PostgreSQL real y contrato oficial publicado) para que habilite `Clientes:Programas:MovimientosPresupuestoContratoConfirmado` y cierre la Tarea 2.1.
+
+## Workflow follow-up
+
+- Proponer mensaje de commit al usuario antes de ejecutar `git commit` y pushear directamente sobre `feature/rf19-movimientos-presupuesto-ms-beca`.
+- Archivar el cambio OpenSpec (`openspec-archive-change`) una vez revisado y aprobado el cierre de la Tarea 2.1.

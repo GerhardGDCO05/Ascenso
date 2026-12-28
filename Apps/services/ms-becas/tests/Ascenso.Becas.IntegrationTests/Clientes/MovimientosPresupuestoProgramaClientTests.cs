@@ -39,7 +39,8 @@ public sealed class MovimientosPresupuestoProgramaClientTests
                     movimientoId = Guid.CreateVersion7(),
                     movimiento.ReferenciaId,
                     movimiento.ClaveIdempotencia,
-                    estado = "REGISTRADO"
+                    estado = "REGISTRADO",
+                    huellaPayload = HuellaMovimientoPresupuesto.Calcular(movimiento)
                 })));
 
         using var clienteHttp = CrearHttp(servidor.Url);
@@ -109,6 +110,103 @@ public sealed class MovimientosPresupuestoProgramaClientTests
     }
 
     [Fact]
+    public async Task RechazaAcuseConHuellaDePayloadDiferente()
+    {
+        using var servidor = WireMockServer.Start();
+        var movimiento = CrearMovimiento();
+        servidor.Given(Request.Create().UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(JsonSerializer.Serialize(new
+                {
+                    movimientoId = Guid.CreateVersion7(),
+                    movimiento.ReferenciaId,
+                    movimiento.ClaveIdempotencia,
+                    estado = "REGISTRADO",
+                    huellaPayload = new string('0', 64)
+                })));
+        using var clienteHttp = CrearHttp(servidor.Url);
+        var cliente = new MovimientosPresupuestoProgramaClient(clienteHttp,
+            new CorrelacionFija(), true);
+
+        var accion = () => cliente.RegistrarAsync(movimiento);
+
+        await accion.Should().ThrowAsync<DependenciaNoDisponibleException>();
+    }
+
+    [Fact]
+    public async Task RechazaClaveReutilizadaConPayloadDiferente()
+    {
+        using var servidor = WireMockServer.Start();
+        servidor.Given(Request.Create().UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(409)
+                .WithHeader("Content-Type", "application/problem+json")
+                .WithBody("{\"code\":\"IDEMPOTENCY_KEY_PAYLOAD_MISMATCH\"}"));
+        using var clienteHttp = CrearHttp(servidor.Url);
+        var cliente = new MovimientosPresupuestoProgramaClient(clienteHttp,
+            new CorrelacionFija(), true);
+
+        var accion = () => cliente.RegistrarAsync(CrearMovimiento());
+
+        await accion.Should().ThrowAsync<DependenciaNoDisponibleException>();
+        servidor.LogEntries.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task ConciliaMovimientoAceptadoTrasRespuestaPerdida()
+    {
+        using var servidor = WireMockServer.Start();
+        var movimiento = CrearMovimiento();
+        var movimientoId = Guid.CreateVersion7();
+        const string huellaConfirmada = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        servidor.Given(Request.Create()
+                .WithPath($"/internal/v1/programas/{movimiento.ProgramaBecaId}/movimientos-presupuesto/por-clave/{movimiento.ClaveIdempotencia}")
+                .UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(JsonSerializer.Serialize(new
+                {
+                    movimientoId,
+                    referenciaId = movimiento.ReferenciaId,
+                    movimiento.ClaveIdempotencia,
+                    estado = "REGISTRADO",
+                    huellaPayload = huellaConfirmada
+                })));
+        using var clienteHttp = CrearHttp(servidor.Url);
+        var cliente = new MovimientosPresupuestoProgramaClient(clienteHttp,
+            new CorrelacionFija(), true);
+
+        var resultado = await cliente.ConsultarAsync(movimiento.ProgramaBecaId,
+            movimiento.ClaveIdempotencia);
+
+        resultado.Should().NotBeNull();
+        resultado!.MovimientoId.Should().Be(movimientoId);
+        resultado.ReferenciaId.Should().Be(movimiento.ReferenciaId);
+        resultado.ClaveIdempotencia.Should().Be(movimiento.ClaveIdempotencia);
+        resultado.Estado.Should().Be("REGISTRADO");
+        resultado.HuellaPayload.Should().Be(huellaConfirmada);
+    }
+
+    [Fact]
+    public async Task ConsultaMovimientoAusenteDevuelveNuloSinReintentarElPago()
+    {
+        using var servidor = WireMockServer.Start();
+        var movimiento = CrearMovimiento();
+        servidor.Given(Request.Create().UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(404));
+        using var clienteHttp = CrearHttp(servidor.Url);
+        var cliente = new MovimientosPresupuestoProgramaClient(clienteHttp,
+            new CorrelacionFija(), true);
+
+        var resultado = await cliente.ConsultarAsync(movimiento.ProgramaBecaId,
+            movimiento.ClaveIdempotencia);
+
+        resultado.Should().BeNull();
+        servidor.LogEntries.Should().ContainSingle();
+        servidor.LogEntries.Single().RequestMessage!.Method.Should().Be("GET");
+    }
+
+    [Fact]
     public async Task PermiteMontoCeroParaTrasladarCupoSinSaldoPendiente()
     {
         using var servidor = WireMockServer.Start();
@@ -125,7 +223,8 @@ public sealed class MovimientosPresupuestoProgramaClientTests
                     movimientoId = Guid.CreateVersion7(),
                     movimiento.ReferenciaId,
                     movimiento.ClaveIdempotencia,
-                    estado = "REGISTRADO"
+                    estado = "REGISTRADO",
+                    huellaPayload = HuellaMovimientoPresupuesto.Calcular(movimiento)
                 })));
         using var clienteHttp = CrearHttp(servidor.Url);
         var cliente = new MovimientosPresupuestoProgramaClient(clienteHttp,

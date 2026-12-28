@@ -7,6 +7,21 @@ ninguna bandera de contrato debe habilitarse en producción antes de probar el
 esquema y los errores con el proveedor real. MS-BEC no modifica datos maestros
 de otro contexto ni conserva tablas espejo de MS-PRG (DEC-08).
 
+## Evidencia de la sección 2 (desembolsos)
+
+La documentación y OpenAPI de MS-BEC están alineadas con la implementación
+actual: las rutas, códigos HTTP, ocho enumeraciones, compuertas financieras,
+OTP, claves de idempotencia y ejemplos no sensibles se verifican en las
+pruebas de controladores y de documento OpenAPI. La E2E local también verifica
+replay idempotente y carrera confirmación--revocación.
+
+El cierre productivo continúa condicionado a la aceptación externa: MS-PRG
+debe confirmar el acuse durable y la deduplicación de movimientos; MS-PLT debe
+confirmar el recibo idempotente y la conciliación de OTP. Mientras esas
+aceptaciones no existan, las banderas de contrato permanecen deshabilitadas y
+los ejemplos de esta documentación no se consideran evidencia de integración
+real.
+
 ## Reglas comunes
 
 - REST interno: `/internal/v1/...`, token de servicio de Keycloak,
@@ -31,16 +46,16 @@ El DDD define `CalendarioAcademicoPrograma` con `programaBecaId`,
 `periodoAcademicoId`, `fechaLimiteReporteAcademico`,
 `ventanaRenovacionInicio`, `ventanaRenovacionFin` y `activo`. Define también
 el calendario de desembolsos de MS-BEC con `frecuencia`, `destinatario`,
-`fechaInicio`, `fechaFin` y cuotas numeradas con fecha y monto. **No fija las
-dos rutas GET siguientes.** Se proponen respuestas acotadas a la necesidad
-de sus puertos:
+`fechaInicio`, `fechaFin` y cuotas numeradas con fecha y monto. MS-PRG ya
+publica las dos consultas internas siguientes; la aceptación funcional por
+MS-BEC continúa pendiente:
 
-| Consulta propuesta | Respuesta `200` requerida | Puerto consumidor |
+| Consulta | Respuesta `200` requerida | Puerto consumidor |
 | :--- | :--- | :--- |
 | `GET /internal/v1/programas/{programaBecaId}/periodos/{periodoAcademicoId}/calendario-academico` | `programaBecaId`, `periodoAcademicoId`, `fechaLimiteReporteAcademico`, `activo: true` | `ICalendarioAcademicoPrograma` (18.7/21.4) |
 | `GET /internal/v1/programas/{programaBecaId}/periodos/{periodoAcademicoId}/plan-desembolsos` | `programaBecaId`, `periodoAcademicoId`, `frecuencia`, `destinatario`, `fechaInicio`, `fechaFin`, `cuotas[]` | `IPlanDesembolsoPrograma` (16.3/16.14) |
 
-Ejemplo propuesto del plan:
+Ejemplo del plan:
 
 ```json
 {
@@ -57,29 +72,28 @@ Ejemplo propuesto del plan:
 ```
 
 Los códigos que MS-BEC reconoce son `MENSUAL`/`SEMESTRAL` y
-`BECARIO`/`INSTITUCION`; se deben confirmar con MS-PRG. El cliente propuesto
+`BECARIO`/`INSTITUCION`; MS-PRG los publica en su contrato interno. El cliente
 rechaza identidades distintas, fechas inválidas, cuotas vacías, fuera de rango,
 sin numeración consecutiva o sin orden cronológico, y montos no positivos o
 con más de dos decimales. El total sigue limitado por el monto de la beca en
 el agregado local. Se necesita acordar si MS-PRG versiona el plan y cómo
 garantiza una fotografía estable entre emisión y aceptación.
 
-**Límite de autoridad de fechas (16.13):** MS-PRG propone fechas y cuotas del
-plan, pero el dueño del `PeriodoAcademico` institucional (`fechaInicio`,
-`fechaFin`, `estado`, `esActual`) es MS-PLT según el DDD. MS-BEC debe contrastar
+**Límite de autoridad de fechas (16.13) y estado `MS-PRG` (Tarea 2.4):**
+`MS-PRG` **ya cerró y verificó** en PostgreSQL real el contrato oficial de `GET /internal/v1/programas/{programaBecaId}/periodos/{periodoAcademicoId}/plan-desembolsos` (PBAC `programas:leer`, audiencia `ascenso-api`, catálogos cerrados `MENSUAL`/`SEMESTRAL` y `BECARIO`/`INSTITUCION`, cuotas ordenadas e invariantes validadas), documentado en [plan-desembolsos.md](../ms-prg/plan-desembolsos.md) y [evidencia-integracion.md](../ms-prg/evidencia-integracion.md).
+Sin embargo, el dueño del `PeriodoAcademico` institucional (`fechaInicio`,
+`fechaFin`, `estado`, `esActual`) sigue siendo `MS-PLT` según el DDD. MS-BEC debe contrastar
 `fechaInicio`, `fechaFin` y cada `fechaProgramada` del plan con los límites
-oficiales de MS-PLT antes de crear el calendario. Hoy solo está fijada por el
-DDD la ruta de **periodo actual**
-`GET /internal/v1/periodos-academicos/actual`; para renovación y periodos no
-actuales se propone acordar `GET /internal/v1/periodos-academicos/{id}` con
-MS-PLT, respuesta que identifique el periodo y sus fechas. La forma de esa
-ruta aún no está aceptada. `PlanDesembolsosContratoConfirmado` debe permanecer
-en `false` hasta la aceptación externa. El adaptador local ya contrasta ambas
-fuentes bajo pruebas WireMock y solo se registra si también se habilita
-`Clientes:Plataforma:PeriodoPorIdContratoConfirmado`; ambas banderas están
-en `false` por defecto. La mera respuesta de MS-PRG no certifica límites
-institucionales. El contrato real y las pruebas entre servicios siguen
-pendientes.
+oficiales de MS-PLT antes de crear el calendario. MS-PLT ya publicó el
+[contrato de periodos](../ms-plt/periodos-academicos.md) y se verificó el
+recorrido real con ambos proveedores. La [revisión de 2.4](evidencia-rf.md#periodos-24)
+registra una discrepancia de Content-Type en el 404 por ID inexistente.
+David Yépez (MS-PLT) aceptó el contrato el 28 de diciembre de 2026 para
+el cierre de 2.4. Solo queda la observación de serialización del 404 en
+MS-PLT, sin impacto en el rechazo del periodo por MS-BEC.
+`Clientes:Programas:PlanDesembolsosContratoConfirmado` y
+`Clientes:Plataforma:PeriodoPorIdContratoConfirmado` permanecen en `false`
+por defecto.
 
 ## MS-PRG: renovación y liberación del cupo ocupado
 
@@ -139,24 +153,18 @@ requieren aceptación de MS-PRG; no se declaran definitivas aquí.
 
 ## MS-PRG: movimientos, acuse y reconciliación
 
-El DDD sí fija `POST /internal/v1/programas/{id}/movimientos-presupuesto`
-con `Idempotency-Key`. El cuerpo y el acuse documentados en
-[identidad-integraciones](./identidad-integraciones.md) son propuesta local:
-`becaId`, `periodoAcademicoId`, `referenciaId`, `tipoMovimiento`, `monto`;
-respuesta `200` con `movimientoId`, `referenciaId`, `claveIdempotencia` y
-`estado: REGISTRADO`. MS-PRG debe definir la unicidad de la clave, retención
-del resultado, respuesta a reintentos con payload idéntico y rechazo de la
-misma clave con payload diferente. El ACK debe representar un asiento durable,
-no solo una recepción en memoria. El `referenciaId` distingue desembolso,
-suspensión o revocación según el tipo.
+`MS-PRG` **ya cerró y verificó** el contrato oficial de movimientos presupuestarios y reconciliación (Tarea 2.1) en [movimientos-presupuesto.md](../ms-prg/movimientos-presupuesto.md) y [evidencia-integracion.md](../ms-prg/evidencia-integracion.md):
+- `POST /internal/v1/programas/{programaBecaId}/movimientos-presupuesto` (`programas:asignar_cupos`, `Idempotency-Key` 1..200 chars, audiencia `ascenso-api`) acepta `{ becaId, periodoAcademicoId, referenciaId, tipoMovimiento, monto }` (`DESEMBOLSO_CONFIRMADO`, `SUSPENSION`, `REANUDACION`, `REVOCACION`) y responde `200 OK` tras commit durable en PostgreSQL con `{ movimientoId, referenciaId, claveIdempotencia, estado: "REGISTRADO", huellaPayload }`. Replay idéntico devuelve `200 OK`; clave reutilizada con payload diferente responde `409 IDEMPOTENCY_KEY_CONFLICTO`; reglas financieras insuficientes o doble liquidación responden `409`.
+- `GET /internal/v1/programas/{programaBecaId}/movimientos-presupuesto/por-clave/{clave}` (`programas:leer`) permite recuperar el mismo acuse `200 OK` (con `huellaPayload`) tras un ACK perdido, o `404 MOVIMIENTO_PRESUPUESTO_NO_ENCONTRADO` si la clave no existe o pertenece a otro programa.
 
-Para una respuesta perdida, MS-BEC conserva su intención y reenvía **la misma
-clave y el mismo cuerpo**. Como alternativa de conciliación se propone
-`GET /internal/v1/programas/{id}/movimientos-presupuesto/por-clave/{clave}`
-con el mismo acuse y una huella del cuerpo; la ruta aún no está aceptada. Se
-requiere acordar la consulta de reservas activadas y movimientos huérfanos,
-las reglas de compensación y las métricas de discrepancia; no existe una
-transacción distribuida entre MS-BEC y MS-PRG.
+La implementación del lado `MS-BEC` ya está completa: conserva la intención
+durable, envía el payload oficial, valida `movimientoId`, `referenciaId`, clave,
+estado y `huellaPayload`, y recupera un ACK perdido mediante `GET /por-clave`
+antes de repetir el POST con la misma clave. Pendiente únicamente en el entorno
+integrado: habilitar `Clientes:Programas:MovimientosPresupuestoContratoConfirmado`
+con el token S2S aceptado y ejecutar la verificación E2E `MS-BEC ↔ MS-PRG` (y la
+consulta de reservas activadas/compensación transversal si se requiere). No
+existe una transacción distribuida entre `MS-BEC` y `MS-PRG`.
 
 ## MS-PRG: vínculo programa–universidad (`ENLACE_UNIVERSIDAD`)
 
@@ -186,6 +194,13 @@ académicos (`POST /api/v1/becas/{becaId}/reportes-academicos`):
 
 ## MS-PLT: consumo OTP y recuperación sin reutilizar el código
 
+MS-BEC mantiene `Clientes:Plataforma:ConciliacionOtpContratoConfirmado` en
+`false` por defecto. Con la compuerta deshabilitada, la conciliación responde
+`503 DEPENDENCIA_NO_DISPONIBLE`, no cambia estado local y nunca reenvía el
+código. El consumo inicial solo acepta un acuse `200` que incluya recibo,
+autorización, clave, huella y fecha coherentes; una respuesta ambigua queda
+bloqueada para conciliación posterior.
+
 El DDD fija `POST /internal/v1/otp/consumir` con clave idempotente y liga
 `AutorizacionOTP` a `(usuarioId, operacion, recursoId, huellaPayload)` con
 consumo único (RN-PLT-03). Un simple `consumido: true` al consultar el OTP
@@ -203,6 +218,17 @@ consumo. Si el resultado es incierto o MS-PRG falla después del consumo,
 bloquea códigos nuevos y exige conciliar el recibo original; no reintenta
 automáticamente el OTP. La consulta de recibo debe permitir distinguir
 rechazo definitivo, consumo por esta operación y consumo por otra operación.
+
+## MS-PRG: política de pausa
+
+MS-BEC consulta la política únicamente mediante
+`GET /internal/v1/programas/{programaBecaId}/politica-pausa?periodoId=...`, sin
+tablas espejo. `Clientes:Programas:PoliticaPausaContratoConfirmado` permanece
+en `false` por defecto. Al habilitarse, conserva los códigos del proveedor
+(`PROGRAMA_BECA_NO_ENCONTRADO`, `PROGRAMA_BECA_INACTIVO`,
+`POLITICA_PAUSA_NO_ENCONTRADA` o `PERIODO_ACADEMICO_INVALIDO`) para fallar
+cerrado y de forma diferenciable; una política incompleta o no `ACTIVO` nunca
+se persiste.
 
 ## MS-PLT: plazos vigilados y destinatarios (21.4)
 

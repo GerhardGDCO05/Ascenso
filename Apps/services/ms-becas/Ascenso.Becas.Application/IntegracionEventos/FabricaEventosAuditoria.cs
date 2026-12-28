@@ -30,7 +30,8 @@ internal static class FabricaEventosAuditoria
         string? rolAutor,
         string? nombreAutor,
         string rolPorDefecto,
-        string nombrePorDefecto)
+        string nombrePorDefecto,
+        Guid? eventId = null)
     {
         ArgumentNullException.ThrowIfNull(contexto);
 
@@ -41,7 +42,7 @@ internal static class FabricaEventosAuditoria
 
         return new Ascenso.Contratos.Auditoria.EventoIntegracion<DecisionAuditable>
         {
-            EventId = UuidV7.Nuevo(contexto.Fecha),
+            EventId = eventId ?? UuidV7.Nuevo(contexto.Fecha),
             OccurredAt = contexto.Fecha,
             CorrelationId = contexto.CorrelacionId,
             Producer = MapeadorEventosIntegracion.Productor,
@@ -73,13 +74,14 @@ internal static class FabricaEventosAuditoria
         Guid periodoAcademicoId,
         Guid postulanteEstudianteId,
         ContextoOperacion contexto,
-        int aggregateVersion)
+        int aggregateVersion,
+        Guid? eventId = null)
     {
         ArgumentNullException.ThrowIfNull(contexto);
 
         return new Ascenso.Contratos.Auditoria.EventoIntegracion<HechoReportable>
         {
-            EventId = UuidV7.Nuevo(contexto.Fecha),
+            EventId = eventId ?? UuidV7.Nuevo(contexto.Fecha),
             OccurredAt = contexto.Fecha,
             CorrelationId = contexto.CorrelacionId,
             Producer = MapeadorEventosIntegracion.Productor,
@@ -95,6 +97,38 @@ internal static class FabricaEventosAuditoria
                 BecaId: becaId,
                 Monto: null,
                 Moneda: null)
+        };
+    }
+
+    public static Ascenso.Contratos.Auditoria.EventoIntegracion<HechoReportable>
+        CrearHechoReportable(
+            string tipoHecho,
+            Guid programaBecaId,
+            Guid periodoAcademicoId,
+            Guid becaId,
+            Guid? postulanteEstudianteId,
+            ContextoOperacion contexto,
+            int aggregateVersion,
+            Guid eventId)
+    {
+        ArgumentNullException.ThrowIfNull(contexto);
+        if (eventId == Guid.Empty)
+            throw new ArgumentException("El eventId de auditoría es obligatorio.", nameof(eventId));
+        if (string.IsNullOrWhiteSpace(tipoHecho))
+            throw new ArgumentException("El tipo de hecho es obligatorio.", nameof(tipoHecho));
+
+        return new Ascenso.Contratos.Auditoria.EventoIntegracion<HechoReportable>
+        {
+            EventId = eventId,
+            OccurredAt = contexto.Fecha,
+            CorrelationId = contexto.CorrelacionId,
+            Producer = MapeadorEventosIntegracion.Productor,
+            AggregateId = becaId,
+            AggregateVersion = aggregateVersion,
+            Payload = new HechoReportable(
+                tipoHecho.Trim().ToUpperInvariant(), programaBecaId,
+                periodoAcademicoId, null, null, postulanteEstudianteId,
+                becaId, null, null)
         };
     }
 

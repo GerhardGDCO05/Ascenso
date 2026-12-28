@@ -133,6 +133,55 @@ public sealed class PlanNuevoPeriodoProgramaClientTests
     }
 
     [Theory]
+    [InlineData("id")]
+    [InlineData("periodoAcademicoId")]
+    public async Task RechazaIdentidadContradictoriaDelPeriodoSucesor(string campo)
+    {
+        using var servidor = WireMockServer.Start();
+        ConfigurarPlan(servidor, PlanJson());
+        var periodo = new JsonObject
+        {
+            ["id"] = _periodoId,
+            ["periodoAcademicoId"] = _periodoId,
+            ["fechaInicio"] = "2027-01-01",
+            ["fechaFin"] = "2027-06-30"
+        };
+        periodo[campo] = Guid.CreateVersion7();
+        servidor.Given(Request.Create()
+                .WithPath($"/internal/v1/periodos-academicos/{_periodoId}")
+                .UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(periodo.ToJsonString()));
+        using var http = CrearHttp(servidor.Url);
+        var cliente = new PlanNuevoPeriodoProgramaClient(http, http, new CorrelacionFija());
+
+        var accion = () => cliente.ObtenerAsync(_programaId, _periodoId);
+        (await accion.Should().ThrowAsync<DependenciaNoDisponibleException>())
+            .Which.Dependencia.Should().Be("MS-PLT: periodo académico");
+    }
+
+    [Fact]
+    public async Task RechazaPeriodoSucesorSinDuracionAunqueElPlanQuepaEnUnDia()
+    {
+        using var servidor = WireMockServer.Start();
+        const string fecha = "2027-02-01";
+        var plan = PlanJson();
+        plan["fechaInicio"] = fecha;
+        plan["fechaFin"] = fecha;
+        plan["cuotas"] = JsonSerializer.SerializeToNode(new[]
+        {
+            new { numeroCuota = 1, fechaProgramada = fecha, monto = 1600m }
+        });
+        ConfigurarPlan(servidor, plan);
+        ConfigurarPeriodo(servidor, _periodoId, fecha, fecha);
+        using var http = CrearHttp(servidor.Url);
+        var cliente = new PlanNuevoPeriodoProgramaClient(http, http, new CorrelacionFija());
+
+        var accion = () => cliente.ObtenerAsync(_programaId, _periodoId);
+        (await accion.Should().ThrowAsync<DependenciaNoDisponibleException>())
+            .Which.Dependencia.Should().Be("MS-PLT: periodo académico");
+    }
+
+    [Theory]
     [InlineData(200, "")]
     [InlineData(200, "{}")]
     [InlineData(200, "no-json")]
@@ -230,6 +279,7 @@ public sealed class PlanNuevoPeriodoProgramaClientTests
             .RespondWith(Response.Create().WithStatusCode(200)
                 .WithBody(JsonSerializer.Serialize(new
                 {
+                    id = periodoId,
                     periodoAcademicoId = periodoId,
                     fechaInicio = inicio,
                     fechaFin = fin

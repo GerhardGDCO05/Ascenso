@@ -12,6 +12,7 @@ using Ascenso.Programas.Application.Programas.Consultas.ObtenerCalendarioAcademi
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerCondicionesProgramaInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerDisponibilidadProgramaInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerDisponibilidadRenovacionInterna;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerMovimientoPresupuestoPorClave;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerPeriodoSiguienteRenovacionInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerPlanDesembolsosInterno;
 using Ascenso.Programas.Application.Programas.Consultas.ObtenerPlanRenovacionInterno;
@@ -46,6 +47,7 @@ public sealed class ProgramasInternosController : ControllerBase
     private readonly ObtenerDisponibilidadRenovacionInternaQueryHandler _obtenerDisponibilidadRenovacionHandler;
     private readonly ObtenerPoliticaPausaInternaQueryHandler _obtenerPoliticaPausaHandler;
     private readonly ObtenerVinculoProgramaUniversidadInternoQueryHandler _obtenerVinculoUniversidadHandler;
+    private readonly ObtenerMovimientoPresupuestoPorClaveQueryHandler _obtenerMovimientoPorClaveHandler;
     private readonly ReservarPresupuestoInternoCommandHandler _reservarHandler;
     private readonly ConfirmarReservaInternaCommandHandler _confirmarHandler;
     private readonly ActivarReservaInternaCommandHandler _activarHandler;
@@ -64,6 +66,7 @@ public sealed class ProgramasInternosController : ControllerBase
         ObtenerDisponibilidadRenovacionInternaQueryHandler obtenerDisponibilidadRenovacionHandler,
         ObtenerPoliticaPausaInternaQueryHandler obtenerPoliticaPausaHandler,
         ObtenerVinculoProgramaUniversidadInternoQueryHandler obtenerVinculoUniversidadHandler,
+        ObtenerMovimientoPresupuestoPorClaveQueryHandler obtenerMovimientoPorClaveHandler,
         ReservarPresupuestoInternoCommandHandler reservarHandler,
         ConfirmarReservaInternaCommandHandler confirmarHandler,
         ActivarReservaInternaCommandHandler activarHandler,
@@ -81,6 +84,7 @@ public sealed class ProgramasInternosController : ControllerBase
         _obtenerDisponibilidadRenovacionHandler = obtenerDisponibilidadRenovacionHandler ?? throw new ArgumentNullException(nameof(obtenerDisponibilidadRenovacionHandler));
         _obtenerPoliticaPausaHandler = obtenerPoliticaPausaHandler ?? throw new ArgumentNullException(nameof(obtenerPoliticaPausaHandler));
         _obtenerVinculoUniversidadHandler = obtenerVinculoUniversidadHandler ?? throw new ArgumentNullException(nameof(obtenerVinculoUniversidadHandler));
+        _obtenerMovimientoPorClaveHandler = obtenerMovimientoPorClaveHandler ?? throw new ArgumentNullException(nameof(obtenerMovimientoPorClaveHandler));
         _reservarHandler = reservarHandler ?? throw new ArgumentNullException(nameof(reservarHandler));
         _confirmarHandler = confirmarHandler ?? throw new ArgumentNullException(nameof(confirmarHandler));
         _activarHandler = activarHandler ?? throw new ArgumentNullException(nameof(activarHandler));
@@ -451,6 +455,25 @@ public sealed class ProgramasInternosController : ControllerBase
 
         var resultado = await _registrarMovimientoHandler.HandleAsync(comando, cancellationToken);
         return Ok(resultado.Datos);
+    }
+
+    [HttpGet("{programaBecaId:guid}/movimientos-presupuesto/por-clave/{clave}")]
+    [Authorize(Policy = PermisosPrograma.Leer)]
+    [ProducesResponseType(typeof(MovimientoPresupuestoInternoAcuseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<MovimientoPresupuestoInternoAcuseDto>> ObtenerMovimientoPresupuestoPorClave(
+        Guid programaBecaId,
+        string clave,
+        CancellationToken cancellationToken = default)
+    {
+        var resultado = await _obtenerMovimientoPorClaveHandler.HandleAsync(
+            new ObtenerMovimientoPresupuestoPorClaveQuery(programaBecaId, clave),
+            cancellationToken);
+
+        return Ok(resultado);
     }
 
     [HttpPost("{programaBecaId:guid}/cupos/{becaId:guid}/liberaciones")]

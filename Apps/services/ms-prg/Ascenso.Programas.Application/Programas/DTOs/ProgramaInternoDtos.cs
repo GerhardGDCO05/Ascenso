@@ -64,7 +64,8 @@ public sealed record MovimientoPresupuestoInternoAcuseDto(
     Guid MovimientoId,
     Guid ReferenciaId,
     string ClaveIdempotencia,
-    string Estado);
+    string Estado,
+    string? HuellaPayload = null);
 
 public sealed record LiberacionCupoInternoAcuseDto(
     Guid LiberacionId,

@@ -14,12 +14,230 @@ significa `Ascenso.Becas.IntegrationTests`.
 | --- | --- | --- | --- |
 | RF-15, emisión | `Integration/EndToEnd/OtorgamientoExtremoAExtremoTests.cs` | `Application/Otorgamiento/EmitirOfertaBecaHandlerTests.cs`, `Application/IntegracionEventos/EventosAuditoriaOtorgamientoTests.cs` | `Integration/Clientes/ClientesInternosTests.cs` (incluye `409 TRANSICION_ESTADO_RESERVA_INVALIDA`); contratos internos validados 1:1 contra `MS-POS` (PR `#115`), `MS-PRG` ([reservas-internas.md](../ms-prg/reservas-internas.md) y [evidencia-integracion.md](../ms-prg/evidencia-integracion.md) — Tarea 1.3 cerrada en `MS-PRG`), `MS-PLT` (`PeriodosAcademicosInternosController`) y `MS-AUD` (`DecisionAuditable`). |
 | RF-16, respuesta de oferta | `Integration/EndToEnd/OtorgamientoExtremoAExtremoTests.cs` | `Application/Otorgamiento/AceptarOfertaBecaHandlerTests.cs` (desacoplado de `RF-19`), `Application/IntegracionEventos/EventosAuditoriaOtorgamientoTests.cs` | `Integration/Clientes/ClientesInternosTests.cs`; ciclo `/activar` y `/liberar` alineado 1:1 y cerrado en `MS-PRG` ([reservas-internas.md](../ms-prg/reservas-internas.md), [eventos.md](../ms-prg/eventos.md) — `MS-BEC` usa `/activar` síncrono sin consumir `PresupuestoProgramaConfirmado`), más publicación de `DecisionAuditable` y `HechoReportable` (`BECA_ACTIVADA`) hacia `MS-AUD`. |
+
+### Decisión de consumo de `PresupuestoProgramaConfirmado` (Tarea 1.6)
+
+La revisión formal de `MS-PRG` del 2026-12-27, documentada en
+[`evidencia-integracion.md`](../ms-prg/evidencia-integracion.md) y respaldada
+por [`eventos.md`](../ms-prg/eventos.md), confirma que `MS-BEC` **no es
+consumidor** de `PresupuestoProgramaConfirmado`. Conforme a `DEC-08` y al DDD,
+la activación presupuestaria se coordina por la respuesta síncrona de
+`POST /internal/v1/programas/{programaBecaId}/reservas/{reservaId}/activar`,
+con intención durable e `Idempotency-Key`. Por ese motivo no se agrega una
+suscripción ni una deduplicación de `eventId` en MS-BEC para ese evento; queda
+disponible para proyecciones analíticas o auditoría futura.
+
+## Evidencia de identidad y realm (tareas 1.1 y 1.2)
+
+La aceptación formal de MS-PLT/Identidad quedó registrada en [`acta-validacion-identidad-2026-12-28.md`](./acta-validacion-identidad-2026-12-28.md). El acta contiene la versión del realm, los nueve roles, los seis roles con 2FA, mappers y claims, audiencias, clientes S2S, enrolamiento TOTP por navegador, re-login con `amr=["password","totp"]` y ocho escenarios HTTP reales contra MS-BEC. Esta evidencia cierra únicamente las tareas 1.1 y 1.2; no sustituye las aceptaciones E2E específicas de los contratos de negocio posteriores.
+
+## Evidencia de contrato de otorgamiento (tarea 1.3, cerrada)
+
+La ejecución local actual verificó los contratos publicados sin modificar otros
+microservicios:
+
+- `MS-POS`: `GET /internal/v1/postulaciones/{id}/adjudicable` respondió `200`
+  con `adjudicable=true`; `POST .../otorgar` respondió `204` y el replay con la
+  misma `Idempotency-Key` respondió nuevamente `204`. La consulta posterior
+  respondió `adjudicable=false` con `POSTULACION_YA_OTORGADA`.
+- `MS-PRG`: el ciclo real `POST /reservas` → `/confirmar` → `/activar` →
+  `/liberar` respondió `200` en cada transición; los replays fueron
+  idempotentes y una clave reutilizada con payload diferente respondió `409
+  IDEMPOTENCY_KEY_CONFLICTO`.
+- MS-BEC ejecutó 54 pruebas focalizadas de clientes internos y otorgamiento,
+  con 54 aprobadas y 0 fallidas.
+
+La prueba focalizada
+`RecuperaAckPerdidoDeOtorgarConservaIntencionYCreaUnaSolaBeca` agregó la
+recuperación de ACK dentro de MS-BEC: conserva la intención, reintenta con la
+misma identidad y termina con una sola beca y un solo evento. La aceptación
+formal del equipo propietario de MS-POS quedó registrada en
+[`acta-validacion-ms-pos-ack-2026-12-27.md`](./acta-validacion-ms-pos-ack-2026-12-27.md),
+y la evidencia formal de MS-PRG está en
+[`evidencia-integracion.md`](../ms-prg/evidencia-integracion.md). Con ambas
+constancias y las pruebas de contrato en verde, la tarea 1.3 queda cerrada.
+
 | RF-17, compromiso | `Integration/Controllers/CompromisosControllerTests.cs` | `Domain/Otorgamiento/CompromisoBecarioTests.cs` | `Integration/OpenApi/OpenApiDocumentoTests.cs`; no requiere aceptación de otro MS para la firma local. |
-| RF-18, historial por persona | `Application/IntegracionEventos/HechoHistorialBecarioTests.cs` | `Domain/Otorgamiento/HistorialEstadoBecaTests.cs` | `Integration/Mensajeria/MensajeriaRabbitMqTests.cs` + **E2E real `MS-BEC → RabbitMQ → MS-AUD` (2026-12-23):** 10 hechos en `audit.evento_historial_becario`, 4 en `audit.registro_auditoria`, 1 en `audit.hecho_reporte_institucional`, `0` en colas `*_error`, idempotencia por `eventId` verificada y `200 OK` en `GET /api/v1/historial/becarios/{postulanteId}`, `/becarios?programaId&periodoId` y `/mi-historial` con constancias en `audit.registro_acceso_consulta`. |
-| RF-19, calendario | `Integration/Persistencia/CasosUsoDesembolsoTests.cs` | `Domain/Desembolsos/CalendarioDesembolsoTests.cs` | `Integration/Controllers/DesembolsosControllerTests.cs`; falta el plan oficial de MS-PRG y las fechas oficiales. |
-| RF-20, pago y datos de pago | `Integration/EndToEnd/DesembolsosExtremoAExtremoTests.cs` recorre fallo, devolución, reintentos y pago | `Integration/Persistencia/CasosUsoDesembolsoTests.cs` cubre concurrencia; el E2E verifica `422 EXCEDE_OFERTA` | Movimiento y OTP se simulan localmente; falta aceptar consumo en MS-PLT y asiento en MS-PRG. |
-| RF-21, suspensión y reanudación | `Integration/EndToEnd/CicloVidaExtremoAExtremoTests.cs` | El mismo E2E verifica `409` al ejecutar una cuota suspendida | Los tres movimientos se verifican mediante doble; falta movimiento real de MS-PRG. |
-| RF-22, revocación | `Integration/EndToEnd/CicloVidaExtremoAExtremoTests.cs` verifica OTP, cuotas canceladas y movimiento | `Integration/Persistencia/CasosUsoCicloVidaBecaTests.cs` cubre OTP rechazado y compuerta financiera | Faltan consumo real de MS-PLT y liberación contable de MS-PRG. |
+| RF-18, historial por persona | `Application/IntegracionEventos/HechoHistorialBecarioTests.cs` | `Domain/Otorgamiento/HistorialEstadoBecaTests.cs` | `Integration/Mensajeria/MensajeriaRabbitMqTests.cs`; la publicación local y los dobles están cubiertos, pero falta evidencia actual de una sola fila ante reentrega y de consumidores reales MS-AUD. |
+| RF-19, calendario | `Integration/Persistencia/CasosUsoDesembolsoTests.cs`, `Integration/Persistencia/GenerarCalendarioInicialTests.cs`, `Integration/Trabajos/ReconciliarCalendariosInicialesJobTests.cs` | `Domain/Desembolsos/CalendarioDesembolsoTests.cs`, plan ausente, discrepancias sin persistencia ni Outbox y reconciliación paginada | `Integration/Clientes/CalendarioYPlanProgramaClientTests.cs` y `Integration/Clientes/PlanNuevoPeriodoProgramaClientTests.cs` verifican ambos identificadores y fechas. [Recorrido real de 2.4](#periodos-24). |
+| RF-19, programación manual y ejecución | `Integration/EndToEnd/DesembolsosExtremoAExtremoTests.cs` | HTTP `409` por discrepancia y `422 EXCEDE_OFERTA` por exceso de máximo, cuotas o ejecución | Regresión local con plan de prueba. No representa otra ejecución contra los proveedores reales. |
+| RF-20, pago y datos de pago | `Integration/EndToEnd/DesembolsosExtremoAExtremoTests.cs` recorre fallo, devolución, reintentos, pago, replay idempotente y carrera confirmación–revocación | `Integration/Persistencia/CasosUsoDesembolsoTests.cs` cubre concurrencia; `Integration/Clientes/MovimientosPresupuestoProgramaClientTests.cs` valida acuse, huella y conciliación local | La integración MS-BEC valida replay/ACK perdido con dobles; falta ejecutar el E2E desplegado con MS-PRG y aceptar el consumo OTP real de MS-PLT. |
+
+<a id="cierre-rf-19"></a>
+
+### RF-19 — Cierre funcional del 2026-12-28
+
+MS-BEC programa el calendario de cada becario activo según el plan oficial
+del programa y limita los desembolsos al monto aprobado para el periodo.
+El [recorrido real de 2.4](#periodos-24) verificó la generación automática
+sin duplicados con MS-PRG y MS-PLT. Tras las correcciones 2.7 a 2.9, las
+pruebas locales verificaron la programación manual, el límite de la oferta
+y la identidad y fechas del periodo. El recorrido real no se repitió después
+de esas correcciones. Las tareas 2.1 y 2.2 siguen abiertas para la confirmación
+de pagos con movimiento presupuestario y OTP de RF-20.
+
+### Evidencia técnica en vivo — recorrido 2.4/2.5 (2026-12-28)
+
+Se realizaron pruebas separadas con servicios reales, PostgreSQL y datos locales.
+
+- MS-BEC creó mediante el job `reconciliar-calendarios-iniciales` un único
+  calendario `PROGRAMADO` para la beca
+  `01a2bb00-1234-7abc-8def-0123456789ab` y el período
+  `44444444-4444-4444-8444-444444444444` (`1000.00`, una cuota). La segunda
+  ejecución mantuvo el conteo en `1`, confirmando idempotencia.
+- `PlanDesembolsoProgramaClient` consultó MS-PRG en vivo (`200 OK`, plan
+  mensual, cuota de `1000.00`) y contrastó el periodo con MS-PLT en
+  vivo (`200 OK`, período `VIGENTE`).
+- Una llamada HTTP directa con la identidad de servicio registró un movimiento
+  de prueba con referencia al calendario tras preparar el saldo por SQL en
+  MS-PRG (`200 REGISTRADO`), repitió la misma clave sin duplicar el
+  `movimientoId`, recuperó el ACK con `GET .../por-clave/...` y obtuvo `409
+  IDEMPOTENCY_KEY_CONFLICTO` al cambiar el payload.
+- `OtpClient` de MS-BEC consumió una autorización sembrada por SQL en MS-PLT
+  para el recurso `BECA` con una huella de prueba y recibió el
+  recibo `01a2baa5-bc56-7c61-8d4d-ef827ce24af6`; el replay devolvió el mismo
+  recibo y la conciliación devolvió `estado=CONSUMIDO`.
+
+<a id="periodos-24"></a>
+
+#### 2.4 — Calendario inicial y aceptación de ambos proveedores
+
+**Cierre de MS-BEC el 28 de diciembre de 2026.** Se recibió la aceptación
+del [plan de MS-PRG](../ms-prg/evidencia-integracion.md) y la del periodo
+institucional de MS-PLT. El recorrido real del job y su segunda ejecución
+sin duplicados se detallan arriba.
+
+**Constancia de MS-PLT aportada por el equipo a través de Gerhard.**
+David Yépez, responsable de MS-PLT, aprobó el 2026-12-28 el
+[contrato de periodos](../ms-plt/periodos-academicos.md) para cerrar 2.4.
+Se verificó que el contenido del PR #165 (`574e6635`) coincide con el de
+`ea2164a1` y el de la base revisada `3389595`.
+
+El dictamen cubre `GET /internal/v1/periodos-academicos/{periodoAcademicoId}`:
+
+- `PeriodoAcademicoInternoDto` con `id == periodoAcademicoId`, `codigo`,
+  `nombre`, `ordenSecuencia`, `fechaInicio`, `fechaFin`, `estado` y `esActual`.
+- Estados `PROGRAMADO`, `VIGENTE` y `FINALIZADO`, incluida la consulta por ID
+  de periodos no actuales con `esActual: false`.
+- Política S2S `ServicioInterno`, audiencia `ascenso-api` y cliente `ms-bec-internal`.
+- HTTP 200, 400 para UUID vacío, 401, 403, 404 con
+  `PERIODO_ACADEMICO_NO_ENCONTRADO` y 500.
+
+**Verificación técnica previa de MS-BEC**
+
+28 de diciembre de 2026, 04:05 UTC. Revisión técnica realizada por Codex a
+petición de Gerhard para 2.4, sobre el árbol local con base `3389595` y
+[contrato de MS-PLT](../ms-plt/periodos-academicos.md) publicado en `ba0c22f`.
+
+Se consultó `GET /internal/v1/periodos-academicos/{periodoAcademicoId}`
+en el puerto 5170 con Keycloak local y audiencia `ascenso-api`.
+
+| Caso | Resultado observado |
+| --- | --- |
+| `ms-bec-internal`, periodo `44444444-4444-4444-8444-444444444444` | 200, ambos ID iguales al solicitado, 2026-01-01 a 2026-12-31, VIGENTE, esActual=true |
+| UUID vacío | 400 SOLICITUD_INVALIDA, application/problem+json |
+| Sin token / cliente válido fuera de la lista local | 401 / 403 |
+| Segmento no UUID | 404 de enrutamiento |
+| UUID inexistente `11111111-1111-4111-8111-111111111111` | 404 PERIODO_ACADEMICO_NO_ENCONTRADO, application/json incluso solicitando application/problem+json |
+
+El 404 de dominio difiere del tipo de contenido exigido en la sección 4.
+La observación permanece abierta en el proveedor. Para 2.4,
+`PlanDesembolsoProgramaClient.ValidarPeriodoInstitucionalAsync` rechaza
+cualquier estado distinto de 200 antes de deserializar el cuerpo. El tipo
+de contenido del error no afecta a la decisión de impedir el calendario.
+MS-PLT debe alinear la serialización de `ManejadorExcepcionesDominio` con el
+contrato o acordar una revisión explícita. Repetir la petición y comprobar
+estado, código y Content-Type. No se provocó una caída de PostgreSQL para el 500.
+
+Pruebas ejecutadas con `dotnet test --no-restore` en los respectivos proyectos
+de integración:
+
+- MS-PLT, filtro `FullyQualifiedName~PeriodosAcademicosControllerTests`, 17/17.
+  Incluye PROGRAMADO y FINALIZADO por ID con esActual=false. Estos dos casos
+  se verificaron en pruebas de integración, no en la instancia del puerto 5170.
+- MS-BEC, filtro `FullyQualifiedName~GenerarCalendarioInicialTests|FullyQualifiedName~ReconciliarCalendariosInicialesJobTests|FullyQualifiedName~CalendarioYPlanProgramaClientTests`,
+  15/15. Incluye datos ausentes, identidad incorrecta, fechas fuera del periodo,
+  paginación e idempotencia.
+
+<a id="rf19-e2e-25"></a>
+
+#### 2.5 — API de usuario con datos de prueba y servicios locales reales
+
+Para `BECA-E2E-2026-25` se prepararon la beca, la oferta y la cuenta ficticia
+como datos locales. MS-PRG creó, confirmó y activó por API la reserva
+`01a2bab8-bf38-7053-87af-6e8cf8be2014` de 1000 USD. Hangfire generó el
+calendario `01a2babb-dad0-7164-99ea-f4bdc3e706da`. Tras el rechazo por falta
+de segundo factor, la prueba desde el navegador obtuvo `422 EXCEDE_OFERTA`
+al programar 1001 USD. Para la cuota 1, cada ejecución de 1000 USD pasó por
+`EN_PROCESO`. Se registró y resolvió cada incidencia antes del reintento.
+
+| Intento | Referencia | Estado observado en PostgreSQL | Incidencia | Vigente |
+| --- | --- | --- | --- | --- |
+| 1 | `REF-FALLO-025` | FALLIDO | RESUELTA | No |
+| 2 | `REF-DEVOLUCION-025` | DEVUELTO | RESUELTA | No |
+| 3 | `REF-CONFIRMACION-025` | PAGADO_CONFIRMADO | Sin incidencia | Sí |
+
+Antes de confirmar, el intento vigente era `01a2bac2-21b9-76dd-a860-f06ae91bbb54`.
+MS-BEC registraba 0 USD desembolsados y MS-PRG no tenía movimientos de esta
+beca. El POST de confirmación con 2FA y OTP devolvió 200 y quedó registrado
+como `COMPLETADA`. Se comprobó en PostgreSQL un único intento vigente pagado,
+1000 USD desembolsados en la beca, ninguna intención financiera pendiente
+y un único movimiento de confirmación por 1000 USD en MS-PRG.
+
+Verificación posterior de solo lectura con la identidad S2S de MS-BEC:
+
+- MS-PLT, `GET /internal/v1/otp/consumos/otp-01a2bac469b27f1ea69000aeddddc109`:
+  `CONSUMIDO`, recibo `01a2bac4-cb14-7f71-b04a-8e36d2635085`. La autorización
+  coincide con la almacenada en la cuota. De dos solicitudes de código para
+  ese recurso solo una se consumió. La otra figuraba pendiente, sin recibo.
+- MS-PRG, `GET /internal/v1/programas/11111111-1111-4111-8111-111111111111/movimientos-presupuesto/por-clave/desembolso-confirmado-01a2bac221b976dda860f06ae91bbb54`:
+  `REGISTRADO`, movimiento `01a2bac4-cc76-7e50-9a4b-8ca17458fc7c` con referencia
+  al ID del tercer intento. Estas consultas no reenvían el OTP.
+
+**Concurrencia en BECA-E2E-2026-26.** Se activó otra reserva de 1000 USD
+por API (`01a2babf-f635-7e99-a59c-3bdb5b82975f`). Hangfire generó el calendario
+`01a2bac0-6b83-77f4-9766-7b7b4254d4fa`. Tras registrar la ejecución, el primer
+par de solicitudes obtuvo dos rechazos por OTP inválido, sin efectos financieros.
+Con autorizaciones nuevas se enviaron en paralelo la revocación y la confirmación
+de la cuota. Resultado a las 03:56 UTC del 28 de diciembre de 2026:
+
+- MS-BEC devolvió 200 al revocar y `409 CONFLICTO_OPERACION` al confirmar.
+  Beca `REVOCADA`, desembolsado 0 USD. La cuota ya iniciada
+  `01a2bac0-6b83-7eaf-880f-2c284f52d8e2` conservó `EN_PROCESO`, sin fecha
+  de confirmación ni autorización aplicada. Ninguna intención financiera pendiente.
+- MS-PLT consumió la autorización de revocación una sola vez, recibo
+  `01a2baca-9929-71a6-9162-ef07639e2126`. La autorización de pago
+  `01a2baca-23fe-75f2-a304-7c6ee93128cc` permaneció pendiente sin recibo.
+- MS-PRG registró un único movimiento `REVOCACION_BECA` de 1000 USD
+  (`01a2baca-9971-76e4-a663-a28d20b6f01e`) y cero pagos de esta beca.
+  El saldo comprometido activo pasó de 1000 a 0 USD y el ejecutado del
+  programa se mantuvo en 2000 USD, incluidos 1000 de una prueba anterior.
+  La reserva conserva el estado ACTIVADA tras la liquidación por movimiento
+  terminal. No se solicita otra liberación.
+
+**Reproducción.** Las dos páginas auxiliares están en `frontend/tests/rf19`.
+Con Next en desarrollo, copiar temporalmente esa carpeta como
+`frontend/src/app/prueba-rf19-local`. Usar dos becas de prueba nuevas y activas
+del programa autorizado, cada una con oferta y reserva activada de 1000 USD,
+cuenta ficticia activa y una cuota de 1000 generada por el job. Sustituir los
+identificadores y códigos de las pruebas por los nuevos en ambas páginas.
+En localhost:3000 iniciar sesión con TOTP, ejecutar `/prueba-rf19-local`,
+confirmar en Desembolsos con el OTP del último intento y ejecutar
+`/prueba-rf19-local/concurrencia` con un OTP por operación. Verificar por
+ID de beca e intento los recibos, movimientos y saldos anteriores. Retirar
+las copias al terminar. No reutilizar las becas ya procesadas ni almacenar códigos.
+
+Control local con PostgreSQL y dobles externos, 3/3 pruebas correctas desde
+`Apps/services/ms-becas`:
+
+```bash
+dotnet test tests/Ascenso.Becas.IntegrationTests --filter 'FullyQualifiedName~DesembolsosExtremoAExtremoTests|FullyQualifiedName~RevocacionQueObtieneElBloqueoPrimeroImpideConfirmarYConsumirOtp'
+```
+
+| RF | Camino feliz local | Error o compuerta local | Contrato local / aceptación externa pendiente |
+| --- | --- | --- | --- |
+| RF-21, suspensión y reanudación | `Integration/EndToEnd/CicloVidaExtremoAExtremoTests.cs` y `Integration/Persistencia/CasosUsoCicloVidaBecaTests.cs` verifican cuotas, saldos, intención durable, rollback y reintento | El E2E verifica `409` al ejecutar una cuota suspendida y los endpoints documentan 2FA, alcance e idempotencia | Los movimientos se verifican mediante doble; falta movimiento real de MS-PRG. |
+| RF-22, revocación | `Integration/EndToEnd/CicloVidaExtremoAExtremoTests.cs` verifica OTP, cuotas futuras canceladas, saldo y eventos; persistencia cubre ACK incierto sin reconsumir OTP | `Integration/Persistencia/CasosUsoCicloVidaBecaTests.cs` cubre OTP rechazado, compuerta financiera y rollback | Faltan consumo real de MS-PLT y liberación contable de MS-PRG. |
 | RF-23, aporte financiero | `Integration/Persistencia/CasosUsoDesembolsoTests.cs` | `Integration/Controllers/DesembolsosControllerTests.cs` | MS-BEC debe registrar movimientos; el panel y exportación pertenecen a MS-PRG/MS-AUD. |
 | RF-24, reporte académico | `Integration/EndToEnd/SeguimientoAcademicoExtremoAExtremoTests.cs` cubre reporte tardío | `Integration/Controllers/ReportesAcademicosControllerTests.cs` | Falta calendario oficial de MS-PRG y vínculo universidad-beca verificable para el actor universitario. |
 | RF-25, permanencia | `Integration/EndToEnd/SeguimientoAcademicoExtremoAExtremoTests.cs` recorre evaluación, confirmación y suspensión/revocación | El E2E verifica `403` al becario; `Integration/Persistencia/SeguimientoAcademicoPersistenciaTests.cs` cubre OTP rechazado y fallo financiero | Falta aceptar el acuse de MS-PRG y la conciliación de OTP incierto con MS-PLT. |

@@ -1,6 +1,7 @@
 using Ascenso.Becas.Application.Excepciones;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Domain.Desembolsos.Agregados;
+using Ascenso.Becas.Domain.Excepciones;
 using Ascenso.Becas.Domain.Otorgamiento.Agregados;
 using Ascenso.Becas.Domain.Otorgamiento.ValueObjects;
 
@@ -49,7 +50,7 @@ public static class PlanificadorCalendarioInicial
                 plan.Destinatario, monto, plan.FechaInicio,
                 plan.FechaFin, plan.Cuotas, contexto);
         }
-        catch (ArgumentException excepcion)
+        catch (Exception excepcion) when (excepcion is ArgumentException or ExcedeOfertaException)
         {
             throw new ConfiguracionProgramaNoDisponibleException(
                 beca.ProgramaBecaId,

@@ -1,6 +1,7 @@
 using Ascenso.Becas.Application.Comun;
 using Ascenso.Becas.Application.Despacho;
 using Ascenso.Becas.Application.Excepciones;
+using Ascenso.Becas.Application.IntegracionEventos;
 using Ascenso.Becas.Application.Otorgamiento;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Application.SeguimientoAcademico.Dtos;
@@ -9,6 +10,7 @@ using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Ports;
 using Ascenso.Becas.Domain.SeguimientoAcademico.Agregados;
 using Ascenso.Becas.Domain.SeguimientoAcademico.Datos;
+using Ascenso.Becas.Domain.SeguimientoAcademico.Eventos;
 
 namespace Ascenso.Becas.Application.SeguimientoAcademico.Comandos.RegistrarReporteAcademico;
 
@@ -74,7 +76,9 @@ public sealed class RegistrarReporteAcademicoHandler
                     command.UniversidadAliadaId, fechaLimite.Value,
                     command.HorasServicioCumplidas,
                     command.UrlComprobanteServicio,
-                    command.HashComprobanteServicioSha256), contexto);
+                    command.HashComprobanteServicioSha256,
+                    beca.PostulanteEstudianteId,
+                    beca.ProgramaBecaId), contexto);
             }
             catch (ArgumentException excepcion)
             {
@@ -85,6 +89,19 @@ public sealed class RegistrarReporteAcademicoHandler
             await _reportes.AgregarAsync(reporte, token);
             foreach (var evento in reporte.EventosDominio)
                 await _outbox.EncolarAsync(evento, reporte.Version, token);
+            var eventoEntrega = reporte.EventosDominio
+                .OfType<ReporteAcademicoEntregadoEvento>()
+                .Single();
+            await _outbox.EncolarMensajeAsync(
+                FabricaEventosAuditoria.CrearHechoReportable(
+                    "RESULTADO_ACADEMICO_REGISTRADO",
+                    beca.ProgramaBecaId,
+                    reporte.PeriodoAcademicoId,
+                    beca.Id,
+                    beca.PostulanteEstudianteId,
+                    contexto,
+                    reporte.Version,
+                    eventoEntrega.EventId), token);
             await _unidadDeTrabajo.GuardarCambiosAsync(token);
             resultado = ReporteAcademicoDto.Desde(reporte);
         }, cancellationToken);

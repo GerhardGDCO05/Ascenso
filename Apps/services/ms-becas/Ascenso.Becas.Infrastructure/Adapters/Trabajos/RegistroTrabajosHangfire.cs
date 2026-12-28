@@ -42,6 +42,9 @@ public static class RegistroTrabajosHangfire
             .Validate(
                 opciones => opciones.LimiteSuspensionesPorPagina > 0,
                 "El tamaño de página de suspensiones debe ser mayor que cero.")
+            .Validate(
+                opciones => opciones.LimiteCalendariosPorReconciliacion > 0,
+                "El tamaño de página de calendarios debe ser mayor que cero.")
             .ValidateOnStart();
 
         servicios.AddScoped<IProgramadorExpiracionOfertas, ProgramadorExpiracionHangfire>();

@@ -65,7 +65,7 @@
 ---
 
 ## 👥 Integrante 4 (Desembolsos, Pagos y Seguimiento Académico)
-- [ ] **RF-19**: Programación de calendarios de desembolsos (Microservicio BEC)
+- [x] **RF-19**: Programación de calendarios de desembolsos (Microservicio BEC, [cierre del 2026-12-28](../../docs/contratos/ms-bec/evidencia-rf.md#cierre-rf-19))
 - [ ] **RF-20**: Registro y confirmación de pagos con OTP (Microservicio BEC)
 - [ ] **RF-21**: Suspensión temporal de desembolsos (Microservicio BEC)
 - [ ] **RF-22**: Revocación definitiva de una beca (Microservicio BEC)

@@ -1,8 +1,9 @@
 # Identidad e integraciones HTTP de MS-BEC
 
-> **Estado:** propuesta de contrato basada en la implementación de MS-BEC.
-> La confirmación de los equipos propietarios de MS-PLT, MS-POS y MS-PRG está
-> pendiente; esta documentación no implica cambios en esos microservicios.
+> **Estado:** contrato de consumo de MS-BEC alineado y aceptado contra el realm
+> compartido. La validación formal de MS-PLT/Identidad, el enrolamiento TOTP,
+> los tokens reales y los ocho escenarios HTTP están registrados en [`acta-validacion-identidad-2026-12-28.md`](./acta-validacion-identidad-2026-12-28.md).
+> Esta documentación no implica cambios en otros microservicios.
 
 ## Token de usuario y claims
 
@@ -12,11 +13,15 @@ son:
 
 | Claim | Tipo/uso | Responsable |
 | :--- | :--- | :--- |
-| `roles` | Uno o más roles de realm. Se usan `POSTULANTE`, `BECARIO`, `ENLACE_UNIVERSIDAD`, `COORDINADOR_PROGRAMA` y `DIRECCION`. | Keycloak / MS-PLT |
+| `roles` | Uno o más roles de realm. MS-BEC reconoce los nueve roles base: `DIRECCION`, `COORDINADOR_PROGRAMA`, `MIEMBRO_COMITE`, `ADMIN_FINANCIERO`, `AUDITOR_INTERNO`, `AUDITOR_EXTERNO`, `ENLACE_UNIVERSIDAD`, `POSTULANTE` y `BECARIO`. | Keycloak / MS-PLT |
 | `postulante_id` | UUID de la persona propietaria; requerido para autorizar como postulante/becario. | MS-PLT |
 | `programa_ids` | Lista de UUIDs de programas habilitados para el coordinador. `DIRECCION` tiene alcance global. | MS-PLT |
-| `acr` | Evidencia alternativa de 2FA; por defecto debe ser `urn:ascenso:loa:2fa`. | Keycloak / MS-PLT |
-| `amr` | Lista de métodos; por defecto se acepta `otp` o `totp` como alternativa a `acr`. | Keycloak / MS-PLT |
+| `acr` | Nivel de autenticación estándar de Keycloak 26. MS-BEC no exige un valor personalizado; el realm emite normalmente `"1"`. | Keycloak / MS-PLT |
+| `amr` | Lista de métodos de autenticación. Para los seis roles internos con 2FA, la evidencia operativa es la presencia conjunta de `password` y `totp`. | Keycloak / MS-PLT |
+| `permissions` | Permisos PBAC heredados de los roles de realm, con valores `recurso:accion`; MS-BEC los usa para autorizar operaciones. | Keycloak / MS-PLT |
+| `aud` | Audiencias del receptor. Los tokens dirigidos a MS-BEC deben incluir `ascenso-api` y, cuando corresponda al cliente, `ms-bec`. | Keycloak / MS-PLT |
+| `client_id` | Identidad del cliente que emitió el token S2S; se valida para llamadas internas. | Keycloak / MS-PLT |
+| `scope` | Scopes concedidos al cliente; las llamadas internas requieren el scope acordado por el endpoint. | Keycloak / MS-PLT |
 
 MS-BEC acepta claims multivaluados como valores repetidos, lista separada por
 espacios/comas o arreglo JSON. Si falta `postulante_id` o un alcance de
@@ -30,17 +35,75 @@ MS-BEC todavía no dispone de un claim universitario acordado ni de un contrato
 para verificar que esa universidad puede reportar sobre la beca concreta.
 El identificador enviado en el formulario no prueba esa relación.
 
-La configuración local del realm sirve para pruebas. MS-PLT debe confirmar
-los nombres finales, el formato de `programa_ids`, los mappers del access
-token, el valor de `acr`/`amr` y la política real de segundo factor.
+El estándar de permisos define nueve roles base. Solo los seis roles internos
+`DIRECCION`, `COORDINADOR_PROGRAMA`, `MIEMBRO_COMITE`, `ADMIN_FINANCIERO`,
+`AUDITOR_INTERNO` y `AUDITOR_EXTERNO` exigen segundo factor, evidenciado por
+`amr` con `password` y `totp` (el `acr` estándar puede ser `"1"`);
+`POSTULANTE`, `BECARIO` y `ENLACE_UNIVERSIDAD` no lo exigen por defecto. La
+configuración final del realm, sus mappers y el enrolamiento TOTP pertenecen a
+MS-PLT/identidad y requieren validación conjunta.
+
+MS-PLT/Identidad es responsable de emitir los tokens, mantener el catálogo PBAC
+y sus asignaciones, administrar los usuarios y credenciales TOTP, y publicar
+los clientes/audiencias S2S. MS-BEC solo valida los claims recibidos, el
+alcance, la audiencia y la evidencia de segundo factor; no administra el realm
+ni asigna roles.
+
+La configuración compartida está en `deploy/keycloak/ascenso-realm.json` y el
+fixture local se genera con `scripts/generar-realm-local.py --check`. El
+formato vigente usa `acr: "1"` y `amr` como evidencia de TOTP; el formato de
+`programa_ids`, los mappers del access token y los tokens emitidos en el entorno
+deben quedar registrados en el acta de validación S2S.
 
 ## Service Token para llamadas internas
 
-MS-BEC obtiene tokens mediante OAuth 2.0 Client Credentials. El cliente
-permitido por defecto es `ms-bec-internal`, con el scope `becas.internal.read`
-y audiencia `ms-bec`. El receptor interno valida el claim `client_id` y el
-scope `scope`; las llamadas no deben usar un token de usuario ni exponer el
-secreto del cliente.
+MS-BEC obtiene tokens mediante OAuth 2.0 Client Credentials usando el cliente
+confidencial `ms-bec-internal`. Sus tokens pueden incluir los scopes
+`becas.internal.read`, `postulaciones.internal.read`,
+`postulaciones.internal.write` y las audiencias `ascenso-api` y `ms-bec`, según
+el destino. El receptor interno valida `client_id`, `aud` y `scope`; las
+llamadas no deben usar un token de usuario ni exponer el secreto del cliente.
+
+### Matriz compartida de clientes y audiencias
+
+La siguiente matriz reproduce la convención del estándar de realm. Es una
+referencia de contrato para que cada propietario configure y pruebe su cliente;
+no significa que MS-BEC pueda crear clientes o asignar permisos en Keycloak.
+
+| Cliente | Propietario/uso | Audiencias emitidas | Scopes relevantes |
+| :--- | :--- | :--- | :--- |
+| `ascenso-web` | Cliente de usuario | `ascenso-api`, `ms-bec` | `ascenso-permissions` |
+| `ms-bec` | API pública de MS-BEC | `ascenso-api`, `ms-bec` | `ascenso-permissions` |
+| `ms-bec-internal` | MS-BEC hacia MS-PRG, MS-POS y MS-PLT | `ascenso-api`, `ms-bec` | `becas.internal.read`, `postulaciones.internal.read`, `postulaciones.internal.write`, `ascenso-permissions` |
+| `ms-pos-internal` | MS-POS hacia servicios internos | `ascenso-api`, `ms-bec` | `becas.internal.read`, `ascenso-permissions` |
+| `ms-plt-internal` | MS-PLT hacia servicios internos | `ascenso-api`, `ms-bec` | `postulaciones.internal.read`, `becas.internal.read`, `ascenso-permissions` |
+| `ms-prg-internal` | MS-PRG hacia servicios de plataforma | `ascenso-api` | `ascenso-permissions` |
+
+Los clientes de servicio son confidenciales, usan `client_credentials`, no
+permiten `password grant` y deben emitir `client_id`, `roles`, `permissions` y
+`scope` mediante los mappers aprobados. El secreto se entrega fuera del
+repositorio. El fixture local puede habilitar el flujo de demostración mediante
+su *overlay*, pero eso no sustituye la configuración del realm compartido.
+
+### Evidencia requerida para cerrar la tarea 1.2
+
+MS-BEC debe conservar el registro de la validación, pero la evidencia la deben
+aportar conjuntamente MS-PLT/Identidad y los propietarios de los clientes:
+
+| Campo | Evidencia mínima |
+| :--- | :--- |
+| Realm | `ascenso`, entorno y URL de autoridad usados |
+| Versión | commit/tag o export del realm aplicado |
+| Mappers/RBAC | roles, `permissions`, `programa_ids`, `postulante_id`, `acr`/`amr`, scopes y audiencias |
+| TOTP | enrolamiento por navegador y re-login con token cuyo `amr` contenga `password` y `totp` |
+| Tokens reales | ejemplos no sensibles de cada cliente, con `iss`, `aud`, `client_id`, `scope` y resultado HTTP del consumidor |
+| Responsabilidad | fecha, nombre del responsable y aprobación de MS-PLT/Identidad y de los consumidores |
+
+La aceptación conjunta quedó registrada en el acta de validación en vivo del
+2026-12-28, con tokens reales, enrolamiento TOTP y resultados HTTP positivos y
+negativos. Las tareas posteriores que requieran E2E de negocio con otros
+microservicios siguen teniendo sus propias compuertas y no se consideran
+cerradas por esta acta.
 
 ## MS-POS: consultar adjudicabilidad
 
@@ -116,6 +179,27 @@ intenciones por páginas. Si la reserva venció o MS-PRG no confirma, conserva
 la intención y no crea la beca. La respuesta idempotente de MS-POS y la
 resolución de reservas vencidas requieren validación con los equipos dueños.
 
+Ejemplos normativos de MS-POS:
+
+```http
+HTTP/1.1 204 No Content
+```
+
+Un reintento con la misma clave devuelve `204` sin volver a adjudicar. La
+consulta posterior de adjudicabilidad devuelve `200` con la misma postulación
+ya otorgada:
+
+```json
+{
+  "postulacionId": "uuid",
+  "adjudicable": false,
+  "motivoNoAdjudicable": "POSTULACION_YA_OTORGADA"
+}
+```
+
+MS-BEC debe tratar esa respuesta como confirmación de la operación original,
+no como una nueva adjudicación.
+
 ## MS-PRG: consultar condiciones vigentes
 
 Para emitir, MS-BEC consume:
@@ -178,8 +262,9 @@ identidad y reglas del programa, política, condiciones, arancel y vigencia del
 convenio. No utiliza tablas espejo ni eventos de catálogo para decidir la
 emisión. Los seis campos de programa añadidos al contrato son obligatorios;
 `permiteAcumulacion` y `requiereCompromisoFirmado` deben estar presentes incluso
-cuando su valor sea `false`. El contrato requiere confirmación de MS-PRG:
-su API actual todavía no expone esta ruta interna ni el esquema completo.
+cuando su valor sea `false`. El contrato publicado por MS-PRG expone esta ruta
+interna y su esquema completo; la evidencia de validación está en
+[`evidencia-integracion.md`](../ms-prg/evidencia-integracion.md).
 Un `404` se
 traduce a `422 CONFIGURACION_PROGRAMA_NO_DISPONIBLE`; una configuración presente
 pero incompleta o inválida también produce `422`. `422 CONVENIO_VENCIDO`
@@ -328,25 +413,13 @@ con MS-PRG real, incluida una reserva que haya vencido antes del reintento.
 Los eventos de oferta documentados en [eventos](./eventos.md) comunican
 hechos de negocio y no reemplazan estas operaciones REST.
 
-## MS-PRG: movimientos presupuestarios (propuesta de MS-BEC)
+## MS-PRG: movimientos presupuestarios (contrato cerrado en MS-PRG — Tarea 2.1)
 
-El DDD fija `POST /internal/v1/programas/{programaBecaId}/movimientos-presupuesto`
-con `Idempotency-Key`, pero todavía no fija el cuerpo ni el acuse. El cliente de
-MS-BEC propone enviar `becaId`, `periodoAcademicoId`, `referenciaId`,
-`tipoMovimiento` y `monto`; exige `200` con `movimientoId`, `referenciaId`,
-`claveIdempotencia` y `estado = REGISTRADO` coincidentes. Rechaza respuestas
-vacías, malformadas o que no confirmen explícitamente la operación. Los tipos
-locales son `DESEMBOLSO_CONFIRMADO`, `SUSPENSION`, `REANUDACION` y `REVOCACION`.
-El movimiento de desembolso requiere monto positivo; los traslados y la
-liberación de cupo admiten saldo pendiente cero.
+`MS-PRG` ya implementó y verificó en PostgreSQL real el contrato oficial documentado en [movimientos-presupuesto.md](../ms-prg/movimientos-presupuesto.md) y [evidencia-integracion.md](../ms-prg/evidencia-integracion.md):
+- `POST /internal/v1/programas/{programaBecaId}/movimientos-presupuesto` (`programas:asignar_cupos`, `Idempotency-Key`) con `{ becaId, periodoAcademicoId, referenciaId, tipoMovimiento, monto }` (`DESEMBOLSO_CONFIRMADO`, `SUSPENSION`, `REANUDACION`, `REVOCACION`) y respuesta durable `200 OK` con `{ movimientoId, referenciaId, claveIdempotencia, estado: "REGISTRADO", huellaPayload }` (`409 IDEMPOTENCY_KEY_CONFLICTO` ante payload divergente).
+- `GET /internal/v1/programas/{programaBecaId}/movimientos-presupuesto/por-clave/{clave}` (`programas:leer`) para reconciliar acuses perdidos (`200 OK` con el mismo DTO o `404 MOVIMIENTO_PRESUPUESTO_NO_ENCONTRADO`).
 
-Este formato **no está aceptado por MS-PRG**. La configuración
-`Clientes:Programas:MovimientosPresupuestoContratoConfirmado` permanece en
-`false` hasta acordar el payload, el acuse, la deduplicación por clave y la
-recuperación de respuestas perdidas. MS-BEC guarda una intención durable para
-suspensión y reanudación y reintenta con la misma clave; el código OTP nunca se
-guarda en esa intención. Confirmación y revocación requieren además acordar con
-MS-PLT cómo verificar un consumo OTP tras una caída sin reutilizar el código.
+Del lado de `MS-BEC`, `Clientes:Programas:MovimientosPresupuestoContratoConfirmado` permanece gobernado por el equipo de `MS-BEC` para habilitar la prueba E2E integrada. MS-BEC guarda una intención durable para suspensión y reanudación y reintenta con la misma clave; el código OTP nunca se guarda en esa intención. Confirmación y revocación requieren además acordar con MS-PLT cómo verificar un consumo OTP tras una caída sin reutilizar el código.
 
 ## Validación de contratos con equipos (otorgamiento RF-15 / RF-16)
 

@@ -37,11 +37,15 @@ La ruta ya está **publicada por `MS-PRG`** en `ProgramasInternosController`:
 ### Semántica en el consumidor (`MS-BEC`)
 
 `0` significa que el programa no habilita pausas en ese periodo. En
-`PoliticaPausaProgramaClient`, cualquier `404` devuelve ausencia de
-configuración (`422` en el caso de uso de `MS-BEC`); un cuerpo vacío, campos
+`PoliticaPausaProgramaClient` conserva el `codigo` del `ProblemDetails` de
+`MS-PRG` y lo expone como un error `422` diferenciable: `PROGRAMA_BECA_NO_ENCONTRADO`,
+`PROGRAMA_BECA_INACTIVO` o `POLITICA_PAUSA_NO_ENCONTRADA`. Un cuerpo vacío usa
+`POLITICA_PAUSA_NO_ENCONTRADA` como código seguro. Un cuerpo vacío, campos
 omitidos, identificadores distintos, duración negativa o estado distinto de
 `ACTIVO` bloquean la operación antes de escribir datos locales (`422`), y una
 caída o error remoto de `MS-PRG` produce `503`. Del lado proveedor (`MS-PRG`),
 la ruta, el esquema y la validación de vigencia del período quedan publicados y
 cubiertos por pruebas de aplicación e integración; la activación del cliente en
 `MS-BEC` depende únicamente de su configuración y pruebas E2E en ese servicio.
+El adaptador queda en fallo cerrado mientras
+`Clientes:Programas:PoliticaPausaContratoConfirmado=false` (valor por defecto).

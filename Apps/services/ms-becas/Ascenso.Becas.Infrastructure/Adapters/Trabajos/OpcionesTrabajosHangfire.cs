@@ -36,4 +36,7 @@ public sealed class OpcionesTrabajosHangfire
     /// Tamaño de cada página consultada al revisar suspensiones vigentes.
     /// </summary>
     public int LimiteSuspensionesPorPagina { get; set; } = 500;
+
+    /// <summary>Máximo de becas activas sin calendario por página.</summary>
+    public int LimiteCalendariosPorReconciliacion { get; set; } = 500;
 }

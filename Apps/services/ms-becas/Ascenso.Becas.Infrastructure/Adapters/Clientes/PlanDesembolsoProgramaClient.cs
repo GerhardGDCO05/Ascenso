@@ -8,7 +8,7 @@ using Ascenso.Becas.Domain.Enums;
 
 namespace Ascenso.Becas.Infrastructure.Adapters.Clientes;
 
-/// <summary>Consulta el plan oficial de cuotas, sujeto a acuerdo del contrato con MS-PRG.</summary>
+/// <summary>Contrasta el plan oficial de MS-PRG con el periodo institucional de MS-PLT.</summary>
 public sealed class PlanDesembolsoProgramaClient : IPlanDesembolsoPrograma
 {
     private readonly HttpClient _cliente;
@@ -115,7 +115,7 @@ public sealed class PlanDesembolsoProgramaClient : IPlanDesembolsoPrograma
                     cuota.FechaProgramada.Value, cuota.Monto.Value));
             }
 
-            await ValidarPeriodoInstitucionalAsync(periodoAcademicoId,
+            await ValidadorPeriodoPlan.ValidarAsync(_plataforma, _correlacion, periodoAcademicoId,
                 plan.FechaInicio.Value, plan.FechaFin.Value, cancellationToken);
 
             return new PlanDesembolsoPrograma(programaBecaId, periodoAcademicoId,
@@ -127,71 +127,10 @@ public sealed class PlanDesembolsoProgramaClient : IPlanDesembolsoPrograma
     private static DependenciaNoDisponibleException Invalido(Exception? causa = null)
         => new("MS-PRG: plan de desembolsos", causa);
 
-    private async Task ValidarPeriodoInstitucionalAsync(Guid periodoAcademicoId,
-        DateOnly inicioPlan, DateOnly finPlan, CancellationToken cancellationToken)
-    {
-        using var solicitud = SolicitudIntegracion.Crear(HttpMethod.Get,
-            $"internal/v1/periodos-academicos/{periodoAcademicoId}", _correlacion);
-        HttpResponseMessage respuesta;
-        try
-        {
-            respuesta = await _plataforma.SendAsync(solicitud,
-                HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        }
-        catch (HttpRequestException excepcion)
-        {
-            throw PeriodoInvalido(excepcion);
-        }
-        catch (TaskCanceledException excepcion) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw PeriodoInvalido(excepcion);
-        }
-
-        using (respuesta)
-        {
-            if (respuesta.StatusCode != HttpStatusCode.OK)
-                throw PeriodoInvalido();
-
-            RespuestaPeriodo? periodo;
-            try
-            {
-                var cuerpo = await SolicitudIntegracion.LeerCuerpoAsync(respuesta,
-                    cancellationToken);
-                periodo = JsonSerializer.Deserialize<RespuestaPeriodo>(cuerpo,
-                    SolicitudIntegracion.OpcionesJson);
-            }
-            catch (JsonException excepcion)
-            {
-                throw PeriodoInvalido(excepcion);
-            }
-            catch (HttpRequestException excepcion)
-            {
-                throw PeriodoInvalido(excepcion);
-            }
-            catch (TaskCanceledException excepcion) when (!cancellationToken.IsCancellationRequested)
-            {
-                throw PeriodoInvalido(excepcion);
-            }
-
-            if (periodo is null || periodo.PeriodoAcademicoId != periodoAcademicoId
-                || periodo.FechaInicio is null || periodo.FechaFin is null
-                || periodo.FechaInicio == default(DateOnly)
-                || periodo.FechaFin < periodo.FechaInicio
-                || inicioPlan < periodo.FechaInicio || finPlan > periodo.FechaFin)
-                throw PeriodoInvalido();
-        }
-    }
-
-    private static DependenciaNoDisponibleException PeriodoInvalido(Exception? causa = null)
-        => new("MS-PLT: periodo académico", causa);
-
     private sealed record RespuestaPlan(Guid? ProgramaBecaId, Guid? PeriodoAcademicoId,
         string? Frecuencia, string? Destinatario, DateOnly? FechaInicio,
         DateOnly? FechaFin, List<RespuestaCuota?>? Cuotas);
 
     private sealed record RespuestaCuota(int? NumeroCuota,
         DateOnly? FechaProgramada, decimal? Monto);
-
-    private sealed record RespuestaPeriodo(Guid? PeriodoAcademicoId,
-        DateOnly? FechaInicio, DateOnly? FechaFin);
 }

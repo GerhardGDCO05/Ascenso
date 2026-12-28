@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Ascenso.Becas.Application.Otorgamiento.Dtos;
+using Ascenso.Becas.Domain.Enums;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
@@ -12,6 +13,22 @@ namespace Ascenso.Becas.Api.OpenApi;
 public sealed class EjemplosEsquemasOpenApiTransformer
     : IOpenApiSchemaTransformer
 {
+    private static readonly Dictionary<Type, string[]> _codigosEnum =
+        new()
+        {
+            [typeof(FrecuenciaDesembolso)] = ["MENSUAL", "SEMESTRAL"],
+            [typeof(DestinatarioPago)] = ["BECARIO", "INSTITUCION"],
+            [typeof(MetodoPago)] = ["TRANSFERENCIA_BANCARIA"],
+            [typeof(EstadoPlanDesembolso)] =
+                ["PROGRAMADO", "SUSPENDIDO", "COMPLETADO", "CANCELADO"],
+            [typeof(EstadoDatosPago)] = ["ACTIVO", "REEMPLAZADO"],
+            [typeof(EstadoDesembolso)] =
+                ["PROGRAMADO", "EN_PROCESO", "PAGADO_CONFIRMADO", "FALLIDO",
+                    "DEVUELTO", "SUSPENDIDO", "CANCELADO"],
+            [typeof(TipoIncidenciaDesembolso)] = ["FALLO_BANCARIO", "DEVOLUCION_BANCARIA"],
+            [typeof(EstadoIncidencia)] = ["ABIERTA", "RESUELTA"]
+        };
+
     private static readonly Dictionary<Type, string> _ejemplos =
         new()
         {
@@ -83,6 +100,14 @@ public sealed class EjemplosEsquemasOpenApiTransformer
     {
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(context);
+
+        if (_codigosEnum.TryGetValue(context.JsonTypeInfo.Type, out var codigos))
+        {
+            schema.Type = JsonSchemaType.String;
+            schema.Enum = codigos
+                .Select(codigo => (JsonNode)JsonValue.Create(codigo)!)
+                .ToList();
+        }
 
         if (_ejemplos.TryGetValue(context.JsonTypeInfo.Type, out var ejemplo))
         {

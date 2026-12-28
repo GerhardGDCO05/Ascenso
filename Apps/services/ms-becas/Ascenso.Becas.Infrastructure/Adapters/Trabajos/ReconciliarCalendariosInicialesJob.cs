@@ -8,27 +8,30 @@ using Ascenso.Becas.Infrastructure.Dependencias;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Ascenso.Becas.Infrastructure.Adapters.Trabajos;
 
 /// <summary>Repara calendarios faltantes sin bloquear otras becas del lote.</summary>
 public sealed class ReconciliarCalendariosInicialesJob
 {
-    private const int TamanoPagina = 500;
     private static readonly Action<ILogger, Guid, Exception?> _planPendiente =
         LoggerMessage.Define<Guid>(LogLevel.Warning,
             new EventId(1, nameof(ReconciliarCalendariosInicialesJob)),
             "Calendario de la beca {BecaId} pendiente por plan oficial.");
     private readonly BecasDbContext _contexto;
     private readonly ICommandDispatcher _despachador;
+    private readonly IOptions<OpcionesTrabajosHangfire> _opciones;
     private readonly ILogger<ReconciliarCalendariosInicialesJob> _logger;
 
     public ReconciliarCalendariosInicialesJob(BecasDbContext contexto,
         ICommandDispatcher despachador,
+        IOptions<OpcionesTrabajosHangfire> opciones,
         ILogger<ReconciliarCalendariosInicialesJob> logger)
     {
         _contexto = contexto ?? throw new ArgumentNullException(nameof(contexto));
         _despachador = despachador ?? throw new ArgumentNullException(nameof(despachador));
+        _opciones = opciones ?? throw new ArgumentNullException(nameof(opciones));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
@@ -51,7 +54,8 @@ public sealed class ReconciliarCalendariosInicialesJob
             if (ultimoId.HasValue)
                 consulta = consulta.Where(beca => beca.Id.CompareTo(ultimoId.Value) > 0);
             var pendientes = await consulta.OrderBy(beca => beca.Id)
-                .Take(TamanoPagina).Select(beca => beca.Id)
+                .Take(_opciones.Value.LimiteCalendariosPorReconciliacion)
+                .Select(beca => beca.Id)
                 .ToArrayAsync(cancellationToken);
             if (pendientes.Length == 0)
                 break;
@@ -66,21 +70,31 @@ public sealed class ReconciliarCalendariosInicialesJob
                 }
                 catch (ConfiguracionProgramaNoDisponibleException)
                 {
-                    _planPendiente(_logger, becaId, null);
+                    MarcarPendiente(becaId);
                 }
                 catch (DependenciaNoDisponibleException)
                 {
-                    _planPendiente(_logger, becaId, null);
+                    MarcarPendiente(becaId);
                 }
                 catch (HttpRequestException)
                 {
-                    _planPendiente(_logger, becaId, null);
+                    MarcarPendiente(becaId);
+                }
+                catch (Exception excepcion) when (excepcion is not OperationCanceledException)
+                {
+                    MarcarPendiente(becaId, excepcion);
                 }
             }
 
             ultimoId = pendientes[^1];
-            if (pendientes.Length < TamanoPagina)
+            if (pendientes.Length < _opciones.Value.LimiteCalendariosPorReconciliacion)
                 break;
         }
+    }
+
+    private void MarcarPendiente(Guid becaId, Exception? excepcion = null)
+    {
+        _contexto.ChangeTracker.Clear();
+        _planPendiente(_logger, becaId, excepcion);
     }
 }

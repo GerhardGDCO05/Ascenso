@@ -7,8 +7,9 @@ using Ascenso.Becas.Application.Otorgamiento.Puertos;
 namespace Ascenso.Becas.Infrastructure.Adapters.Clientes;
 
 /// <summary>
-/// Adaptador de MS-PRG para movimientos contables. El contrato HTTP propuesto
-/// permanece deshabilitado hasta que MS-PRG confirme su solicitud y acuse.
+/// Adaptador de MS-PRG para movimientos contables. El contrato permanece
+/// deshabilitado hasta que el entorno integrado confirme explícitamente la
+/// bandera correspondiente.
 /// </summary>
 public sealed class MovimientosPresupuestoProgramaClient : IMovimientoPresupuestoPrograma
 {
@@ -110,11 +111,72 @@ public sealed class MovimientosPresupuestoProgramaClient : IMovimientoPresupuest
                 || acuse.MovimientoId == Guid.Empty
                 || acuse.ClaveIdempotencia != movimiento.ClaveIdempotencia
                 || acuse.ReferenciaId != movimiento.ReferenciaId
-                || !string.Equals(acuse.Estado, "REGISTRADO", StringComparison.Ordinal))
+                || !string.Equals(acuse.Estado, "REGISTRADO", StringComparison.Ordinal)
+                || !string.Equals(acuse.HuellaPayload,
+                    HuellaMovimientoPresupuesto.Calcular(movimiento),
+                    StringComparison.Ordinal))
             {
                 throw new DependenciaNoDisponibleException("MS-PRG",
                     new InvalidOperationException("MS-PRG no confirmó el movimiento solicitado."));
             }
+        }
+    }
+
+    public async Task<ResultadoMovimientoPresupuesto?> ConsultarAsync(Guid programaBecaId,
+        string claveIdempotencia, CancellationToken cancellationToken = default)
+    {
+        await AsegurarDisponibleAsync(cancellationToken);
+        if (programaBecaId == Guid.Empty)
+            throw new ArgumentException("El programa es obligatorio.", nameof(programaBecaId));
+        ArgumentException.ThrowIfNullOrWhiteSpace(claveIdempotencia);
+
+        using var peticion = SolicitudIntegracion.Crear(HttpMethod.Get,
+            $"internal/v1/programas/{programaBecaId}/movimientos-presupuesto/por-clave/"
+            + Uri.EscapeDataString(claveIdempotencia), _correlacion);
+        peticion.Headers.TryAddWithoutValidation(EncabezadoIdempotencia, claveIdempotencia);
+        HttpResponseMessage respuesta;
+        try
+        {
+            respuesta = await _cliente.SendAsync(peticion,
+                HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        }
+        catch (HttpRequestException excepcion)
+        {
+            throw new DependenciaNoDisponibleException("MS-PRG", excepcion);
+        }
+        catch (TaskCanceledException excepcion) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new DependenciaNoDisponibleException("MS-PRG", excepcion);
+        }
+
+        using (respuesta)
+        {
+            if (respuesta.StatusCode == HttpStatusCode.NotFound)
+                return null;
+            if (respuesta.StatusCode != HttpStatusCode.OK)
+                throw new DependenciaNoDisponibleException("MS-PRG",
+                    new HttpRequestException($"MS-PRG no pudo conciliar el movimiento: {(int)respuesta.StatusCode}.",
+                        null, respuesta.StatusCode));
+            var cuerpo = await SolicitudIntegracion.LeerCuerpoAsync(respuesta, cancellationToken);
+            AcuseMovimiento? acuse;
+            try
+            {
+                acuse = JsonSerializer.Deserialize<AcuseMovimiento>(cuerpo,
+                    SolicitudIntegracion.OpcionesJson);
+            }
+            catch (JsonException excepcion)
+            {
+                throw new DependenciaNoDisponibleException("MS-PRG", excepcion);
+            }
+            if (acuse?.MovimientoId is not { } movimientoId || movimientoId == Guid.Empty
+                || acuse.ReferenciaId is not { } referenciaId || referenciaId == Guid.Empty
+                || !string.Equals(acuse.ClaveIdempotencia, claveIdempotencia, StringComparison.Ordinal)
+                || !string.Equals(acuse.Estado, "REGISTRADO", StringComparison.Ordinal)
+                || !EsHuellaSha256(acuse.HuellaPayload))
+                throw new DependenciaNoDisponibleException("MS-PRG",
+                    new InvalidOperationException("MS-PRG devolvió un acuse de conciliación inconsistente."));
+            return new ResultadoMovimientoPresupuesto(movimientoId, referenciaId,
+                acuse.ClaveIdempotencia!, acuse.Estado!, acuse.HuellaPayload);
         }
     }
 
@@ -144,6 +206,11 @@ public sealed class MovimientosPresupuestoProgramaClient : IMovimientoPresupuest
                 "El tipo de movimiento contable no es válido.")
         };
 
+    private static bool EsHuellaSha256(string? huella)
+        => huella is { Length: 64 }
+            && huella.All(caracter => char.IsAsciiHexDigit(caracter));
+
     private sealed record AcuseMovimiento(Guid? MovimientoId,
-        Guid? ReferenciaId, string? ClaveIdempotencia, string? Estado);
+        Guid? ReferenciaId, string? ClaveIdempotencia, string? Estado,
+        string? HuellaPayload = null);
 }

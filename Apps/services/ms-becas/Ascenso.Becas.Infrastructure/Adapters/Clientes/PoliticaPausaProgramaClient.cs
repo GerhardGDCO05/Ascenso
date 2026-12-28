@@ -44,8 +44,16 @@ public sealed class PoliticaPausaProgramaClient : IConfiguracionPausaPrograma
 
         using (respuesta)
         {
-            if (respuesta.StatusCode == HttpStatusCode.NotFound)
-                return null;
+            if (respuesta.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest)
+            {
+                var cuerpoError = await SolicitudIntegracion.LeerCuerpoAsync(
+                    respuesta, cancellationToken);
+                var codigo = LeerCodigoError(cuerpoError);
+                throw new PoliticaPausaNoDisponibleException(
+                    programaBecaId,
+                    codigo,
+                    $"MS-PRG no dispone de una política de pausas para el programa y periodo solicitados ({codigo}).");
+            }
             if (!respuesta.IsSuccessStatusCode)
                 throw new DependenciaNoDisponibleException("MS-PRG",
                     new HttpRequestException($"MS-PRG respondió {(int)respuesta.StatusCode}.",
@@ -76,6 +84,27 @@ public sealed class PoliticaPausaProgramaClient : IConfiguracionPausaPrograma
 
     private static ConfiguracionProgramaNoDisponibleException ConfiguracionInvalida(Guid programaBecaId)
         => new(programaBecaId, "MS-PRG no devolvió una política de pausas vigente y completa.");
+
+    private static string LeerCodigoError(string cuerpo)
+    {
+        if (!string.IsNullOrWhiteSpace(cuerpo))
+        {
+            try
+            {
+                using var documento = JsonDocument.Parse(cuerpo);
+                if (documento.RootElement.TryGetProperty("codigo", out var codigo)
+                    && codigo.ValueKind == JsonValueKind.String
+                    && !string.IsNullOrWhiteSpace(codigo.GetString()))
+                    return codigo.GetString()!;
+            }
+            catch (JsonException)
+            {
+                // Se usa el código seguro por defecto y se falla cerrado.
+            }
+        }
+
+        return "POLITICA_PAUSA_NO_ENCONTRADA";
+    }
 
     private sealed record PoliticaPausaRespuesta(Guid? ProgramaBecaId,
         Guid? PeriodoAcademicoId, int? DuracionMaximaPausaPeriodos, string? Estado);

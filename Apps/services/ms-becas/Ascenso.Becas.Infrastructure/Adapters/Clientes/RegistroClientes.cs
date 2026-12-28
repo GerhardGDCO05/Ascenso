@@ -76,10 +76,19 @@ public static class RegistroClientes
                 proveedor.GetRequiredService<ICorrelacionContexto>(),
                 configuracion.GetValue<bool>("Clientes:Programas:MovimientosPresupuestoContratoConfirmado")));
 
-        servicios.AddScoped<IConfiguracionPausaPrograma>(proveedor =>
-            new PoliticaPausaProgramaClient(
-                proveedor.GetRequiredKeyedService<HttpClient>(ClienteProgramas),
-                proveedor.GetRequiredService<ICorrelacionContexto>()));
+        if (configuracion.GetValue<bool>(
+                "Clientes:Programas:PoliticaPausaContratoConfirmado"))
+        {
+            servicios.AddScoped<IConfiguracionPausaPrograma>(proveedor =>
+                new PoliticaPausaProgramaClient(
+                    proveedor.GetRequiredKeyedService<HttpClient>(ClienteProgramas),
+                    proveedor.GetRequiredService<ICorrelacionContexto>()));
+        }
+        else
+        {
+            servicios.AddScoped<IConfiguracionPausaPrograma,
+                PoliticaPausaProgramaNoDisponible>();
+        }
 
         // Contratos de consulta propuestos: los adaptadores solo se habilitan
         // después de la aceptación explícita del proveedor MS-PRG.
@@ -151,7 +160,9 @@ public static class RegistroClientes
         servicios.AddScoped<IOtpClient>(proveedor =>
             new OtpClient(
                 proveedor.GetRequiredKeyedService<HttpClient>(ClientePlataforma),
-                proveedor.GetRequiredService<ICorrelacionContexto>()));
+                proveedor.GetRequiredService<ICorrelacionContexto>(),
+                configuracion.GetValue<bool>(
+                    "Clientes:Plataforma:ConciliacionOtpContratoConfirmado")));
 
         return servicios;
     }
