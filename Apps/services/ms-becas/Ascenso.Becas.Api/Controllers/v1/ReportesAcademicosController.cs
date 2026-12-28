@@ -101,7 +101,8 @@ public sealed class ReportesAcademicosController : ControllerBase
         var itemsConUrl = new List<ReporteAcademicoResumenDto>(resultado.Items.Count);
         foreach (var item in resultado.Items)
         {
-            var urlResuelta = await _archivos.ResolverUrlLecturaAsync(
+            var urlResuelta = await ResolvedorUrlLecturaSegura.ResolverAsync(
+                _archivos,
                 item.UrlComprobanteNotasFirebase,
                 cancellationToken);
             itemsConUrl.Add(item with { UrlComprobanteNotasFirebase = urlResuelta });
@@ -288,8 +289,8 @@ public sealed class ReportesAcademicosController : ControllerBase
             new ObtenerReporteAcademicoQuery(reporteId), cancellationToken);
         return Ok(reporte with
         {
-            UrlComprobanteNotasFirebase = await _archivos.ResolverUrlLecturaAsync(
-                reporte.UrlComprobanteNotasFirebase, cancellationToken)
+            UrlComprobanteNotasFirebase = await ResolvedorUrlLecturaSegura.ResolverAsync(
+                _archivos, reporte.UrlComprobanteNotasFirebase, cancellationToken)
         });
     }
 

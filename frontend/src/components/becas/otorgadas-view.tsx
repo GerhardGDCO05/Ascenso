@@ -978,7 +978,10 @@ export function OtorgadasView() {
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5">
                           <div className="font-semibold text-[#0F172A]">
-                            {item.porcentajeCobertura}% {etiquetaCodigo(item.coberturaModalidad)}
+                            {item.coberturaModalidad === "MONTO_FIJO" ||
+                            item.porcentajeCobertura <= 0
+                              ? etiquetaCodigo(item.coberturaModalidad)
+                              : `${item.porcentajeCobertura}% ${etiquetaCodigo(item.coberturaModalidad)}`}
                           </div>
                           <div className="text-[11px] text-[#64748B] tabular-nums">
                             {formatearMonedaUsd(item.montoComprometidoPeriodoActual)} / periodo ·{" "}
@@ -1127,9 +1130,11 @@ export function OtorgadasView() {
                     <div className="sm:col-span-2">
                       <p className="text-[11px] text-[#64748B]">Cobertura asignada</p>
                       <p className="mt-0.5 text-sm font-bold text-[#0F172A]">
-                        {becaDetalle.coberturaAplicada.porcentajeCobertura}%{" "}
-                        {etiquetaCodigo(becaDetalle.coberturaAplicada.modalidad)} ·{" "}
-                        {formatearMonedaUsd(becaDetalle.montoComprometidoPeriodoActual)} / periodo
+                        {becaDetalle.coberturaAplicada.modalidad === "MONTO_FIJO" ||
+                        becaDetalle.coberturaAplicada.porcentajeCobertura <= 0
+                          ? etiquetaCodigo(becaDetalle.coberturaAplicada.modalidad)
+                          : `${becaDetalle.coberturaAplicada.porcentajeCobertura}% ${etiquetaCodigo(becaDetalle.coberturaAplicada.modalidad)}`}{" "}
+                        · {formatearMonedaUsd(becaDetalle.montoComprometidoPeriodoActual)} / periodo
                       </p>
                     </div>
                     <div>

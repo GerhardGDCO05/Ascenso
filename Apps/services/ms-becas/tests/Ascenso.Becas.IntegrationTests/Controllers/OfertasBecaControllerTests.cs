@@ -647,6 +647,77 @@ public sealed class OfertasBecaControllerTests : IClassFixture<OfertasBecaApiFac
         respuesta.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
+    [Fact]
+    public async Task Debe_DegradarUrlIncompatibleEnListado_SinResponder500()
+    {
+        var programaId = Guid.NewGuid();
+        var ofertaValida = new OfertaResumenDto(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "BECA-2026-0001",
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "V-12345678",
+            programaId,
+            "Programa Excelencia",
+            Guid.NewGuid(),
+            "PENDIENTE_RESPUESTA",
+            1500m,
+            15000m,
+            10,
+            new CondicionesPermanenciaDto(14m, 4, 1, 20, "REVOCACION"),
+            "gs://bucket-activo/becas/1/carta.pdf",
+            new DateTimeOffset(2026, 12, 20, 10, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2027, 1, 4, 10, 0, 0, TimeSpan.Zero),
+            null,
+            null);
+        var ofertaLegacy = ofertaValida with
+        {
+            OfertaId = Guid.NewGuid(),
+            CodigoBeca = "BECA-2026-0002",
+            UrlCartaPdf = "file:///app/almacenamiento/becas/legacy/carta.pdf"
+        };
+
+        var consultas = Substitute.For<IQueryDispatcher>();
+        consultas
+            .ConsultarAsync<ListarOfertasQuery, PaginadoDto<OfertaResumenDto>>(
+                Arg.Any<ListarOfertasQuery>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new PaginadoDto<OfertaResumenDto>(
+                [ofertaValida, ofertaLegacy],
+                1,
+                10,
+                2)));
+
+        var almacenamiento = Substitute.For<IAlmacenamientoArchivos>();
+        almacenamiento
+            .ResolverUrlLecturaAsync(
+                ofertaValida.UrlCartaPdf,
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult("https://signed.example/carta.pdf"));
+        almacenamiento
+            .ResolverUrlLecturaAsync(
+                ofertaLegacy.UrlCartaPdf,
+                Arg.Any<CancellationToken>())
+            .Returns<Task<string>>(_ => throw new ArgumentException(
+                "La URL no pertenece al bucket de Firebase configurado."));
+
+        using var fabrica = CrearFabrica(
+            consultas: consultas,
+            almacenamiento: almacenamiento);
+        using var cliente = fabrica.CreateClient();
+        AutenticarComoCoordinador(cliente, programaId);
+
+        var respuesta = await cliente.GetAsync("/api/v1/becas/ofertas?pagina=1&tamanoPagina=10");
+
+        respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+        var cuerpo = await respuesta.Content.ReadFromJsonAsync<PaginadoDto<OfertaResumenDto>>();
+        cuerpo.Should().NotBeNull();
+        cuerpo!.Items.Should().HaveCount(2);
+        cuerpo.Items[0].UrlCartaPdf.Should().Be("https://signed.example/carta.pdf");
+        cuerpo.Items[1].UrlCartaPdf.Should().BeEmpty();
+    }
+
     private WebApplicationFactory<Program> CrearFabrica(
         ICommandDispatcher? comandos = null,
         IQueryDispatcher? consultas = null,

@@ -93,7 +93,8 @@ public sealed class PausasController : ControllerBase
         var itemsConUrl = new List<PausaResumenDto>(resultado.Items.Count);
         foreach (var item in resultado.Items)
         {
-            var urlResuelta = await _archivos.ResolverUrlLecturaAsync(
+            var urlResuelta = await ResolvedorUrlLecturaSegura.ResolverAsync(
+                _archivos,
                 item.UrlSoportePdf,
                 cancellationToken);
             itemsConUrl.Add(item with { UrlSoportePdf = urlResuelta });

@@ -80,7 +80,7 @@ export function OtorgamientoView() {
   const [busquedaAplicada, setBusquedaAplicada] = useState("");
   const [programaFiltro, setProgramaFiltro] = useState("");
   const [periodoFiltro, setPeriodoFiltro] = useState("");
-  const [estadoFiltro, setEstadoFiltro] = useState<EstadoPostulacionCodigo | "">("OTORGADA");
+  const [estadoFiltro, setEstadoFiltro] = useState<EstadoPostulacionCodigo | "">("EN_EVALUACION");
   const [pagina, setPagina] = useState(1);
 
   const [programas, setProgramas] = useState<ProgramaBecaResumenDto[]>([]);
@@ -444,8 +444,8 @@ export function OtorgamientoView() {
             }}
             className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs text-[#475569] focus:border-[#F97316] focus:outline-none focus:ring-2 focus:ring-[#F97316]/15"
           >
-            <option value="OTORGADA">Otorgadas (listas para oferta)</option>
-            <option value="EN_EVALUACION">En evaluación</option>
+            <option value="EN_EVALUACION">En evaluación (listas para oferta)</option>
+            <option value="OTORGADA">Otorgadas (con oferta emitida)</option>
             <option value="">Todos los estados</option>
           </select>
         </div>
@@ -573,13 +573,17 @@ export function OtorgamientoView() {
                                 {ofertaAsociada.codigoBeca}
                               </div>
                             </div>
-                          ) : errorOfertas && item.estado === "OTORGADA" ? (
+                          ) : errorOfertas && item.estado === "EN_EVALUACION" ? (
                             <Badge variant="neutral" dot>
                               Sin verificar
                             </Badge>
-                          ) : item.estado === "OTORGADA" ? (
+                          ) : item.estado === "EN_EVALUACION" ? (
                             <Badge variant="info" dot>
                               Lista para oferta
+                            </Badge>
+                          ) : item.estado === "OTORGADA" ? (
+                            <Badge variant="success" dot>
+                              Otorgada
                             </Badge>
                           ) : (
                             <span className="text-[#94A3B8]">Sin oferta</span>
@@ -600,7 +604,7 @@ export function OtorgamientoView() {
                             >
                               Ver oferta
                             </button>
-                          ) : item.estado === "OTORGADA" && esAdminBeca ? (
+                          ) : item.estado === "EN_EVALUACION" && esAdminBeca ? (
                             <button
                               type="button"
                               disabled={errorOfertas}
