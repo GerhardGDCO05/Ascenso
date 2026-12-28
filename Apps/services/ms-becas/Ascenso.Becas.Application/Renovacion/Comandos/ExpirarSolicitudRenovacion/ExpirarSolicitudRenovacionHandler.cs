@@ -4,6 +4,7 @@ using Ascenso.Becas.Application.Excepciones;
 using Ascenso.Becas.Application.Otorgamiento;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Application.Renovacion.Puertos;
+using Ascenso.Becas.Application.Renovacion.Servicios;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Ports;
 
@@ -15,6 +16,7 @@ public sealed class ExpirarSolicitudRenovacionHandler
 {
     private readonly ISolicitudRenovacionRepository _solicitudes;
     private readonly IBecaRepository _becas;
+    private readonly IPeriodoSiguienteRenovacionPrograma _siguientes;
     private readonly IVentanaRenovacionPrograma _ventanas;
     private readonly ILiberacionCupoPrograma _cupos;
     private readonly IProgramasClient _programas;
@@ -26,6 +28,7 @@ public sealed class ExpirarSolicitudRenovacionHandler
 
     public ExpirarSolicitudRenovacionHandler(
         ISolicitudRenovacionRepository solicitudes, IBecaRepository becas,
+        IPeriodoSiguienteRenovacionPrograma siguientes,
         IVentanaRenovacionPrograma ventanas, ILiberacionCupoPrograma cupos,
         IProgramasClient programas, IUnitOfWork unidad,
         IContextoOperacionActual contextoActual, IClock reloj, IOutboxBeca outbox,
@@ -33,6 +36,7 @@ public sealed class ExpirarSolicitudRenovacionHandler
     {
         _solicitudes = solicitudes ?? throw new ArgumentNullException(nameof(solicitudes));
         _becas = becas ?? throw new ArgumentNullException(nameof(becas));
+        _siguientes = siguientes ?? throw new ArgumentNullException(nameof(siguientes));
         _ventanas = ventanas ?? throw new ArgumentNullException(nameof(ventanas));
         _cupos = cupos ?? throw new ArgumentNullException(nameof(cupos));
         _programas = programas ?? throw new ArgumentNullException(nameof(programas));
@@ -61,12 +65,10 @@ public sealed class ExpirarSolicitudRenovacionHandler
         var becaReferencia = await _becas.ObtenerPorIdAsync(
             referencia.BecaId, cancellationToken)
             ?? throw new RecursoNoEncontradoException("beca", referencia.BecaId);
-        var ventana = await _ventanas.ObtenerAsync(
-            becaReferencia.ProgramaBecaId, referencia.PeriodoSolicitadoId,
-            cancellationToken);
-        if (ventana is null || !ventana.Activo || ventana.Inicio == default || ventana.Fin == default
-            || ventana.Fin < ventana.Inicio
-            || ventana.PermiteRenovacionTardiaExcepcional is null)
+        var ventana = await CalendarioRenovacion.ObtenerVentanaAsync(_siguientes,
+            _ventanas, becaReferencia.ProgramaBecaId, becaReferencia.PeriodoVigenteActualId,
+            referencia.PeriodoSolicitadoId, cancellationToken, esVencimiento: true);
+        if (ventana.PermiteRenovacionTardiaExcepcional is null)
             throw new ConfiguracionProgramaNoDisponibleException(
                 becaReferencia.ProgramaBecaId,
                 "No están confirmadas la ventana y la política de renovación tardía.");
@@ -111,8 +113,7 @@ public sealed class ExpirarSolicitudRenovacionHandler
             solicitud.Expirar(contexto);
             beca.ConcluirPorVencimientoRenovacion(
                 solicitud.PeriodoSolicitadoId, contexto);
-            foreach (var evento in beca.EventosDominio)
-                await _outbox.EncolarAsync(evento, beca.Version, token);
+            await PublicacionConclusion.EncolarAsync(_outbox, beca, contexto, token);
             await _unidad.GuardarCambiosAsync(token);
             expirada = true;
         }, NivelAislamientoTransaccion.Serializable, cancellationToken);

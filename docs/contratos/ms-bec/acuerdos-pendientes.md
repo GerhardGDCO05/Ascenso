@@ -100,11 +100,11 @@ El DDD exige ventana oficial, disponibilidad presupuestaria, nuevas
 fotografías de cobertura/arancel/condiciones y reserva para la sucesora
 (DEC-04, RN-BEC-05). Los puertos locales distinguen consulta de periodo
 siguiente, ventana, disponibilidad, plan del nuevo periodo y liberación del
-**cupo ocupado** al concluir. Ninguna de las rutas siguientes está fijada
-por el DDD; se proponen para revisión:
+**cupo ocupado** al concluir. La [prueba técnica de RF-26](evidencia-rf26.md) verificó estas rutas.
+[Aceptación funcional delegada de MS-PRG y MS-PLT](evidencia-rf26.md#aceptación-funcional-de-rf-26) del 28 de diciembre de 2026.
 
-| Operación propuesta | Datos mínimos que MS-BEC necesita |
-| :--- | :--- |
+| Ruta | Datos verificados |
+| --- | --- |
 | `GET /internal/v1/programas/{id}/periodos/{periodoOrigenId}/siguiente` | `programaBecaId`, `periodoOrigenId`, `periodoSiguienteId`, objeto `ventana` con `periodoAcademicoId`, `ventanaRenovacionInicio`, `ventanaRenovacionFin`, `activo` y `permiteRenovacionTardiaExcepcional` |
 | `GET /internal/v1/programas/{id}/periodos/{periodoSolicitadoId}/renovacion` | `programaBecaId`, `periodoAcademicoId`, `ventanaRenovacionInicio`, `ventanaRenovacionFin`, `activo`, `permiteRenovacionTardiaExcepcional` explícito |
 | `GET /internal/v1/programas/{id}/periodos/{periodoSolicitadoId}/disponibilidad-renovacion?montoSolicitado=...` | identidad de programa/periodo, monto consultado y disponibilidad explícita; la consulta no reserva |
@@ -114,32 +114,29 @@ por el DDD; se proponen para revisión:
 El nombre y `permiteAcumulacion` del nuevo periodo son obligatorios: la beca
 sucesora no debe heredarlos de la anterior. El plan debe identificar el
 arancel vigente que se fotografía; la reserva atómica usa el ciclo de
-`/reservas` ya definido por el DDD. Se necesita fijar una relación estable
-entre plan, monto y reserva, y cómo consultar una reserva ya activada tras
-una caída. La liberación de cupo ocupado no es el `/reservas/{id}/liberar`
+`/reservas` ya definido por el DDD. La intención conserva el plan y el monto. Tras una caída se reanuda la fase sin acuse con la misma clave. La liberación de cupo ocupado no es el `/reservas/{id}/liberar`
 de una oferta pendiente. Su idempotencia debe estar ligada a beca y periodo;
 MS-BEC exige ACK coincidente antes de concluir localmente.
 
-La consulta de disponibilidad propone `montoSolicitado` en la URL con dos
+La consulta de disponibilidad utiliza `montoSolicitado` en la URL con dos
 decimales y punto decimal. Su `200` debe repetir `programaBecaId`,
 `periodoAcademicoId`, `montoSolicitado` y `tieneDisponibilidad: true|false`.
 Un `false` explícito indica falta de capacidad preliminar; campo omitido,
 respuesta vacía o identidad/monto diferente no se interpretan como `false`.
 Esta consulta **no** compromete fondos ni sustituye la reserva atómica.
 
-La liberación de cupo ocupado propone
+La liberación de cupo ocupado utiliza
 `Idempotency-Key: concluir-beca-{becaId}-{periodoVigenteId}` y un cuerpo
 `{"periodoAcademicoId":"...","motivo":"CONCLUSION_RENOVACION"}`. El `200`
 debe repetir la misma clave y las tres identidades, además de un
 `liberacionId` no vacío y `estado: LIBERADO`. Un reintento idéntico debe
 devolver el mismo resultado durable; una clave reutilizada con otro cuerpo
 debe rechazarse. MS-BEC no concluye localmente con `204`, `409`, un acuse
-vacío ni un acuse de otra beca. MS-PRG debe decidir si esta operación también
-registra atómicamente el movimiento de conclusión exigido por el DDD o si
-requiere un asiento separado y reconciliable; no se debe descontar el mismo
-cupo dos veces.
+vacío ni un acuse de otra beca. MS-PRG registra un único
+movimiento `CONCLUSION_BECA` por la liberación del cupo con monto cero.
+La operación no liquida saldos monetarios. MS-BEC no descuenta el cupo dos veces.
 
-Para el plan del nuevo periodo se propone una respuesta con
+El cliente del plan del nuevo periodo exige
 `costoMatricula` vigente (ID, monto, moneda, versión y vigencia),
 `politicaCobertura`, `condicionesPermanencia`, requisitos de firma y plan de
 cuotas, además de `nombrePrograma` y `permiteAcumulacion` explícitos. El
@@ -147,8 +144,7 @@ adaptador local rechaza costo no vigente, identidad ajena, cobertura
 inconsistente, cuotas inválidas y fechas fuera del periodo institucional de
 MS-PLT. Solo se registra si `PlanRenovacionContratoConfirmado` y
 `PeriodoPorIdContratoConfirmado` están habilitadas; ambas permanecen en
-`false` por defecto. La forma exacta de los valores anidados y la moneda
-requieren aceptación de MS-PRG; no se declaran definitivas aquí.
+`false` por defecto. El acuerdo cubre la estructura anidada probada y la moneda USD.
 
 ## MS-PRG: movimientos, acuse y reconciliación
 
@@ -240,9 +236,7 @@ con el mismo `pausaId` para su cierre. La suspensión directa publica
 suspensión originada por pausa lleva esa fecha en el evento de pausa, no en
 ambos. Una suspensión indefinida no genera plazo inventado. Para reporte académico y ventana
 de renovación se requieren las fechas oficiales de MS-PRG de las consultas
-anteriores. `ReporteAcademicoEntregado` y `RenovacionBecaSolicitada` pueden
-señalar cumplimiento, pero el consumidor debe acordar la correspondencia con
-el plazo abierto antes de cerrarlo.
+anteriores. Para RF-26, MS-PLT cierra el plazo de solicitud por `becaId` al recibir `RenovacionBecaSolicitada`. La entrega académica se documenta en [RF-24](evidencia-rf24.md).
 
 ## MS-POS y MS-AUD: aceptación de efectos externos
 

@@ -6,7 +6,8 @@
 - [Identidad e integraciones HTTP](./identidad-integraciones.md): claims de Keycloak y contratos consumidos de MS-POS/MS-PRG.
 - [Política de pausas](./politica-pausas.md): contrato interno propuesto a MS-PRG para RF-27.
 - [API de pausas](./pausas-api.md): solicitud con soporte, evaluación y reactivación de RF-27.
-- [Evidencia por RF](./evidencia-rf.md): pruebas locales y aceptación externa todavía pendiente para cada responsabilidad de MS-BEC.
+- [Evidencia por RF](./evidencia-rf.md): pruebas y estado de aceptación por responsabilidad de MS-BEC.
+- [Renovación y conclusión](renovacion.md) y [aceptación de RF-26](evidencia-rf26.md#aceptación-funcional-de-rf-26).
 - [Acuerdos pendientes](./acuerdos-pendientes.md): rutas y acuses propuestos para los servicios colaboradores; no equivalen a aceptación externa.
 
 El documento OpenAPI se genera desde el endpoint `/swagger/v1/swagger.json`

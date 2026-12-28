@@ -5,6 +5,7 @@ using Ascenso.Becas.Application.Renovacion.Puertos;
 using Ascenso.Becas.Domain.Desembolsos.Datos;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.Agregados;
+using Ascenso.Becas.Domain.Otorgamiento.Eventos;
 using Ascenso.Becas.Domain.Ports;
 using Ascenso.Becas.Domain.Renovacion.Eventos;
 using Ascenso.Becas.Domain.SeguimientoAcademico.Agregados;
@@ -12,6 +13,7 @@ using Ascenso.Becas.Domain.SeguimientoAcademico.Datos;
 using Ascenso.Becas.Domain.ValueObjects;
 using Ascenso.Becas.Infrastructure.Adapters.Trabajos;
 using Ascenso.Becas.IntegrationTests.Persistencia;
+using Ascenso.Contratos.Auditoria;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -29,26 +31,46 @@ public sealed class RenovacionExtremoAExtremoTests
     public RenovacionExtremoAExtremoTests(ExtremoAExtremoFixture fixture)
         => _fixture = fixture;
 
-    [Fact]
-    public async Task SolicitudYRechazoConservanBecaSinSucesora()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SolicitudYRechazoConservanBecaSinSucesora(bool conReserva)
     {
         var beca = await SembrarBecaAsync(conReporte: true);
         var periodoNuevo = Guid.CreateVersion7();
+        var programas = Substitute.For<IProgramasClient>();
         using var baseFabrica = new FabricaApiExtremoAExtremo(_fixture);
         using var fabrica = CrearFabrica(baseFabrica, beca,
             periodoNuevo, new DateTimeOffset(2026, 3, 1, 12, 0, 0,
-                TimeSpan.Zero));
+                TimeSpan.Zero), programas: programas);
         using var becario = CrearCliente(fabrica, "BECARIO",
             postulanteId: beca.PostulanteEstudianteId);
         var solicitudId = await SolicitarAsync(becario, beca.Id, periodoNuevo);
 
         using var coordinador = CrearCliente(fabrica, "COORDINADOR_PROGRAMA",
             programaId: beca.ProgramaBecaId, con2Fa: true);
+        var reservaId = Guid.CreateVersion7();
+        if (conReserva)
+        {
+            await using var escritura = _fixture.CrearContexto();
+            var pendiente = await escritura.SolicitudesRenovacion.SingleAsync(item => item.Id == solicitudId);
+            pendiente.ConfirmarReservaPresupuestaria(reservaId, 1600m, DatosPrueba.CrearContextoOperacion());
+            await escritura.SaveChangesAsync();
+        }
         var rechazo = await coordinador.PostAsJsonAsync(
             $"/api/v1/renovaciones/{solicitudId}/evaluacion",
             new { aprobar = false, motivoDecision = "Rendimiento insuficiente comprobado" });
 
         Assert.Equal(HttpStatusCode.OK, rechazo.StatusCode);
+        if (conReserva)
+            await programas.Received(1).LiberarReservaAsync(beca.ProgramaBecaId, reservaId,
+                solicitudId, Arg.Any<CancellationToken>());
+        else
+            await programas.DidNotReceiveWithAnyArgs().LiberarReservaAsync(default, default, default, default);
+        var decision = Assert.Single(baseFabrica.Outbox.Mensajes.OfType<EventoIntegracion<DecisionAuditable>>());
+        Assert.Equal("RENOVACION", decision.Payload.TipoAccion);
+        Assert.Equal(solicitudId, decision.Payload.IdEntidadAfectada);
+        Assert.Equal("RECHAZADA", decision.Payload.EstadoNuevo);
         await using var lectura = _fixture.CrearContexto();
         var actual = await lectura.Becas.SingleAsync(valor => valor.Id == beca.Id);
         Assert.Equal(EstadoBeca.Activa, actual.Estado);
@@ -233,6 +255,13 @@ public sealed class RenovacionExtremoAExtremoTests
                 ReconciliarAprobacionesRenovacionJob>().Ejecutar();
         }
 
+        var decision = Assert.Single(baseFabrica.Outbox.Mensajes.OfType<EventoIntegracion<DecisionAuditable>>());
+        var historial = Assert.Single(baseFabrica.Outbox.Eventos.OfType<HistorialEstadoBecaRegistradoEvento>(),
+            evento => evento.EstadoNuevo == "RENOVADA");
+        Assert.Equal(historial.EventId, decision.EventId);
+        Assert.Equal("RENOVACION", decision.Payload.TipoAccion);
+        Assert.Equal("COORDINADOR_PROGRAMA", decision.Payload.RolAutor);
+        Assert.False(decision.Payload.OperacionCriticaConOtp);
         await using var verificacion = _fixture.CrearContexto();
         Assert.Equal(EstadoRenovacion.Aprobada,
             (await verificacion.SolicitudesRenovacion.SingleAsync(item =>
@@ -382,6 +411,10 @@ public sealed class RenovacionExtremoAExtremoTests
         await job.Ejecutar(beca.Id, periodoNuevo);
         await job.Ejecutar(beca.Id, periodoNuevo);
 
+        var cierre = Assert.Single(baseFabrica.Outbox.Eventos.OfType<BecaConcluidaPorVencimientoRenovacionEvento>());
+        var hecho = Assert.Single(baseFabrica.Outbox.Mensajes.OfType<EventoIntegracion<HechoReportable>>());
+        Assert.Equal(cierre.EventId, hecho.EventId);
+        Assert.Equal("BECA_FINALIZADA", hecho.Payload.TipoHecho);
         await using var lectura = _fixture.CrearContexto();
         Assert.Equal(EstadoBeca.Concluida,
             (await lectura.Becas.SingleAsync(valor => valor.Id == beca.Id)).Estado);
@@ -426,6 +459,10 @@ public sealed class RenovacionExtremoAExtremoTests
         await job.Ejecutar();
         await job.Ejecutar();
 
+        var cierre = Assert.Single(baseFabrica.Outbox.Eventos.OfType<BecaConcluidaPorVencimientoRenovacionEvento>());
+        var hecho = Assert.Single(baseFabrica.Outbox.Mensajes.OfType<EventoIntegracion<HechoReportable>>());
+        Assert.Equal(cierre.EventId, hecho.EventId);
+        Assert.Equal("BECA_FINALIZADA", hecho.Payload.TipoHecho);
         await using var lectura = _fixture.CrearContexto();
         Assert.Equal(EstadoBeca.Concluida,
             (await lectura.Becas.SingleAsync(valor => valor.Id == beca.Id)).Estado);
@@ -475,8 +512,10 @@ public sealed class RenovacionExtremoAExtremoTests
             Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task ReconciliacionConVentanaInactivaConservaSolicitudYBeca()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReconciliacionConSucesorCambiadoOVentanaInactivaConservaSolicitudYBeca(bool cambiaSucesor)
     {
         var beca = await SembrarBecaAsync(conReporte: true);
         var periodoNuevo = Guid.CreateVersion7();
@@ -491,9 +530,10 @@ public sealed class RenovacionExtremoAExtremoTests
 
         var cupos = Substitute.For<ILiberacionCupoPrograma>();
         using var baseFabrica = new FabricaApiExtremoAExtremo(_fixture);
-        using var fabrica = CrearFabrica(baseFabrica, beca, periodoNuevo,
+        using var fabrica = CrearFabrica(baseFabrica, beca,
+            cambiaSucesor ? Guid.CreateVersion7() : periodoNuevo,
             new DateTimeOffset(2026, 3, 16, 12, 0, 0, TimeSpan.Zero),
-            cupos, ventanaActiva: false);
+            cupos, ventanaActiva: cambiaSucesor);
         using var cliente = fabrica.CreateClient();
         using var alcance = fabrica.Services.CreateScope();
 
@@ -511,8 +551,10 @@ public sealed class RenovacionExtremoAExtremoTests
             Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task AprobacionRevalidaFinOficialModificadoAntesDeReservar()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AprobacionRevalidaSucesorYFinOficialAntesDeReservar(bool cambiaSucesor)
     {
         var beca = await SembrarBecaAsync(conReporte: true);
         var periodoNuevo = Guid.CreateVersion7();
@@ -528,9 +570,10 @@ public sealed class RenovacionExtremoAExtremoTests
 
         var programas = Substitute.For<IProgramasClient>();
         using var baseFabrica = new FabricaApiExtremoAExtremo(_fixture);
-        using var fabrica = CrearFabrica(baseFabrica, beca, periodoNuevo,
+        using var fabrica = CrearFabrica(baseFabrica, beca,
+            cambiaSucesor ? Guid.CreateVersion7() : periodoNuevo,
             new DateTimeOffset(2026, 3, 10, 12, 0, 0, TimeSpan.Zero),
-            programas: programas, finVentana: new DateOnly(2026, 3, 5));
+            programas: programas, finVentana: cambiaSucesor ? null : new DateOnly(2026, 3, 5));
         using var coordinador = CrearCliente(fabrica, "COORDINADOR_PROGRAMA",
             programaId: beca.ProgramaBecaId, con2Fa: true);
 
@@ -590,13 +633,18 @@ public sealed class RenovacionExtremoAExtremoTests
         {
             var reloj = Substitute.For<IClock>();
             reloj.UtcNow.Returns(fecha);
+            var ventanaOficial = new VentanaRenovacionPrograma(
+                    new DateOnly(2026, 2, 28),
+                    finVentana ?? new DateOnly(2026, 3, 15),
+                    ventanaActiva, permiteRenovacionTardia);
             var ventanas = Substitute.For<IVentanaRenovacionPrograma>();
             ventanas.ObtenerAsync(beca.ProgramaBecaId, periodoNuevo,
                 Arg.Any<CancellationToken>())
-                .Returns(new VentanaRenovacionPrograma(
-                    new DateOnly(2026, 2, 28),
-                    finVentana ?? new DateOnly(2026, 3, 15),
-                    ventanaActiva, permiteRenovacionTardia));
+                .Returns(ventanaOficial);
+            var siguientes = Substitute.For<IPeriodoSiguienteRenovacionPrograma>();
+            siguientes.ObtenerAsync(beca.ProgramaBecaId, beca.PeriodoVigenteActualId,
+                Arg.Any<CancellationToken>()).Returns(new PeriodoSiguienteRenovacionPrograma(
+                    beca.ProgramaBecaId, beca.PeriodoVigenteActualId, periodoNuevo, ventanaOficial));
             var presupuestos = Substitute.For<IPresupuestoRenovacionPrograma>();
             presupuestos.TieneDisponibilidadAsync(beca.ProgramaBecaId,
                 periodoNuevo, 1600m, Arg.Any<CancellationToken>())
@@ -611,6 +659,8 @@ public sealed class RenovacionExtremoAExtremoTests
             servicios.AddSingleton(reloj);
             servicios.RemoveAll<IVentanaRenovacionPrograma>();
             servicios.AddSingleton(ventanas);
+            servicios.RemoveAll<IPeriodoSiguienteRenovacionPrograma>();
+            servicios.AddSingleton(siguientes);
             servicios.RemoveAll<IPresupuestoRenovacionPrograma>();
             servicios.AddSingleton(presupuestos);
             servicios.RemoveAll<IPeriodosAcademicosClient>();

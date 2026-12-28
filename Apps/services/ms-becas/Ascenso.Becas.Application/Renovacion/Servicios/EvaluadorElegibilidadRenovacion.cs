@@ -11,6 +11,7 @@ public sealed class EvaluadorElegibilidadRenovacion
 {
     private readonly IBecaRepository _becas;
     private readonly IReporteAcademicoRepository _reportes;
+    private readonly IPeriodoSiguienteRenovacionPrograma _siguientes;
     private readonly IVentanaRenovacionPrograma _ventanas;
     private readonly IPresupuestoRenovacionPrograma _presupuestos;
     private readonly IPeriodosAcademicosClient _periodos;
@@ -19,11 +20,13 @@ public sealed class EvaluadorElegibilidadRenovacion
     public EvaluadorElegibilidadRenovacion(
         IBecaRepository becas, IReporteAcademicoRepository reportes,
         IVentanaRenovacionPrograma ventanas,
+        IPeriodoSiguienteRenovacionPrograma siguientes,
         IPresupuestoRenovacionPrograma presupuestos,
         IPeriodosAcademicosClient periodos, IClock reloj)
     {
         _becas = becas ?? throw new ArgumentNullException(nameof(becas));
         _reportes = reportes ?? throw new ArgumentNullException(nameof(reportes));
+        _siguientes = siguientes ?? throw new ArgumentNullException(nameof(siguientes));
         _ventanas = ventanas ?? throw new ArgumentNullException(nameof(ventanas));
         _presupuestos = presupuestos ?? throw new ArgumentNullException(nameof(presupuestos));
         _periodos = periodos ?? throw new ArgumentNullException(nameof(periodos));
@@ -47,12 +50,9 @@ public sealed class EvaluadorElegibilidadRenovacion
             throw new ConflictoOperacionException(
                 "La beca no admite una renovación para el periodo solicitado.");
 
-        var ventana = await _ventanas.ObtenerAsync(
-            beca.ProgramaBecaId, periodoSolicitadoId, cancellationToken);
-        if (ventana is null || !ventana.Activo || ventana.Inicio == default
-            || ventana.Fin == default || ventana.Fin < ventana.Inicio)
-            throw new ConfiguracionProgramaNoDisponibleException(beca.ProgramaBecaId,
-                "Falta una ventana de renovación oficial y activa para este periodo.");
+        var ventana = await CalendarioRenovacion.ObtenerVentanaAsync(_siguientes,
+            _ventanas, beca.ProgramaBecaId, beca.PeriodoVigenteActualId,
+            periodoSolicitadoId, cancellationToken);
 
         var fechaActual = DateOnly.FromDateTime(_reloj.UtcNow.UtcDateTime);
         if (fechaActual < ventana.Inicio || fechaActual > ventana.Fin)

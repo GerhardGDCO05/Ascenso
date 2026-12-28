@@ -13,6 +13,16 @@ internal sealed class OutboxExtremoAExtremo : IOutboxBeca
 {
     private readonly ConcurrentQueue<IDomainEvent> _eventos = new();
     private int _fallarSiguiente;
+    private readonly ConcurrentQueue<object> _mensajes = new();
+    public IReadOnlyList<object> Mensajes => _mensajes.ToArray();
+
+    public Task EncolarMensajeAsync<TMensaje>(TMensaje mensaje,
+        CancellationToken cancellationToken = default) where TMensaje : class
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        _mensajes.Enqueue(mensaje);
+        return Task.CompletedTask;
+    }
 
     public IReadOnlyList<IDomainEvent> Eventos => _eventos.ToArray();
 

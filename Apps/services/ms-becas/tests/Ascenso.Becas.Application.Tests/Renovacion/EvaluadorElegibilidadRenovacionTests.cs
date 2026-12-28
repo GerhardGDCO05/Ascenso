@@ -178,6 +178,26 @@ public sealed class EvaluadorElegibilidadRenovacionTests
         Assert.Equal(EstadoBeca.Activa, escenario.Beca.Estado);
     }
 
+    [Fact]
+    public async Task RechazaSaltoDePeriodoAntesDeConsultarPresupuesto()
+    {
+        var e = new Escenario();
+        await Assert.ThrowsAsync<ConflictoOperacionException>(() =>
+            e.Evaluador.EvaluarAsync(e.Beca.Id, Guid.CreateVersion7(), 500m));
+        await e.Presupuestos.DidNotReceiveWithAnyArgs().TieneDisponibilidadAsync(
+            default, default, default, default);
+    }
+
+    [Fact]
+    public async Task RechazaCalendariosContradictorios()
+    {
+        var e = new Escenario();
+        e.Ventanas.ObtenerAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(new VentanaRenovacionPrograma(_inicio, _fin.AddDays(1), true));
+        await Assert.ThrowsAsync<ConfiguracionProgramaNoDisponibleException>(() =>
+            e.Evaluador.EvaluarAsync(e.Beca.Id, e.PeriodoSolicitadoId, 500m));
+    }
+
     private sealed class Escenario
     {
         public Escenario(DateTimeOffset? fecha = null, decimal promedio = 16m)
@@ -210,10 +230,16 @@ public sealed class EvaluadorElegibilidadRenovacionTests
                     Beca.PeriodoVigenteActualId, "2026-1", "Periodo vigente", 1,
                     _inicio, _fin, "ACTIVO", true));
 
+            Siguientes.ObtenerAsync(Beca.ProgramaBecaId, Beca.PeriodoVigenteActualId,
+                Arg.Any<CancellationToken>()).Returns(new PeriodoSiguienteRenovacionPrograma(
+                    Beca.ProgramaBecaId, Beca.PeriodoVigenteActualId, PeriodoSolicitadoId,
+                    new VentanaRenovacionPrograma(_inicio, _fin, true)));
             Evaluador = new EvaluadorElegibilidadRenovacion(Becas, Reportes,
-                Ventanas, Presupuestos, Periodos, reloj);
+                Ventanas, Siguientes, Presupuestos, Periodos, reloj);
         }
 
+        public IPeriodoSiguienteRenovacionPrograma Siguientes { get; } =
+            Substitute.For<IPeriodoSiguienteRenovacionPrograma>();
         public Beca Beca { get; }
         public Guid PeriodoSolicitadoId { get; }
         public IBecaRepository Becas { get; }
