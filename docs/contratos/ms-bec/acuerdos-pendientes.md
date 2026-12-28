@@ -15,12 +15,10 @@ OTP, claves de idempotencia y ejemplos no sensibles se verifican en las
 pruebas de controladores y de documento OpenAPI. La E2E local también verifica
 replay idempotente y carrera confirmación--revocación.
 
-El cierre productivo continúa condicionado a la aceptación externa: MS-PRG
-debe confirmar el acuse durable y la deduplicación de movimientos; MS-PLT debe
-confirmar el recibo idempotente y la conciliación de OTP. Mientras esas
-aceptaciones no existan, las banderas de contrato permanecen deshabilitadas y
-los ejemplos de esta documentación no se consideran evidencia de integración
-real.
+El [recorrido de confirmación](evidencia-rf.md#conciliacion-rf20) verificó el
+movimiento en MS-PRG y el recibo en MS-PLT. Las banderas se mantienen en
+`false` por defecto. La validación de este recorrido no habilita producción
+ni acredita los flujos restantes del ciclo de vida.
 
 ## Reglas comunes
 
@@ -160,11 +158,9 @@ requieren aceptación de MS-PRG; no se declaran definitivas aquí.
 La implementación del lado `MS-BEC` ya está completa: conserva la intención
 durable, envía el payload oficial, valida `movimientoId`, `referenciaId`, clave,
 estado y `huellaPayload`, y recupera un ACK perdido mediante `GET /por-clave`
-antes de repetir el POST con la misma clave. Pendiente únicamente en el entorno
-integrado: habilitar `Clientes:Programas:MovimientosPresupuestoContratoConfirmado`
-con el token S2S aceptado y ejecutar la verificación E2E `MS-BEC ↔ MS-PRG` (y la
-consulta de reservas activadas/compensación transversal si se requiere). No
-existe una transacción distribuida entre `MS-BEC` y `MS-PRG`.
+antes de repetir el POST con la misma clave. El recorrido real de confirmación
+y las pruebas de recuperación se documentan en la [matriz](evidencia-rf.md#conciliacion-rf20).
+No existe una transacción distribuida entre MS-BEC y MS-PRG.
 
 ## MS-PRG: vínculo programa–universidad (`ENLACE_UNIVERSIDAD`)
 
@@ -201,18 +197,14 @@ código. El consumo inicial solo acepta un acuse `200` que incluya recibo,
 autorización, clave, huella y fecha coherentes; una respuesta ambigua queda
 bloqueada para conciliación posterior.
 
-El DDD fija `POST /internal/v1/otp/consumir` con clave idempotente y liga
-`AutorizacionOTP` a `(usuarioId, operacion, recursoId, huellaPayload)` con
-consumo único (RN-PLT-03). Un simple `consumido: true` al consultar el OTP
-no demuestra que lo consumió **esta** operación. Se propone que la respuesta
-positiva incluya un `reciboConsumoId`, `autorizacionOtpId`, clave de
-idempotencia y una huella de los cuatro atributos ligados, sin devolver el
-código. Un reintento con la misma clave y huella debería devolver el mismo
-recibo; con clave igual y huella distinta debe rechazarse. Si MS-PLT no puede
-repetir el acuse, una consulta autenticada de recibo por clave con los mismos
-campos permitiría reanudar la confirmación después de una caída. **Ruta,
-retención, prueba de actor y semántica de replay pendientes de MS-PLT.**
-MS-BEC no debe persistir ni volver a transmitir el código OTP para conciliar.
+El [contrato de MS-PLT](../ms-plt/otp-consumo.md) define el consumo y
+`GET /internal/v1/otp/consumos/{claveIdempotencia}`. La clave es
+`otp-{autorizacionOtpId:N}`. Solo `CONSUMIDO` con recibo, autorización, clave,
+huella de vinculación y fecha válidos permite recuperar la confirmación.
+El job consulta las intenciones con consumo intentado aunque todavía falte el
+recibo. Nunca persiste ni reenvía el código. El recorrido real verificó la
+consulta por clave y la repetición idempotente del consumo en MS-PLT.
+
 En la revocación académica MS-BEC guarda un intento sin código antes del
 consumo. Si el resultado es incierto o MS-PRG falla después del consumo,
 bloquea códigos nuevos y exige conciliar el recibo original; no reintenta

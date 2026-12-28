@@ -77,7 +77,7 @@ public sealed class ReconciliarMovimientosFinancierosJob
                         await Obtener<AplicarConsecuenciaPermanenciaHandler>()
                             .HandleAsync(intencion.ConsecuenciaAcademica,
                             cancellationToken);
-                    else if (intencion.ConfirmacionDesembolso is { OtpConsumido: true })
+                    else if (intencion.ConfirmacionDesembolso is { OtpConsumido: true } or { OtpIntentado: true })
                         await Obtener<CasosUsoDesembolso>()
                             .ReconciliarConfirmacionDesembolsoAsync(intencion, cancellationToken);
                     else if (intencion.Revocacion is { OtpConsumido: true })

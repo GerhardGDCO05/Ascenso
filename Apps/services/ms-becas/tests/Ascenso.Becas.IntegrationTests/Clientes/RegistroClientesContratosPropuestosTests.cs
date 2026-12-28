@@ -70,15 +70,27 @@ public sealed class RegistroClientesContratosPropuestosTests
             .Should().BeOfType<PlanNuevoPeriodoProgramaNoDisponible>();
     }
 
+    [Theory]
+    [InlineData(false, true, typeof(CuentaInstitucionalProgramaNoDisponible))]
+    [InlineData(true, false, typeof(CuentaInstitucionalProgramaNoDisponible))]
+    [InlineData(true, true, typeof(CuentaInstitucionalProgramaClient))]
+    public void CuentaInstitucionalRequiereContratoYToken(bool confirmar, bool token, Type tipo)
+    {
+        using var proveedor = CrearProveedor(confirmar, tokenProgramas: token);
+        using var ambito = proveedor.CreateScope();
+        Assert.IsType(tipo, ambito.ServiceProvider.GetRequiredService<ICuentaInstitucionalPrograma>());
+    }
+
     private static ServiceProvider CrearProveedor(bool confirmar,
-        bool confirmarPeriodo = true)
+        bool confirmarPeriodo = true, bool tokenProgramas = false)
     {
         var valores = new Dictionary<string, string?>
         {
             ["Clientes:Postulaciones:BaseUrl"] = "http://localhost:5121/",
             ["Clientes:Postulaciones:UsaServiceToken"] = "false",
             ["Clientes:Programas:BaseUrl"] = "http://localhost:5122/",
-            ["Clientes:Programas:UsaServiceToken"] = "false",
+            ["Clientes:Programas:UsaServiceToken"] = tokenProgramas.ToString(),
+            ["Clientes:Programas:CuentaInstitucionalContratoConfirmado"] = confirmar.ToString(),
             ["Clientes:Plataforma:BaseUrl"] = "http://localhost:5123/",
             ["Clientes:Plataforma:UsaServiceToken"] = "false"
         };

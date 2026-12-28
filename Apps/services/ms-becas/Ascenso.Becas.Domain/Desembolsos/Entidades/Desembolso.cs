@@ -248,7 +248,7 @@ public sealed class Desembolso : EntidadAuditable
         ActualizarAuditoria(contexto.UsuarioAutorId, contexto.Fecha);
     }
 
-    private static bool EsSnapshotCifrado(string? valor)
+    public static bool EsSnapshotCifrado(string? valor)
     {
         if (string.IsNullOrWhiteSpace(valor)) return false;
         var partes = valor.Split(':');

@@ -41,8 +41,6 @@ public sealed class RegistrarEjecucionDesembolsoValidator : AbstractValidator<Re
         RuleFor(item => item.FechaEjecucion).NotEmpty();
         RuleFor(item => item.Destinatario).IsInEnum();
         RuleFor(item => item.MetodoPago).IsInEnum();
-        RuleFor(item => item.CuentaDestinoCifrada).NotEmpty()
-            .When(item => item.Destinatario == DestinatarioPago.Institucion);
         RuleFor(item => item.ReferenciaBancaria).NotEmpty();
     }
 }

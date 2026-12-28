@@ -62,7 +62,7 @@ public sealed class MovimientosPresupuestoProgramaClient : IMovimientoPresupuest
         try
         {
             respuesta = await _cliente.SendAsync(peticion,
-                HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                HttpCompletionOption.ResponseContentRead, cancellationToken);
         }
         catch (HttpRequestException excepcion)
         {
@@ -138,7 +138,7 @@ public sealed class MovimientosPresupuestoProgramaClient : IMovimientoPresupuest
         try
         {
             respuesta = await _cliente.SendAsync(peticion,
-                HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                HttpCompletionOption.ResponseContentRead, cancellationToken);
         }
         catch (HttpRequestException excepcion)
         {

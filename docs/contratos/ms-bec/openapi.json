@@ -7444,7 +7444,6 @@
           "fechaEjecucion",
           "destinatario",
           "datosPagoBecarioId",
-          "cuentaDestinoCifrada",
           "metodoPago",
           "referenciaBancaria"
         ],
@@ -7472,14 +7471,17 @@
             ],
             "format": "uuid"
           },
-          "cuentaDestinoCifrada": {
-            "type": "string"
-          },
           "metodoPago": {
             "$ref": "#/components/schemas/MetodoPago"
           },
           "referenciaBancaria": {
             "type": "string"
+          },
+          "cuentaDestinoCifrada": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

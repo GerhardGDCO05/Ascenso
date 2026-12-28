@@ -62,9 +62,8 @@ public sealed class OtpClient : IOtpClient
         if (respuesta.StatusCode == HttpStatusCode.OK)
         {
             var resultado = LeerJson<RespuestaConsumo>(cuerpo);
-            if (resultado?.Consumido == false && !string.IsNullOrWhiteSpace(resultado.CodigoError))
-                return new ResultadoConsumoOtp(false, resultado.CodigoError);
             if (resultado?.Consumido != true
+                || !string.IsNullOrWhiteSpace(resultado.CodigoError)
                 || resultado.ReciboConsumoId is not { } recibo
                 || recibo == Guid.Empty
                 || resultado.AutorizacionOtpId != autorizacionOtpId
@@ -160,7 +159,7 @@ public sealed class OtpClient : IOtpClient
         if (respuesta.StatusCode == HttpStatusCode.Conflict)
         {
             if (codigo is "OTP_YA_CONSUMIDO" or "OTP_IDEMPOTENCIA_CONFLICTO")
-                return Task.FromResult(new ResultadoConsumoOtp(false, codigo));
+                throw new ConflictoOperacionException(codigo);
             throw NoDisponible();
         }
 
@@ -190,7 +189,7 @@ public sealed class OtpClient : IOtpClient
         try
         {
             return await _cliente.SendAsync(peticion,
-                HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                HttpCompletionOption.ResponseContentRead, cancellationToken);
         }
         catch (HttpRequestException)
         {

@@ -18,7 +18,7 @@ public sealed record ActualizarDatosPagoBecarioCommand(
 public sealed record RegistrarEjecucionDesembolsoCommand(
     Guid CalendarioId, int NumeroCuota, decimal Monto, DateOnly FechaEjecucion,
     DestinatarioPago Destinatario, Guid? DatosPagoBecarioId,
-    string CuentaDestinoCifrada, MetodoPago MetodoPago, string ReferenciaBancaria)
+    string? CuentaDestinoCifrada, MetodoPago MetodoPago, string ReferenciaBancaria)
     : ICommand<DesembolsoDto>;
 
 public sealed record ConfirmarDesembolsoCommand(
