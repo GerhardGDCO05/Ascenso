@@ -78,6 +78,12 @@ public static class ConfiguracionSeguridad
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, AutorizacionResultadoHandler>();
 
         services.AddAuthorizationBuilder()
+            .AddPolicy(PermisosReportes.Financiero, politica => politica
+                .RequireAuthenticatedUser()
+                .RequireClaim(PermisosAuditoria.ClaimPermisos, "programas:leer")
+                .RequireClaim("roles", "DIRECCION", "ADMIN_FINANCIERO", "COORDINADOR_PROGRAMA")
+                .RequireAssertion(ctx => Guid.TryParse(ctx.User.FindFirst("sub")?.Value, out var id) && id != Guid.Empty)
+                .AddRequirements(new Requiere2FARequirement()))
             .AddPolicy(PermisosAuditoria.Leer, politica => politica
                 .RequireAuthenticatedUser()
                 .RequireClaim(PermisosAuditoria.ClaimPermisos, PermisosAuditoria.Leer))

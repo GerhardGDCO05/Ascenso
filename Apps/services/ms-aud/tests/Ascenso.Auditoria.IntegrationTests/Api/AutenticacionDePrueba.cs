@@ -36,6 +36,7 @@ public sealed class AutenticacionDePrueba : AuthenticationHandler<Authentication
 
         var claims = new List<Claim> { new("sub", usuario.ToString()), new("preferred_username", "usuario.prueba") };
         claims.AddRange(Separar(CabeceraRoles).Select(rol => new Claim("roles", rol)));
+        claims.AddRange(Separar("X-Programas").Select(id => new Claim("programa_ids", id)));
         claims.AddRange(Separar(CabeceraPermisos).Select(permiso => new Claim("permissions", permiso)));
         if (Request.Headers.TryGetValue(CabeceraPostulante, out var postulante))
         {

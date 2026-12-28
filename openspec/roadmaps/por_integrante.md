@@ -69,7 +69,7 @@
 - [x] **RF-20**: Registro y confirmación de pagos con OTP (Microservicio BEC) ([evidencia del 2026-12-28](../../docs/contratos/ms-bec/evidencia-rf.md#destino-rf20))
 - [x] **RF-21**: Suspensión temporal de desembolsos (Microservicio BEC) ([evidencia del 2026-12-28](../../docs/contratos/ms-bec/evidencia-rf.md#suspension-rf21))
 - [x] **RF-22**: Revocación definitiva de una beca (Microservicio BEC)
-- [ ] **RF-23**: Reporte de estado financiero por programa (Microservicio PRG / AUD)
+- [x] **RF-23**: Reporte de estado financiero por programa (Microservicio PRG / AUD) ([evidencia RF-23](../../docs/contratos/ms-aud/evidencia-rf23.md))
 - [ ] **RF-24**: Registro de reportes académicos periódicos (Microservicio BEC)
 - [ ] **RF-25**: Evaluación de cumplimiento de condiciones de permanencia (Microservicio BEC)
 - [ ] **RF-26**: Solicitud y evaluación de renovación / Cadena de becas (Microservicio BEC)
