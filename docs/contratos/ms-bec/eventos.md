@@ -113,8 +113,12 @@ de saldo y cupo en MS-PRG requieren la llamada REST idempotente de 17.6; estos
 eventos no ejecutan movimientos presupuestarios.
 Los contratos `RenovacionBecaAprobada` y `BecaActivadaNuevoPeriodo` se
 encolan únicamente cuando la aprobación confirma la reserva por su puerto y
-crea la beca sucesora. No se emiten desde solicitudes pendientes. La
-integración real con MS-PRG continúa pendiente.
+crea la beca sucesora. No se emiten desde solicitudes pendientes. La [prueba de RF-26](evidencia-rf26.md) verificó la reserva real.
+La decisión `RENOVACION` de aprobación comparte `eventId` con el historial
+`ACTIVA → RENOVADA`. La intención conserva la identidad, el rol y el nombre
+del autor original. Un rechazo se audita sobre `SolicitudRenovacion` sin
+cambiar el estado de la beca. El vencimiento con o sin solicitud emite
+`BECA_FINALIZADA` con el identificador de la conclusión.
 
 ## Revocación definitiva (RF-22)
 

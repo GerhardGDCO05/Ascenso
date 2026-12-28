@@ -72,7 +72,7 @@
 - [x] **RF-23**: Reporte de estado financiero por programa (Microservicio PRG / AUD) ([evidencia RF-23](../../docs/contratos/ms-aud/evidencia-rf23.md))
 - [x] **RF-24**: Registro de reportes académicos periódicos (Microservicio BEC) ([aceptación RF-24](../../docs/contratos/ms-bec/evidencia-rf24.md#aceptación-funcional-de-rf-24))
 - [x] **RF-25**: Evaluación de cumplimiento de condiciones de permanencia (Microservicio BEC) ([aceptación RF-25](../../docs/contratos/ms-bec/evidencia-rf25.md#aceptación-funcional-de-rf-25))
-- [ ] **RF-26**: Solicitud y evaluación de renovación / Cadena de becas (Microservicio BEC)
+- [x] **RF-26**: Solicitud y evaluación de renovación / Cadena de becas (Microservicio BEC) ([aceptación RF-26](../../docs/contratos/ms-bec/evidencia-rf26.md#aceptación-funcional-de-rf-26))
 
 ---
 

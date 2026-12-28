@@ -44,11 +44,16 @@ public sealed class SolicitarRenovacionPersistenciaTests
         var reportes = new ReporteAcademicoRepository(contexto);
         var unidad = new UnidadDeTrabajo(contexto);
         var periodoSolicitadoId = Guid.CreateVersion7();
+        var ventanaOficial = new VentanaRenovacionPrograma(
+                new DateOnly(2026, 2, 28), new DateOnly(2026, 3, 15), true);
         var ventanas = Substitute.For<IVentanaRenovacionPrograma>();
         ventanas.ObtenerAsync(beca.ProgramaBecaId, periodoSolicitadoId,
             Arg.Any<CancellationToken>())
-            .Returns(new VentanaRenovacionPrograma(
-                new DateOnly(2026, 2, 28), new DateOnly(2026, 3, 15), true));
+            .Returns(ventanaOficial);
+        var siguientes = Substitute.For<IPeriodoSiguienteRenovacionPrograma>();
+        siguientes.ObtenerAsync(beca.ProgramaBecaId, beca.PeriodoVigenteActualId,
+            Arg.Any<CancellationToken>()).Returns(new PeriodoSiguienteRenovacionPrograma(
+                beca.ProgramaBecaId, beca.PeriodoVigenteActualId, periodoSolicitadoId, ventanaOficial));
         var presupuestos = Substitute.For<IPresupuestoRenovacionPrograma>();
         presupuestos.TieneDisponibilidadAsync(beca.ProgramaBecaId,
             periodoSolicitadoId, 1500m, Arg.Any<CancellationToken>())
@@ -65,7 +70,7 @@ public sealed class SolicitarRenovacionPersistenciaTests
         var reloj = Substitute.For<Ascenso.Becas.Domain.Ports.IClock>();
         reloj.UtcNow.Returns(DatosPrueba.FechaBase);
         var elegibilidad = new EvaluadorElegibilidadRenovacion(
-            becas, reportes, ventanas, presupuestos, periodos, reloj);
+            becas, reportes, ventanas, siguientes, presupuestos, periodos, reloj);
         var outbox = Substitute.For<Ascenso.Becas.Application.Otorgamiento.Puertos.IOutboxBeca>();
         var solicitar = new SolicitarRenovacionHandler(elegibilidad,
             becas, solicitudes, unidad, contextoActual, reloj, outbox);
@@ -86,7 +91,7 @@ public sealed class SolicitarRenovacionPersistenciaTests
         var evaluar = new EvaluarRenovacionHandler(
             solicitudes, becas, reportes,
             new CalendarioDesembolsoRepository(contexto),
-            Substitute.For<IPlanNuevoPeriodoPrograma>(), ventanas,
+            Substitute.For<IPlanNuevoPeriodoPrograma>(), ventanas, siguientes,
             Substitute.For<IProgramasClient>(), unidad, contextoActual,
             reloj, outbox, new IntencionAprobacionRenovacionStore(contexto));
         await Assert.ThrowsAsync<ConflictoOperacionException>(() =>

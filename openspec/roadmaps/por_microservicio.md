@@ -79,7 +79,7 @@
 - [x] **RF-22**: Revocación definitiva de una beca
 - [x] **RF-24**: Registro de reportes académicos periódicos ([aceptación RF-24](../../docs/contratos/ms-bec/evidencia-rf24.md#aceptación-funcional-de-rf-24))
 - [x] **RF-25**: Evaluación de cumplimiento de condiciones de permanencia ([aceptación RF-25](../../docs/contratos/ms-bec/evidencia-rf25.md#aceptación-funcional-de-rf-25))
-- [ ] **RF-26**: Solicitud y evaluación de renovación / Cadena de becas
+- [x] **RF-26**: Solicitud y evaluación de renovación / Cadena de becas ([aceptación RF-26](../../docs/contratos/ms-bec/evidencia-rf26.md#aceptación-funcional-de-rf-26))
 - [x] **RF-27**: Solicitud de pausa o aplazamiento
 
 **Revisión de cierre MS-BEC** — RF-15, RF-16 y RF-17 están cerrados con integraciones de otorgamiento verificadas (`cerrar-otorgamiento-rf15-rf16-int3-msbec`, 2026-12-23, 995/995 pruebas en verde). RF-19 se cerró con el plan de MS-PRG, el periodo de MS-PLT y la verificación del límite de la oferta. Se verificaron los [movimientos y la conciliación OTP de 2.1 y 2.2](../../docs/contratos/ms-bec/evidencia-rf.md#conciliacion-rf20). Las contribuciones de MS-BEC a RF-18 y RF-28 se validan con MS-AUD en la fase de cierre de RF-18.

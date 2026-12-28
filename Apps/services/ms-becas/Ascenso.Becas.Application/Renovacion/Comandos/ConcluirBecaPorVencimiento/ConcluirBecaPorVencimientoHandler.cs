@@ -1,10 +1,10 @@
 using Ascenso.Becas.Application.Comun;
 using Ascenso.Becas.Application.Despacho;
 using Ascenso.Becas.Application.Excepciones;
-using Ascenso.Becas.Application.IntegracionEventos;
 using Ascenso.Becas.Application.Otorgamiento;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Application.Renovacion.Puertos;
+using Ascenso.Becas.Application.Renovacion.Servicios;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Ports;
 
@@ -16,6 +16,7 @@ public sealed class ConcluirBecaPorVencimientoHandler
 {
     private readonly IBecaRepository _becas;
     private readonly ISolicitudRenovacionRepository _solicitudes;
+    private readonly IPeriodoSiguienteRenovacionPrograma _siguientes;
     private readonly IVentanaRenovacionPrograma _ventanas;
     private readonly ILiberacionCupoPrograma _cupos;
     private readonly IUnitOfWork _unidad;
@@ -25,12 +26,14 @@ public sealed class ConcluirBecaPorVencimientoHandler
 
     public ConcluirBecaPorVencimientoHandler(
         IBecaRepository becas, ISolicitudRenovacionRepository solicitudes,
+        IPeriodoSiguienteRenovacionPrograma siguientes,
         IVentanaRenovacionPrograma ventanas, ILiberacionCupoPrograma cupos,
         IUnitOfWork unidad, IContextoOperacionActual contextoActual, IClock reloj,
         IOutboxBeca outbox)
     {
         _becas = becas ?? throw new ArgumentNullException(nameof(becas));
         _solicitudes = solicitudes ?? throw new ArgumentNullException(nameof(solicitudes));
+        _siguientes = siguientes ?? throw new ArgumentNullException(nameof(siguientes));
         _ventanas = ventanas ?? throw new ArgumentNullException(nameof(ventanas));
         _cupos = cupos ?? throw new ArgumentNullException(nameof(cupos));
         _unidad = unidad ?? throw new ArgumentNullException(nameof(unidad));
@@ -55,11 +58,10 @@ public sealed class ConcluirBecaPorVencimientoHandler
             throw new SolicitudInvalidaException(
                 "El periodo siguiente debe diferir del periodo vigente.");
 
-        var ventana = await _ventanas.ObtenerAsync(referencia.ProgramaBecaId,
-            command.PeriodoSolicitadoId, cancellationToken);
-        if (ventana is null || !ventana.Activo || ventana.Inicio == default || ventana.Fin == default
-            || ventana.Fin < ventana.Inicio
-            || ventana.PermiteRenovacionTardiaExcepcional is null)
+        var ventana = await CalendarioRenovacion.ObtenerVentanaAsync(_siguientes,
+            _ventanas, referencia.ProgramaBecaId, referencia.PeriodoVigenteActualId,
+            command.PeriodoSolicitadoId, cancellationToken, esVencimiento: true);
+        if (ventana.PermiteRenovacionTardiaExcepcional is null)
             throw new ConfiguracionProgramaNoDisponibleException(
                 referencia.ProgramaBecaId,
                 "No están confirmadas la ventana y la política de renovación tardía.");
@@ -88,18 +90,7 @@ public sealed class ConcluirBecaPorVencimientoHandler
                 "Venció la ventana de renovación sin solicitud.", exigirUsuario: false);
             beca.ConcluirPorVencimientoRenovacion(command.PeriodoSolicitadoId,
                 contexto);
-            foreach (var evento in beca.EventosDominio)
-                await _outbox.EncolarAsync(evento, beca.Version, token);
-            var hecho = beca.EventosDominio
-                .OfType<Domain.Otorgamiento.Eventos.BecaConcluidaPorVencimientoRenovacionEvento>()
-                .SingleOrDefault();
-            if (hecho is not null)
-                await _outbox.EncolarMensajeAsync(
-                    FabricaEventosAuditoria.CrearHechoReportable(
-                        "BECA_FINALIZADA", hecho.ProgramaBecaId,
-                        hecho.PeriodoOrigenId, beca.Id,
-                        beca.PostulanteEstudianteId, contexto, beca.Version,
-                        hecho.EventId), token);
+            await PublicacionConclusion.EncolarAsync(_outbox, beca, contexto, token);
             await _unidad.GuardarCambiosAsync(token);
             concluida = true;
         }, NivelAislamientoTransaccion.Serializable, cancellationToken);

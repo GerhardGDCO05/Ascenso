@@ -18,8 +18,11 @@ del periodo de origen cuya `EvaluacionPermanencia` esté confirmada y cumpla
 todas las condiciones, y con disponibilidad presupuestaria confirmada por
 MS-PRG. Una consulta preliminar de presupuesto no reemplaza la reserva atómica
 de 19.5. Si faltan la ventana o la respuesta presupuestaria, MS-BEC falla
-cerrado; no crea una solicitud ni una beca sucesora. El contrato de consulta
-por periodo con MS-PRG sigue pendiente de acuerdo entre servicios.
+cerrado; no crea una solicitud ni una beca sucesora. MS-BEC compara el destino con `/siguiente` del periodo de origen y exige que
+la ventana coincida con `/renovacion` en fechas, actividad y política tardía.
+Un salto de periodo devuelve 409. Una configuración ausente o contradictoria
+devuelve 503. Se vuelve a consultar antes de iniciar una aprobación o concluir.
+La recuperación de una intención existente conserva el plan acordado.
 
 La aprobación exige cumplimiento académico, presupuesto disponible, datos
 oficiales del periodo siguiente y una reserva confirmada de monto positivo.
@@ -35,17 +38,10 @@ Para la reserva de renovación, MS-BEC envía `referenciaTipo = RENOVACION`,
 `referenciaId = solicitudRenovacionId` e `Idempotency-Key:
 renovacion-{solicitudRenovacionId}` al contrato interno de reservas. Las
 transiciones de la reserva reutilizan el identificador de la solicitud para
-sus claves de idempotencia. Este cliente tiene pruebas de contrato locales.
-La aprobación propia de MS-BEC se prueba con dobles de los puertos externos.
-Existe un adaptador propuesto del plan del nuevo periodo que contrasta fechas
-con MS-PLT, pero está deshabilitado hasta aceptar ambos contratos; la API
-real aún no aprueba con la implementación actual de MS-PRG.
-Hoy esa API expone `api/v1/programas`, recibe `referenciaExternaId`, un
-periodo como texto y `descripcion`, no expone `/activar`, y `/confirmar`
-registra ejecución presupuestaria como desembolso. Es necesario que MS-PRG
-publique el ciclo de reserva definido por el DDD antes de conectarlo al caso
-de uso de renovación. MS-BEC no debe interpretar esa confirmación actual como
-reserva confirmada para una beca sucesora.
+sus claves de idempotencia. El recorrido con MS-PRG verificó la creación (201), el
+reintento (200), la confirmación y la activación, así como la liberación de
+una reserva pendiente independiente. El acuse de activación precede a la
+confirmación de la transacción de MS-BEC. Véase la [evidencia](evidencia-rf26.md).
 
 La sucesora conserva `cadenaBecaId`, apunta a `becaAnteriorId`, incrementa
 `periodosCursados` y guarda sus propios snapshots de nombre del programa,
@@ -61,9 +57,8 @@ datos oficiales del nuevo periodo y el reporte académico se registrará cuando
 la universidad lo entregue; la renovación no genera un reporte ficticio.
 Al programar el calendario de una sucesora sin `OfertaBeca`, MS-BEC usa como
 límite el monto comprometido de esa propia beca. La aprobación local genera
-el calendario con el plan oficial recibido por su puerto. El adaptador HTTP
-propuesto valida el plan y permanece deshabilitado hasta probarlo con MS-PRG
-y el periodo institucional por ID de MS-PLT.
+el calendario con el plan oficial recibido por su puerto. El cliente valida las fechas del plan
+contra el periodo de MS-PLT, incluso si aún no es el actual.
 
 `EXPIRADA_CONCLUIDA` solo puede registrarse en una solicitud existente que
 continúa en curso después de su fecha límite. El job recurrente
@@ -77,9 +72,7 @@ solicitudes del lote. Si vence la ventana sin solicitud, el job recurrente
 `DescubrirConclusionesRenovacionJob` obtiene el periodo siguiente y la ventana
 desde un puerto oficial, recorre las becas activas sin solicitud y despacha
 el caso de uso idempotente de conclusión. No infiere periodos desde la beca ni
-concluye con ventanas inactivas. Hay un adaptador HTTP propuesto para periodo
-siguiente, deshabilitado hasta aceptar el contrato. También falta acordar con
-MS-PRG la consulta o compensación de reservas huérfanas.
+concluye con ventanas inactivas. Las opciones de contrato siguen desactivadas por defecto.
 
 La conclusión por vencimiento relee la beca con bloqueo, consulta la ventana
 oficial del periodo siguiente y exige el valor explícito de
@@ -88,9 +81,9 @@ venció o existe una solicitud, conserva la beca. Si corresponde concluir,
 MS-PRG debe confirmar primero la liberación idempotente del cupo **ocupado**
 por esa beca y periodo; ante respuesta ausente o negativa, MS-BEC conserva
 `ACTIVA` para reintentar. El endpoint `/liberar` existente de MS-PRG libera
-reservas pendientes y no sirve para un cupo ocupado. Ambos jobs están
-programados, pero no pueden concluir en producción hasta recibir la ventana
-oficial y la confirmación financiera que MS-PRG aún no publica.
+reservas pendientes y no sirve para un cupo ocupado. MS-PRG registra `CONCLUSION_BECA` al liberar
+el cupo ocupado. MS-BEC no envía un segundo movimiento. Ambas formas de
+vencimiento publican `BECA_FINALIZADA` con el identificador de la conclusión.
 
 El comando local de solicitud persiste la solicitud y marca
 `Beca.TieneRenovacionEnCurso` en una transacción con bloqueo de la beca. El
@@ -118,5 +111,5 @@ la aprobación con dobles de reserva y plan oficial, la sucesora y su calendario
 el rechazo, una reserva inválida, el vencimiento sin solicitud y la
 reconciliación idempotente de una solicitud vencida. Cubren fallo tras un
 acuse remoto, reintento con la misma referencia y una sola sucesora. Verifican que la
-excepción de renovación tardía conserva la solicitud en curso. La prueba con
-los contratos reales de MS-PRG sigue pendiente.
+excepción de renovación tardía conserva la solicitud en curso. La prueba conjunta utilizó autenticación S2S real y usuarios simulados en la API de MS-BEC.
+La consulta transversal paginada está en `GET /api/v1/becas/renovaciones`.

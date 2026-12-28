@@ -4,8 +4,10 @@ using Ascenso.Becas.Api.Contexto;
 using Ascenso.Becas.Application.IntegracionEventos;
 using Ascenso.Becas.Application.Otorgamiento.Comandos.CicloVidaBeca;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
+using Ascenso.Becas.Domain.Comun;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.Eventos;
+using Ascenso.Becas.Domain.Renovacion.Eventos;
 using Ascenso.Becas.Infrastructure.Adapters.Mensajeria;
 using Ascenso.Becas.Infrastructure.Adapters.Persistence;
 using Ascenso.Becas.Infrastructure.Dependencias;
@@ -302,6 +304,74 @@ public sealed class MensajeriaRabbitMqTests
                     Assert.Equal(anterior, datos.GetProperty("estadoAnterior").GetString());
                     Assert.Equal(nuevo, datos.GetProperty("estadoNuevo").GetString());
                 }
+            }
+        }
+        finally
+        {
+            await host.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task RenovacionPublicaLosCuatroContratosConIdentidadesSinDatosPersonales()
+    {
+        using var host = CrearHostMensajeria();
+        await host.StartAsync();
+        try
+        {
+            var fabrica = new ConnectionFactory { HostName = _fixture.RabbitHost, Port = _fixture.RabbitPort };
+            await using var conexion = await fabrica.CreateConnectionAsync();
+            await using var canal = await conexion.CreateChannelAsync();
+            var cola = (await canal.QueueDeclareAsync()).QueueName;
+            var solicitud = Guid.CreateVersion7();
+            var anterior = Guid.CreateVersion7();
+            var nueva = Guid.CreateVersion7();
+            var cadena = Guid.CreateVersion7();
+            var origen = Guid.CreateVersion7();
+            var destino = Guid.CreateVersion7();
+            var correlacion = Guid.CreateVersion7();
+            var fecha = DateTimeOffset.UtcNow;
+            var eventos = new Dictionary<string, IDomainEvent>
+            {
+                [nameof(RenovacionBecaSolicitada)] = new RenovacionBecaSolicitadaEvento(
+                    solicitud, anterior, origen, destino, correlacion, fecha),
+                [nameof(RenovacionBecaAprobada)] = new RenovacionBecaAprobadaEvento(
+                    solicitud, anterior, nueva, cadena, origen, destino, correlacion, fecha),
+                [nameof(BecaActivadaNuevoPeriodo)] = new BecaActivadaNuevoPeriodoEvento(
+                    nueva, anterior, cadena, destino, correlacion, fecha),
+                [nameof(BecaConcluidaPorVencimientoRenovacion)] = new BecaConcluidaPorVencimientoRenovacionEvento(
+                    Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), origen, destino, correlacion, fecha)
+            };
+            await using var alcance = host.Services.CreateAsyncScope();
+            var outbox = alcance.ServiceProvider.GetRequiredService<IOutboxBeca>();
+            foreach (var (nombre, evento) in eventos)
+            {
+                var exchange = NombresMensajeria.IntercambioSalida(nombre);
+                await canal.ExchangeDeclareAsync(exchange, ExchangeType.Fanout, durable: true);
+                await canal.QueueBindAsync(cola, exchange, string.Empty);
+                await outbox.EncolarAsync(evento, 1);
+            }
+            await alcance.ServiceProvider.GetRequiredService<BecasDbContext>().SaveChangesAsync();
+            using var limite = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var esperados = eventos.ToDictionary(par => NombresMensajeria.IntercambioSalida(par.Key),
+                par => par.Value.EventId);
+            while (esperados.Count > 0)
+            {
+                var entrega = await canal.BasicGetAsync(cola, true, limite.Token);
+                if (entrega is null)
+                {
+                    await Task.Delay(100, limite.Token);
+                    continue;
+                }
+                using var json = JsonDocument.Parse(entrega.Body);
+                var mensaje = json.RootElement.GetProperty("message");
+                Assert.Equal(correlacion, mensaje.GetProperty("correlationId").GetGuid());
+                Assert.True(esperados.Remove(entrega.Exchange, out var id));
+                Assert.Equal(id, mensaje.GetProperty("eventId").GetGuid());
+                var datos = mensaje.GetProperty("payload");
+                Assert.Equal(destino, datos.TryGetProperty("periodoNuevoId", out var periodo)
+                    ? periodo.GetGuid() : datos.GetProperty("periodoSolicitadoId").GetGuid());
+                Assert.All(datos.EnumerateObject(), campo => Assert.NotEqual(Guid.Empty, campo.Value.GetGuid()));
             }
         }
         finally

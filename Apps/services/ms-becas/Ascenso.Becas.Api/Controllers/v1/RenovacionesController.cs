@@ -87,6 +87,12 @@ public sealed class RenovacionesController : ControllerBase
     [HttpPost("becas/{becaId:guid}/renovaciones")]
     [Authorize(Roles = PoliticasSeguridad.RolBecario)]
     [ProducesResponseType(typeof(SolicitudRenovacionDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<SolicitudRenovacionDto>> Solicitar(
         Guid becaId, [FromBody] SolicitarRenovacionRequest solicitud,
         CancellationToken cancellationToken = default)
@@ -106,6 +112,12 @@ public sealed class RenovacionesController : ControllerBase
     [Authorize(Roles = PoliticasSeguridad.RolCoordinadorPrograma)]
     [Authorize(Policy = PoliticasSeguridad.Requiere2FA)]
     [ProducesResponseType(typeof(SolicitudRenovacionDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<SolicitudRenovacionDto>> Evaluar(
         Guid solicitudId, [FromBody] EvaluarRenovacionRequest decision,
         CancellationToken cancellationToken = default)

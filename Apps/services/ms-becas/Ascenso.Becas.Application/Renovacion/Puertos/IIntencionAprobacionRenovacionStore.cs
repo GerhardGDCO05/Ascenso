@@ -32,4 +32,5 @@ public sealed record IntencionAprobacionRenovacion(
     Guid SolicitudId, Guid BecaId, Guid ProgramaBecaId,
     decimal MontoSolicitado, string MotivoDecision, PlanNuevoPeriodo Plan,
     ContextoOperacion Contexto, Guid? ReservaId = null,
-    bool ReservaConfirmada = false, bool ReservaActivada = false);
+    bool ReservaConfirmada = false, bool ReservaActivada = false,
+    string? RolAutor = null, string? NombreAutor = null);

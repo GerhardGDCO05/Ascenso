@@ -1111,6 +1111,7 @@
       },
       "RenovacionBecaSolicitada": {
         "type": "object",
+        "description": "Cierra el plazo de solicitud por becaId. El consumidor deduplica por eventId.",
         "required": [
           "solicitudRenovacionId",
           "becaId",
@@ -1163,6 +1164,7 @@
       },
       "RenovacionBecaAprobada": {
         "type": "object",
+        "description": "Se publica tras activar la reserva y confirmar la transacción de la sucesora.",
         "required": [
           "solicitudRenovacionId",
           "becaAnteriorId",
@@ -1225,6 +1227,7 @@
       },
       "BecaActivadaNuevoPeriodo": {
         "type": "object",
+        "description": "Identifica la sucesora ACTIVA de la misma cadena. Su historial transporta programa y periodo.",
         "required": [
           "becaId",
           "becaAnteriorId",
@@ -1277,6 +1280,7 @@
       },
       "BecaConcluidaPorVencimientoRenovacion": {
         "type": "object",
+        "description": "Exige la liberación del cupo ocupado. Comparte eventId con BECA_FINALIZADA.",
         "required": [
           "becaId",
           "cadenaBecaId",

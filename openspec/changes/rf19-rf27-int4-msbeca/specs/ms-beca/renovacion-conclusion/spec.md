@@ -10,6 +10,12 @@ Definir la elegibilidad, solicitud, evaluación, sucesora, reserva, conclusión 
 
 `MS-BEC` SHALL admitir una solicitud de renovación solo para una beca `ACTIVA` dentro de la ventana oficial activa de `MS-PRG`, con el periodo actual de `MS-PLT` coincidente con el periodo origen, una evaluación de permanencia aprobada, confirmada y favorable, y disponibilidad presupuestaria explícita de `MS-PRG`. Fuera de ventana, sin cumplimiento o sin disponibilidad, SHALL rechazar sin crear solicitud ni beca sucesora.
 
+#### Scenario: Cambio del periodo siguiente
+
+- **GIVEN** una solicitud para un periodo que ya no coincide con el siguiente informado por MS-PRG
+- **WHEN** se intenta aprobar sin una intención previa
+- **THEN** se rechaza antes de reservar y se conserva la solicitud sin crear sucesora
+
 #### Scenario: Solicitud elegible dentro de la ventana
 
 - **GIVEN** una beca `ACTIVA` con reporte y evaluación confirmada favorable, ventana oficial abierta y presupuesto disponible
@@ -153,11 +159,11 @@ Sin solicitud al vencer la ventana oficial y sin excepción de renovación tard�
 - **THEN** falla cerrado y no concluye localmente
 - **AND** no descuenta el cupo dos veces
 
-#### Scenario: Movimiento contable de conclusión pendiente de definición
+#### Scenario: Movimiento contable de conclusión en MS-PRG
 
-- **GIVEN** que `MS-PRG` aún no decide si la liberación de cupo registra también el movimiento contable de conclusión
-- **WHEN** `MS-BEC` concluye la beca
-- **THEN** no asume un segundo descuento ni invoca un movimiento duplicado no acordado
+- **GIVEN** que la liberación de cupo registra `CONCLUSION_BECA` en MS-PRG
+- **WHEN** MS-BEC concluye la beca con o sin solicitud vencida
+- **THEN** publica `BECA_FINALIZADA` con el mismo eventId de la conclusión y no ordena otro descuento
 
 ### Requirement: Superficie HTTP, autorización y eventos de renovación
 

@@ -220,11 +220,16 @@ public sealed class CicloBecaCompletoLocalTests
                 new DateOnly(2027, 6, 30),
                 [new CuotaProgramada(1, new DateOnly(2027, 1, 15), 1600m)],
                 "Programa de becas E2E", true));
+        var ventanaOficial = new VentanaRenovacionPrograma(new DateOnly(2026, 12, 1),
+                new DateOnly(2026, 12, 31), true, false);
         var ventanas = Substitute.For<IVentanaRenovacionPrograma>();
         ventanas.ObtenerAsync(inicio.ProgramaId, periodoNuevo,
                 Arg.Any<CancellationToken>())
-            .Returns(new VentanaRenovacionPrograma(new DateOnly(2026, 12, 1),
-                new DateOnly(2026, 12, 31), true, false));
+            .Returns(ventanaOficial);
+        var siguientes = Substitute.For<IPeriodoSiguienteRenovacionPrograma>();
+        siguientes.ObtenerAsync(inicio.ProgramaId, inicio.PeriodoId,
+            Arg.Any<CancellationToken>()).Returns(new PeriodoSiguienteRenovacionPrograma(
+                inicio.ProgramaId, inicio.PeriodoId, periodoNuevo, ventanaOficial));
         var presupuesto = Substitute.For<IPresupuestoRenovacionPrograma>();
         presupuesto.TieneDisponibilidadAsync(inicio.ProgramaId, periodoNuevo,
                 1600m, Arg.Any<CancellationToken>()).Returns(true);
@@ -248,6 +253,7 @@ public sealed class CicloBecaCompletoLocalTests
                 Reemplazar(servicios, programas);
                 Reemplazar(servicios, planes);
                 Reemplazar(servicios, ventanas);
+                Reemplazar(servicios, siguientes);
                 Reemplazar(servicios, presupuesto);
                 Reemplazar(servicios, periodos);
                 Reemplazar(servicios, politicaPausa);

@@ -111,7 +111,7 @@ Los escenarios describen el comportamiento que corresponde a `MS-BEC`. Los flujo
 - **THEN** `MS-BEC` registra una solicitud sin crear todavía la sucesora
 - **WHEN** se aprueba con plan y reserva oficiales confirmados
 - **THEN** la beca anterior queda `RENOVADA` y una sucesora `ACTIVA` conserva la cadena con snapshots del periodo nuevo y calendario propio
-- **AND** sin solicitud al vencer la ventana se concluye la beca, salvo excepción oficial de renovación tardía; los adaptadores y contratos reales siguen pendientes de 19.2–19.6.
+- **AND** sin solicitud al vencer la ventana se concluye la beca, salvo excepción oficial de renovación tardía y con acuse de liberación del cupo ocupado según el [acuerdo de RF-26](../../../docs/contratos/ms-bec/evidencia-rf26.md#aceptación-funcional-de-rf-26).
 
 #### Scenario: HU-27A y HU-27B — Solicitar, evaluar y reactivar pausa
 

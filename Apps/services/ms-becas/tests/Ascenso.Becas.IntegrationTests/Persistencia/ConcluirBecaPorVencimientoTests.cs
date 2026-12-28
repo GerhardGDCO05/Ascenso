@@ -45,7 +45,7 @@ public sealed class ConcluirBecaPorVencimientoTests
         var reloj = Reloj(new DateTimeOffset(2026, 3, 16, 12, 0, 0,
             TimeSpan.Zero));
         var outbox = Substitute.For<IOutboxBeca>();
-        var handler = CrearHandler(contexto, ventanas, cupos, reloj, outbox);
+        var handler = CrearHandler(contexto, periodoNuevo, ventanas, cupos, reloj, outbox);
 
         Assert.True(await handler.HandleAsync(new ConcluirBecaPorVencimientoCommand(
             beca.Id, periodoNuevo)));
@@ -87,7 +87,7 @@ public sealed class ConcluirBecaPorVencimientoTests
         var ventanas = Ventanas(beca.ProgramaBecaId, periodoNuevo, permiteTardia);
         var cupos = Substitute.For<ILiberacionCupoPrograma>();
         await using var contexto = _fixture.CrearContexto();
-        var handler = CrearHandler(contexto, ventanas, cupos,
+        var handler = CrearHandler(contexto, periodoNuevo, ventanas, cupos,
             Reloj(new DateTimeOffset(2026, 3, diaActual, 12, 0, 0,
                 TimeSpan.Zero)));
 
@@ -117,7 +117,7 @@ public sealed class ConcluirBecaPorVencimientoTests
             beca.PeriodoVigenteActualId, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<bool?>(null));
         await using var contexto = _fixture.CrearContexto();
-        var handler = CrearHandler(contexto, ventanas, cupos,
+        var handler = CrearHandler(contexto, periodoNuevo, ventanas, cupos,
             Reloj(new DateTimeOffset(2026, 3, 16, 12, 0, 0, TimeSpan.Zero)));
 
         await Assert.ThrowsAsync<DependenciaNoDisponibleException>(() =>
@@ -142,7 +142,7 @@ public sealed class ConcluirBecaPorVencimientoTests
         var periodoNuevo = Guid.CreateVersion7();
         var cupos = Substitute.For<ILiberacionCupoPrograma>();
         await using var contexto = _fixture.CrearContexto();
-        var handler = CrearHandler(contexto,
+        var handler = CrearHandler(contexto, periodoNuevo,
             Ventanas(beca.ProgramaBecaId, periodoNuevo, false, activa: false),
             cupos, Reloj(new DateTimeOffset(2026, 3, 16, 12, 0, 0,
                 TimeSpan.Zero)));
@@ -170,7 +170,7 @@ public sealed class ConcluirBecaPorVencimientoTests
         var periodoNuevo = Guid.CreateVersion7();
         var cupos = Substitute.For<ILiberacionCupoPrograma>();
         await using var contexto = _fixture.CrearContexto();
-        var handler = CrearHandler(contexto,
+        var handler = CrearHandler(contexto, periodoNuevo,
             Ventanas(beca.ProgramaBecaId, periodoNuevo, null), cupos,
             Reloj(new DateTimeOffset(2026, 3, 16, 12, 0, 0, TimeSpan.Zero)));
 
@@ -203,7 +203,7 @@ public sealed class ConcluirBecaPorVencimientoTests
         var ventanas = Ventanas(beca.ProgramaBecaId, periodoNuevo, false);
         var cupos = Substitute.For<ILiberacionCupoPrograma>();
         await using var contexto = _fixture.CrearContexto();
-        var handler = CrearHandler(contexto, ventanas, cupos,
+        var handler = CrearHandler(contexto, periodoNuevo, ventanas, cupos,
             Reloj(new DateTimeOffset(2026, 3, 16, 12, 0, 0, TimeSpan.Zero)));
 
         Assert.False(await handler.HandleAsync(new ConcluirBecaPorVencimientoCommand(
@@ -232,16 +232,21 @@ public sealed class ConcluirBecaPorVencimientoTests
     }
 
     private static ConcluirBecaPorVencimientoHandler CrearHandler(
-        BecasDbContext contexto,
+        BecasDbContext contexto, Guid periodoNuevo,
         IVentanaRenovacionPrograma ventanas,
         ILiberacionCupoPrograma cupos, IClock reloj,
         IOutboxBeca? outbox = null)
     {
         var contextoActual = Substitute.For<IContextoOperacionActual>();
         contextoActual.CorrelationId.Returns(Guid.CreateVersion7().ToString());
+        var siguientes = Substitute.For<IPeriodoSiguienteRenovacionPrograma>();
+        siguientes.ObtenerAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(async llamada => (PeriodoSiguienteRenovacionPrograma?)new PeriodoSiguienteRenovacionPrograma(
+                llamada.ArgAt<Guid>(0), llamada.ArgAt<Guid>(1), periodoNuevo,
+                (await ventanas.ObtenerAsync(llamada.ArgAt<Guid>(0), periodoNuevo))!));
         return new ConcluirBecaPorVencimientoHandler(
             new BecaRepository(contexto), new SolicitudRenovacionRepository(contexto),
-            ventanas, cupos, new UnidadDeTrabajo(contexto), contextoActual, reloj,
+            siguientes, ventanas, cupos, new UnidadDeTrabajo(contexto), contextoActual, reloj,
             outbox ?? Substitute.For<IOutboxBeca>());
     }
 }

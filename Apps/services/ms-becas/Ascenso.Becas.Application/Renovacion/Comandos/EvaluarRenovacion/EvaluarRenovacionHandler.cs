@@ -1,14 +1,17 @@
 using Ascenso.Becas.Application.Comun;
 using Ascenso.Becas.Application.Despacho;
 using Ascenso.Becas.Application.Excepciones;
+using Ascenso.Becas.Application.IntegracionEventos;
 using Ascenso.Becas.Application.Otorgamiento;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Application.Renovacion.Dtos;
 using Ascenso.Becas.Application.Renovacion.Puertos;
+using Ascenso.Becas.Application.Renovacion.Servicios;
 using Ascenso.Becas.Domain.Desembolsos.Agregados;
 using Ascenso.Becas.Domain.Desembolsos.Eventos;
 using Ascenso.Becas.Domain.Enums;
 using Ascenso.Becas.Domain.Otorgamiento.Datos;
+using Ascenso.Becas.Domain.Otorgamiento.Eventos;
 using Ascenso.Becas.Domain.Otorgamiento.Servicios;
 using Ascenso.Becas.Domain.Ports;
 using Ascenso.Becas.Domain.Renovacion.Agregados;
@@ -25,6 +28,7 @@ public sealed class EvaluarRenovacionHandler
     private readonly IReporteAcademicoRepository _reportes;
     private readonly ICalendarioDesembolsoRepository _calendarios;
     private readonly IPlanNuevoPeriodoPrograma _planes;
+    private readonly IPeriodoSiguienteRenovacionPrograma _siguientes;
     private readonly IVentanaRenovacionPrograma _ventanas;
     private readonly IProgramasClient _programas;
     private readonly IUnitOfWork _unidad;
@@ -37,6 +41,7 @@ public sealed class EvaluarRenovacionHandler
         IBecaRepository becas, IReporteAcademicoRepository reportes,
         ICalendarioDesembolsoRepository calendarios,
         IPlanNuevoPeriodoPrograma planes, IVentanaRenovacionPrograma ventanas,
+        IPeriodoSiguienteRenovacionPrograma siguientes,
         IProgramasClient programas,
         IUnitOfWork unidad, IContextoOperacionActual contextoActual,
         IClock reloj, IOutboxBeca outbox,
@@ -47,6 +52,7 @@ public sealed class EvaluarRenovacionHandler
         _reportes = reportes ?? throw new ArgumentNullException(nameof(reportes));
         _calendarios = calendarios ?? throw new ArgumentNullException(nameof(calendarios));
         _planes = planes ?? throw new ArgumentNullException(nameof(planes));
+        _siguientes = siguientes ?? throw new ArgumentNullException(nameof(siguientes));
         _ventanas = ventanas ?? throw new ArgumentNullException(nameof(ventanas));
         _programas = programas ?? throw new ArgumentNullException(nameof(programas));
         _unidad = unidad ?? throw new ArgumentNullException(nameof(unidad));
@@ -122,6 +128,13 @@ public sealed class EvaluarRenovacionHandler
                             reservaExistente, solicitud.Id, token);
                     solicitud.Rechazar(command.MotivoDecision, contextoRechazo);
                     beca.RechazarRenovacionEnCurso(contextoRechazo);
+                    await _outbox.EncolarMensajeAsync(FabricaEventosAuditoria.CrearDecision(
+                        "RENOVACION", "SolicitudRenovacion", solicitud.Id,
+                        "SOLICITADA_EN_CURSO", "RECHAZADA", command.MotivoDecision,
+                        beca.Id, beca.ProgramaBecaId, beca.PostulanteEstudianteId,
+                        contextoRechazo, beca.Version, _contextoActual.RolAutor,
+                        _contextoActual.NombreAutor, "COORDINADOR_PROGRAMA",
+                        "Coordinador de becas"), token);
                     await _unidad.GuardarCambiosAsync(token);
                     resultado = SolicitudRenovacionDto.Desde(solicitud);
                     return;
@@ -170,6 +183,13 @@ public sealed class EvaluarRenovacionHandler
                     await _outbox.EncolarAsync(evento, beca.Version, token);
                 foreach (var evento in sucesora.EventosDominio)
                     await _outbox.EncolarAsync(evento, sucesora.Version, token);
+                var historial = beca.EventosDominio.OfType<HistorialEstadoBecaRegistradoEvento>()
+                    .Single(item => item.EstadoNuevo == "RENOVADA");
+                await _outbox.EncolarMensajeAsync(FabricaEventosAuditoria.CrearDecision(
+                    "RENOVACION", "Beca", beca.Id, historial.EstadoAnterior, historial.EstadoNuevo,
+                    intencion.MotivoDecision, beca.Id, beca.ProgramaBecaId, beca.PostulanteEstudianteId,
+                    contexto, beca.Version, intencion.RolAutor, intencion.NombreAutor,
+                    "COORDINADOR_PROGRAMA", "Coordinador de becas", historial.EventId), token);
                 await _outbox.EncolarAsync(new RenovacionBecaAprobadaEvento(
                     solicitud.Id, beca.Id, sucesora.Id, beca.CadenaBecaId,
                     solicitud.PeriodoOrigenId, solicitud.PeriodoSolicitadoId,
@@ -251,13 +271,9 @@ public sealed class EvaluarRenovacionHandler
                 || beca.PeriodoVigenteActualId != solicitud.PeriodoOrigenId)
                 throw new ConflictoOperacionException(
                     "La beca ya no admite esta decisión de renovación.");
-            var ventana = await _ventanas.ObtenerAsync(beca.ProgramaBecaId,
+            var ventana = await CalendarioRenovacion.ObtenerVentanaAsync(_siguientes,
+                _ventanas, beca.ProgramaBecaId, solicitud.PeriodoOrigenId,
                 solicitud.PeriodoSolicitadoId, token);
-            if (ventana is null || !ventana.Activo || ventana.Inicio == default
-                || ventana.Fin == default || ventana.Fin < ventana.Inicio)
-                throw new ConfiguracionProgramaNoDisponibleException(
-                    beca.ProgramaBecaId,
-                    "Falta la ventana oficial activa para aprobar la renovación.");
             var hoy = DateOnly.FromDateTime(_reloj.UtcNow.UtcDateTime);
             if (hoy < ventana.Inicio || hoy > ventana.Fin
                 || hoy > solicitud.FechaLimiteVentanaRenovacion)
@@ -280,7 +296,8 @@ public sealed class EvaluarRenovacionHandler
             await _intenciones.GuardarAsync(new IntencionAprobacionRenovacion(
                 solicitud.Id, beca.Id, beca.ProgramaBecaId,
                 solicitud.MontoSolicitado, command.MotivoDecision.Trim(),
-                plan!, contexto), token);
+                plan!, contexto, RolAutor: _contextoActual.RolAutor,
+                NombreAutor: _contextoActual.NombreAutor), token);
         }, NivelAislamientoTransaccion.Serializable, cancellationToken);
     }
 
