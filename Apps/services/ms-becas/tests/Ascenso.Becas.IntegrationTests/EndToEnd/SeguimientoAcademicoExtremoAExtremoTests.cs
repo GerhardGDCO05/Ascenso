@@ -38,10 +38,13 @@ public sealed class SeguimientoAcademicoExtremoAExtremoTests
         => _fixture = fixture;
 
     [Theory]
-    [InlineData(ConsecuenciaPermanencia.Suspension, EstadoBeca.Suspendida)]
-    [InlineData(ConsecuenciaPermanencia.Revocacion, EstadoBeca.Revocada)]
+    [InlineData(ConsecuenciaPermanencia.LlamadoAtencion, EstadoBeca.Activa, true, true)]
+    [InlineData(ConsecuenciaPermanencia.Suspension, EstadoBeca.Activa, false, false)]
+    [InlineData(ConsecuenciaPermanencia.LlamadoAtencion, EstadoBeca.Activa, false, true)]
+    [InlineData(ConsecuenciaPermanencia.Suspension, EstadoBeca.Suspendida, false, true)]
+    [InlineData(ConsecuenciaPermanencia.Revocacion, EstadoBeca.Revocada, false, true)]
     public async Task ReporteTardioEvaluacionYConsecuenciaConservanEstadoYEventos(
-        ConsecuenciaPermanencia consecuencia, EstadoBeca estadoFinal)
+        ConsecuenciaPermanencia consecuencia, EstadoBeca estadoFinal, bool cumple, bool confirmar)
     {
         var contextoOperacion = DatosPrueba.CrearContextoOperacion();
         var datos = DatosPrueba.CrearDatosBeca();
@@ -105,7 +108,7 @@ public sealed class SeguimientoAcademicoExtremoAExtremoTests
         using var coordinador = Cliente(fabrica, "COORDINADOR_PROGRAMA",
             programaId: beca.ProgramaBecaId, dosFactores: true);
 
-        using var formulario = FormularioReporte(beca);
+        using var formulario = FormularioReporte(beca, cumple);
         using var respuestaReporte = await PostAsync(becario,
             $"/api/v1/becas/{beca.Id}/reportes-academicos", formulario);
         await ExigirAsync(respuestaReporte, HttpStatusCode.Created);
@@ -129,9 +132,9 @@ public sealed class SeguimientoAcademicoExtremoAExtremoTests
         using var respuestaConfirmacion = await PostAsync(coordinador,
             rutaConfirmacion, JsonContent.Create(new
             {
-                confirmar = true,
-                motivoDecision = "Incumplimiento académico verificado",
-                siguientePasoBecario = "Notificar y corregir la situación"
+                confirmar,
+                motivoDecision = "Resultado académico revisado",
+                siguientePasoBecario = "Consultar con coordinación"
             }));
         await ExigirAsync(respuestaConfirmacion, HttpStatusCode.OK);
 
@@ -143,7 +146,22 @@ public sealed class SeguimientoAcademicoExtremoAExtremoTests
                 ? "123456" : null
             }), consecuencia == ConsecuenciaPermanencia.Revocacion
                 ? Guid.CreateVersion7() : null);
-        await ExigirAsync(respuestaConsecuencia, HttpStatusCode.OK);
+        var aplica = confirmar && !cumple;
+        await ExigirAsync(respuestaConsecuencia, aplica ? HttpStatusCode.OK : HttpStatusCode.Conflict);
+
+        var rutaLectura = $"/api/v1/becas/{beca.Id}/reportes-academicos/{reporte.Id}/evaluacion";
+        var visible = await becario.GetFromJsonAsync<EvaluacionPermanenciaDto>(rutaLectura);
+        Assert.NotNull(visible);
+        Assert.Equal(cumple, visible.CumpleCondiciones);
+        Assert.Equal(4, visible.DetalleCondiciones.Count);
+        Assert.Equal(cumple ? 0 : 1, visible.DetalleCondiciones.Count(c => !c.Cumple));
+        Assert.Equal("Consultar con coordinación", visible.SiguientePasoBecario);
+        Assert.Equal(confirmar ? EstadoConsecuencia.Confirmada : EstadoConsecuencia.Rechazada,
+            visible.EstadoConfirmacion);
+        Assert.Equal(aplica ? consecuencia : (ConsecuenciaPermanencia?)null, visible.ConsecuenciaAplicada);
+        using var ajeno = Cliente(fabrica, "BECARIO", Guid.CreateVersion7());
+        using var sinPermiso = await ajeno.GetAsync(rutaLectura);
+        Assert.Equal(HttpStatusCode.Forbidden, sinPermiso.StatusCode);
 
         await using var lectura = _fixture.CrearContexto();
         var becaFinal = await new BecaRepository(lectura).ObtenerPorIdAsync(beca.Id);
@@ -152,14 +170,26 @@ public sealed class SeguimientoAcademicoExtremoAExtremoTests
         var calendarioFinal = await new CalendarioDesembolsoRepository(lectura)
             .ObtenerPorBecaYPeriodoAsync(beca.Id, beca.PeriodoVigenteActualId);
         Assert.Equal(estadoFinal, becaFinal!.Estado);
-        Assert.Equal(consecuencia, reporteFinal.Evaluacion!.ConsecuenciaAplicada);
+        Assert.Equal(visible.ConsecuenciaAplicada, reporteFinal.Evaluacion!.ConsecuenciaAplicada);
         Assert.True(reporteFinal.EntregaTardia);
-        Assert.Equal(consecuencia == ConsecuenciaPermanencia.Revocacion
-            ? EstadoDesembolso.Cancelado : EstadoDesembolso.Suspendido,
+        Assert.Equal(estadoFinal switch
+        {
+            EstadoBeca.Revocada => EstadoDesembolso.Cancelado,
+            EstadoBeca.Suspendida => EstadoDesembolso.Suspendido,
+            _ => EstadoDesembolso.Programado
+        },
             Assert.Single(calendarioFinal!.Desembolsos).Estado);
         Assert.Contains(outbox.Eventos, evento => evento is ReporteAcademicoEntregadoEvento);
         Assert.Contains(outbox.Eventos, evento => evento is EvaluacionPermanenciaRegistradaEvento);
-        Assert.Contains(outbox.Eventos, evento => evento is ConsecuenciaPermanenciaAplicadaEvento);
+        Assert.Equal(aplica ? 1 : 0, outbox.Eventos.OfType<ConsecuenciaPermanenciaAplicadaEvento>().Count());
+        if (estadoFinal == EstadoBeca.Activa)
+        {
+            Assert.Empty(outbox.Eventos.OfType<HistorialEstadoBecaRegistradoEvento>());
+            Assert.Empty(movimientos.ReceivedCalls());
+            Assert.Empty(otp.ReceivedCalls());
+            return;
+        }
+
         Assert.Contains(outbox.Eventos, evento => evento is HistorialEstadoBecaRegistradoEvento);
         await movimientos.Received(1).RegistrarAsync(
             Arg.Is<MovimientoPresupuestoPrograma>(item => item.BecaId == beca.Id
@@ -188,7 +218,7 @@ public sealed class SeguimientoAcademicoExtremoAExtremoTests
         return cliente;
     }
 
-    private static MultipartFormDataContent FormularioReporte(Beca beca)
+    private static MultipartFormDataContent FormularioReporte(Beca beca, bool cumple)
     {
         var pdf = "%PDF-1.7 notas del periodo"u8.ToArray();
         var formulario = new MultipartFormDataContent();
@@ -196,7 +226,7 @@ public sealed class SeguimientoAcademicoExtremoAExtremoTests
         archivo.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
         formulario.Add(archivo, "archivo", "notas.pdf");
         formulario.Add(new StringContent(beca.PeriodoVigenteActualId.ToString()), "periodoAcademicoId");
-        formulario.Add(new StringContent("12"), "promedioPeriodo");
+        formulario.Add(new StringContent(cumple ? "13" : "12"), "promedioPeriodo");
         formulario.Add(new StringContent("5"), "materiasAprobadas");
         formulario.Add(new StringContent("0"), "materiasReprobadas");
         formulario.Add(new StringContent("0"), "materiasCursando");

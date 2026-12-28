@@ -61,6 +61,13 @@ El reporte académico SHALL exigir un PDF de hasta 5 MB con firma `%PDF-` y hash
 - **THEN** `MS-BEC` responde `400`
 - **AND** no persiste el reporte ni conserva el archivo
 
+#### Scenario: Soporte separado para las horas de servicio
+
+- **GIVEN** un reporte que declara horas de servicio positivas
+- **WHEN** el titular o el enlace adjunta la constancia de servicio
+- **THEN** MS-BEC valida por separado el PDF, tamaño y SHA-256 de cada archivo y conserva referencias estables
+- **AND** si el registro falla compensa ambos archivos y si el programa exige horas no acepta omitir su valor
+
 #### Scenario: Fecha límite oficial ausente
 
 - **GIVEN** que `MS-PRG` no devuelve una fecha límite vigente para el programa y periodo
@@ -209,6 +216,12 @@ Las consultas de reporte y evaluación SHALL exigir autorización de propiedad o
 - **WHEN** consulta el reporte o su evaluación
 - **THEN** `MS-BEC` responde `200` con los datos autorizados
 - **AND** solo entonces resuelve la URL de lectura del comprobante
+
+#### Scenario: El titular entiende la evaluación y el siguiente paso
+
+- **WHEN** el becario consulta su reporte en Mis becas tras una decisión
+- **THEN** ve cada condición con su valor requerido y obtenido, el resultado y el siguiente paso
+- **AND** puede distinguir una recomendación de una consecuencia aplicada y consultar el resultado tras una suspensión o revocación
 
 #### Scenario: Consulta de un reporte de otra beca
 

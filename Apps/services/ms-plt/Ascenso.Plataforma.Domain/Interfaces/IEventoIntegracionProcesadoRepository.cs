@@ -9,11 +9,7 @@ public interface IEventoIntegracionProcesadoRepository
 {
     Task<bool> ExistePorEventIdAsync(Guid eventId, CancellationToken ct = default);
 
-    Task<bool> ExistePorCorrelacionCicloVidaBecaAsync(
-        Guid correlationId,
-        Guid becaId,
-        string claveDeduplicacionCorrelacion,
-        CancellationToken ct = default);
+    Task<bool> ExisteAvisoCicloVidaBajoBloqueoAsync(string clave, CancellationToken ct = default);
 
     Task<bool> ExistePorClaveAsync(string clave, CancellationToken ct = default);
 

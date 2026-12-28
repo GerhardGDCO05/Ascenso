@@ -727,6 +727,7 @@ export interface RegistrarReporteAcademicoRequest {
   /** Si se omite, el servicio calcula el SHA-256 del archivo antes de enviarlo. */
   hashSha256?: string;
   horasServicioCumplidas?: number | null;
+  archivoServicio?: File | null;
   urlComprobanteServicio?: string | null;
   hashComprobanteServicioSha256?: string | null;
 }

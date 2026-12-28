@@ -387,7 +387,8 @@ public sealed class CasosUsoCicloVidaBeca :
     {
         var pendientes = await _intencionesFinancieras.ObtenerPorBecaAsync(becaId, token);
         if (pendientes.Any(intencion =>
-                intencion.Movimiento.ClaveIdempotencia != claveIdempotencia))
+                intencion.Movimiento.ClaveIdempotencia != claveIdempotencia)
+            || await _intencionesFinancieras.TieneRevocacionAcademicaPendienteAsync(becaId, token))
             throw new ConflictoOperacionException(
                 "La beca tiene otra coordinación financiera pendiente.");
     }

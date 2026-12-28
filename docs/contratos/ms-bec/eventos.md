@@ -198,3 +198,16 @@ por MS-BEC informan hechos de negocio a MS-AUD y MS-PLT; no sustituyen las
 llamadas REST de reserva, activación, liberación ni movimiento presupuestario.
 Los contratos HTTP esperados están en `identidad-integraciones.md` y requieren
 validación con los equipos propietarios.
+
+## Permanencia de RF-25
+
+`EvaluacionPermanenciaRegistrada` identifica el programa para avisar a la
+coordinación cuando hay incumplimiento. `ConsecuenciaPermanenciaAplicada`
+identifica al postulante para que MS-PLT resuelva la cuenta por Keycloak.
+Los mensajes académicos omiten notas, correo, texto libre y códigos OTP.
+MS-AUD toma el contexto del historial de la beca y tolera los campos
+aditivos. El llamado deja un hito académico sin transición de beca.
+En suspensión y revocación la decisión auditable comparte el identificador
+del hecho de historial, no el de la consecuencia. MS-PLT deduplica el aviso
+por correlación y beca. Véanse los [consumidores de MS-PLT](../ms-plt/eventos-academicos-becas.md),
+[historial de MS-AUD](../ms-aud/eventos.md) y [aceptación y pruebas de RF-25](evidencia-rf25.md#aceptación-funcional-de-rf-25).

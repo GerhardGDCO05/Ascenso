@@ -139,11 +139,7 @@ public sealed class ProcesarBecaActivadaCommandHandlerTests
         public Task<bool> ExistePorClaveAsync(string clave, CancellationToken ct = default)
             => Task.FromResult(Guardados.Any(e => e.ClaveDeduplicacionCorrelacion == clave));
 
-        public Task<bool> ExistePorCorrelacionCicloVidaBecaAsync(
-            Guid correlationId,
-            Guid becaId,
-            string claveDeduplicacionCorrelacion,
-            CancellationToken ct = default)
+        public Task<bool> ExisteAvisoCicloVidaBajoBloqueoAsync(string clave, CancellationToken ct = default)
             => Task.FromResult(false);
 
         public Task AgregarAsync(EventoIntegracionProcesado evento, CancellationToken ct = default)

@@ -5441,6 +5441,9 @@
                   },
                   "HashComprobanteServicioSha256": {
                     "type": "string"
+                  },
+                  "ArchivoServicio": {
+                    "$ref": "#/components/schemas/IFormFile"
                   }
                 }
               }
@@ -5737,6 +5740,7 @@
         "tags": [
           "ReportesAcademicos"
         ],
+        "summary": "Aplicar la consecuencia acad\u00E9mica confirmada con alcance de programa y 2FA.",
         "parameters": [
           {
             "name": "becaId",
@@ -5765,6 +5769,15 @@
               "maxLength": 128,
               "minLength": 8,
               "type": "string"
+            }
+          },
+          {
+            "name": "X-Autorizacion-OTP-Id",
+            "in": "header",
+            "description": "Obligatorio junto al c\u00F3digo solo al iniciar una revocaci\u00F3n. Para conciliar, omitir ambos.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],

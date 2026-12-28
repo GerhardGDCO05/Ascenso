@@ -1185,7 +1185,7 @@ export function MisBecasView() {
                 </div>
 
                 {/* Trámites propios del becario (sin UUIDs) */}
-                <MisBecasTramitesPanel beca={detalle} esBecario={esBecario} />
+                <MisBecasTramitesPanel key={detalle.becaId} beca={detalle} esBecario={esBecario} />
               </div>
             )
           )}

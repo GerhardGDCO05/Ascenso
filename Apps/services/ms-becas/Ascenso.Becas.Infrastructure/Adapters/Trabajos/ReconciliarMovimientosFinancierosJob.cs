@@ -4,6 +4,7 @@ using Ascenso.Becas.Application.Otorgamiento.Comandos.CicloVidaBeca;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Application.Pausas.Comandos;
 using Ascenso.Becas.Application.SeguimientoAcademico.Comandos.AplicarConsecuenciaPermanencia;
+using Ascenso.Becas.Application.SeguimientoAcademico.Puertos;
 using Ascenso.Becas.Infrastructure.Adapters.Observabilidad;
 using Ascenso.Becas.Infrastructure.Dependencias;
 using Hangfire;
@@ -13,7 +14,7 @@ using Microsoft.Extensions.Options;
 
 namespace Ascenso.Becas.Infrastructure.Adapters.Trabajos;
 
-/// <summary>Reanuda transiciones sin OTP con la misma clave financiera tras una caída.</summary>
+/// <summary>Reanuda transiciones pendientes sin reenviar códigos OTP.</summary>
 public sealed class ReconciliarMovimientosFinancierosJob
 {
     private static readonly Action<ILogger, string, Exception?> _pendiente =
@@ -98,6 +99,38 @@ public sealed class ReconciliarMovimientosFinancierosJob
             despuesDe = claves[^1];
             if (claves.Count < limite)
                 break;
+        }
+
+        var intentos = _proveedor.GetService<IIntentoRevocacionAcademicaStore>();
+        if (intentos is null)
+            return;
+        Guid? cursor = null;
+        while (true)
+        {
+            var reportes = await intentos.ListarPendientesAsync(limite, cursor, cancellationToken);
+            foreach (var reporteId in reportes)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    await using var alcance = _proveedor.CreateAsyncScope();
+                    var aplicar = alcance.ServiceProvider.GetRequiredService<AplicarConsecuenciaPermanenciaHandler>();
+                    await aplicar.HandleAsync(new AplicarConsecuenciaPermanenciaCommand(reporteId), cancellationToken);
+                }
+                catch (Exception excepcion) when (excepcion is DependenciaNoDisponibleException
+                    or ConflictoOperacionException or SolicitudInvalidaException or HttpRequestException)
+                {
+                    _pendiente(_logger, $"revocacion-academica-{reporteId:N}", null);
+                }
+                catch (OperacionNoPermitidaException excepcion)
+                    when (excepcion.Message is "OTP_EXPIRADO" or "OTP_BLOQUEADO")
+                {
+                    // El handler ya liberó el intento con rechazo definitivo y vinculación verificada.
+                }
+            }
+            if (reportes.Count < limite)
+                break;
+            cursor = reportes[^1];
         }
     }
 }

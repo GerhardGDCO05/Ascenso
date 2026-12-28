@@ -163,3 +163,17 @@ ejemplo, aparece en la línea de tiempo pero la beca sigue `ACTIVA`; una
 suspensión o revocación llega además como hecho `BECA` desde `MS-BEC`. La
 alerta de entrega tardía (`AlertaReporteAcademicoTardio`) es para `MS-PLT` y
 `MS-AUD` no la consume.
+
+#### Aceptación de los campos aditivos de RF-25
+
+El 28 de diciembre de 2026 se acepta por delegación del equipo de `MS-AUD`
+la recepción de `postulanteEstudianteId` en la entrega y la consecuencia,
+y de `programaBecaId` en la evaluación. El lector admite su presencia o
+ausencia. La proyección conserva como fuente de contexto el último hecho
+de la beca y mantiene el reintento cuando falta ese antecedente.
+
+La [verificación de reentrega](../ms-bec/evidencia-rf25.md#verificación-de-consumidores-y-reentrega)
+identificó los 13 hitos por `eventId` sin duplicar filas. Las dos decisiones
+auditables corresponden a las transiciones de suspensión y revocación.
+El [acuerdo de consumo](../ms-bec/evidencia-rf25.md#aceptación-funcional-de-rf-25)
+mantiene separadas las proyecciones de historial y los hechos institucionales.

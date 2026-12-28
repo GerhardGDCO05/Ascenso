@@ -143,6 +143,21 @@ public sealed class IntencionMovimientoFinancieroStore : IIntencionMovimientoFin
         return intenciones;
     }
 
+    public async Task<bool> TieneRevocacionAcademicaPendienteAsync(Guid becaId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var conexion = new NpgsqlConnection(_cadenaConexion);
+        await conexion.OpenAsync(cancellationToken);
+        await using var comando = new NpgsqlCommand("""
+            SELECT EXISTS (
+                SELECT 1 FROM becas.intento_revocacion_academica
+                WHERE beca_id = @beca AND otp_intentado = true
+            )
+            """, conexion);
+        comando.Parameters.AddWithValue("beca", becaId);
+        return await comando.ExecuteScalarAsync(cancellationToken) is true;
+    }
+
     public async Task<IReadOnlyList<string>> ListarPendientesAsync(int limite,
         string? despuesDe = null, CancellationToken cancellationToken = default)
     {

@@ -60,6 +60,11 @@ public sealed class RegistrarReporteAcademicoHandler
             if (await _reportes.ExistePorBecaYPeriodoAsync(beca.Id, command.PeriodoAcademicoId, token))
                 throw new ConflictoOperacionException("Ya se entregó un reporte para esta beca y periodo.");
 
+            var condiciones = beca.CondicionesPermanenciaSnapshot ?? beca.Oferta?.CondicionesSnapshot;
+            if (condiciones?.HorasServicioPorPeriodo > 0 && command.HorasServicioCumplidas is null)
+                throw new SolicitudInvalidaException(
+                    "Indique las horas de servicio cumplidas o cero si no realizó ninguna.");
+
             var fechaLimite = await _calendario.ObtenerFechaLimiteReporteAsync(
                 beca.ProgramaBecaId, command.PeriodoAcademicoId, token);
             if (fechaLimite is null || fechaLimite == default)

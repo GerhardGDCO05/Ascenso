@@ -12,6 +12,7 @@ import {
   agregarPdfAlFormulario,
   calcularSha256Hex,
   crearCabecerasComando,
+  validarPdfBeca,
 } from "@/lib/api/ms-becas/http";
 import type { OpcionesComandoBeca } from "@/lib/api/ms-becas/http";
 import type {
@@ -79,14 +80,21 @@ export async function registrarReporteAcademico(
   ) {
     formulario.append("horasServicioCumplidas", String(payload.horasServicioCumplidas));
   }
-  if (payload.urlComprobanteServicio?.trim()) {
-    formulario.append("urlComprobanteServicio", payload.urlComprobanteServicio.trim());
-  }
-  if (payload.hashComprobanteServicioSha256?.trim()) {
-    formulario.append(
-      "hashComprobanteServicioSha256",
-      payload.hashComprobanteServicioSha256.trim(),
-    );
+  if ((payload.horasServicioCumplidas ?? 0) > 0) {
+    if (payload.archivoServicio) {
+      const error = await validarPdfBeca(payload.archivoServicio);
+      if (error) throw new Error(error);
+      agregarPdfAlFormulario(formulario, "archivoServicio", payload.archivoServicio);
+      formulario.append(
+        "hashComprobanteServicioSha256",
+        await calcularSha256Hex(payload.archivoServicio),
+      );
+    } else if (payload.urlComprobanteServicio?.trim() && payload.hashComprobanteServicioSha256?.trim()) {
+      formulario.append("urlComprobanteServicio", payload.urlComprobanteServicio.trim());
+      formulario.append("hashComprobanteServicioSha256", payload.hashComprobanteServicioSha256.trim());
+    } else {
+      throw new Error("Adjunta el comprobante de las horas de servicio en formato PDF.");
+    }
   }
 
   agregarPdfAlFormulario(formulario, "archivo", payload.archivo);
