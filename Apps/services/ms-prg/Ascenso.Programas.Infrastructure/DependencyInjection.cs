@@ -66,11 +66,19 @@ public static class DependencyInjection
             services.AddOptions<PeriodoAcademicoOptions>();
         }
 
-        services.AddHttpClient<IPeriodoAcademicoClient, PeriodoAcademicoClient>((proveedor, cliente) =>
+        var periodos = services.AddHttpClient<IPeriodoAcademicoClient, PeriodoAcademicoClient>((proveedor, cliente) =>
         {
             var opciones = proveedor.GetRequiredService<IOptions<PeriodoAcademicoOptions>>().Value;
             cliente.Timeout = TimeSpan.FromSeconds(opciones.TimeoutSegundos > 0 ? opciones.TimeoutSegundos : 10);
         });
+
+        if (configuration?.GetValue<bool>("ServiciosExternos:PeriodoAcademico:UsaServiceToken") == true)
+        {
+            services.AddHttpClient("KeycloakPeriodos")
+                .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+            services.AddTransient<TokenPeriodoHandler>();
+            periodos.AddHttpMessageHandler<TokenPeriodoHandler>();
+        }
 
         var opcionesMensajeria = new OpcionesMensajeriaProgramas();
         configuration?.GetSection(OpcionesMensajeriaProgramas.Seccion).Bind(opcionesMensajeria);

@@ -55,21 +55,36 @@ problemas está en [`Apps/services/ms-becas/README.md`](Apps/services/ms-becas/R
 
 ## Comandos de desarrollo
 
-Desde la raíz del repositorio:
+Desde la raíz del repositorio, con Docker Compose v2 o posterior, Python 3.10+, Make,
+Node.js con npm, el SDK de `global.json` y `dotnet-ef` instalados en Linux, ejecuta
 
 ```bash
-# Configurar .env y preparar PostgreSQL, RabbitMQ, Keycloak y las migraciones
-cp .env.example .env
 make dev-up
-
-# Ejecutar la API y las pruebas
-make run
-make test
-make format
 ```
 
-Para los comandos directos de `dotnet`, el perfil Docker de la API y la
-obtención de tokens, consulta la guía de [desarrollo local de MS-BEC](Apps/services/ms-becas/README.md).
+Mantén abierta la terminal. Cuando aparezca **Ascenso listo**, abre
+[el portal](http://localhost:3000) y [Mailpit](http://localhost:8025) para los correos de prueba.
+Usa **Ctrl+C** para detener las aplicaciones y los contenedores que inició el comando.
+`make dev-check` comprueba herramientas, realm y configuración sin arrancar el proyecto.
+
+- Docker reutiliza los contenedores de PostgreSQL, RabbitMQ y Keycloak y añade Mailpit.
+  Las cinco API se compilan en Release y se ejecutan en Development directamente en el equipo.
+  Los puertos predeterminados son 8081 (Becas), 8083 (Programas), 8084 (Postulaciones),
+  8085 (Auditoría) y 5170 (Plataforma). El portal usa estas API, con autenticación
+  de servicio entre ellas. Programa y Plataforma consultan Keycloak en el puerto 8080.
+- El comando conserva `.env` y `frontend/.env.local`. Antes de migrar guarda una copia
+  inicial de cada base existente con `pg_dump` en `.local/ascenso/respaldo-inicial/`.
+  Plataforma comparte el servidor PostgreSQL de Becas en su propia base `ascenso_plataforma`.
+  Los procesos en segundo plano pueden procesar eventos y vencimientos reales del entorno local.
+- Si tienes cuentas cifradas de pruebas anteriores, exporta la clave original
+  `BECAS_CUENTAS_AES_KEY_B64` antes del primer arranque. Si falta se genera una nueva
+  que solo permite leer cuentas cifradas con ella. Conserva `.local/ascenso/cuentas.key`.
+  No compartas esa carpeta, contiene secretos, copias y registros por servicio.
+- Evita `docker compose down` y la recreación de Keycloak si quieres conservar usuarios y TOTP.
+  El realm se importa en la primera creación. No se sobrescribe un realm ya registrado.
+- Para MS-BEC aislado con WireMock usa `make run` en otra sesión de desarrollo con el
+  entorno integrado detenido. `make dev-becas-up` prepara solo sus dependencias.
+  Consulta la [guía de MS-BEC](Apps/services/ms-becas/README.md) para las pruebas aisladas.
 
 ## Herramientas
 

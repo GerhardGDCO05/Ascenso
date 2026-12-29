@@ -20,7 +20,7 @@ Keycloak, genera el fixture local desde el realm compartido, aplica las
 migraciones y comprueba que Keycloak cargó el realm:
 
 ```bash
-make dev-up
+make dev-becas-up
 ```
 
 Puertos predeterminados:
@@ -89,7 +89,7 @@ Eliminar los volúmenes con `docker compose down -v` borra los datos locales.
 
 ## Emisión local de una oferta
 
-`make dev-up` aplica las migraciones de MS-BEC y levanta WireMock con respuestas
+`make dev-becas-up` aplica las migraciones de MS-BEC y levanta WireMock con respuestas
 simuladas de MS-POS, MS-PRG y MS-PLT. No carga catálogos espejo en MS-BEC.
 Los mappings cubren adjudicabilidad, periodo actual,
 condiciones del programa, reserva, confirmación y otorgamiento para la emisión
@@ -245,7 +245,7 @@ de segundo factor real en Keycloak.
 - **Un servicio no está sano:** revisa `docker compose ps` y los logs con
   `docker compose logs --tail=100 postgres rabbitmq keycloak`.
 - **Puerto ocupado:** cambia el puerto correspondiente en `.env`, ejecuta
-  `make down` y vuelve a correr `make dev-up`.
+  `make down` y vuelve a correr `make dev-becas-up`.
 - **Cambiar la contraseña de PostgreSQL no resuelve la conexión:** los
   volúmenes conservan la base y el usuario inicializados previamente. Para
   conservar los datos, restaura la contraseña que se usó al crear el volumen.

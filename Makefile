@@ -5,7 +5,7 @@ SOLUTION := Apps/services/ms-becas/Ascenso.Becas.sln
 API_PROJECT := Apps/services/ms-becas/Ascenso.Becas.Api/Ascenso.Becas.Api.csproj
 INFRASTRUCTURE_PROJECT := Apps/services/ms-becas/Ascenso.Becas.Infrastructure/Ascenso.Becas.Infrastructure.csproj
 
-.PHONY: up down migrate run test format dev-up keycloak-local-realm
+.PHONY: up down migrate run test format dev-up dev-check dev-becas-up keycloak-local-realm
 
 keycloak-local-realm:
 	python3 scripts/generar-realm-local.py
@@ -17,6 +17,12 @@ down:
 	$(COMPOSE) --profile api down
 
 dev-up:
+	python3 -u scripts/dev.py up
+
+dev-check:
+	python3 -u scripts/dev.py check
+
+dev-becas-up:
 	./Apps/services/ms-becas/scripts/dev-up.sh
 
 migrate: up
@@ -29,7 +35,7 @@ migrate: up
 	ConnectionStrings__Becas="Host=localhost;Port=$$port;Database=$$db;Username=$$user;Password=$$password" \
 		$(DOTNET) ef database update --project "$(INFRASTRUCTURE_PROJECT)" --startup-project "$(INFRASTRUCTURE_PROJECT)" --context BecasDbContext
 
-run: dev-up
+run: dev-becas-up
 	@set -eu; \
 	config="$$($(COMPOSE) --profile api config --format json)"; \
 	value() { printf '%s' "$$config" | jq -r "$$1"; }; \

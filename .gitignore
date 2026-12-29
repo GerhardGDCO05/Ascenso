@@ -62,3 +62,6 @@ secrets/
 ehthumbs.db
 Icon?
 Thumbs.db
+
+# Estado privado del entorno integrado de desarrollo
+/.local/ascenso/
