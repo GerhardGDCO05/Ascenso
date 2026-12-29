@@ -136,6 +136,10 @@ builder.Services.AddAuthorization(options =>
             PoliticasPermisosPlataforma.PermisoUsuariosAsignarRoles));
 
     options.AddPolicy(
+        PoliticasPermisosPlataforma.DirectorioComite,
+        policy => policy.RequerirPermiso("comites:gestionar"));
+
+    options.AddPolicy(
         PoliticasPermisosPlataforma.AsignacionRoles,
         policy => policy.RequerirPermiso(PoliticasPermisosPlataforma.PermisoUsuariosAsignarRoles));
 

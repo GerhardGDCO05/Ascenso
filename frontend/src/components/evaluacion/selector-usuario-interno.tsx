@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState } from "react";
-import { Info, Loader2, UserCheck, X } from "lucide-react";
+import { Info, Loader2, X } from "lucide-react";
 import {
   formatearNombreUsuarioInterno,
   useDirectorioUsuarios,
@@ -9,7 +9,7 @@ import {
 import { ComboboxBuscable, type OpcionCombobox } from "@/components/ui/combobox-buscable";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { UsuarioInternoResumenDto } from "@/lib/api/ms-plt/types";
-import { esGuidValido, truncarGuid } from "@/lib/api/ms-prg/formatters";
+import { truncarGuid } from "@/lib/api/ms-prg/formatters";
 
 export interface UsuarioInternoSeleccionado {
   usuarioId: string | null;
@@ -33,11 +33,6 @@ export interface SelectorUsuarioInternoProps {
   placeholder?: string;
   ariaLabel?: string;
   mostrarEtiqueta?: boolean;
-  usuarioActual?: {
-    subjectId?: string | null;
-    nombre?: string | null;
-  };
-  mostrarAccionUsuarioActual?: boolean;
   className?: string;
 }
 
@@ -56,8 +51,6 @@ export function SelectorUsuarioInterno({
   placeholder = "Buscar por nombre, apellido o correo...",
   ariaLabel,
   mostrarEtiqueta = true,
-  usuarioActual,
-  mostrarAccionUsuarioActual = false,
   className = "",
 }: SelectorUsuarioInternoProps) {
   const idGenerado = useId();
@@ -71,7 +64,6 @@ export function SelectorUsuarioInterno({
     resolviendoSubjectId,
     obtenerNombrePorSubjectId,
     resolverSubjectId,
-    registrarNombre,
   } = useDirectorioUsuarios({
     habilitado,
     codigoRol,
@@ -123,28 +115,6 @@ export function SelectorUsuarioInterno({
   );
 
   const usarModoManual = degradado || forzarManual;
-  const puedeUsarUsuarioActual =
-    mostrarAccionUsuarioActual &&
-    Boolean(usuarioActual?.subjectId && esGuidValido(usuarioActual.subjectId));
-
-  function aplicarUsuarioActual() {
-    const subjectId = usuarioActual?.subjectId?.trim() ?? "";
-    if (!esGuidValido(subjectId)) {
-      return;
-    }
-
-    const nombre = usuarioActual?.nombre?.trim() || "Mi usuario actual";
-    registrarNombre(subjectId, nombre);
-    setAvisoResolucion(null);
-    setUsuarioElegidoId("");
-    setEtiquetaElegida(nombre);
-    onCambiar(subjectId, {
-      usuarioId: null,
-      subjectId,
-      nombreCompleto: nombre,
-      emailLogin: "",
-    });
-  }
 
   async function manejarSeleccion(
     nuevoUsuarioId: string,
@@ -202,18 +172,6 @@ export function SelectorUsuarioInterno({
             {usarModoManual ? etiquetaManual : etiqueta}
             {obligatorio && <span className="ml-0.5 text-[#EF4444]">*</span>}
           </label>
-
-          {puedeUsarUsuarioActual && (
-            <button
-              type="button"
-              disabled={deshabilitado || resolviendoSubjectId}
-              onClick={aplicarUsuarioActual}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-[#EA580C] hover:underline disabled:opacity-50"
-            >
-              <UserCheck className="h-3 w-3" />
-              Usar mi usuario actual
-            </button>
-          )}
         </div>
       )}
 

@@ -93,10 +93,10 @@ function UsuariosInternosContenido() {
 
   const [usuarioDesactivar, setUsuarioDesactivar] = useState<UsuarioInternoResumenDto | null>(null);
   const [motivoDesactivacion, setMotivoDesactivacion] = useState("");
-  const [usuarioReactivar, setUsuarioReactivar] = useState<UsuarioInternoResumenDto | null>(null);
+  const [usuarioActivar, setUsuarioActivar] = useState<UsuarioInternoResumenDto | null>(null);
   const [procesandoEstado, setProcesandoEstado] = useState(false);
   const [errorEstado, setErrorEstado] = useState<unknown>(null);
-  const [errorReactivar, setErrorReactivar] = useState<unknown>(null);
+  const [errorActivar, setErrorActivar] = useState<unknown>(null);
 
   useEffect(() => {
     let activo = true;
@@ -218,21 +218,24 @@ function UsuariosInternosContenido() {
     }
   }
 
-  async function confirmarReactivacion() {
-    if (!usuarioReactivar) return;
+  const primeraActivacion = usuarioActivar?.estado === "PENDIENTE_ACTIVACION";
+  const accionActivacion = primeraActivacion ? "Activar cuenta" : "Reactivar cuenta";
+
+  async function confirmarActivacion() {
+    if (!usuarioActivar || procesandoEstado) return;
 
     setProcesandoEstado(true);
-    setErrorReactivar(null);
+    setErrorActivar(null);
     setMensajeExito(null);
     try {
-      const dto = await activarUsuarioInterno(usuarioReactivar.id, {
-        versionEsperada: usuarioReactivar.version,
+      const dto = await activarUsuarioInterno(usuarioActivar.id, {
+        versionEsperada: usuarioActivar.version,
       });
-      setUsuarioReactivar(null);
-      setMensajeExito(`La cuenta de ${dto.nombres} ${dto.apellidos} fue reactivada.`);
+      setUsuarioActivar(null);
+      setMensajeExito(`La cuenta de ${dto.nombres} ${dto.apellidos} fue ${primeraActivacion ? "activada" : "reactivada"}.`);
       void cargarUsuarios();
     } catch (error) {
-      setErrorReactivar(error);
+      setErrorActivar(error);
     } finally {
       setProcesandoEstado(false);
     }
@@ -561,18 +564,19 @@ function UsuariosInternosContenido() {
                             <UserCog className="h-4 w-4" />
                           </button>
 
-                          {usuario.estado === "INACTIVO" ? (
+                          {(usuario.estado === "PENDIENTE_ACTIVACION" || usuario.estado === "INACTIVO") && (
                             <button
                               type="button"
                               onClick={() => {
-                                setErrorReactivar(null);
-                                setUsuarioReactivar(usuario);
+                                setErrorActivar(null);
+                                setUsuarioActivar(usuario);
                               }}
                               className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#166534] transition-colors hover:border-[#BBF7D0] hover:bg-[#DCFCE7]"
                             >
-                              Reactivar
+                              {usuario.estado === "PENDIENTE_ACTIVACION" ? "Activar cuenta" : "Reactivar"}
                             </button>
-                          ) : esCuentaPropia ? (
+                          )}
+                          {usuario.estado !== "INACTIVO" && (esCuentaPropia ? (
                             <button
                               type="button"
                               disabled
@@ -593,7 +597,7 @@ function UsuariosInternosContenido() {
                             >
                               Desactivar
                             </button>
-                          )}
+                          ))}
                         </div>
                       </td>
                     </tr>
@@ -692,19 +696,23 @@ function UsuariosInternosContenido() {
         </div>
       </Modal>
 
-      {/* Modal confirmar reactivación */}
+      {/* Modal de activación y reactivación */}
       <Modal
-        open={usuarioReactivar !== null}
-        onClose={procesandoEstado ? () => undefined : () => setUsuarioReactivar(null)}
-        title={`Reactivar cuenta de ${usuarioReactivar?.nombres ?? ""} ${usuarioReactivar?.apellidos ?? ""}`}
-        subtitle="La cuenta volverá a estado Activo y recuperará acceso según sus roles asignados."
-        eyebrow="Confirmar reactivación"
+        open={usuarioActivar !== null}
+        onClose={procesandoEstado ? () => undefined : () => setUsuarioActivar(null)}
+        title={`${accionActivacion} de ${usuarioActivar?.nombres ?? ""} ${usuarioActivar?.apellidos ?? ""}`}
+        subtitle={
+          primeraActivacion
+            ? "La cuenta quedará activa con los roles asignados. La persona deberá completar el primer acceso en Keycloak."
+            : "La cuenta recuperará el acceso según sus roles asignados."
+        }
+        eyebrow={primeraActivacion ? "Confirmar activación" : "Confirmar reactivación"}
         maxWidthClass="max-w-md"
         footer={
           <>
             <button
               type="button"
-              onClick={() => setUsuarioReactivar(null)}
+              onClick={() => setUsuarioActivar(null)}
               disabled={procesandoEstado}
               className="rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-60"
             >
@@ -712,27 +720,27 @@ function UsuariosInternosContenido() {
             </button>
             <button
               type="button"
-              onClick={() => void confirmarReactivacion()}
+              onClick={() => void confirmarActivacion()}
               disabled={procesandoEstado}
               className="rounded-lg bg-[#16A34A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#15803D] disabled:opacity-60"
             >
-              {procesandoEstado ? "Reactivando..." : "Reactivar cuenta"}
+              {procesandoEstado ? (primeraActivacion ? "Activando…" : "Reactivando…") : accionActivacion}
             </button>
           </>
         }
       >
         <div className="space-y-3">
           <ProblemAlert
-            error={humanizarErrorServidor(errorReactivar, MAPA_NOMBRES_VACIO)}
+            error={humanizarErrorServidor(errorActivar, MAPA_NOMBRES_VACIO)}
             ocultarMetadatosTecnicos
-            onDismiss={() => setErrorReactivar(null)}
+            onDismiss={() => setErrorActivar(null)}
           />
           <p className="text-sm text-[#475569]">
-            ¿Confirmas que deseas reactivar la cuenta de{" "}
+            ¿Confirmas que deseas {primeraActivacion ? "activar" : "reactivar"} la cuenta de{" "}
             <strong className="text-[#0F172A]">
-              {usuarioReactivar?.nombres} {usuarioReactivar?.apellidos}
+              {usuarioActivar?.nombres} {usuarioActivar?.apellidos}
             </strong>{" "}
-            ({usuarioReactivar?.emailLogin})?
+            ({usuarioActivar?.emailLogin})?
           </p>
         </div>
       </Modal>

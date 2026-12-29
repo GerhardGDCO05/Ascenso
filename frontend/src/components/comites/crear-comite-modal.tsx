@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { EYEBROW_EVALUACION_COMITE } from "@/components/evaluacion/etiquetas-dominio";
 import { SelectorConvocatoria } from "@/components/evaluacion/selector-convocatoria";
 import { SelectorPrograma } from "@/components/evaluacion/selector-programa";
-import { SelectorUsuarioInterno } from "@/components/evaluacion/selector-usuario-interno";
+import { SelectorPersonaComite } from "./selector-persona-comite";
 import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import { crearComiteEvaluador } from "@/lib/api/ms-pos/comites.service";
@@ -63,6 +63,7 @@ export function CrearComiteModal({
 
     const progInicial = initialProgramaBecaId?.trim() ?? "";
     const convInicial = initialConvocatoriaId?.trim() ?? "";
+    setJefaturaUsuarioId("");
     setProgramaBecaId(progInicial);
     setConvocatoriaId(convInicial);
   }, [open, initialProgramaBecaId, initialConvocatoriaId]);
@@ -103,7 +104,7 @@ export function CrearComiteModal({
     }
     if (!esGuidValido(jefaturaTrim)) {
       setErrorValidacion(
-        "Elige a la persona responsable de Jefatura de la lista o ingresa un identificador válido.",
+        "Elige a la persona responsable de Jefatura de la lista o usa tu cuenta.",
       );
       return;
     }
@@ -178,6 +179,7 @@ export function CrearComiteModal({
             setProgramaBecaId(nuevoId);
             setErrorValidacion(null);
             if (nuevoId !== programaBecaId) {
+              setJefaturaUsuarioId("");
               setConvocatoriaId("");
             }
           }}
@@ -224,23 +226,20 @@ export function CrearComiteModal({
         </div>
 
         <div>
-          <SelectorUsuarioInterno
+          <SelectorPersonaComite
+            key={programaBecaId}
             id="crear-comite-jefatura"
-            habilitado={open}
-            valorSubjectId={jefaturaUsuarioId}
-            onCambiar={(subjectId) => {
-              setJefaturaUsuarioId(subjectId);
+            programaId={programaBecaId}
+            jefatura
+            valor={jefaturaUsuarioId}
+            onCambiar={(subject) => {
+              setJefaturaUsuarioId(subject);
               setErrorValidacion(null);
             }}
             etiqueta="Persona responsable de Jefatura"
-            etiquetaManual="Identificador de la persona de Jefatura"
-            obligatorio
             deshabilitado={guardando}
-            mostrarAccionUsuarioActual
-            usuarioActual={{
-              subjectId: usuarioActualId,
-              nombre: usuarioActualNombre,
-            }}
+            usuarioActualId={usuarioActualId}
+            usuarioActualNombre={usuarioActualNombre}
           />
           <p className="mt-1.5 text-[11px] text-[#64748B]">
             La Jefatura queda incorporada automáticamente como miembro activo del comité y no puede

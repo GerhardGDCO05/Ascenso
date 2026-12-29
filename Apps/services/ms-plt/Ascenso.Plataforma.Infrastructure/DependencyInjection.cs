@@ -1,3 +1,4 @@
+using Ascenso.Plataforma.Application.Identidad.Servicios;
 using Ascenso.Plataforma.Application.Auditoria.Interfaces;
 using Ascenso.Plataforma.Application.Comunicaciones.Interfaces;
 using Ascenso.Plataforma.Application.Comunicaciones.Opciones;
@@ -188,6 +189,15 @@ public static class DependencyInjection
         var opciones = configuration is not null
             ? OpcionesKeycloakAdmin.Leer(configuration)
             : new OpcionesKeycloakAdmin();
+
+        services.AddHttpClient<IDirectorioComite, DirectorioComiteKeycloak>(cliente =>
+        {
+            if (opciones.Habilitado)
+            {
+                cliente.BaseAddress = NormalizarUrlBase(opciones.UrlBase);
+                cliente.Timeout = TimeSpan.FromSeconds(opciones.TimeoutSegundos);
+            }
+        });
 
         services.AddSingleton(opciones);
 
