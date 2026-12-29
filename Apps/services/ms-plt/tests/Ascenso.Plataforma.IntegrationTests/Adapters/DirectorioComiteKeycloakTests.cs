@@ -40,7 +40,10 @@ public sealed class DirectorioComiteKeycloakTests(PostgreSqlFixture fixture)
             .RespondWith(Response.Create().WithBodyAsJson(new { access_token = "prueba" }));
         static object Cuenta(Guid id, Guid programaId, bool enabled) => new
         {
-            id, enabled, username = "evaluador.local", attributes = new { programa_ids = new[] { programaId } }
+            id,
+            enabled,
+            username = "evaluador.local",
+            attributes = new { programa_ids = new[] { programaId } }
         };
         servidor.Given(Request.Create().WithPath("/admin/realms/ascenso/roles/MIEMBRO_COMITE/users").UsingGet())
             .RespondWith(Response.Create().WithBodyAsJson(new[]
