@@ -1,6 +1,7 @@
 using Ascenso.Plataforma.Application.Auditoria.Interfaces;
 using Ascenso.Plataforma.Application.Comunicaciones.Interfaces;
 using Ascenso.Plataforma.Application.Comunicaciones.Opciones;
+using Ascenso.Plataforma.Application.Identidad.Servicios;
 using Ascenso.Plataforma.Application.Mensajeria.Interfaces;
 using Ascenso.Plataforma.Application.Mensajeria.Opciones;
 using Ascenso.Plataforma.Application.SeguridadOtp.Interfaces;
@@ -73,7 +74,9 @@ public static class DependencyInjection
         services.AddScoped<IConsultaRepository, ConsultaRepository>();
         services.AddScoped<IDespachadorAvisoRespuestaOffline, DespachadorAvisoRespuestaOffline>();
         services.AddScoped<IPeriodoAcademicoRepository, PeriodoAcademicoRepository>();
-        services.AddScoped<IVerificadorUsoPeriodoAcademico, VerificadorUsoPeriodoAcademicoSinOperacion>();
+        services.AddHttpClient(nameof(VerificadorUsoPeriodoAcademicoHttp))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        services.AddScoped<IVerificadorUsoPeriodoAcademico, VerificadorUsoPeriodoAcademicoHttp>();
         services.AddScoped<IAutorizacionOtpRepository, AutorizacionOtpRepository>();
         services.AddSingleton<IProveedorCodigoOtp, ProveedorCodigoOtpCriptografico>();
 
@@ -86,7 +89,6 @@ public static class DependencyInjection
         RegistrarReferenciasExternas(services, configuration);
         RegistrarMensajeria(services, configuration);
 
-        services.AddScoped<IPublicadorAuditoria, PublicadorAuditoriaSinOperacion>();
         services.AddScoped<IRegistradorFalloAuditoria, RegistradorFalloAuditoriaLogger>();
 
         return services;
@@ -188,6 +190,15 @@ public static class DependencyInjection
         var opciones = configuration is not null
             ? OpcionesKeycloakAdmin.Leer(configuration)
             : new OpcionesKeycloakAdmin();
+
+        services.AddHttpClient<IDirectorioComite, DirectorioComiteKeycloak>(cliente =>
+        {
+            if (opciones.Habilitado)
+            {
+                cliente.BaseAddress = NormalizarUrlBase(opciones.UrlBase);
+                cliente.Timeout = TimeSpan.FromSeconds(opciones.TimeoutSegundos);
+            }
+        });
 
         services.AddSingleton(opciones);
 
@@ -318,6 +329,8 @@ public static class DependencyInjection
                         m.SetEntityName(RutasMensajeriaComite.ExchangeEvaluacionCompletada));
                     cfg.Message<AsignacionEvaluacionDesasignadaPorConflictoMensaje>(m =>
                         m.SetEntityName(RutasMensajeriaComite.ExchangeAsignacionDesasignadaPorConflicto));
+                    cfg.Message<Ascenso.Contratos.Auditoria.EventoIntegracion<Ascenso.Contratos.Auditoria.DecisionAuditable>>(m =>
+                        m.SetEntityName("Ascenso.Auditoria:DecisionAuditable"));
                     cfg.Message<EventoSeguridadOtpMensaje>(m =>
                         m.SetEntityName(RutasMensajeriaSeguridadOtp.ExchangeEventoSeguridadOtp));
 
@@ -413,10 +426,12 @@ public static class DependencyInjection
             });
 
             services.AddScoped<IPublicadorEventosPlataforma, PublicadorEventosPlataformaMassTransit>();
+            services.AddScoped<IPublicadorAuditoria, PublicadorAuditoriaMassTransit>();
         }
         else
         {
             services.AddScoped<IPublicadorEventosPlataforma, PublicadorEventosPlataformaSinOperacion>();
+            services.AddScoped<IPublicadorAuditoria, PublicadorAuditoriaSinOperacion>();
         }
     }
 

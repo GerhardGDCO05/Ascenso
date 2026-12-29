@@ -80,3 +80,23 @@ dotnet test Apps/services/ms-becas/tests/Ascenso.Becas.IntegrationTests --filter
 La prueba del proveedor usa HTTP en memoria, identidad de prueba, autorización PBAC y PostgreSQL real. La del consumidor valida su cliente HTTP con respuestas simuladas.
 
 Para aceptar 2.12, registrar las versiones y resultados con el token S2S real, verificar el destino cifrado interoperable y ejecutar el pago institucional con MS-BEC, MS-PRG y MS-PLT. MS-BEC conserva la responsabilidad de registrar fecha, monto, método y destinatario, resolver fallos o devoluciones y exigir OTP para confirmar. Verificar la recuperación con autorización expirada o bloqueada y comprobar que la repetición deja un único pago y un único movimiento. Mantener deshabilitada la integración por defecto hasta su aceptación.
+
+## Registro y custodia de la cuenta institucional
+
+El alta de universidad conserva por compatibilidad el campo de entrada
+`cuentaBancariaInstitucional.numeroCuentaCifrado`. El portal envía entre 10 y 24
+dígitos por el canal autenticado. Fuera del entorno local se requiere HTTPS.
+MS-PRG cifra antes de persistir mediante AES-256-GCM con un nonce aleatorio
+por alta. También admite un sobre `v1` compatible de hasta 200 caracteres
+y lo conserva sin volver a cifrarlo. La vista pública devuelve «Cuenta registrada»
+en ese campo. Solo la consulta interna autorizada devuelve el sobre.
+
+MS-PRG lee `Seguridad:CuentasAesKeyB64` o, en su ausencia,
+`PROGRAMAS_CUENTAS_AES_KEY_B64` (32 bytes en Base64), independiente de la clave
+para pagos a becarios. Si falta en producción o es inválida, un alta con
+cuenta falla con 503 y no guarda la universidad. El alta sin cuenta sigue disponible.
+Fuera de producción, ejecutar la API sin configurar la clave genera una efímera.
+Para conservarla entre reinicios, `make dev-up` usa `.local/ascenso/cuentas-prg.key`.
+Los registros históricos en texto plano no se convierten durante el arranque.
+Requieren una migración controlada con respaldo y la clave del propietario
+antes de usarse en pagos institucionales. La consulta rechaza formatos incompatibles.

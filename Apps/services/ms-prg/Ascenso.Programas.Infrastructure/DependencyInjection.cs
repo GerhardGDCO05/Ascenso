@@ -5,6 +5,7 @@ using Ascenso.Programas.Application.Donantes.Abstracciones;
 using Ascenso.Programas.Application.Programas.Abstracciones;
 using Ascenso.Programas.Application.Programas.EventosIntegracion;
 using Ascenso.Programas.Application.Universidades.Abstracciones;
+using Ascenso.Programas.Domain.Excepciones;
 using Ascenso.Programas.Domain.Interfaces;
 using Ascenso.Programas.Infrastructure.Adapters.Consultas;
 using Ascenso.Programas.Infrastructure.Adapters.Integraciones;
@@ -32,11 +33,26 @@ public static class DependencyInjection
         ArgumentNullException.ThrowIfNull(services);
 
         services.TryAddSingleton<ICifradorCuentaInstitucional>(_ =>
-            CifradorCuentaInstitucionalAesGcm.CrearDesdeConfiguracion(
-                configuration,
-                permitirClaveEfimeraSiFalta));
+        {
+            try
+            {
+                return CifradorCuentaInstitucionalAesGcm.CrearDesdeConfiguracion(
+                    configuration, permitirClaveEfimeraSiFalta);
+            }
+            catch (Exception error) when (error is FormatException or ArgumentException or InvalidOperationException)
+            {
+                // Las altas sin cuenta pueden continuar. Nunca persistir una cuenta sin proteger.
+                return new CifradoNoDisponible();
+            }
+        });
 
         return services;
+    }
+
+    private sealed class CifradoNoDisponible : ICifradorCuentaInstitucional
+    {
+        public string CifrarSiEsNecesario(string numeroCuenta)
+            => throw new CifradoInstitucionalNoDisponibleException();
     }
 
     public static IServiceCollection AgregarInfraestructuraProgramas(

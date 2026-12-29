@@ -17,6 +17,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
+import { usePersonasComite } from "./selector-persona-comite";
 import { useSession } from "next-auth/react";
 import { PermissionGate } from "@/components/auth/permission-gate";
 import { AgregarMiembroModal } from "@/components/comites/agregar-miembro-modal";
@@ -86,7 +87,10 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
   const { data: session } = useSession();
   const permissions = session?.user?.permissions ?? [];
   const usuarioActualId = session?.user?.id;
-  const usuarioActualNombre = session?.user?.name;
+  const nombreSesion = session?.user?.name?.trim();
+  const usuarioActualNombre = nombreSesion && !esGuidValido(nombreSesion)
+    ? nombreSesion
+    : session?.user?.email || "Mi usuario actual";
   const puedeGestionarComites = tienePermiso(permissions, PERMISO_GESTIONAR_COMITES);
   const puedeAutorizarExcepcion = tienePermiso(permissions, PERMISO_AUTORIZAR_EXCEPCION);
   const puedeConsultarExcepcion = tieneAlgunPermiso(permissions, PERMISOS_CONSULTA_EXCEPCION);
@@ -105,6 +109,7 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
   const [comiteIdInput, setComiteIdInput] = useState(initialComiteId ?? "");
 
   const [comite, setComite] = useState<ComiteEvaluadorDto | null>(null);
+  usePersonasComite(puedeGestionarComites ? comite?.programaBecaId : undefined);
   const [carga, setCarga] = useState<CargaEvaluadorDto[]>([]);
   const [historialLocal, setHistorialLocal] = useState<EntradaHistorialLocal[]>([]);
   const [cargandoComite, setCargandoComite] = useState(false);
@@ -157,7 +162,7 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
       if (nombre) {
         return { texto: nombre, esNombre: true };
       }
-      return { texto: `Referencia ${truncarGuid(subjectId)}`, esNombre: false };
+      return { texto: "Nombre no disponible", esNombre: false };
     },
     [obtenerNombrePorSubjectId],
   );
@@ -903,19 +908,6 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
                                   {usuarioActualId === miembro.usuarioEvaluadorId && (
                                     <Badge variant="primary">Tú</Badge>
                                   )}
-                                  <button
-                                    type="button"
-                                    onClick={() => copiar(miembro.id, miembro.usuarioEvaluadorId)}
-                                    className="text-[#94A3B8] hover:text-[#EA580C]"
-                                    title="Copiar referencia completa"
-                                    aria-label="Copiar referencia completa"
-                                  >
-                                    {copiadoKey === miembro.id ? (
-                                      <Check className="h-3.5 w-3.5 text-[#10B981]" />
-                                    ) : (
-                                      <Copy className="h-3.5 w-3.5" />
-                                    )}
-                                  </button>
                                 </span>
                               </td>
                               <td className="px-4 py-3">
@@ -1104,6 +1096,8 @@ export function ComitesView({ initialComiteId }: ComitesViewProps) {
           onClose={() => setModalAgregarMiembroAbierto(false)}
           comiteId={comite.id}
           nombreComite={comite.nombre}
+          programaId={comite.programaBecaId}
+          miembrosActivos={miembrosActivos.map((m) => m.usuarioEvaluadorId)}
           usuarioActualId={usuarioActualId}
           usuarioActualNombre={usuarioActualNombre}
           onAdded={(actualizado) => {

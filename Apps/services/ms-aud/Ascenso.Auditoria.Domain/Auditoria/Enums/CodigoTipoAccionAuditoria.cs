@@ -16,7 +16,9 @@ public static class CodigoTipoAccionAuditoria
         [TipoAccionAuditoria.Reanudacion] = "REANUDACION",
         [TipoAccionAuditoria.Revocacion] = "REVOCACION",
         [TipoAccionAuditoria.Renovacion] = "RENOVACION",
-        [TipoAccionAuditoria.CierreOferta] = "CIERRE_OFERTA"
+        [TipoAccionAuditoria.CierreOferta] = "CIERRE_OFERTA",
+        [TipoAccionAuditoria.Administracion] = "ADMINISTRACION",
+        [TipoAccionAuditoria.SeguridadOtp] = "SEGURIDAD_OTP"
     };
 
     public static string ACodigo(this TipoAccionAuditoria tipoAccion)

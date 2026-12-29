@@ -1,5 +1,6 @@
 "use client";
 
+import { codigoVisible, referenciaBeca } from "@/lib/api/ms-becas/presentacion-beca";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
@@ -200,7 +201,7 @@ export function RenovacionesView() {
     const mapa = new Map<string, string>();
     programas.forEach((p) => mapa.set(p.id, p.nombre));
     periodos.forEach((p) => mapa.set(p.id, p.codigo));
-    items.forEach((i) => mapa.set(i.becaId, i.codigoBeca));
+    items.forEach((i) => mapa.set(i.becaId, referenciaBeca(i)));
     return mapa;
   }, [programas, periodos, items]);
 
@@ -231,8 +232,8 @@ export function RenovacionesView() {
       setConfirmacionDecision(null);
       setMensajeExito(
         aprobar
-          ? `Renovación aprobada para ${seleccionada.codigoBeca}. La beca anterior pasó a estado Renovada y se generó la continuidad.`
-          : `Renovación rechazada para ${seleccionada.codigoBeca}.`,
+          ? `Renovación aprobada para ${referenciaBeca(seleccionada)}. La beca anterior pasó a estado Renovada y se generó la continuidad.`
+          : `Renovación rechazada para ${referenciaBeca(seleccionada)}.`,
       );
       await cargarRenovaciones();
     } catch (err) {
@@ -429,7 +430,8 @@ export function RenovacionesView() {
                       >
                         <td className="px-4 py-3.5">
                           <div className="font-semibold text-[#0F172A]">
-                            {item.codigoBeca}
+                            {codigoVisible(item.codigoBeca) ||
+                              item.nombrePrograma || mapaProgramas.get(item.programaBecaId) || "Programa de beca"}
                           </div>
                           <div className="text-xs text-[#64748B]">
                             {item.numeroDocumentoEstudiante || "Documento registrado"}
@@ -485,7 +487,8 @@ export function RenovacionesView() {
                 <div className="flex items-start justify-between gap-3 border-b border-[#F1F5F9] pb-4">
                   <div>
                     <h2 className="font-display text-base font-bold text-[#0F172A]">
-                      Evaluación de renovación · {seleccionada.codigoBeca}
+                      Evaluación de renovación
+                      {codigoVisible(seleccionada.codigoBeca) && ` · ${codigoVisible(seleccionada.codigoBeca)}`}
                     </h2>
                     <p className="mt-0.5 text-xs text-[#64748B]">
                       {seleccionada.nombrePrograma ||
@@ -758,8 +761,8 @@ export function RenovacionesView() {
         <div className="space-y-3 text-sm text-[#475569]">
           <p>
             {confirmacionDecision === "aprobar"
-              ? `Se aprobará la renovación de ${seleccionada?.codigoBeca}. La beca actual pasará a estado Renovada (solo lectura) y se habilitará la continuidad para el periodo solicitado.`
-              : `Se rechazará la solicitud de renovación de ${seleccionada?.codigoBeca} con la justificación registrada.`}
+              ? `Se aprobará la renovación de ${referenciaBeca(seleccionada)}. La beca actual pasará a estado Renovada (solo lectura) y se habilitará la continuidad para el periodo solicitado.`
+              : `Se rechazará la solicitud de renovación de ${referenciaBeca(seleccionada)} con la justificación registrada.`}
           </p>
         </div>
       </Modal>

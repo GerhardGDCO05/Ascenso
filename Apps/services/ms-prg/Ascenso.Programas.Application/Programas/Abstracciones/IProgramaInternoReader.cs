@@ -42,6 +42,8 @@ public sealed record DatosVinculoProgramaUniversidadInterno(
 /// </summary>
 public interface IProgramaInternoReader
 {
+    Task<bool> PeriodoEnUsoAsync(Guid periodoId, string codigo, CancellationToken ct);
+
     Task<ProgramaBeca?> ObtenerProgramaPorIdAsync(
         Guid programaBecaId,
         CancellationToken cancellationToken = default);

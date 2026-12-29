@@ -134,7 +134,7 @@ export function AsignarEvaluadoresPanel({
       if (nombre) {
         return { texto: nombre, esNombre: true };
       }
-      return { texto: `Referencia ${truncarGuid(subjectId)}`, esNombre: false };
+      return { texto: "Nombre no disponible", esNombre: false };
     },
     [obtenerNombrePorSubjectId],
   );

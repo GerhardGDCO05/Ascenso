@@ -14,6 +14,7 @@ using Ascenso.Becas.Application.Otorgamiento.Consultas.ObtenerOferta;
 using Ascenso.Becas.Application.Otorgamiento.Dtos;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Domain.Ports;
+using Ascenso.Becas.Infrastructure.Adapters.Archivos;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
@@ -356,6 +357,56 @@ public sealed class OfertasBecaControllerTests : IClassFixture<OfertasBecaApiFac
             new { postulacionId });
 
         respuesta.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task CartaLocal_ExigeTitularidad_YDevuelveElPdfSinExponerLaRuta()
+    {
+        var ofertaId = Guid.NewGuid();
+        var oferta = CrearOferta(ofertaId, Guid.NewGuid());
+        var titular = Guid.NewGuid();
+        var raiz = Directory.CreateTempSubdirectory();
+        try
+        {
+            var almacen = new AlmacenamientoLocalArchivos(new OpcionesAlmacenamiento
+            {
+                Local = new OpcionesAlmacenamientoLocal { RutaBase = raiz.FullName }
+            });
+            var ruta = $"becas/{oferta.BecaId}/ofertas/{ofertaId}/carta-otorgamiento.pdf";
+            var pdf = "%PDF-1.4 prueba"u8.ToArray();
+            using var contenido = new MemoryStream(pdf);
+            var archivo = await almacen.SubirAsync(contenido, "application/pdf", ruta);
+            var consultas = Substitute.For<IQueryDispatcher>();
+            consultas.ConsultarAsync<ObtenerOfertaQuery, OfertaBecaDto>(
+                Arg.Any<ObtenerOfertaQuery>(), Arg.Any<CancellationToken>())
+                .Returns(oferta with { UrlCartaPdf = archivo.Url });
+            var recursos = Substitute.For<IConsultasBeca>();
+            recursos.ObtenerRecursoOfertaAsync(ofertaId, Arg.Any<CancellationToken>())
+                .Returns(new RecursoOfertaDto(ofertaId, oferta.BecaId, oferta.ProgramaBecaId, titular));
+            using var fabrica = CrearFabrica(consultas: consultas, consultasBeca: recursos, almacenamiento: almacen);
+            using var cliente = fabrica.CreateClient();
+            var url = $"/api/v1/becas/ofertas/{ofertaId}";
+            var carta = $"{url}/carta";
+            (await cliente.GetAsync(carta)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+            using var ajeno = fabrica.CreateClient();
+            AutenticarComoPostulante(ajeno, Guid.NewGuid());
+            (await ajeno.GetAsync(carta)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            AutenticarComoPostulante(cliente, titular);
+            var detalle = await cliente.GetFromJsonAsync<OfertaBecaDto>(url);
+            detalle!.UrlCartaPdf.Should().Be(carta);
+            using var respuesta = await cliente.GetAsync(carta);
+            respuesta.StatusCode.Should().Be(HttpStatusCode.OK);
+            respuesta.Headers.CacheControl!.NoStore.Should().BeTrue();
+            respuesta.Content.Headers.ContentType!.MediaType.Should().Be("application/pdf");
+            respuesta.Content.Headers.ContentDisposition!.DispositionType.Should().Be("attachment");
+            (await respuesta.Content.ReadAsByteArrayAsync()).Should().Equal(pdf);
+            await almacen.EliminarAsync(archivo.Url);
+            (await cliente.GetAsync(carta)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        }
+        finally
+        {
+            raiz.Delete(recursive: true);
+        }
     }
 
     [Fact]

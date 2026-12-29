@@ -1,5 +1,8 @@
 "use client";
 
+import { recordarBeca } from "@/lib/api/ms-becas/presentacion-beca";
+
+import { enlaceCartaOferta } from "@/lib/api/ms-becas/ofertas.service";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
@@ -166,7 +169,8 @@ export function MisOfertasView() {
           </span>
           {becaActivadaId && (
             <Link
-              href={`/mis-becas?becaId=${becaActivadaId}`}
+              href="/mis-becas"
+              onClick={() => recordarBeca(becaActivadaId!)}
               className="inline-flex items-center gap-1 text-xs font-bold text-[#166534] underline"
             >
               <span>Ver mi beca</span>
@@ -258,7 +262,7 @@ export function MisOfertasView() {
 
             {oferta.urlCartaPdf && (
               <a
-                href={oferta.urlCartaPdf}
+                href={enlaceCartaOferta(oferta.urlCartaPdf)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#FED7AA] bg-[#FFF7ED] px-3 py-2 text-xs font-semibold text-[#EA580C] hover:bg-[#FFEDD5]"
@@ -324,7 +328,8 @@ export function MisOfertasView() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#F1F5F9] pt-4">
             {oferta.estado === "ACEPTADA" && oferta.becaId ? (
               <Link
-                href={`/mis-becas?becaId=${oferta.becaId}`}
+                href="/mis-becas"
+                onClick={() => recordarBeca(oferta.becaId)}
                 className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#F97316] px-4 text-xs font-semibold text-white shadow-xs hover:bg-[#EA580C]"
               >
                 <span>Ver mi beca otorgada</span>

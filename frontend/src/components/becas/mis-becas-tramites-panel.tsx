@@ -174,11 +174,11 @@ export function MisBecasTramitesPanel({
 
   const mapaNombresErrores = useMemo(() => {
     const mapa = new Map<string, string>();
-    mapa.set(beca.becaId, beca.codigoBeca);
+    mapa.set(beca.becaId, beca.nombrePrograma ?? "Tu beca");
     periodos.forEach((p) => mapa.set(p.id, p.codigo));
     universidades.forEach((u) => mapa.set(u.id, u.nombre));
     return mapa;
-  }, [beca.becaId, beca.codigoBeca, periodos, universidades]);
+  }, [beca.becaId, beca.nombrePrograma, periodos, universidades]);
 
   const errorMontoRenov = validarMontoMayorACero(montoRenovacion, "El monto solicitado");
   const errorMotivoPausa = validarJustificacion(motivoPausa, 10, "El motivo de la pausa", 500);
@@ -596,7 +596,7 @@ export function MisBecasTramitesPanel({
         open={modal === "renovacion"}
         onClose={() => setModal(null)}
         title="Solicitar renovación de beca"
-        subtitle={`${beca.codigoBeca} · ${beca.nombrePrograma ?? "Programa de beca"}`}
+        subtitle={beca.nombrePrograma ?? "Programa de beca"}
         maxWidthClass="max-w-md"
         footer={
           <>
@@ -678,7 +678,7 @@ export function MisBecasTramitesPanel({
         open={modal === "pausa"}
         onClose={() => setModal(null)}
         title="Solicitar pausa o aplazamiento"
-        subtitle={`${beca.codigoBeca} · Adjunta tu respaldo en formato PDF (máx. 5 MB)`}
+        subtitle={`${beca.nombrePrograma ?? "Tu beca"} · Adjunta tu respaldo en formato PDF (máx. 5 MB)`}
         maxWidthClass="max-w-lg"
         footer={
           <>
@@ -814,7 +814,7 @@ export function MisBecasTramitesPanel({
         open={modal === "reporte"}
         onClose={() => setModal(null)}
         title="Registrar reporte académico"
-        subtitle={`${beca.codigoBeca} · Constancia oficial de calificaciones en PDF (máx. 5 MB)`}
+        subtitle={`${beca.nombrePrograma ?? "Tu beca"} · Constancia oficial de calificaciones en PDF (máx. 5 MB)`}
         maxWidthClass="max-w-xl"
         footer={
           <>

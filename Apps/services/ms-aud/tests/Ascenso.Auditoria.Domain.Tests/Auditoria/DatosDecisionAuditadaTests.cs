@@ -121,7 +121,7 @@ public sealed class DatosDecisionAuditadaTests
         var nombres = Enum.GetNames<TipoAccionAuditoria>();
 
         Assert.Equal(
-            ["Aprobacion", "Rechazo", "Otorgamiento", "Activacion", "Suspension", "Reanudacion", "Revocacion", "Renovacion", "CierreOferta"],
+            ["Aprobacion", "Rechazo", "Otorgamiento", "Activacion", "Suspension", "Reanudacion", "Revocacion", "Renovacion", "CierreOferta", "Administracion", "SeguridadOtp"],
             nombres);
     }
 }

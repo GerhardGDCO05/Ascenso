@@ -65,6 +65,7 @@ public static class RegistroPersistencia
         servicios.AddScoped<IUnitOfWork, UnidadDeTrabajo>();
         servicios.AddScoped<IdempotencyRepository>();
         servicios.AddScoped<IConsultasBeca, ConsultasBeca>();
+        servicios.AddScoped<IConsultaUsoPeriodo, ConsultaUsoPeriodo>();
         servicios.AddSingleton<IClock, RelojSistema>();
         servicios.AddSingleton<ICifradorCuentaBancaria>(_ =>
             CifradorCuentaBancariaAesGcm.DesdeSecretoDeEntorno("BECAS_CUENTAS_AES_KEY_B64"));

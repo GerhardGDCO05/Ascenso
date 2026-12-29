@@ -167,6 +167,8 @@ public sealed class RegistrarUsuarioInternoCommandHandler
             _publicadorAuditoria,
             _registradorFalloAuditoria,
             eventoCreado.EventId,
+            eventoCreado.CorrelationId,
+            1,
             IdentidadAplicacionHelper.AccionAuditoriaCreado,
             usuario.Id,
             actorId,

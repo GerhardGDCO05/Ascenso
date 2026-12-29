@@ -5,6 +5,8 @@ namespace Ascenso.Auditoria.Infrastructure.Adapters.Mensajeria;
 /// </summary>
 public static class NombresMensajeria
 {
+    public const string IntercambioSeguridadOtp = "Ascenso.Plataforma:EventoSeguridadOTP";
+    public const string ColaSeguridadOtp = "ms-aud.seguridad-otp";
     public const string IntercambioDecisionAuditable = "Ascenso.Auditoria:DecisionAuditable";
 
     public const string ColaRegistroAuditoria = "ms-aud.registro-auditoria";

@@ -10,4 +10,7 @@ public sealed record class EventoAuditoriaPlataforma(
     Guid EntidadId,
     Guid UsuarioActorId,
     string? Detalle,
-    DateTimeOffset FechaUtc);
+    DateTimeOffset FechaUtc,
+    Guid? CorrelationId = null,
+    int VersionAgregado = 1,
+    string? Motivo = null);

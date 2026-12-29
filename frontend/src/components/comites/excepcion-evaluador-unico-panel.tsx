@@ -102,7 +102,7 @@ export function ExcepcionEvaluadorUnicoPanel({
 
   const resolverEtiquetaPersona = useCallback(
     (subjectId: string): string => {
-      return obtenerNombrePorSubjectId(subjectId) ?? `Referencia ${truncarGuid(subjectId)}`;
+      return obtenerNombrePorSubjectId(subjectId) ?? "Nombre no disponible";
     },
     [obtenerNombrePorSubjectId],
   );

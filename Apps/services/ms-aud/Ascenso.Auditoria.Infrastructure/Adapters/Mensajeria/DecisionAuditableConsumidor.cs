@@ -33,6 +33,12 @@ public sealed class DecisionAuditableConsumidor : IConsumer<EventoIntegracion<De
             throw new DecisionAuditadaInvalidaException("tipoAccion", $"'{decision.TipoAccion}' no es un tipo de decisión válido");
         }
 
+        if (tipoAccion == TipoAccionAuditoria.SeguridadOtp ||
+            (tipoAccion == TipoAccionAuditoria.Administracion && evento.Producer != "ms-plt"))
+        {
+            throw new DecisionAuditadaInvalidaException("tipoAccion", "canal o productor no autorizado para la acción");
+        }
+
         var comando = new RegistrarDecisionAuditadaCommand(
             evento.EventId,
             evento.CorrelationId,

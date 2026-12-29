@@ -91,7 +91,9 @@ internal static class RbacAplicacionHelper
                 evento.RolId,
                 evento.ActorId,
                 detalleJson,
-                evento.FechaCambio);
+                evento.FechaCambio,
+                evento.CorrelationId,
+                evento.VersionAgregado);
 
             await publicadorAuditoria.PublicarEventoAsync(eventoAuditoria, ct);
         }

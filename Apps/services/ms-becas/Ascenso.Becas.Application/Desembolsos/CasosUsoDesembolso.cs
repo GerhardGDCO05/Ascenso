@@ -140,7 +140,7 @@ public sealed class CasosUsoDesembolso :
             var beca = await _becas.ObtenerBecaParaActualizarAsync(command.BecaId, token)
                 ?? throw new RecursoNoEncontradoException("beca", command.BecaId);
             await ConsumirOtpAsync(autorizacionId, TipoOperacionOTP.ModificarDatosPago, "BECA", command.BecaId,
-                $"{command.NombreBanco}|{command.CodigoBanco}|{command.TipoCuenta.ACodigo()}|{command.NumeroCuenta}|{command.DocumentoTitular}",
+                CalcularHuellaPayloadOtp($"{command.NombreBanco}|{command.CodigoBanco}|{command.TipoCuenta.ACodigo()}|{command.NumeroCuenta}|{command.DocumentoTitular}"),
                 command.CodigoOtp, token);
             var anterior = await _datosPago.ObtenerActivoPorBecaAsync(command.BecaId, token);
             anterior?.Reemplazar(Contexto(autorizacionId));

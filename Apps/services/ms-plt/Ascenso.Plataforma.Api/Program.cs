@@ -136,6 +136,10 @@ builder.Services.AddAuthorization(options =>
             PoliticasPermisosPlataforma.PermisoUsuariosAsignarRoles));
 
     options.AddPolicy(
+        PoliticasPermisosPlataforma.DirectorioComite,
+        policy => policy.RequerirPermiso("comites:gestionar"));
+
+    options.AddPolicy(
         PoliticasPermisosPlataforma.AsignacionRoles,
         policy => policy.RequerirPermiso(PoliticasPermisosPlataforma.PermisoUsuariosAsignarRoles));
 
@@ -211,6 +215,9 @@ await using (var alcanceInicial = app.Services.CreateAsyncScope())
         if (builder.Configuration.GetValue("Rbac:SembrarAlIniciar", true))
         {
             await InicializadorSemillaRbac.SembrarAsync(dbContext);
+            await InicializadorSemillaDesarrollo.SembrarAsync(
+                dbContext, app.Environment, builder.Configuration["Desarrollo:UsuariosLocales"],
+                TimeProvider.System.GetUtcNow());
         }
     }
 }

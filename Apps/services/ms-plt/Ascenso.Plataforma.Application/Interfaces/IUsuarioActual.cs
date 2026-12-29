@@ -19,5 +19,7 @@ public interface IUsuarioActual
 
     Guid? PostulanteId { get; }
 
+    string? NombreAuditoria => null;
+
     string? CorreoElectronico => null;
 }

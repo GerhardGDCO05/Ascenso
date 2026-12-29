@@ -156,6 +156,7 @@ public static class DependencyInjection
         services.AddMassTransit(bus =>
         {
             bus.AddConsumer<DecisionAuditableConsumidor>();
+            bus.AddConsumer<EventoSeguridadOtpConsumidor>();
             bus.AddConsumer<HechoHistorialBecarioConsumidor>();
             bus.AddConsumer<PausaBecaConsumidor>();
             bus.AddConsumer<SeguimientoAcademicoConsumidor>();
@@ -173,6 +174,18 @@ public static class DependencyInjection
 
                 transporte.Message<EventoIntegracion<DecisionAuditable>>(
                     mensaje => mensaje.SetEntityName(NombresMensajeria.IntercambioDecisionAuditable));
+
+                transporte.ReceiveEndpoint(NombresMensajeria.ColaSeguridadOtp, endpoint =>
+                {
+                    endpoint.ConfigureConsumeTopology = false;
+                    endpoint.Bind(NombresMensajeria.IntercambioSeguridadOtp);
+                    endpoint.UseMessageRetry(reintentos =>
+                    {
+                        reintentos.Ignore<DecisionAuditadaInvalidaException>();
+                        reintentos.Exponential(5, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5));
+                    });
+                    endpoint.ConfigureConsumer<EventoSeguridadOtpConsumidor>(contexto);
+                });
 
                 transporte.ReceiveEndpoint(NombresMensajeria.ColaRegistroAuditoria, endpoint =>
                 {

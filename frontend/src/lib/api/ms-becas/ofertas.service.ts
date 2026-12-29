@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from "@/lib/api/client";
+import { apiGet, apiPost, construirUrlProxy } from "@/lib/api/client";
 import { crearCabecerasComando } from "@/lib/api/ms-becas/http";
 import type { OpcionesComandoBeca } from "@/lib/api/ms-becas/http";
 import type {
@@ -15,6 +15,11 @@ import type {
 } from "@/lib/api/ms-becas/types";
 
 const BASE = "api/v1/becas/ofertas";
+
+/** Las cartas locales requieren sesión. Las URL firmadas de Firebase se usan intactas. */
+export function enlaceCartaOferta(url: string): string {
+  return url.startsWith("/" + BASE + "/") ? construirUrlProxy("becas", url) : url;
+}
 
 export function emitirOferta(
   payload: EmitirOfertaRequest,

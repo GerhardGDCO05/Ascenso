@@ -55,17 +55,29 @@ problemas está en [`Apps/services/ms-becas/README.md`](Apps/services/ms-becas/R
 
 ## Comandos de desarrollo
 
-Desde la raíz del repositorio, con Docker Compose v2 o posterior, Python 3.10+, Make,
-Node.js con npm, el SDK de `global.json` y `dotnet-ef` instalados en Linux, ejecuta
+Desde la raíz del repositorio usa Docker Compose v2, Python 3.10+, Node.js con
+npm y npx, el SDK de `global.json` y Java 11 o superior para los PDF de prueba.
+En Linux o con GNU Make ejecuta
 
 ```bash
 make dev-up
 ```
 
+En Windows nativo puedes ejecutar el mismo lanzador desde PowerShell sin Make ni WSL.
+
+```powershell
+py -3 -u scripts/dev.py up
+```
+
+Si instalaste Python sin el lanzador `py`, usa `python -u scripts/dev.py up`.
 Mantén abierta la terminal. Cuando aparezca **Ascenso listo**, abre
 [el portal](http://localhost:3000) y [Mailpit](http://localhost:8025) para los correos de prueba.
 Usa **Ctrl+C** para detener las aplicaciones y los contenedores que inició el comando.
-`make dev-check` comprueba herramientas, realm y configuración sin arrancar el proyecto.
+`make dev-check` o `py -3 scripts/dev.py check` restaura las herramientas EF de ambos
+proyectos y comprueba el realm y la configuración sin arrancar el proyecto.
+El arranque comprueba los puertos de las API, el portal, el emulador y los
+contenedores que deba iniciar antes de compilar. Si encuentra un conflicto,
+identifica el servicio y el puerto sin cerrar el proceso que lo ocupa.
 
 - Docker reutiliza los contenedores de PostgreSQL, RabbitMQ y Keycloak y añade Mailpit.
   Las cinco API se compilan en Release y se ejecutan en Development directamente en el equipo.
@@ -80,8 +92,24 @@ Usa **Ctrl+C** para detener las aplicaciones y los contenedores que inició el c
   `BECAS_CUENTAS_AES_KEY_B64` antes del primer arranque. Si falta se genera una nueva
   que solo permite leer cuentas cifradas con ella. Conserva `.local/ascenso/cuentas.key`.
   No compartas esa carpeta, contiene secretos, copias y registros por servicio.
-- Evita `docker compose down` y la recreación de Keycloak si quieres conservar usuarios y TOTP.
-  El realm se importa en la primera creación. No se sobrescribe un realm ya registrado.
+- MS-PRG protege las cuentas institucionales nuevas con otra clave de 32 bytes en
+  Base64. Para conservar la tuya exporta `PROGRAMAS_CUENTAS_AES_KEY_B64` antes del
+  primer arranque. El lanzador guarda la clave en `.local/ascenso/cuentas-prg.key`.
+  No convierte automáticamente [cuentas anteriores](docs/contratos/ms-prg/cuenta-institucional.md).
+- Con Java, el [emulador de archivos](docs/firebase-storage-emulator.md) escucha en
+  `127.0.0.1:9199`. Si ya hay archivos locales en las API se conservan en disco.
+  Sin Java las API usan disco y el portal no puede cargar PDF de donantes y universidades.
+- El lanzador actualiza el archivo del realm local y solo añade a `ascenso-web`
+  los mappers ausentes de `email` y `preferred_username` mediante `ascenso-plt-admin`.
+  Los cambios en otros clientes o roles del archivo requieren revisión manual en
+  realms existentes. Vuelve a iniciar sesión para recibir los nuevos campos.
+- En Development, Plataforma registra los seis perfiles internos del entorno que
+  coincidan con su identidad y rol en Keycloak. Omite usuarios existentes o inactivos.
+  Postulante y becario usan el correo de su token. El lector sin rol sigue sin rol.
+  Si el calendario está vacío se crea un periodo vigente para el año UTC en curso.
+- `make down` detiene los contenedores de todos los perfiles del proyecto. Usa primero
+  Ctrl+C en el lanzador para detener también los procesos del equipo y exportar Firebase.
+  Evita eliminar o recrear el contenedor de Keycloak, que conserva los usuarios y TOTP.
 - Para MS-BEC aislado con WireMock usa `make run` en otra sesión de desarrollo con el
   entorno integrado detenido. `make dev-becas-up` prepara solo sus dependencias.
   Consulta la [guía de MS-BEC](Apps/services/ms-becas/README.md) para las pruebas aisladas.
@@ -90,15 +118,21 @@ Usa **Ctrl+C** para detener las aplicaciones y los contenedores que inició el c
 
 ### `dotnet-ef`
 
-`dotnet-ef` se instala como herramienta global y se agrega `~/.dotnet/tools` al `PATH`:
+El lanzador restaura la versión fijada en los manifiestos de MS-BEC y MS-POS.
+Para usar EF por separado, ejecuta `dotnet tool restore` y `dotnet ef --version`
+desde la carpeta de cada microservicio.
 
-```bash
-dotnet tool install --global dotnet-ef --version 10.0.14
-export PATH="$PATH:$HOME/.dotnet/tools"
-dotnet ef --version
-```
+### Simular el cierre de evaluación en desarrollo
 
-En las terminales nuevas, `~/.bashrc` y `~/.profile` cargan el SDK y `~/.dotnet/tools` automáticamente.
+Para probar el ranking con los datos locales, detén el lanzador con Ctrl+C y ejecuta
+`make dev-up FECHA_REVISION=2027-01-01`. Antes de migrar se guarda una copia adicional
+de las bases existentes en `.local/ascenso/respaldo-revision-*/`. En Development,
+MS-POS inicia la evaluación y la consolidación de todas las convocatorias a las
+09:00 de Caracas de la fecha indicada. El reloj sigue avanzando a velocidad normal.
+No cambia las fechas de las convocatorias ni los relojes de autenticación, OTP,
+otros servicios o tareas automáticas. La confirmación del ranking sigue siendo
+definitiva y registra la fecha simulada. Para volver a la hora real, reinicia con
+`make dev-up` sin la variable. Esto conserva los registros, incluidas sus fechas simuladas.
 
 ### Base de datos local
 

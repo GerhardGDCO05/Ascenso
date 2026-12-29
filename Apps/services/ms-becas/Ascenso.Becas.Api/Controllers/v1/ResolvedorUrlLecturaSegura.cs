@@ -9,6 +9,20 @@ namespace Ascenso.Becas.Api.Controllers.v1;
 /// </summary>
 internal static class ResolvedorUrlLecturaSegura
 {
+    public static Task<string> ResolverCartaAsync(
+        IAlmacenamientoArchivos almacenamiento,
+        Guid ofertaId,
+        string referencia,
+        CancellationToken cancellationToken)
+    {
+        if (almacenamiento is ILecturaCartaLocal && !string.IsNullOrWhiteSpace(referencia))
+        {
+            return Task.FromResult($"/api/v1/becas/ofertas/{ofertaId}/carta");
+        }
+
+        return ResolverAsync(almacenamiento, referencia, cancellationToken);
+    }
+
     public static async Task<string> ResolverAsync(
         IAlmacenamientoArchivos almacenamiento,
         string referencia,

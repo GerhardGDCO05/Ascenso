@@ -14,5 +14,7 @@ public enum TipoAccionAuditoria
     Reanudacion = 6,
     Revocacion = 7,
     Renovacion = 8,
-    CierreOferta = 9
+    CierreOferta = 9,
+    Administracion = 10,
+    SeguridadOtp = 11
 }

@@ -32,7 +32,7 @@ internal static class UniversidadMapeador
                 : new CuentaBancariaInstitucionalDto(
                     universidad.CuentaBancariaInstitucional.Banco,
                     universidad.CuentaBancariaInstitucional.TipoCuenta,
-                    universidad.CuentaBancariaInstitucional.NumeroCuentaCifrado,
+                    "Cuenta registrada",
                     universidad.CuentaBancariaInstitucional.RifTitular),
             universidad.UsuarioEnlaceId,
             universidad.Estado.ACodigo(),

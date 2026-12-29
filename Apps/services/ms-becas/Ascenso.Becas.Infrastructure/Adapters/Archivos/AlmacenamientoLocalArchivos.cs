@@ -6,7 +6,7 @@ namespace Ascenso.Becas.Infrastructure.Adapters.Archivos;
 /// Adaptador de archivos para desarrollo: escribe en un directorio local y
 /// devuelve una URI <c>file://</c> o la URL base configurada.
 /// </summary>
-public sealed class AlmacenamientoLocalArchivos : IAlmacenamientoArchivos
+public sealed class AlmacenamientoLocalArchivos : IAlmacenamientoArchivos, ILecturaCartaLocal
 {
     private readonly string _raiz;
     private readonly string? _urlBase;
@@ -90,6 +90,12 @@ public sealed class AlmacenamientoLocalArchivos : IAlmacenamientoArchivos
             CrearUrl(ruta),
             huella.HashSha256,
             huella.TamanioBytes);
+    }
+
+    public Stream AbrirCarta(Guid becaId, Guid ofertaId)
+    {
+        var ruta = ResolverRuta($"becas/{becaId}/ofertas/{ofertaId}/carta-otorgamiento.pdf");
+        return File.OpenRead(ruta);
     }
 
     public Task EliminarAsync(string url, CancellationToken cancellationToken = default)

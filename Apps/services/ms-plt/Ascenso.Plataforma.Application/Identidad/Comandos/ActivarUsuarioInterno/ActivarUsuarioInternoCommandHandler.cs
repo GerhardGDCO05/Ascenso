@@ -111,6 +111,8 @@ public sealed class ActivarUsuarioInternoCommandHandler
             _publicadorAuditoria,
             _registradorFalloAuditoria,
             eventoActivado.EventId,
+            eventoActivado.CorrelationId,
+            eventoActivado.VersionAgregado,
             IdentidadAplicacionHelper.AccionAuditoriaActivado,
             usuario.Id,
             actorId,

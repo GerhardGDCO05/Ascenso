@@ -1,5 +1,6 @@
 "use client";
 
+import { enlaceCartaOferta } from "@/lib/api/ms-becas/ofertas.service";
 import Link from "next/link";
 import {
   Ban,
@@ -130,7 +131,7 @@ export function OfertaDetalleDrawer({
           <div className="flex flex-wrap items-center gap-2">
             {urlCartaPdf && (
               <a
-                href={urlCartaPdf}
+                href={enlaceCartaOferta(urlCartaPdf)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={CLASE_BOTON_SECUNDARIO}

@@ -47,7 +47,8 @@ internal static class CalendarioAplicacionHelper
                     evento.PeriodoAcademicoId,
                     evento.UsuarioActorId,
                     detalle,
-                    evento.FechaUtc),
+                    evento.FechaUtc,
+                    evento.CorrelationId),
                 ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -90,7 +91,10 @@ internal static class CalendarioAplicacionHelper
                     evento.PeriodoAcademicoId,
                     evento.UsuarioActorId,
                     detalle,
-                    evento.FechaUtc),
+                    evento.FechaUtc,
+                    evento.CorrelationId,
+                    evento.Version,
+                    evento.Motivo),
                 ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -136,7 +140,9 @@ internal static class CalendarioAplicacionHelper
                     evento.PeriodoEntranteId,
                     evento.UsuarioActorId,
                     detalle,
-                    evento.FechaUtc),
+                    evento.FechaUtc,
+                    evento.CorrelationId,
+                    evento.VersionEntrante),
                 ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

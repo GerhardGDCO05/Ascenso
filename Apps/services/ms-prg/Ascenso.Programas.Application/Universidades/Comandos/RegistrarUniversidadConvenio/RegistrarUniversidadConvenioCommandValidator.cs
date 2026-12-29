@@ -1,3 +1,4 @@
+using Ascenso.Programas.Application.Universidades.Abstracciones;
 using FluentValidation;
 
 namespace Ascenso.Programas.Application.Universidades.Comandos.RegistrarUniversidadConvenio;
@@ -34,7 +35,11 @@ public sealed class RegistrarUniversidadConvenioCommandValidator : AbstractValid
                 {
                     cuenta.RuleFor(c => c.Banco).NotEmpty().MaximumLength(120);
                     cuenta.RuleFor(c => c.TipoCuenta).NotEmpty().MaximumLength(40);
-                    cuenta.RuleFor(c => c.NumeroCuentaCifrado).NotEmpty().MaximumLength(200);
+                    cuenta.RuleFor(c => c.NumeroCuentaCifrado)
+                        .NotEmpty().MaximumLength(200)
+                        .Must(valor => valor is { Length: >= 10 and <= 24 } && valor.All(char.IsAsciiDigit)
+                            || FormatoSobreCuentaInstitucional.EsCompatible(valor))
+                        .WithMessage("La cuenta debe tener entre 10 y 24 dígitos o un formato cifrado compatible.");
                     cuenta.RuleFor(c => c.RifTitular).NotEmpty().MaximumLength(40);
                 });
         });

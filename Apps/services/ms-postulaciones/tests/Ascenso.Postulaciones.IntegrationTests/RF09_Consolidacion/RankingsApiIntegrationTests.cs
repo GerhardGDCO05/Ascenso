@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using Ascenso.Postulaciones.Api.Desarrollo;
 using Ascenso.Postulaciones.Api.Seguridad;
 using Ascenso.Postulaciones.Application.Consolidacion.DTOs;
 using Ascenso.Postulaciones.Domain.Comun;
@@ -17,6 +18,7 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using NSubstitute;
 
 namespace Ascenso.Postulaciones.IntegrationTests.RF09_Consolidacion;
@@ -148,6 +150,45 @@ public sealed class RankingsApiIntegrationTests : IClassFixture<PostulacionesWeb
     }
 
     // HU 9.2 (RF-09 / RN-POS-08): Confirmar ranking válido persiste confirmación atómica y retorna 200 con posiciones asignadas.
+    [Theory]
+    [InlineData("2026-12-31", HttpStatusCode.Conflict)]
+    [InlineData("2027-01-01", HttpStatusCode.OK)]
+    public async Task ConfirmarRankingHttp_RelojDesarrolloRespetaLaVentana(string fecha, HttpStatusCode esperado)
+    {
+        var convocatoria = UuidV7.Nuevo();
+        var programa = UuidV7.Nuevo();
+        var resultado = CrearResultado(convocatoria, 93.63m);
+        var repo = Substitute.For<IRankingConvocatoriaRepository>();
+        repo.ListarParaConfirmarPorConvocatoriaAsync(convocatoria, Arg.Any<CancellationToken>()).Returns([resultado]);
+        var ventanas = Substitute.For<IConvocatoriaEvaluacionClient>();
+        ventanas.ObtenerVentanaRevisionAsync(convocatoria, Arg.Any<CancellationToken>())
+            .Returns(new VentanaRevisionConvocatoria(convocatoria, EstadoConvocatoriaExterna.Publicada,
+                new DateTimeOffset(2026, 12, 29, 4, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2027, 1, 1, 3, 59, 59, TimeSpan.Zero)));
+        var uow = Substitute.For<IUnitOfWork>();
+        using var fabrica = CrearFabrica(repoRanking: repo, convocatoriaClient: ventanas,
+            disponibilidadClient: CrearStubDisponibilidad(convocatoria, programa, 5, 9, 48000m, 0m),
+            proveedorMonto: CrearStubMontos(convocatoria, programa, new Dictionary<Guid, decimal>
+            {
+                [resultado.PostulacionId] = 1000m
+            }), uow: uow, fechaRevision: fecha);
+        using var cliente = PostulacionesWebApplicationFactory.CrearClienteConClaims(
+            fabrica, UuidV7.Nuevo(), roles: [RolCoordinador], permisos: [PermisoConsolidarEvaluaciones]);
+        using var respuesta = await cliente.PostAsync($"/api/v1/rankings/convocatorias/{convocatoria}/confirmar", null);
+        respuesta.StatusCode.Should().Be(esperado);
+        if (esperado == HttpStatusCode.Conflict)
+        {
+            (await respuesta.Content.ReadAsStringAsync()).Should().Contain("PERIODO_REVISION_ABIERTO");
+            await uow.DidNotReceive().GuardarCambiosAsync(Arg.Any<CancellationToken>());
+        }
+        else
+        {
+            var dto = await respuesta.Content.ReadFromJsonAsync<RankingConvocatoriaDto>();
+            dto!.FechaConfirmacionRanking!.Value.UtcDateTime.Date.Should().Be(new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            await uow.Received(1).GuardarCambiosAsync(Arg.Any<CancellationToken>());
+        }
+    }
+
     [Fact]
     public async Task ConfirmarRankingHttp_ConPrecondicionesCumplidas_Retorna200YPersisteConfirmacionAtomica()
     {
@@ -721,11 +762,19 @@ public sealed class RankingsApiIntegrationTests : IClassFixture<PostulacionesWeb
         IConvocatoriaEvaluacionClient? convocatoriaClient = null,
         IDisponibilidadRankingClient? disponibilidadClient = null,
         IProveedorMontoEstimadoBeca? proveedorMonto = null,
-        IUnitOfWork? uow = null)
+        IUnitOfWork? uow = null,
+        string? fechaRevision = null)
     {
         return _fabricaBase.ConConfiguracion(
             servicios =>
             {
+                if (fechaRevision is not null)
+                {
+                    var entorno = Substitute.For<IHostEnvironment>();
+                    entorno.EnvironmentName.Returns(Environments.Development);
+                    RelojRevision.Configurar(servicios, entorno, fechaRevision);
+                }
+
                 PostulacionesWebApplicationFactory.ReemplazarServicio(
                     servicios,
                     repoResultados ?? Substitute.For<IResultadoConsolidadoRepository>());

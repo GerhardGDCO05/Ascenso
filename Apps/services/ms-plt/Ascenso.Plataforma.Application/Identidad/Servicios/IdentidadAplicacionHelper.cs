@@ -75,12 +75,15 @@ internal static class IdentidadAplicacionHelper
         IPublicadorAuditoria publicadorAuditoria,
         IRegistradorFalloAuditoria registradorFallo,
         Guid eventId,
+        Guid correlationId,
+        int versionAgregado,
         string accion,
         Guid usuarioId,
         Guid actorId,
         object detalle,
         DateTimeOffset fechaUtc,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? motivo = null)
     {
         try
         {
@@ -91,7 +94,10 @@ internal static class IdentidadAplicacionHelper
                 usuarioId,
                 actorId,
                 JsonSerializer.Serialize(detalle),
-                fechaUtc.ToUniversalTime());
+                fechaUtc.ToUniversalTime(),
+                correlationId,
+                versionAgregado,
+                motivo);
 
             await publicadorAuditoria.PublicarEventoAsync(eventoAuditoria, ct);
         }

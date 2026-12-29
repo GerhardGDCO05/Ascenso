@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { UserPlus } from "lucide-react";
 import { EYEBROW_EVALUACION_COMITE } from "@/components/evaluacion/etiquetas-dominio";
-import { SelectorUsuarioInterno } from "@/components/evaluacion/selector-usuario-interno";
+import { SelectorPersonaComite } from "./selector-persona-comite";
 import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import { agregarMiembroComite } from "@/lib/api/ms-pos/comites.service";
@@ -15,6 +15,8 @@ export interface AgregarMiembroModalProps {
   onClose: () => void;
   comiteId: string;
   nombreComite: string;
+  programaId: string;
+  miembrosActivos: string[];
   usuarioActualId?: string;
   usuarioActualNombre?: string | null;
   onAdded: (comiteActualizado: ComiteEvaluadorDto) => void;
@@ -25,6 +27,8 @@ export function AgregarMiembroModal({
   onClose,
   comiteId,
   nombreComite,
+  programaId,
+  miembrosActivos,
   usuarioActualId,
   usuarioActualNombre,
   onAdded,
@@ -50,11 +54,7 @@ export function AgregarMiembroModal({
 
     const evaluadorTrim = usuarioEvaluadorId.trim();
     if (!esGuidValido(evaluadorTrim)) {
-      setErrorValidacion(
-        tipo === "INTERNO"
-          ? "Elige a la persona evaluadora de la lista o ingresa un identificador válido."
-          : "Ingresa un identificador válido para el Evaluador Externo.",
-      );
+      setErrorValidacion("Elige a la persona evaluadora de la lista.");
       return;
     }
 
@@ -167,51 +167,21 @@ export function AgregarMiembroModal({
           </div>
         </fieldset>
 
-        {tipo === "INTERNO" ? (
-          <SelectorUsuarioInterno
-            id="miembro-usuario-interno"
-            habilitado={open && tipo === "INTERNO"}
-            valorSubjectId={usuarioEvaluadorId}
-            onCambiar={(subjectId) => {
-              setUsuarioEvaluadorId(subjectId);
-              setErrorValidacion(null);
-            }}
-            etiqueta="Persona evaluadora interna"
-            etiquetaManual="Identificador de la persona"
-            obligatorio
-            deshabilitado={guardando}
-            mostrarAccionUsuarioActual
-            usuarioActual={{
-              subjectId: usuarioActualId,
-              nombre: usuarioActualNombre,
-            }}
-          />
-        ) : (
-          <div>
-            <label
-              htmlFor="miembro-usuario-externo"
-              className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
-            >
-              Identificador de la persona evaluadora externa{" "}
-              <span className="text-[#EF4444]">*</span>
-            </label>
-            <input
-              id="miembro-usuario-externo"
-              type="text"
-              disabled={guardando}
-              value={usuarioEvaluadorId}
-              onChange={(e) => {
-                setUsuarioEvaluadorId(e.target.value);
-                setErrorValidacion(null);
-              }}
-              placeholder="Ingresa el identificador asignado al Evaluador Externo"
-              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 font-mono text-xs text-[#0F172A] placeholder:font-sans placeholder:text-[#94A3B8] focus:border-[#F97316] focus:outline-none disabled:opacity-60"
-            />
-            <p className="mt-1 text-[11px] text-[#64748B]">
-              Los evaluadores externos se vinculan mediante su identificador de cuenta asignada.
-            </p>
-          </div>
-        )}
+        <SelectorPersonaComite
+          key={tipo}
+          id="miembro-usuario"
+          programaId={programaId}
+          excluir={miembrosActivos}
+          valor={usuarioEvaluadorId}
+          onCambiar={(subject) => {
+            setUsuarioEvaluadorId(subject);
+            setErrorValidacion(null);
+          }}
+          etiqueta={tipo === "INTERNO" ? "Persona evaluadora interna" : "Persona evaluadora externa"}
+          deshabilitado={guardando}
+          usuarioActualId={usuarioActualId}
+          usuarioActualNombre={usuarioActualNombre}
+        />
       </form>
     </Modal>
   );

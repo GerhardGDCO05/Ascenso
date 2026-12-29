@@ -114,8 +114,9 @@ public sealed class BecasController : ControllerBase
             ? null
             : resultado.Oferta with
             {
-                UrlCartaPdf = await ResolvedorUrlLecturaSegura.ResolverAsync(
+                UrlCartaPdf = await ResolvedorUrlLecturaSegura.ResolverCartaAsync(
                     _almacenamiento,
+                    resultado.Oferta.OfertaId,
                     resultado.Oferta.UrlCartaPdf,
                     cancellationToken)
             };
