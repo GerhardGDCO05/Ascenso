@@ -1,4 +1,5 @@
 using Ascenso.Programas.Application.Donantes.Abstracciones;
+using Ascenso.Programas.Application.Universidades.Abstracciones;
 using Ascenso.Programas.Application.Universidades.Comandos.ActualizarCostoMatricula;
 using Ascenso.Programas.Application.Universidades.Comandos.AgregarCarreraElegible;
 using Ascenso.Programas.Application.Universidades.Comandos.MarcarConvenioVencido;
@@ -17,10 +18,17 @@ namespace Ascenso.Programas.Application.Tests.Universidades;
 
 public sealed class UniversidadesCommandAndQueryHandlerTests
 {
+    private const string SobreCifradoPrueba = "v1:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA==:AQID";
     private static readonly Guid _usuarioId = Guid.Parse("01966000-0000-7000-8000-000000000201");
     private readonly IUniversidadAliadaRepository _universidadRepository = Substitute.For<IUniversidadAliadaRepository>();
     private readonly IUnitOfWork _unitOfWork = Substitute.For<IUnitOfWork>();
     private readonly IIntegrationEventPublisher _eventPublisher = Substitute.For<IIntegrationEventPublisher>();
+    private readonly ICifradorCuentaInstitucional _cifradorCuenta = Substitute.For<ICifradorCuentaInstitucional>();
+
+    public UniversidadesCommandAndQueryHandlerTests()
+    {
+        _cifradorCuenta.CifrarSiEsNecesario(Arg.Any<string>()).Returns(SobreCifradoPrueba);
+    }
 
     [Fact]
     public async Task Debe_RegistrarUniversidadYPublicarEvento_Cuando_CodigoEsUnico_HU14_1()
@@ -32,7 +40,8 @@ public sealed class UniversidadesCommandAndQueryHandlerTests
             _universidadRepository,
             _unitOfWork,
             _eventPublisher,
-            new RegistrarUniversidadConvenioCommandValidator());
+            new RegistrarUniversidadConvenioCommandValidator(),
+            _cifradorCuenta);
 
         var comando = new RegistrarUniversidadConvenioCommand(
             "UCAB-CCS",
@@ -64,6 +73,41 @@ public sealed class UniversidadesCommandAndQueryHandlerTests
     }
 
     [Fact]
+    public async Task Debe_CifrarCuentaBancariaInstitucional_Cuando_SeRegistraUniversidadConCuentaEnTextoPlano()
+    {
+        _universidadRepository.ExisteCodigoInstitucionalAsync("UCAB-CTA", Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        var handler = new RegistrarUniversidadConvenioCommandHandler(
+            _universidadRepository,
+            _unitOfWork,
+            _eventPublisher,
+            new RegistrarUniversidadConvenioCommandValidator(),
+            _cifradorCuenta);
+
+        var comando = new RegistrarUniversidadConvenioCommand(
+            "UCAB-CTA",
+            "Universidad Católica Andrés Bello",
+            "Montalbán, Caracas",
+            new ContactoEnlaceDto("Laura Ríos", "lrios@ucab.edu.ve", "+58 212 4074111"),
+            new CuentaBancariaInstitucionalDto("Mercantil", "CORRIENTE", "01050012345678901234", "J-00012255-5"),
+            null,
+            "CONV-2026-002",
+            "Convenio vigente para becas de pregrado.",
+            new DateOnly(2026, 1, 1),
+            new DateOnly(2027, 12, 31),
+            "/universidades/ucab/convenios/conv-2026.pdf",
+            true,
+            _usuarioId);
+
+        var resultado = await handler.HandleAsync(comando);
+
+        _cifradorCuenta.Received(1).CifrarSiEsNecesario("01050012345678901234");
+        resultado.CuentaBancariaInstitucional.Should().NotBeNull();
+        resultado.CuentaBancariaInstitucional!.NumeroCuentaCifrado.Should().Be(SobreCifradoPrueba);
+    }
+
+    [Fact]
     public async Task Debe_RechazarRegistroUniversidad_Cuando_CodigoInstitucionalYaExiste_HU14_1()
     {
         _universidadRepository.ExisteCodigoInstitucionalAsync("UCAB-CCS", Arg.Any<CancellationToken>())
@@ -73,7 +117,8 @@ public sealed class UniversidadesCommandAndQueryHandlerTests
             _universidadRepository,
             _unitOfWork,
             _eventPublisher,
-            new RegistrarUniversidadConvenioCommandValidator());
+            new RegistrarUniversidadConvenioCommandValidator(),
+            _cifradorCuenta);
 
         var comando = new RegistrarUniversidadConvenioCommand(
             "ucab-ccs",
