@@ -1,4 +1,5 @@
 using Ascenso.Programas.Application.Donantes.Abstracciones;
+using Ascenso.Programas.Application.Universidades.Abstracciones;
 using Ascenso.Programas.Application.Universidades.DTOs;
 using Ascenso.Programas.Application.Universidades.EventosIntegracion;
 using Ascenso.Programas.Domain.Comun;
@@ -16,17 +17,20 @@ public sealed class RegistrarUniversidadConvenioCommandHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly IIntegrationEventPublisher _eventPublisher;
     private readonly IValidator<RegistrarUniversidadConvenioCommand> _validator;
+    private readonly ICifradorCuentaInstitucional _cifradorCuenta;
 
     public RegistrarUniversidadConvenioCommandHandler(
         IUniversidadAliadaRepository universidadRepository,
         IUnitOfWork unitOfWork,
         IIntegrationEventPublisher eventPublisher,
-        IValidator<RegistrarUniversidadConvenioCommand> validator)
+        IValidator<RegistrarUniversidadConvenioCommand> validator,
+        ICifradorCuentaInstitucional cifradorCuenta)
     {
         _universidadRepository = universidadRepository ?? throw new ArgumentNullException(nameof(universidadRepository));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _eventPublisher = eventPublisher ?? throw new ArgumentNullException(nameof(eventPublisher));
         _validator = validator ?? throw new ArgumentNullException(nameof(validator));
+        _cifradorCuenta = cifradorCuenta ?? throw new ArgumentNullException(nameof(cifradorCuenta));
     }
 
     public async Task<UniversidadDetalleDto> HandleAsync(
@@ -53,7 +57,7 @@ public sealed class RegistrarUniversidadConvenioCommandHandler
             : new CuentaBancariaInstitucional(
                 command.CuentaBancariaInstitucional.Banco,
                 command.CuentaBancariaInstitucional.TipoCuenta,
-                command.CuentaBancariaInstitucional.NumeroCuentaCifrado,
+                _cifradorCuenta.CifrarSiEsNecesario(command.CuentaBancariaInstitucional.NumeroCuentaCifrado),
                 command.CuentaBancariaInstitucional.RifTitular);
 
         var universidad = UniversidadAliada.CrearConConvenioInicial(

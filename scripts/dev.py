@@ -129,12 +129,12 @@ def local_key(filename, variable):
             raise ValueError(f"{variable} difiere de la clave conservada en {path}. Revisa antes de continuar.")
     else:
         value = preferred or base64.b64encode(secrets.token_bytes(32)).decode()
-        if variable == "BECAS_CUENTAS_AES_KEY_B64" and len(base64.b64decode(value, validate=True)) != 32:
+        if variable in ("BECAS_CUENTAS_AES_KEY_B64", "PROGRAMAS_CUENTAS_AES_KEY_B64") and len(base64.b64decode(value, validate=True)) != 32:
             raise ValueError("La clave de cuentas debe tener 32 bytes en Base64.")
         with path.open("x") as file:
             file.write(value)
-        if not preferred and variable == "BECAS_CUENTAS_AES_KEY_B64":
-            print("Clave nueva para cuentas locales. Las cuentas cifradas con otra clave requieren la original.")
+        if not preferred and variable in ("BECAS_CUENTAS_AES_KEY_B64", "PROGRAMAS_CUENTAS_AES_KEY_B64"):
+            print(f"Clave nueva para cuentas locales ({filename}). Las cuentas cifradas con otra clave requieren la original.")
     return value
 
 
@@ -211,6 +211,8 @@ def start(envs, urls, ports, services):
                 raise RuntimeError(f"Puerto {port} ocupado ({code}). No se detuvo ningún proceso.") from error
     envs["bec"]["BECAS_CUENTAS_AES_KEY_B64"] = local_key("cuentas.key", "BECAS_CUENTAS_AES_KEY_B64")
     os.environ.pop("BECAS_CUENTAS_AES_KEY_B64", None)
+    envs["prg"]["PROGRAMAS_CUENTAS_AES_KEY_B64"] = local_key("cuentas-prg.key", "PROGRAMAS_CUENTAS_AES_KEY_B64")
+    os.environ.pop("PROGRAMAS_CUENTAS_AES_KEY_B64", None)
     auth = WEB / ".env.local"
     if not auth.exists() or not any(line.startswith("AUTH_SECRET=") and line.split("=", 1)[1].strip()
                                     for line in auth.read_text().splitlines()):

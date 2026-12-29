@@ -44,7 +44,7 @@ class DevTests(unittest.TestCase):
 
     def test_ctrl_c_conserva_servicios_previos_y_volumenes(self):
         with (tempfile.TemporaryDirectory() as folder, patch.object(dev, "STATE", Path(folder)),
-              patch.dict(dev.os.environ, {"BECAS_CUENTAS_AES_KEY_B64": ""}),
+              patch.dict(dev.os.environ, {"BECAS_CUENTAS_AES_KEY_B64": "", "PROGRAMAS_CUENTAS_AES_KEY_B64": ""}),
               patch.object(dev, "output", return_value="postgres\nkeycloak"),
               patch.object(dev.socket, "socket"), patch.object(dev, "wait_http"),
               patch.object(dev.sp, "run") as run, patch.object(dev.sp, "Popen") as launch,
@@ -65,6 +65,8 @@ class DevTests(unittest.TestCase):
             self.assertFalse(any("down" in cmd for cmd in commands))
             self.assertEqual(dev.local_key("cuentas.key", "BECAS_CUENTAS_AES_KEY_B64"),
                              self.envs["bec"]["BECAS_CUENTAS_AES_KEY_B64"])
+            self.assertEqual(dev.local_key("cuentas-prg.key", "PROGRAMAS_CUENTAS_AES_KEY_B64"),
+                             self.envs["prg"]["PROGRAMAS_CUENTAS_AES_KEY_B64"])
 
 
 if __name__ == "__main__":

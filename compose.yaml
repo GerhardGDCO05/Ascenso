@@ -179,6 +179,7 @@ services:
       RabbitMq__VirtualHost: /
       RabbitMq__Username: ${RABBITMQ_DEFAULT_USER:-becas}
       RabbitMq__Password: ${RABBITMQ_DEFAULT_PASS:-becas_local_only}
+      PROGRAMAS_CUENTAS_AES_KEY_B64: ${PROGRAMAS_CUENTAS_AES_KEY_B64:-}
     ports:
       - "${PRG_API_BIND_ADDRESS:-127.0.0.1}:${PRG_API_PORT:-8083}:8080"
     depends_on:
