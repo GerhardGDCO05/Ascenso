@@ -15,6 +15,9 @@ builder.Services.AddExceptionHandler<ManejadorExcepcionesDominio>();
 builder.Services.AgregarSeguridadProgramas(builder.Configuration);
 
 builder.Services.AgregarAplicacionProgramas();
+builder.Services.AgregarCifradoCuentasProgramas(
+    builder.Configuration,
+    permitirClaveEfimeraSiFalta: !builder.Environment.IsProduction());
 
 var cadenaConexionProgramas = builder.Configuration.GetConnectionString("Programas");
 if (!string.IsNullOrWhiteSpace(cadenaConexionProgramas))

@@ -1,6 +1,7 @@
 using Ascenso.Programas.Application.Convocatorias.Abstracciones;
 using Ascenso.Programas.Application.Programas.Abstracciones;
 using Ascenso.Programas.Application.Programas.DTOs;
+using Ascenso.Programas.Application.Universidades.Abstracciones;
 using Ascenso.Programas.Domain.Enums;
 using Ascenso.Programas.Domain.Excepciones;
 
@@ -54,38 +55,12 @@ public sealed class ObtenerCuentaInstitucionalInternaQueryHandler(
             || !criterios.UniversidadesElegiblesIds.Contains(universidad.Id)
             || !criterios.CarrerasElegiblesIds.Contains(carreraId)
             || universidad.CuentaBancariaInstitucional is not { } cuenta
-            || !EsFormatoCompatible(cuenta.NumeroCuentaCifrado))
+            || !FormatoSobreCuentaInstitucional.EsCompatible(cuenta.NumeroCuentaCifrado))
         {
             throw new CuentaInstitucionalNoDisponibleException();
         }
 
         return new CuentaInstitucionalInternaDto(programaId, periodoId, costoId, universidad.Id, true,
             cuenta.NumeroCuentaCifrado);
-    }
-
-    // El proveedor transporta el sobre existente. No cifra de nuevo ni comparte claves.
-    private static bool EsFormatoCompatible(string valor)
-    {
-        if (string.IsNullOrWhiteSpace(valor) || valor.Any(char.IsWhiteSpace))
-        {
-            return false;
-        }
-
-        var partes = valor.Split(':');
-        if (partes.Length != 4 || partes[0] != "v1")
-        {
-            return false;
-        }
-
-        try
-        {
-            return Convert.FromBase64String(partes[1]).Length == 12
-                && Convert.FromBase64String(partes[2]).Length == 16
-                && Convert.FromBase64String(partes[3]).Length > 0;
-        }
-        catch (FormatException)
-        {
-            return false;
-        }
     }
 }

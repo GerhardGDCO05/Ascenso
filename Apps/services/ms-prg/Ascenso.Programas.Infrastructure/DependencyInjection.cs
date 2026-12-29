@@ -9,6 +9,7 @@ using Ascenso.Programas.Domain.Interfaces;
 using Ascenso.Programas.Infrastructure.Adapters.Consultas;
 using Ascenso.Programas.Infrastructure.Adapters.Integraciones;
 using Ascenso.Programas.Infrastructure.Adapters.Mensajeria;
+using Ascenso.Programas.Infrastructure.Adapters.Seguridad;
 using Ascenso.Programas.Infrastructure.Adapters.Trabajos;
 using Ascenso.Programas.Infrastructure.Persistence;
 using Ascenso.Programas.Infrastructure.Persistence.Repositorios;
@@ -16,12 +17,28 @@ using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace Ascenso.Programas.Infrastructure;
 
 public static class DependencyInjection
 {
+    public static IServiceCollection AgregarCifradoCuentasProgramas(
+        this IServiceCollection services,
+        IConfiguration? configuration = null,
+        bool permitirClaveEfimeraSiFalta = false)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.TryAddSingleton<ICifradorCuentaInstitucional>(_ =>
+            CifradorCuentaInstitucionalAesGcm.CrearDesdeConfiguracion(
+                configuration,
+                permitirClaveEfimeraSiFalta));
+
+        return services;
+    }
+
     public static IServiceCollection AgregarInfraestructuraProgramas(
         this IServiceCollection services,
         string cadenaConexion,
@@ -55,6 +72,7 @@ public static class DependencyInjection
         services.AddScoped<ExpirarReservasPendientesJob>();
         services.AddScoped<IIntegrationEventPublisher, MassTransitIntegrationEventPublisher>();
         services.AddSingleton<IAuditoriaIntegracionLogger, AuditoriaIntegracionLogger>();
+        services.AgregarCifradoCuentasProgramas(configuration, permitirClaveEfimeraSiFalta: true);
 
         if (configuration is not null)
         {
