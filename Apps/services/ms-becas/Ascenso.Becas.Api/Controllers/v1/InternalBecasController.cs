@@ -2,6 +2,7 @@ using Ascenso.Becas.Api.Seguridad;
 using Ascenso.Becas.Application.Despacho;
 using Ascenso.Becas.Application.Excepciones;
 using Ascenso.Becas.Application.Otorgamiento.Consultas.ConsultarBecasActivas;
+using Ascenso.Becas.Application.Otorgamiento.Consultas.ConsultarTitularidad;
 using Ascenso.Becas.Application.Otorgamiento.Dtos;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -59,5 +60,25 @@ public sealed class InternalBecasController : ControllerBase
             cancellationToken);
 
         return Ok(resultado);
+    }
+
+    [HttpGet("{becaId:guid}/titularidad")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType(typeof(TitularidadBecaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<TitularidadBecaDto>> Titularidad(
+        Guid becaId, [FromQuery] Guid usuarioId, [FromQuery] Guid? postulanteId,
+        CancellationToken cancellationToken = default)
+    {
+        var clientes = User.Claims.Where(c => c.Type is "client_id" or "azp").ToArray();
+        if (clientes.Length == 0 || clientes.Any(c => c.Value != "ms-plt-internal"))
+            return Forbid();
+        if (becaId == Guid.Empty || usuarioId == Guid.Empty || postulanteId == Guid.Empty)
+            return BadRequest();
+
+        return Ok(await _consultas.ConsultarAsync<ConsultarTitularidadQuery, TitularidadBecaDto>(
+            new(becaId, postulanteId), cancellationToken));
     }
 }

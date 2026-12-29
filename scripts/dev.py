@@ -1,16 +1,19 @@
 """Arranque integrado local. Solo 'up' ejecuta servicios o migraciones."""
 import base64
-import fcntl
+from datetime import date
 import json
 import os
 from pathlib import Path
 import secrets
+import shutil
 import signal
-import socket
 import subprocess as sp
 import sys
 import time
 import urllib.request
+
+import dev_host
+import dev_identity
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / ".local/ascenso"
@@ -36,7 +39,7 @@ FRONT = "http://localhost:3000"
 
 
 def output(*cmd):
-    return sp.check_output(cmd, text=True).strip()
+    return sp.check_output(cmd, encoding="utf-8").strip()
 
 
 def project(code):
@@ -52,13 +55,15 @@ def settings(services):
     for code in ("prg", "pos", "aud"):
         ports[code] = port("ms-" + code, 8080)
     all_ports = list(ports.values()) + [int(p["published"]) for s in INFRA for p in services[s]["ports"]]
+    if shutil.which("java"):
+        all_ports.append(9199)
     if len(all_ports) != len(set(all_ports)):
         raise ValueError("Hay puertos repetidos en la configuración local. Revisa .env.")
     urls = {k: f"http://localhost:{v}" for k, v in ports.items()}
     urls["mailpit"] = f"http://localhost:{port('mailpit', 8025)}"
     kc = f"http://localhost:{port('keycloak', 8080)}"
     issuer = kc + "/realms/ascenso"
-    overlay = json.loads((project("bec").parent / "deploy/local/keycloak-overlay.json").read_text())
+    overlay = json.loads((project("bec").parent / "deploy/local/keycloak-overlay.json").read_text(encoding="utf-8-sig"))
     clients = overlay["clients"]
     rabbit = services["rabbitmq"]["environment"]
     user, password = rabbit["RABBITMQ_DEFAULT_USER"], rabbit["RABBITMQ_DEFAULT_PASS"]
@@ -98,6 +103,10 @@ def settings(services):
                 if code == "plt":
                     env[prefix + "__Habilitado"] = "true"
 
+    fecha = os.environ.get("FECHA_REVISION", "").strip()
+    if fecha and date.fromisoformat(fecha).isoformat() != fecha:
+        raise ValueError("Usa FECHA_REVISION=AAAA-MM-DD.")
+    envs["pos"]["Desarrollo__FechaRevision"] = fecha
     envs["aud"]["Persistencia__MigrarAlIniciar"] = "true"
     envs["prg"].update(ServiciosExternos__PeriodoAcademico__UrlBase=urls["plt"],
                        ServiciosExternos__PeriodoAcademico__UsaServiceToken="true")
@@ -108,7 +117,7 @@ def settings(services):
                        Comunicaciones__UrlBaseFrontend=FRONT)
     for index, code in enumerate(("prg", "pos", "bec")):
         envs["plt"][f"Seguridad__ClientesInternosPermitidos__{index}"] = f"ms-{code}-internal"
-    envs["bec"].update(Jwt__Authority=issuer, Jwt__Issuer=issuer, Storage__Provider="Local")
+    envs["bec"].update(Jwt__Authority=issuer, Jwt__Issuer=issuer)
     for service, flags in CONTRACTS.items():
         for flag in flags.split():
             envs["bec"][f"Clientes__{service}__{flag}ContratoConfirmado"] = "true"
@@ -117,23 +126,25 @@ def settings(services):
                        MS_POSTULACIONES_API_URL=urls["pos"], MS_PLT_API_URL=urls["plt"], MS_AUD_API_URL=urls["aud"],
                        NEXT_PUBLIC_MS_PLT_HUB_URL=urls["plt"]+"/hubs/consultas",
                        NEXT_PUBLIC_MS_AUD_HUB_URL=urls["aud"]+"/hubs/indicadores-direccion")
+    dev_host.storage(envs, services, ROOT)
     return envs, urls, ports
 
 
-def local_key(filename, variable):
+def local_key(filename, variable, configured=None):
     path = STATE / filename
-    preferred = os.environ.get(variable)
+    preferred = os.environ.get(variable) or configured
     if path.exists():
-        value = path.read_text().strip()
+        value = path.read_text(encoding="utf-8-sig").strip()
         if preferred and preferred != value:
             raise ValueError(f"{variable} difiere de la clave conservada en {path}. Revisa antes de continuar.")
     else:
         value = preferred or base64.b64encode(secrets.token_bytes(32)).decode()
-        if variable in ("BECAS_CUENTAS_AES_KEY_B64", "PROGRAMAS_CUENTAS_AES_KEY_B64") and len(base64.b64decode(value, validate=True)) != 32:
-            raise ValueError("La clave de cuentas debe tener 32 bytes en Base64.")
+    if variable.endswith("_CUENTAS_AES_KEY_B64") and len(base64.b64decode(value, validate=True)) != 32:
+        raise ValueError(f"{variable} debe contener 32 bytes en Base64.")
+    if not path.exists():
         with path.open("x") as file:
             file.write(value)
-        if not preferred and variable in ("BECAS_CUENTAS_AES_KEY_B64", "PROGRAMAS_CUENTAS_AES_KEY_B64"):
+        if not preferred and variable.endswith("_CUENTAS_AES_KEY_B64"):
             print(f"Clave nueva para cuentas locales ({filename}). Las cuentas cifradas con otra clave requieren la original.")
     return value
 
@@ -162,9 +173,9 @@ def wait_http(pending, processes):
             time.sleep(1)
 
 
-def backup_once(services):
+def backup_once(services, folder=None):
     """Conserva una copia inicial de cada base existente antes de migrar."""
-    folder = STATE / "respaldo-inicial"
+    folder = folder or STATE / "respaldo-inicial"
     folder.mkdir(exist_ok=True)
     for code, (_, _, service, _) in APIS.items():
         destination = folder / f"{code}.dump"
@@ -189,54 +200,77 @@ def infrastructure(code):
     return project(code).parent / f"Ascenso.{APIS[code][1]}.Infrastructure"
 
 
-def check_ef(restore):
+def check_ef():
     # dotnet resuelve herramientas según el directorio de la migración.
     for code in ("bec", "pos"):
         folder = infrastructure(code)
         manifest = folder.parent / ".config/dotnet-tools.json"
-        if restore and manifest.is_file():
-            sp.run(["dotnet", "tool", "restore", "--tool-manifest", str(manifest)],
-                   cwd=folder, check=True)
+        if not manifest.is_file():
+            raise RuntimeError(f"Falta el manifiesto local {manifest}")
+        sp.run(["dotnet", "tool", "restore", "--tool-manifest", str(manifest)],
+               cwd=folder, check=True)
         print(f"EF de {APIS[code][1]}")
         sp.run(["dotnet", "ef", "--version"], cwd=folder, check=True)
 
 
 def start(envs, urls, ports, services):
+    running = set(output(*COMPOSE, "ps", "--status", "running", "--services").splitlines())
+    owned = [s for s in INFRA if s not in running]
     for code, port in ports.items():
-        with socket.socket() as sock:
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            try:
-                sock.bind(("127.0.0.1", port))
-            except OSError as error:
-                raise RuntimeError(f"Puerto {port} ocupado ({code}). No se detuvo ningún proceso.") from error
+        dev_host.check_port(code, port)
+    for code in owned:
+        for entry in services[code]["ports"]:
+            dev_host.check_port(code, int(entry["published"]), entry.get("host_ip"))
+    firebase = shutil.which("java") is not None
+    if firebase:
+        dev_host.executable("npx")
+        dev_host.check_port("Firebase Storage", 9199, "127.0.0.1")
+    else:
+        print("Sin Java: archivos locales en Becas y Postulaciones. PDF de donantes y universidades no disponibles.")
+        envs["bec"]["Storage__Provider"] = envs["pos"]["Almacenamiento__Proveedor"] = "Local"
     envs["bec"]["BECAS_CUENTAS_AES_KEY_B64"] = local_key("cuentas.key", "BECAS_CUENTAS_AES_KEY_B64")
+    envs["prg"]["PROGRAMAS_CUENTAS_AES_KEY_B64"] = local_key(
+        "cuentas-prg.key", "PROGRAMAS_CUENTAS_AES_KEY_B64",
+        services["ms-prg"]["environment"].get("PROGRAMAS_CUENTAS_AES_KEY_B64"))
     os.environ.pop("BECAS_CUENTAS_AES_KEY_B64", None)
-    envs["prg"]["PROGRAMAS_CUENTAS_AES_KEY_B64"] = local_key("cuentas-prg.key", "PROGRAMAS_CUENTAS_AES_KEY_B64")
     os.environ.pop("PROGRAMAS_CUENTAS_AES_KEY_B64", None)
     auth = WEB / ".env.local"
     if not auth.exists() or not any(line.startswith("AUTH_SECRET=") and line.split("=", 1)[1].strip()
-                                    for line in auth.read_text().splitlines()):
+                                    for line in auth.read_text(encoding="utf-8-sig").splitlines()):
         envs["web"]["AUTH_SECRET"] = local_key("auth.key", "AUTH_SECRET")
-    if not (WEB / "node_modules/.bin/next").exists():
-        sp.run(["npm", "ci"], cwd=WEB, check=True)
+    if not (WEB / ("node_modules/.bin/next.cmd" if dev_host.WINDOWS else "node_modules/.bin/next")).exists():
+        sp.run([dev_host.executable("npm"), "ci"], cwd=WEB, check=True)
     for code in APIS:
         print("Compilando", code)
         sp.run(["dotnet", "build", "-c", "Release", "-p:RestoreLockedMode=true", "--verbosity", "quiet"],
                cwd=project(code), check=True)
-    running = set(output(*COMPOSE, "ps", "--status", "running", "--services").splitlines())
-    owned = [s for s in INFRA if s not in running]
     processes = {}
+    firebase_ready = False
 
     def launch(code, cmd, cwd):
         with (STATE / f"{code}.log").open("a") as log:
-            processes[code] = sp.Popen(cmd, cwd=cwd, env=os.environ | envs[code], stdout=log,
-                                       stderr=sp.STDOUT, start_new_session=True)
+            processes[code] = sp.Popen(cmd, cwd=cwd, env=os.environ | envs.get(code, {}), stdout=log,
+                                       stderr=sp.STDOUT, **dev_host.process_options())
 
     try:
         sp.run([*COMPOSE, "up", "-d", "--no-recreate", "--wait", "--wait-timeout", "180", *INFRA], check=True)
         wait_http({"Keycloak": envs["web"]["AUTH_KEYCLOAK_ISSUER"]+"/.well-known/openid-configuration",
                    "Mailpit": urls["mailpit"]+"/readyz"}, processes)
         backup_once(services)
+        fixture = project("bec").parent / "deploy/keycloak/ascenso-realm.json"
+        dev_identity.prepare(envs["plt"], json.loads(fixture.read_text(encoding="utf-8")))
+        if firebase:
+            firebase_dir = STATE.parent / "firebase-emulator"
+            web = envs["web"]
+            launch("firebase", dev_host.firebase_command(firebase_dir, web["NEXT_PUBLIC_FIREBASE_PROJECT_ID"]), firebase_dir)
+            bucket = web["NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET"]
+            wait_http({"Firebase": f"http://127.0.0.1:9199/v0/b/{bucket}/o"}, processes)
+            firebase_ready = True
+        fecha = envs["pos"]["Desarrollo__FechaRevision"]
+        if fecha:
+            folder = STATE / f"respaldo-revision-{time.time_ns()}"
+            backup_once(services, folder)
+            print(f"Evaluaciones y ranking en MS-POS desde {fecha} 09:00 (Caracas). Los demás relojes siguen en hora real.")
         # Las otras tres API aplican sus propias migraciones en Development.
         for code in ("bec", "pos"):
             name = APIS[code][1]
@@ -246,7 +280,7 @@ def start(envs, urls, ports, services):
             path = project(code)
             launch(code, ["dotnet", f"bin/Release/net10.0/{path.name}.dll"], path)
         wait_http({code: urls[code]+spec[3] for code, spec in APIS.items()}, processes)
-        launch("web", ["npm", "run", "dev", "--", "--hostname", "localhost", "--port", "3000"], WEB)
+        launch("web", [dev_host.executable("npm"), "run", "dev", "--", "--hostname", "localhost", "--port", "3000"], WEB)
         wait_http({"frontend": FRONT+"/api/auth/providers"}, processes)
         print(f"Ascenso listo en {FRONT} · correo {urls['mailpit']} · Ctrl+C para detener")
         while True:
@@ -254,45 +288,49 @@ def start(envs, urls, ports, services):
             time.sleep(2)
     finally:
         print("Deteniendo el entorno iniciado por este comando…")
-        for child in reversed(list(processes.values())):
+        try:
+            if dev_host.WINDOWS and firebase_ready and processes["firebase"].poll() is None:
+                dev_host.export_firebase_windows(firebase_dir, web["NEXT_PUBLIC_FIREBASE_PROJECT_ID"])
+        finally:
             try:
-                os.killpg(child.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-        for child in processes.values():
-            try:
-                child.wait(timeout=20)
-            except sp.TimeoutExpired:
-                os.killpg(child.pid, signal.SIGKILL)
-                child.wait()
-        if owned:
-            sp.run([*COMPOSE, "stop", *owned], check=True)
+                dev_host.stop_children(processes)
+            finally:
+                if owned:
+                    sp.run([*COMPOSE, "stop", *owned], check=True)
 
 
 def main():
     os.chdir(ROOT)
     if sys.argv[1:] not in (["check"], ["up"]):
         raise SystemExit("Uso: python3 scripts/dev.py check|up")
-    sp.run([sys.executable, "scripts/generar-realm-local.py", "--check"], check=True)
-    for cmd in (["dotnet", "--version"], ["npm", "--version"]):
+    generate = [sys.executable, "scripts/generar-realm-local.py"]
+    sp.run(generate if sys.argv[1] == "up" else generate + ["--check"], check=True)
+    for cmd in (["dotnet", "--version"], [dev_host.executable("npm"), "--version"]):
         print(output(*cmd))
-    check_ef(restore=sys.argv[1] == "up")
+    check_ef()
     services = json.loads(output(*COMPOSE, "config", "--format", "json"))["services"]
     envs, urls, ports = settings(services)
     for code, url in urls.items():
         print(code, url)
     if sys.argv[1] == "check":
+        if not shutil.which("java"):
+            print("Sin Java se usará almacenamiento local. Los PDF de donantes y universidades requieren el emulador.")
+        else:
+            dev_host.executable("npx")
+            print("Firebase Storage en 127.0.0.1:9199. Proveedor de las API:", envs["bec"]["Storage__Provider"])
         print("Configuración validada sin iniciar servicios.")
         return
     os.umask(0o077)
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with (STATE / "dev.lock").open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with (STATE / "dev.lock").open("a+b") as lock:
+        lock.seek(0)
+        dev_host.lock_instance(lock)
         def shutdown(signum, frame):
             raise KeyboardInterrupt
 
         signal.signal(signal.SIGTERM, shutdown)
-        signal.signal(signal.SIGHUP, shutdown)
+        if hasattr(signal, "SIGHUP"):
+            signal.signal(signal.SIGHUP, shutdown)
         start(envs, urls, ports, services)
 
 
@@ -301,5 +339,5 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         pass
-    except (OSError, ValueError, RuntimeError, sp.CalledProcessError) as error:
+    except (OSError, ValueError, RuntimeError, sp.SubprocessError) as error:
         raise SystemExit(str(error)) from None

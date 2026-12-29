@@ -1778,6 +1778,7 @@ public sealed class ContratosInternosApiIntegrationTests
                 servicios.AddScoped(_ => programaRepository);
                 servicios.AddScoped(_ => Substitute.For<IDonanteRepository>());
                 servicios.AddScoped(_ => Substitute.For<IUniversidadAliadaRepository>());
+                servicios.AddSingleton(Substitute.For<ICifradorCuentaInstitucional>());
                 servicios.AddScoped<IIdempotenciaOperacionStore>(_ => idempotenciaStore);
                 servicios.AddScoped(_ => Substitute.For<IUnitOfWork>());
                 servicios.AddScoped(_ => Substitute.For<IIntegrationEventPublisher>());

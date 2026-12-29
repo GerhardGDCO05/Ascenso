@@ -97,8 +97,9 @@ public sealed class OfertasBecaController : ControllerBase
         var itemsConUrl = new List<OfertaResumenDto>(resultado.Items.Count);
         foreach (var item in resultado.Items)
         {
-            var urlCarta = await ResolvedorUrlLecturaSegura.ResolverAsync(
+            var urlCarta = await ResolvedorUrlLecturaSegura.ResolverCartaAsync(
                 _almacenamiento,
+                item.OfertaId,
                 item.UrlCartaPdf,
                 cancellationToken);
 
@@ -164,6 +165,34 @@ public sealed class OfertasBecaController : ControllerBase
             resultado);
     }
 
+    /// <summary>Descarga la carta local con las mismas reglas de acceso que la oferta.</summary>
+    [HttpGet("{ofertaId:guid}/carta")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK, "application/pdf")]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DescargarCarta(
+        Guid ofertaId,
+        CancellationToken cancellationToken = default)
+    {
+        var recurso = await AutorizarLecturaAsync(ofertaId, cancellationToken);
+        if (_almacenamiento is not ILecturaCartaLocal local)
+        {
+            return NotFound();
+        }
+
+        try
+        {
+            var carta = local.AbrirCarta(recurso.BecaId, recurso.OfertaId);
+            return File(carta, "application/pdf", $"carta-otorgamiento-{ofertaId}.pdf");
+        }
+        catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return NotFound();
+        }
+    }
+
     /// <summary>
     /// Consulta una oferta cuando el usuario es el postulante dueño o un
     /// coordinador con alcance sobre el programa.
@@ -178,13 +207,7 @@ public sealed class OfertasBecaController : ControllerBase
         Guid ofertaId,
         CancellationToken cancellationToken = default)
     {
-        var recurso = await ObtenerRecursoAsync(ofertaId, cancellationToken);
-
-        if (!await PuedeConsultarAsync(recurso, cancellationToken))
-        {
-            throw new OperacionNoPermitidaException(
-                "El usuario no es dueño de la oferta ni tiene alcance sobre su programa.");
-        }
+        await AutorizarLecturaAsync(ofertaId, cancellationToken);
 
         var resultado = await _consultas.ConsultarAsync<
             ObtenerOfertaQuery,
@@ -192,8 +215,9 @@ public sealed class OfertasBecaController : ControllerBase
             new ObtenerOfertaQuery(ofertaId),
             cancellationToken);
 
-        var urlCarta = await ResolvedorUrlLecturaSegura.ResolverAsync(
+        var urlCarta = await ResolvedorUrlLecturaSegura.ResolverCartaAsync(
             _almacenamiento,
+            resultado.OfertaId,
             resultado.UrlCartaPdf,
             cancellationToken);
 
@@ -299,6 +323,21 @@ public sealed class OfertasBecaController : ControllerBase
         {
             throw new DependenciaNoDisponibleException("MS-POS", excepcion);
         }
+    }
+
+    private async Task<RecursoOfertaDto> AutorizarLecturaAsync(
+        Guid ofertaId,
+        CancellationToken cancellationToken)
+    {
+        var recurso = await ObtenerRecursoAsync(ofertaId, cancellationToken);
+
+        if (!await PuedeConsultarAsync(recurso, cancellationToken))
+        {
+            throw new OperacionNoPermitidaException(
+                "El usuario no es dueño de la oferta ni tiene alcance sobre su programa.");
+        }
+
+        return recurso;
     }
 
     private async Task<RecursoOfertaDto> ObtenerRecursoAsync(

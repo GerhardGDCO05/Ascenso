@@ -1,5 +1,8 @@
 "use client";
 
+import { codigoVisible, recordarBeca } from "@/lib/api/ms-becas/presentacion-beca";
+
+import { enlaceCartaOferta } from "@/lib/api/ms-becas/ofertas.service";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
@@ -151,8 +154,8 @@ export function MisOfertasView() {
   const mapaNombres = useMemo(() => {
     const mapa = new Map<string, string>();
     ofertas.forEach((o) => {
-      mapa.set(o.ofertaId, o.codigoBeca);
-      mapa.set(o.becaId, o.codigoBeca);
+      mapa.set(o.ofertaId, codigoVisible(o.codigoBeca) || o.nombrePrograma || "tu oferta");
+      mapa.set(o.becaId, codigoVisible(o.codigoBeca) || o.nombrePrograma || "tu oferta");
       if (o.nombrePrograma) {
         mapa.set(o.programaBecaId, o.nombrePrograma);
       }
@@ -260,7 +263,7 @@ export function MisOfertasView() {
     setErrorModal(null);
     try {
       await aceptarOferta(ofertaAceptar.ofertaId);
-      const codigo = ofertaAceptar.codigoBeca;
+      const codigo = codigoVisible(ofertaAceptar.codigoBeca) || ofertaAceptar.nombrePrograma || "de beca";
       const becaId = ofertaAceptar.becaId;
       setOfertaAceptar(null);
       setMensajeExito({
@@ -289,7 +292,7 @@ export function MisOfertasView() {
     setErrorModal(null);
     try {
       await rechazarOferta(ofertaRechazar.ofertaId, { motivo: limpio || null });
-      const codigo = ofertaRechazar.codigoBeca;
+      const codigo = codigoVisible(ofertaRechazar.codigoBeca) || ofertaRechazar.nombrePrograma || "de beca";
       setOfertaRechazar(null);
       setMensajeExito({
         texto: `Rechazaste la oferta ${codigo}. Esta respuesta ha quedado registrada en tu historial.`,
@@ -378,7 +381,8 @@ export function MisOfertasView() {
           {mensajeExito.becaId && (
             <div>
               <Link
-                href={`/mis-becas?becaId=${encodeURIComponent(mensajeExito.becaId)}`}
+                href="/mis-becas"
+                onClick={() => recordarBeca(mensajeExito.becaId!)}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#EA580C] hover:underline"
               >
                 Ir a gestionar mi beca
@@ -471,8 +475,8 @@ export function MisOfertasView() {
                         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2 text-xs">
-                              <span className="font-mono font-bold text-[#EA580C]">
-                                {oferta.codigoBeca}
+                              <span className="font-bold text-[#EA580C]">
+                                {codigoVisible(oferta.codigoBeca) || "Oferta de beca"}
                               </span>
                               <span className="text-[#CBD5E1]">·</span>
                               <span className="text-[#64748B]">
@@ -613,7 +617,7 @@ export function MisOfertasView() {
                         <div className="flex flex-wrap items-center gap-3">
                           {oferta.urlCartaPdf ? (
                             <a
-                              href={oferta.urlCartaPdf}
+                              href={enlaceCartaOferta(oferta.urlCartaPdf)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F172A] transition-colors hover:text-[#EA580C]"
@@ -676,8 +680,8 @@ export function MisOfertasView() {
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-semibold text-[#64748B]">
-                          {oferta.codigoBeca}
+                        <span className="text-xs font-semibold text-[#64748B]">
+                          {codigoVisible(oferta.codigoBeca) || "Oferta de beca"}
                         </span>
                         <Badge variant={varianteEstado(oferta.estado)}>
                           {etiquetaCodigo(oferta.estado)}
@@ -700,7 +704,8 @@ export function MisOfertasView() {
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
                       {esAceptada(oferta) ? (
                         <Link
-                          href={`/mis-becas?becaId=${encodeURIComponent(oferta.becaId)}`}
+                          href="/mis-becas"
+                          onClick={() => recordarBeca(oferta.becaId)}
                           className={CLASE_BOTON_SECUNDARIO}
                         >
                           Ir a mi beca
@@ -710,7 +715,7 @@ export function MisOfertasView() {
                         <>
                           {oferta.urlCartaPdf && (
                             <a
-                              href={oferta.urlCartaPdf}
+                              href={enlaceCartaOferta(oferta.urlCartaPdf)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className={CLASE_BOTON_SECUNDARIO}
@@ -747,7 +752,7 @@ export function MisOfertasView() {
         title="Confirmar aceptación de oferta"
         subtitle={
           ofertaAceptar
-            ? `${ofertaAceptar.codigoBeca} · ${ofertaAceptar.nombrePrograma ?? "Programa de beca"}`
+            ? ofertaAceptar.nombrePrograma ?? "Programa de beca"
             : undefined
         }
         eyebrow="Respuesta oficial"
@@ -828,7 +833,7 @@ export function MisOfertasView() {
         title="Rechazar oferta de beca"
         subtitle={
           ofertaRechazar
-            ? `${ofertaRechazar.codigoBeca} · ${ofertaRechazar.nombrePrograma ?? "Programa de beca"}`
+            ? ofertaRechazar.nombrePrograma ?? "Programa de beca"
             : undefined
         }
         eyebrow="Respuesta oficial"
@@ -918,7 +923,7 @@ export function MisOfertasView() {
         title="Detalle de la oferta"
         subtitle={
           ofertaDetalle
-            ? `${ofertaDetalle.codigoBeca} · ${ofertaDetalle.nombrePrograma ?? "Programa de beca"}`
+            ? ofertaDetalle.nombrePrograma ?? "Programa de beca"
             : undefined
         }
         eyebrow="Historial"
@@ -927,7 +932,7 @@ export function MisOfertasView() {
           <div className="flex w-full items-center justify-between gap-2">
             {ofertaDetalle?.urlCartaPdf ? (
               <a
-                href={ofertaDetalle.urlCartaPdf}
+                href={enlaceCartaOferta(ofertaDetalle.urlCartaPdf)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={CLASE_BOTON_SECUNDARIO}

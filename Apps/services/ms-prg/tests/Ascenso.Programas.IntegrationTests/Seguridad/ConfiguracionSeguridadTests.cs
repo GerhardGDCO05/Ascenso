@@ -6,6 +6,7 @@ using System.Text;
 using Ascenso.Programas.Api.Seguridad;
 using Ascenso.Programas.Application.Donantes.Abstracciones;
 using Ascenso.Programas.Application.Programas.Abstracciones;
+using Ascenso.Programas.Application.Universidades.Abstracciones;
 using Ascenso.Programas.Domain.Interfaces;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -147,6 +148,7 @@ public sealed class ConfiguracionSeguridadTests
                 servicios.AddScoped(_ => Substitute.For<IProgramaBecaRepository>());
                 servicios.AddScoped(_ => Substitute.For<IDonanteRepository>());
                 servicios.AddScoped(_ => Substitute.For<IUniversidadAliadaRepository>());
+                servicios.AddSingleton(Substitute.For<ICifradorCuentaInstitucional>());
                 servicios.AddScoped(_ => Substitute.For<IIdempotenciaOperacionStore>());
                 servicios.AddScoped(_ => Substitute.For<IUnitOfWork>());
                 servicios.AddScoped(_ => Substitute.For<IIntegrationEventPublisher>());

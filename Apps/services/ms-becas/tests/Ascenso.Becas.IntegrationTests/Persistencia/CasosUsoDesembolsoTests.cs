@@ -562,6 +562,8 @@ public sealed class CasosUsoDesembolsoTests
             casos.HandleAsync(new ActualizarDatosPagoBecarioCommand(beca.Id, "Banco",
                 "0102", TipoCuentaBancaria.Ahorro, "01020000000000000001", "V1234567", "123456")));
         Assert.Contains(codigoError, errorCuenta.Message);
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(
+            "Banco|0102|AHORRO|01020000000000000001|V1234567"u8)), otp.UltimaHuellaPayload);
         Assert.Empty(await db.DatosPagoBecarios.Where(item => item.BecaId == beca.Id).ToListAsync());
 
         var calendarioId = await casos.HandleAsync(new ProgramarCalendarioDesembolsoCommand(
@@ -763,6 +765,7 @@ public sealed class CasosUsoDesembolsoTests
 
         public int Consumos { get; private set; }
 
+        public string? UltimaHuellaPayload { get; private set; }
         public TipoOperacionOTP? UltimaOperacion { get; private set; }
 
         public EstadoConciliacionOtp EstadoConsulta { get; set; } = EstadoConciliacionOtp.Pendiente;
@@ -777,6 +780,7 @@ public sealed class CasosUsoDesembolsoTests
         {
             Consumos++;
             UltimaOperacion = operacion;
+            UltimaHuellaPayload = huellaPayload;
             if (AntesDeConsumir is not null)
                 await AntesDeConsumir();
             if (_codigoError is not null)

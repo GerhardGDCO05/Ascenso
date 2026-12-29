@@ -1,5 +1,6 @@
 "use client";
 
+import { codigoVisible, referenciaBecaPago } from "@/lib/api/ms-becas/presentacion-beca";
 import {
   useCallback,
   useEffect,
@@ -391,10 +392,10 @@ export function DesembolsosView() {
     programas.forEach((p) => mapa.set(p.id, p.nombre));
     periodos.forEach((p) => mapa.set(p.id, p.codigo));
     items.forEach((i) => {
-      mapa.set(i.becaId, i.codigoBeca);
+      mapa.set(i.becaId, referenciaBecaPago(i));
       mapa.set(i.id, `cuota ${i.numeroCuota}`);
     });
-    becasActivas.forEach((b) => mapa.set(b.becaId, b.codigoBeca));
+    becasActivas.forEach((b) => mapa.set(b.becaId, referenciaBecaPago(b)));
     return mapa;
   }, [programas, periodos, items, becasActivas]);
 
@@ -499,7 +500,7 @@ export function DesembolsosView() {
         { autorizacionOtpId: autorizacionOtpConfirm },
       );
       setMensajeExito(
-        `Desembolso confirmado correctamente (${cuotaDrawer.codigoBeca} · Cuota ${cuotaDrawer.numeroCuota}).`,
+        `Desembolso confirmado correctamente (${referenciaBecaPago(cuotaDrawer)} · Cuota ${cuotaDrawer.numeroCuota}).`,
       );
       setCuotaDrawer(null);
       await cargarDesembolsos();
@@ -525,7 +526,7 @@ export function DesembolsosView() {
         observacionBanco: observacionBanco.trim(),
       });
       setMensajeExito(
-        `Incidencia bancaria registrada en ${cuotaDrawer.codigoBeca} · Cuota ${cuotaDrawer.numeroCuota}.`,
+        `Incidencia bancaria registrada en ${referenciaBecaPago(cuotaDrawer)} · Cuota ${cuotaDrawer.numeroCuota}.`,
       );
       setCuotaDrawer(null);
       await cargarDesembolsos();
@@ -595,7 +596,7 @@ export function DesembolsosView() {
         },
       );
       setMensajeExito(
-        `Ejecución registrada para ${cuotaEjecucion.codigoBeca} · Cuota ${cuotaEjecucion.numeroCuota}. Ahora puedes confirmar el pago.`,
+        `Ejecución registrada para ${referenciaBecaPago(cuotaEjecucion)} · Cuota ${cuotaEjecucion.numeroCuota}. Ahora puedes confirmar el pago.`,
       );
       setCuotaEjecucion(null);
       await cargarDesembolsos();
@@ -623,12 +624,12 @@ export function DesembolsosView() {
           cuota.incidenciaAbiertaId,
         );
         setMensajeExito(
-          `Incidencia resuelta en ${cuota.codigoBeca} · Cuota ${cuota.numeroCuota}. Ya puedes reintentar el pago.`,
+          `Incidencia resuelta en ${referenciaBecaPago(cuota)} · Cuota ${cuota.numeroCuota}. Ya puedes reintentar el pago.`,
         );
       } else {
         await reintentarDesembolso(cuota.calendarioId, cuota.numeroCuota);
         setMensajeExito(
-          `Reintento creado para ${cuota.codigoBeca} · Cuota ${cuota.numeroCuota}.`,
+          `Reintento creado para ${referenciaBecaPago(cuota)} · Cuota ${cuota.numeroCuota}.`,
         );
       }
       setAccionConfirmarSimple(null);
@@ -1178,11 +1179,13 @@ export function DesembolsosView() {
                       >
                         <td className="px-4 py-3.5">
                           <div className="font-semibold text-[#0F172A]">
-                            {cuota.codigoBeca}
+                            {referenciaBecaPago(cuota)}
                           </div>
-                          <div className="text-xs text-[#64748B]">
-                            {cuota.numeroDocumentoEstudiante || "Documento registrado"}
-                          </div>
+                          {codigoVisible(cuota.codigoBeca) && (
+                            <div className="text-xs text-[#64748B]">
+                              {cuota.numeroDocumentoEstudiante || "Documento registrado"}
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-3.5">
                           <div className="text-xs font-semibold text-[#0F172A]">
@@ -1313,7 +1316,7 @@ export function DesembolsosView() {
         onClose={() => setCuotaDrawer(null)}
         eyebrow={
           cuotaDrawer
-            ? `${cuotaDrawer.codigoBeca} · Cuota ${cuotaDrawer.numeroCuota} de ${cuotaDrawer.totalCuotasCalendario}`
+            ? `${codigoVisible(cuotaDrawer.codigoBeca) ? codigoVisible(cuotaDrawer.codigoBeca) + " · " : ""}Cuota ${cuotaDrawer.numeroCuota} de ${cuotaDrawer.totalCuotasCalendario}`
             : undefined
         }
         title={
@@ -1425,7 +1428,7 @@ export function DesembolsosView() {
                 </span>
                 <div>
                   <p className="text-sm font-semibold text-[#0F172A]">
-                    {cuotaDrawer.codigoBeca}
+                    {codigoVisible(cuotaDrawer.codigoBeca) || "Becario"}
                   </p>
                   <p className="text-xs text-[#64748B]">
                     Documento {cuotaDrawer.numeroDocumentoEstudiante || "registrado"}
@@ -1597,7 +1600,7 @@ export function DesembolsosView() {
         title="Registrar ejecución de pago"
         subtitle={
           cuotaEjecucion
-            ? `${cuotaEjecucion.codigoBeca} · Cuota ${cuotaEjecucion.numeroCuota} de ${cuotaEjecucion.totalCuotasCalendario}`
+            ? `${referenciaBecaPago(cuotaEjecucion)} · Cuota ${cuotaEjecucion.numeroCuota} de ${cuotaEjecucion.totalCuotasCalendario}`
             : undefined
         }
         maxWidthClass="max-w-lg"
@@ -1788,8 +1791,8 @@ export function DesembolsosView() {
           )}
           <p>
             {accionConfirmarSimple?.tipo === "resolver"
-              ? `Se marcará como resuelta la incidencia abierta de ${accionConfirmarSimple.cuota.codigoBeca} (Cuota ${accionConfirmarSimple.cuota.numeroCuota}). Luego podrás generar el reintento del pago.`
-              : `Se creará un nuevo intento vigente para la cuota ${accionConfirmarSimple?.cuota.numeroCuota} de ${accionConfirmarSimple?.cuota.codigoBeca}.`}
+              ? `Se marcará como resuelta la incidencia abierta de ${referenciaBecaPago(accionConfirmarSimple.cuota)} (Cuota ${accionConfirmarSimple.cuota.numeroCuota}). Luego podrás generar el reintento del pago.`
+              : `Se creará un nuevo intento vigente para la cuota ${accionConfirmarSimple?.cuota.numeroCuota} de ${accionConfirmarSimple ? referenciaBecaPago(accionConfirmarSimple.cuota) : "la beca"}.`}
           </p>
         </div>
       </Modal>
@@ -1865,7 +1868,7 @@ export function DesembolsosView() {
                     value={b.becaId}
                     disabled={!b.habilitadaParaDesembolso}
                   >
-                    {b.codigoBeca} · {b.nombrePrograma || "Programa"}
+                    {referenciaBecaPago(b)} · {b.nombrePrograma || "Programa"}
                     {!b.habilitadaParaDesembolso ? " (compromiso pendiente)" : ""}
                   </option>
                 ))}
@@ -2139,7 +2142,7 @@ export function DesembolsosView() {
               <option value="">Selecciona una beca...</option>
               {becasActivas.map((b) => (
                 <option key={b.becaId} value={b.becaId}>
-                  {b.codigoBeca} · {b.nombrePrograma || "Programa"}
+                  {referenciaBecaPago(b)} · {b.nombrePrograma || "Programa"}
                 </option>
               ))}
             </select>

@@ -1,5 +1,8 @@
 "use client";
 
+import { codigoVisible, recordarBeca, ultimaBeca } from "@/lib/api/ms-becas/presentacion-beca";
+
+import { enlaceCartaOferta } from "@/lib/api/ms-becas/ofertas.service";
 import {
   useCallback,
   useEffect,
@@ -199,11 +202,11 @@ export function MisBecasView() {
   const mapaNombres = useMemo(() => {
     const mapa = new Map<string, string>();
     becas.forEach((b) => {
-      mapa.set(b.becaId, b.codigoBeca);
+      mapa.set(b.becaId, codigoVisible(b.codigoBeca) || b.nombrePrograma || "tu beca");
       if (b.nombrePrograma) mapa.set(b.programaBecaId, b.nombrePrograma);
     });
     if (detalle) {
-      mapa.set(detalle.becaId, detalle.codigoBeca);
+      mapa.set(detalle.becaId, codigoVisible(detalle.codigoBeca) || detalle.nombrePrograma || "tu beca");
       if (detalle.nombrePrograma) mapa.set(detalle.programaBecaId, detalle.nombrePrograma);
       if (detalle.compromiso) mapa.set(detalle.compromiso.compromisoId, "compromiso del becario");
     }
@@ -225,7 +228,7 @@ export function MisBecasView() {
           return;
         }
 
-        const candidatoUrl = preferidoId ?? becaIdParam;
+        const candidatoUrl = preferidoId ?? becaIdParam ?? ultimaBeca();
         const existeCandidato = candidatoUrl
           ? lista.find((b) => b.becaId === candidatoUrl)
           : undefined;
@@ -234,6 +237,7 @@ export function MisBecasView() {
         const suspendida = lista.find((b) => b.estado.toUpperCase() === "SUSPENDIDA");
         const seleccionada = existeCandidato ?? activa ?? otorgada ?? suspendida ?? lista[0];
         setBecaSeleccionadaId(seleccionada?.becaId ?? null);
+        if (seleccionada) recordarBeca(seleccionada.becaId);
       } catch (err) {
         setBecas([]);
         setBecaSeleccionadaId(null);
@@ -249,6 +253,14 @@ export function MisBecasView() {
   useEffect(() => {
     void cargarLista();
   }, [cargarLista]);
+
+  // Admitir enlaces antiguos y limpiar solo su identificador tras resolver la selección.
+  useEffect(() => {
+    if (!becaIdParam || cargandoLista || errorLista) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("becaId");
+    router.replace(url.pathname + url.search + url.hash, { scroll: false });
+  }, [becaIdParam, cargandoLista, errorLista, router]);
 
   const cargarDetalle = useCallback(async (becaId: string) => {
     setCargandoDetalle(true);
@@ -284,7 +296,7 @@ export function MisBecasView() {
     if (becaId === becaSeleccionadaId) return;
     setBecaSeleccionadaId(becaId);
     setMensajeExito(null);
-    router.replace(`/mis-becas?becaId=${encodeURIComponent(becaId)}`, { scroll: false });
+    recordarBeca(becaId);
   }
 
   async function procesarArchivoSeleccionado(file: File | undefined) {
@@ -493,11 +505,11 @@ export function MisBecasView() {
                     >
                       <div className="flex w-full items-center justify-between gap-2">
                         <span
-                          className={`font-mono text-xs font-bold ${
+                          className={`text-xs font-bold ${
                             activa ? "text-[#EA580C]" : "text-[#475569]"
                           }`}
                         >
-                          {item.codigoBeca}
+                          {codigoVisible(item.codigoBeca) || `Otorgada el ${formatearFecha(item.fechaOtorgamiento)}`}
                         </span>
                         <div className="flex items-center gap-1.5">
                           {pendienteCompromiso && (
@@ -591,7 +603,7 @@ export function MisBecasView() {
                 >
                   {becasFiltradas.map((item) => (
                     <option key={item.becaId} value={item.becaId}>
-                      {item.codigoBeca} · {item.nombrePrograma ?? "Programa de beca"} —{" "}
+                      {codigoVisible(item.codigoBeca) || `Otorgada el ${formatearFecha(item.fechaOtorgamiento)}`} · {item.nombrePrograma ?? "Programa de beca"} —{" "}
                       {etiquetaCodigo(item.estado)} ({item.periodosCursados}/
                       {item.duracionTotalPeriodos} periodos)
                     </option>
@@ -635,9 +647,11 @@ export function MisBecasView() {
                   <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-[#EA580C]">
-                          {detalle.codigoBeca}
-                        </span>
+                        {codigoVisible(detalle.codigoBeca) && (
+                          <span className="text-xs font-bold text-[#EA580C]">
+                            {codigoVisible(detalle.codigoBeca)}
+                          </span>
+                        )}
                         <Badge variant={varianteEstado(detalle.estado)} dot>
                           {etiquetaCodigo(detalle.estado)}
                         </Badge>
@@ -1097,7 +1111,7 @@ export function MisBecasView() {
                     {detalle.oferta?.urlCartaPdf && (
                       <div className="pt-2">
                         <a
-                          href={detalle.oferta.urlCartaPdf}
+                          href={enlaceCartaOferta(detalle.oferta.urlCartaPdf)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#EA580C] hover:underline"
@@ -1200,7 +1214,7 @@ export function MisBecasView() {
         onClose={() => setModalHistorialAbierto(false)}
         title="Historial completo de mi beca"
         subtitle={
-          detalle ? `${detalle.codigoBeca} · ${detalle.nombrePrograma ?? "Programa de beca"}` : undefined
+          detalle ? detalle.nombrePrograma ?? "Programa de beca" : undefined
         }
         eyebrow="Trazabilidad"
         maxWidthClass="max-w-xl"

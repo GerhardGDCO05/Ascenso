@@ -28,6 +28,7 @@ Para que MassTransit reconozca el tipo de mensaje, el productor declara
 | Payload                                                                                           | Intercambio                           | Cola                           | Historia                                 |
 | :------------------------------------------------------------------------------------------------ | :------------------------------------ | :----------------------------- | :--------------------------------------- |
 | `DecisionAuditable`                                                                               | `Ascenso.Auditoria:DecisionAuditable` | `ms-aud.registro-auditoria`    | `HU-35A` (`RF-35`)                       |
+| `EventoSeguridadOTP` | `Ascenso.Plataforma:EventoSeguridadOTP` | `ms-aud.seguridad-otp` | `RN-PLT-03` (`RF-35`) |
 | `HechoHistorialBecario`                                                                           | `Ascenso.Becas:HechoHistorialBecario` | `ms-aud.historial-becario`     | `HU-28A` (`RF-28`)                       |
 | `PausaBecaSolicitada`, `PausaBecaAprobada`, `BecaReactivadaTrasPausa`                             | `Ascenso.Becas:<payload>`             | `ms-aud.pausas-beca`           | `RF-27` (aporte a `RF-28`)               |
 | `ReporteAcademicoEntregado`, `EvaluacionPermanenciaRegistrada`, `ConsecuenciaPermanenciaAplicada` | `Ascenso.Becas:<payload>`             | `ms-aud.seguimiento-academico` | Seguimiento académico (aporte a `RF-28`) |
@@ -40,7 +41,7 @@ renovación o cierre de oferta) se publica con este payload.
 
 | Campo                    | Tipo              | Obligatorio | Descripción                                                                                                                      |
 | :----------------------- | :---------------- | :---------- | :------------------------------------------------------------------------------------------------------------------------------- |
-| `tipoAccion`             | `string`          | Sí          | `APROBACION`, `RECHAZO`, `OTORGAMIENTO`, `ACTIVACION`, `SUSPENSION`, `REANUDACION`, `REVOCACION`, `RENOVACION` o `CIERRE_OFERTA` |
+| `tipoAccion`             | `string`          | Sí          | `APROBACION`, `RECHAZO`, `OTORGAMIENTO`, `ACTIVACION`, `SUSPENSION`, `REANUDACION`, `REVOCACION`, `RENOVACION`, `CIERRE_OFERTA` o `ADMINISTRACION` |
 | `fechaHoraDecision`      | `datetime` (UTC)  | Sí          | Momento exacto de la decisión                                                                                                    |
 | `usuarioAutorId`         | `uuid`            | Sí          | Usuario que tomó la decisión                                                                                                     |
 | `rolAutor`               | `string`          | Sí          | Rol del usuario (`COORDINADOR_PROGRAMA`, `DIRECCION`, `SISTEMA`, …)                                                              |
@@ -57,6 +58,38 @@ renovación o cierre de oferta) se publica con este payload.
 
 Los cierres por oferta rechazada, expirada o anulada se publican con
 `tipoAccion = CIERRE_OFERTA`, no como `REVOCACION` (`DEC-03`).
+
+### Administración y seguridad de MS-PLT
+
+Con `Mensajeria__Habilitada=true`, MS-PLT envía `DecisionAuditable` después de
+confirmar la transacción local. El tipo `ADMINISTRACION` se reserva para el
+productor `ms-plt`. El campo `estadoNuevo` contiene la operación registrada
+sobre la entidad afectada.
+
+| Entidad | Operaciones |
+| --- | --- |
+| `Rol` | `ROL_PERMISOS_ACTUALIZADO` |
+| `Usuario` | `USUARIO_INTERNO_CREADO`, `USUARIO_INTERNO_ROLES_ACTUALIZADOS`, `USUARIO_INTERNO_ACTIVADO`, `USUARIO_INTERNO_DESACTIVADO` |
+| `PERIODO_ACADEMICO` | `PERIODO_ACADEMICO_CREADO`, `PERIODO_ACADEMICO_ACTUALIZADO`, `PERIODO_ACADEMICO_ACTIVADO`, `PERIODO_ACADEMICO_ELIMINADO` |
+
+El sobre conserva el identificador, la correlación y la versión del evento de
+origen. Para una eliminación sin evento de dominio se genera un identificador de
+auditoría y se usa como correlación. Se conserva el motivo de desactivación o de
+cambio de periodo cuando existe. Las operaciones sin motivo de usuario incluyen
+la descripción de la acción. El JSON interno de detalle queda fuera del mensaje.
+
+Los bloqueos e intentos durante un bloqueo llegan por el
+[canal de seguridad OTP de MS-PLT](../ms-plt/otp-consumo.md#4-evento-de-seguridad-eventoseguridadotp-para-ms-aud).
+MS-AUD registra `SEGURIDAD_OTP` sobre `AutorizacionOtp` con estado `BLOQUEADA`,
+el identificador de usuario y el motivo del evento. El contrato omite el nombre
+y el rol, representados por `Nombre no informado` y `NO_INFORMADO`. La bitácora
+omite la IP y mantiene `operacionCriticaConOtp=false`. El consumidor de
+`DecisionAuditable` rechaza `SEGURIDAD_OTP` para evitar un segundo canal.
+
+Ambos consumidores deduplican por `eventId`. La publicación de Plataforma es
+de mejor esfuerzo después del commit. Si falla el envío se registra el fallo,
+sin revertir la operación ni garantizar reenvío desde el productor. Con
+mensajería deshabilitada se conserva el adaptador local de log.
 
 ### `HechoHistorialBecario` (publicado por MS-BEC)
 

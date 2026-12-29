@@ -433,3 +433,17 @@ el movimiento y la consulta S2S de su acuse. La bandera
 | MS-POS | `GET /internal/v1/postulaciones/{id}/adjudicable`, `POST /internal/v1/postulaciones/{id}/otorgar` (`204`, `Idempotency-Key`) y scopes `postulaciones.internal.read/write`. | Validado en `develop` (PR `#115`) |
 | MS-PRG | `GET /internal/v1/programas/{id}/condiciones`, `POST /reservas`, `/confirmar`, `/activar` y `/liberar` (`Idempotency-Key`, `X-Correlation-Id`, audiencia `ascenso-api`, PBAC `programas:leer` y `programas:asignar_cupos`). | Cerrado en `MS-PRG` ([reservas-internas.md](../ms-prg/reservas-internas.md), [eventos.md](../ms-prg/eventos.md), [evidencia-integracion.md](../ms-prg/evidencia-integracion.md)) |
 | MS-AUD | `DecisionAuditable` (`Ascenso.Auditoria:DecisionAuditable`), `HechoReportable` (`Ascenso.Auditoria:HechoReportable`) y `HechoHistorialBecario`. | Publicado vía Outbox desde `MS-BEC` |
+
+## Titularidad de beca para consultas de MS-PLT
+
+`GET /internal/v1/becas/{becaId}/titularidad?usuarioId={sub}&postulanteId={postulante_id}`
+requiere un token de `ms-plt-internal` con audiencia `ms-bec` y alcance
+`becas.internal.read`. Plataforma obtiene ambos identificadores del usuario
+autenticado. El `sub` identifica al usuario y `postulante_id` al titular académico.
+
+La respuesta 200 contiene `existe`, `esTitular` y `programaId`. Solo se devuelve
+el programa real si coincide el titular. Una beca inexistente, otro postulante
+o un token de usuario sin identificador académico nunca acreditan propiedad.
+Para esos casos `programaId` es el UUID vacío. Un identificador vacío explícito
+o la ausencia de `usuarioId` produce 400. Las credenciales ausentes o inválidas
+producen 401 y un cliente o alcance no autorizado produce 403.

@@ -1,5 +1,6 @@
 COMPOSE ?= docker compose
 DOTNET ?= dotnet
+PYTHON ?= $(if $(filter Windows_NT,$(OS)),py -3,python3)
 
 SOLUTION := Apps/services/ms-becas/Ascenso.Becas.sln
 API_PROJECT := Apps/services/ms-becas/Ascenso.Becas.Api/Ascenso.Becas.Api.csproj
@@ -8,19 +9,19 @@ INFRASTRUCTURE_PROJECT := Apps/services/ms-becas/Ascenso.Becas.Infrastructure/As
 .PHONY: up down migrate run test format dev-up dev-check dev-becas-up keycloak-local-realm
 
 keycloak-local-realm:
-	python3 scripts/generar-realm-local.py
+	$(PYTHON) scripts/generar-realm-local.py
 
 up: keycloak-local-realm
 	$(COMPOSE) up --wait -d
 
 down:
-	$(COMPOSE) --profile api down
+	$(COMPOSE) --profile "*" stop
 
 dev-up:
-	python3 -u scripts/dev.py up
+	$(PYTHON) -u scripts/dev.py up
 
 dev-check:
-	python3 -u scripts/dev.py check
+	$(PYTHON) -u scripts/dev.py check
 
 dev-becas-up:
 	./Apps/services/ms-becas/scripts/dev-up.sh

@@ -139,6 +139,10 @@ public sealed class UsuarioActualJwt : IUsuarioActual
         }
     }
 
+    public string? NombreAuditoria => EstaAutenticado
+        ? ObtenerPrincipal()?.FindFirst("name")?.Value ?? ObtenerPrincipal()?.FindFirst("preferred_username")?.Value
+        : null;
+
     public string? CorreoElectronico
     {
         get

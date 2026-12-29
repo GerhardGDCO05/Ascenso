@@ -54,7 +54,7 @@ def main() -> None:
     if args.check:
         if LOCAL.read_text(encoding="utf-8") != contenido:
             raise SystemExit("El realm local está desactualizado: ejecuta scripts/generar-realm-local.py")
-    else:
+    elif not LOCAL.exists() or LOCAL.read_text(encoding="utf-8") != contenido:
         LOCAL.write_text(contenido, encoding="utf-8")
 
 

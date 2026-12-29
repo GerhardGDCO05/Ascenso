@@ -72,8 +72,10 @@ public sealed class UniversidadesCommandAndQueryHandlerTests
             .GuardarCambiosAsync(Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task Debe_CifrarCuentaBancariaInstitucional_Cuando_SeRegistraUniversidadConCuentaEnTextoPlano()
+    [Theory]
+    [InlineData("01050012345678901234")]
+    [InlineData(SobreCifradoPrueba)]
+    public async Task Debe_PersistirCuentaProtegida_Y_OcultarlaEnElDetallePublico(string numeroCuenta)
     {
         _universidadRepository.ExisteCodigoInstitucionalAsync("UCAB-CTA", Arg.Any<CancellationToken>())
             .Returns(false);
@@ -90,7 +92,7 @@ public sealed class UniversidadesCommandAndQueryHandlerTests
             "Universidad Católica Andrés Bello",
             "Montalbán, Caracas",
             new ContactoEnlaceDto("Laura Ríos", "lrios@ucab.edu.ve", "+58 212 4074111"),
-            new CuentaBancariaInstitucionalDto("Mercantil", "CORRIENTE", "01050012345678901234", "J-00012255-5"),
+            new CuentaBancariaInstitucionalDto("Mercantil", "CORRIENTE", numeroCuenta, "J-00012255-5"),
             null,
             "CONV-2026-002",
             "Convenio vigente para becas de pregrado.",
@@ -102,9 +104,12 @@ public sealed class UniversidadesCommandAndQueryHandlerTests
 
         var resultado = await handler.HandleAsync(comando);
 
-        _cifradorCuenta.Received(1).CifrarSiEsNecesario("01050012345678901234");
+        _cifradorCuenta.Received(1).CifrarSiEsNecesario(numeroCuenta);
+        await _universidadRepository.Received(1).AgregarAsync(
+            Arg.Is<UniversidadAliada>(u => u.CuentaBancariaInstitucional!.NumeroCuentaCifrado == SobreCifradoPrueba),
+            Arg.Any<CancellationToken>());
         resultado.CuentaBancariaInstitucional.Should().NotBeNull();
-        resultado.CuentaBancariaInstitucional!.NumeroCuentaCifrado.Should().Be(SobreCifradoPrueba);
+        resultado.CuentaBancariaInstitucional!.NumeroCuentaCifrado.Should().Be("Cuenta registrada");
     }
 
     [Fact]

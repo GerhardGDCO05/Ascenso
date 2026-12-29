@@ -129,6 +129,8 @@ public sealed class DesactivarUsuarioInternoCommandHandler
             _publicadorAuditoria,
             _registradorFalloAuditoria,
             eventoDesactivado.EventId,
+            eventoDesactivado.CorrelationId,
+            eventoDesactivado.VersionAgregado,
             IdentidadAplicacionHelper.AccionAuditoriaDesactivado,
             usuario.Id,
             actorId,
@@ -138,7 +140,8 @@ public sealed class DesactivarUsuarioInternoCommandHandler
                 motivo = usuario.MotivoDesactivacion
             },
             ahoraUtc,
-            ct);
+            ct,
+            usuario.MotivoDesactivacion);
 
         await IdentidadAplicacionHelper.PublicarIntegracionBestEffortAsync(
             token => _publicadorEventos.PublicarUsuarioInternoDesactivadoAsync(eventoDesactivado, token),

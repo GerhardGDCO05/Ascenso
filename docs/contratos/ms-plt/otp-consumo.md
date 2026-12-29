@@ -172,4 +172,4 @@ Publicado en modo ***fire-and-forget*** cuando una autorización OTP alcanza el 
   - `OTP_BLOQUEADO_INTENTOS_FALLIDOS`
   - `OTP_INTENTO_BAJO_BLOQUEO_VIGENTE`
 - **Regla de `correlationId`:** si el encabezado `X-Correlation-Id` es un GUID válido, se propaga tal cual; si no es GUID, `MS-PLT` usa `autorizacionOtpId` como respaldo en `EventoSeguridadOTP`.
-- **Nota de integración para `MS-AUD`:** `MS-PLT` publica en este intercambio dedicado (sin contaminar `Ascenso.Auditoria:DecisionAuditable`) para que `MS-AUD` pueda enlazar una cola consumidora con `ConfigureConsumeTopology = false` y `Bind("Ascenso.Plataforma:EventoSeguridadOTP")` cuando habilite la ingesta de eventos de seguridad OTP.
+- **Integración con `MS-AUD`** mediante la cola `ms-aud.seguridad-otp` enlazada a este intercambio. La bitácora registra una sola entrada `SEGURIDAD_OTP` por `eventId`, con el motivo del bloqueo y sin persistir la IP. La publicación sigue separada de `Ascenso.Auditoria:DecisionAuditable`.

@@ -267,4 +267,29 @@ public sealed class ProgramaInternoReader : IProgramaInternoReader
                 movimiento => movimiento.Id == movimientoId
                     && movimiento.ProgramaBecaId == programaBecaId,
                 cancellationToken);
+
+    public Task<bool> PeriodoEnUsoAsync(Guid periodoId, string codigo, CancellationToken ct)
+    {
+        // Algunos registros históricos de Programas conservan el código académico en vez del UUID.
+        var id = periodoId.ToString("D");
+        var compacto = periodoId.ToString("N");
+        var codigoLiteral = codigo.Trim().Replace("!", "!!", StringComparison.Ordinal)
+            .Replace("%", "!%", StringComparison.Ordinal).Replace("_", "!_", StringComparison.Ordinal);
+        var referenciasTexto = _contexto.ProgramasBeca.Select(p => new { p.Id, Periodo = p.PeriodoInicialId })
+            .Concat(_contexto.AportesDonante.Select(p => new { p.Id, Periodo = p.PeriodoAcademicoId }))
+            .Concat(_contexto.AsignacionesFondoPrograma.Select(p => new { p.Id, Periodo = p.PeriodoAcademicoId }))
+            .Concat(_contexto.CostosMatriculaReferencia.Select(p => new { p.Id, Periodo = p.PeriodoAcademicoId }))
+            .Concat(_contexto.Convocatorias.Select(p => new { p.Id, Periodo = p.PeriodoAcademicoId }))
+            .Concat(_contexto.ReservasPresupuestarias.Select(p => new { p.Id, Periodo = p.PeriodoAcademicoId }))
+            .Concat(_contexto.MovimientosPresupuestarios.Select(p => new { p.Id, Periodo = p.PeriodoAcademicoId }))
+            .Where(r => EF.Functions.ILike(r.Periodo, id) || EF.Functions.ILike(r.Periodo, compacto)
+                || EF.Functions.ILike(r.Periodo, codigoLiteral, "!"));
+
+        return _contexto.CalendariosAcademicosPrograma
+            .Where(c => c.PeriodoAcademicoId == periodoId || c.PeriodoSiguienteId == periodoId)
+            .Select(c => c.Id)
+            .Concat(_contexto.PlanesDesembolsoPrograma.Where(p => p.PeriodoAcademicoId == periodoId).Select(p => p.Id))
+            .Concat(referenciasTexto.Select(r => r.Id))
+            .AnyAsync(ct);
+    }
 }

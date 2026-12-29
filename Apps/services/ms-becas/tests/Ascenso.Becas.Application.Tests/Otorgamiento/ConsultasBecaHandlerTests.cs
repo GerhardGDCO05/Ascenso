@@ -1,5 +1,6 @@
 using Ascenso.Becas.Application.Excepciones;
 using Ascenso.Becas.Application.Otorgamiento.Consultas.ConsultarBecasActivas;
+using Ascenso.Becas.Application.Otorgamiento.Consultas.ConsultarTitularidad;
 using Ascenso.Becas.Application.Otorgamiento.Consultas.ObtenerBeca;
 using Ascenso.Becas.Application.Otorgamiento.Consultas.ObtenerOferta;
 using Ascenso.Becas.Application.Otorgamiento.Dtos;
@@ -9,6 +10,23 @@ namespace Ascenso.Becas.Application.Tests.Otorgamiento;
 
 public sealed class ConsultasBecaHandlerTests
 {
+    [Fact]
+    public async Task Titularidad_solo_revela_el_programa_al_titular_academico()
+    {
+        var escenario = new EscenarioOtorgamiento();
+        var beca = Guid.NewGuid();
+        var programa = Guid.NewGuid();
+        var estudiante = Guid.NewGuid();
+        var handler = new ConsultarTitularidadHandler(escenario.Consultas);
+
+        (await handler.HandleAsync(new(beca, estudiante))).Should().Be(new TitularidadBecaDto(false, false, Guid.Empty));
+        escenario.Consultas.RecursoBeca = new RecursoBecaDto(beca, programa, estudiante);
+        (await handler.HandleAsync(new(beca, estudiante))).Should().Be(new TitularidadBecaDto(true, true, programa));
+        (await handler.HandleAsync(new(beca, Guid.NewGuid()))).Should().Be(new TitularidadBecaDto(true, false, Guid.Empty));
+        (await handler.HandleAsync(new(beca, null))).Should().Be(new TitularidadBecaDto(true, false, Guid.Empty));
+        escenario.Consultas.RecursoBecaSolicitado.Should().Be(beca);
+    }
+
     [Fact]
     public async Task Debe_ObtenerLaOferta_Cuando_ExisteEnElModeloDeLectura()
     {

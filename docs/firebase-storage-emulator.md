@@ -6,6 +6,28 @@ Guía para levantar almacenamiento real de PDFs en local sin tarjeta de facturac
 - Node.js instalado (`npx` / `npx.cmd`).
 - Java 11 o superior en el `PATH` (obligatorio para que el emulador compile `storage.rules`). Verificar con `java -version`.
 
+## Arranque integrado
+
+`make dev-up` o `py -3 -u scripts/dev.py up` prepara `.local/firebase-emulator/ascenso.json`
+y `ascenso.rules`, inicia solo Storage en `127.0.0.1:9199` y comprueba el bucket.
+El primer arranque puede descargar la CLI y el emulador. El portal usa el SDK
+contra ese host. Las reglas locales admiten PDF menores de 10 MiB y lectura
+sin credenciales en el equipo. Usa exclusivamente archivos ficticios.
+
+En una instalación nueva con Java, MS-BEC y MS-POS también usan el emulador.
+`STORAGE_PROVIDER=Local` o `STORAGE_PROVIDER=Firebase` en el entorno o en `.env`
+elige el proveedor de las API. Si no hay selección y ya existen archivos en
+sus directorios locales, ambas conservan el proveedor local para no interrumpir
+la descarga de documentos previos. Cambiar de proveedor no migra los archivos.
+El bucket puede configurarse con `FIREBASE_STORAGE_BUCKET`. Sin Java solo queda
+disponible el almacenamiento en disco de las API.
+
+Detén el lanzador con Ctrl+C y espera a que termine la exportación. El siguiente
+arranque importa la última copia en `.local/firebase-emulator/datos-*/`. Los
+cierres forzados pueden perder lo que todavía esté en memoria. Revisa
+`.local/ascenso/firebase.log` si hay errores. El modo integrado no inicia la UI
+de Firebase. Los pasos siguientes son para la ejecución manual por separado.
+
 ## Paso 1: Crear configuración local del emulador (UTF-8 sin BOM)
 Crear la carpeta `.local/firebase-emulator/` (ignorada por Git) con los siguientes dos archivos guardados en UTF-8 **sin BOM**:
 
@@ -62,7 +84,7 @@ NEXT_PUBLIC_FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9199
 
 Si `ms-prg` corre en Docker (`docker compose --profile ms-prg up -d`), asegurarse de apuntar al puerto publicado por Docker:
 ```env
-MS_PRG_API_URL=[http://127.0.0.1:8083](http://127.0.0.1:8083)
+MS_PRG_API_URL=http://127.0.0.1:8083
 ```
 
 ## Paso 3: Levantar el emulador

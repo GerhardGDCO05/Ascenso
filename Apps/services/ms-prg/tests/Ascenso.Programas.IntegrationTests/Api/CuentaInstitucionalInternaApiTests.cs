@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Ascenso.Programas.Application.Convocatorias.Abstracciones;
@@ -11,6 +12,7 @@ using Ascenso.Programas.Domain.Programas.ObjetosValor;
 using Ascenso.Programas.Domain.Universidades.Agregados;
 using Ascenso.Programas.Domain.Universidades.ObjetosValor;
 using Ascenso.Programas.Infrastructure.Adapters.Consultas;
+using Ascenso.Programas.Infrastructure.Adapters.Seguridad;
 using Ascenso.Programas.Infrastructure.Persistence;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication;
@@ -30,7 +32,6 @@ public sealed class CuentaInstitucionalInternaApiTests
 {
     private static readonly Guid _actorId = Guid.CreateVersion7();
     private static readonly DateTimeOffset _ahoraFijo = new(2026, 6, 15, 10, 0, 0, TimeSpan.Zero);
-    private const string Sobre = "v1:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA==:AQID";
 
     [Fact]
     public async Task Debe_EntregarSoloLaCuentaDeLaMatriculaInstitucionalAutorizada()
@@ -64,7 +65,9 @@ public sealed class CuentaInstitucionalInternaApiTests
             });
         });
         using var cliente = factory.CreateClient();
-        var ruta = await SembrarAsync(db, Sobre, DestinatarioPago.Institucion);
+        var cifrador = new CifradorCuentaInstitucionalAesGcm(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+        var sobre = cifrador.CifrarSiEsNecesario("09990000000000000001");
+        var ruta = await SembrarAsync(db, sobre, DestinatarioPago.Institucion);
         (await cliente.GetAsync(ruta.Url)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         foreach (var caso in new[] { "otro", "sin-permiso", "otra-audiencia" })
         {
@@ -85,17 +88,17 @@ public sealed class CuentaInstitucionalInternaApiTests
         dto.GetProperty("costoMatriculaReferenciaId").GetGuid().Should().Be(ruta.Costo);
         dto.GetProperty("universidadAliadaId").GetGuid().Should().Be(ruta.Universidad);
         dto.GetProperty("vigente").GetBoolean().Should().BeTrue();
-        dto.GetProperty("numeroCuentaCifrado").GetString().Should().Be(Sobre);
+        dto.GetProperty("numeroCuentaCifrado").GetString().Should().Be(sobre);
 
         (await cliente.GetAsync((ruta with { Costo = Guid.Empty }).Url)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        var otra = await SembrarAsync(db, Sobre, DestinatarioPago.Becario);
+        var otra = await SembrarAsync(db, sobre, DestinatarioPago.Becario);
         var ausente = await SembrarAsync(db, null, DestinatarioPago.Institucion);
         var invalida = await SembrarAsync(db, "incompatible", DestinatarioPago.Institucion);
         foreach (var caso in new[] { otra, ausente, invalida, ruta with { Costo = otra.Costo }, ruta with { Periodo = otra.Periodo } })
         {
             var error = await cliente.GetAsync(caso.Url);
             error.StatusCode.Should().Be(HttpStatusCode.NotFound);
-            (await error.Content.ReadAsStringAsync()).Should().NotContain(Sobre);
+            (await error.Content.ReadAsStringAsync()).Should().NotContain(sobre);
         }
 
         reloj.Ahora = _ahoraFijo.AddYears(3);

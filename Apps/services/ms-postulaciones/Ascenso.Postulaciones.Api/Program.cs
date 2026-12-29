@@ -1,3 +1,4 @@
+using Ascenso.Postulaciones.Api.Desarrollo;
 using Ascenso.Postulaciones.Api.Middlewares;
 using Ascenso.Postulaciones.Api.Seguridad;
 using Ascenso.Postulaciones.Application;
@@ -262,12 +263,18 @@ builder.Services.AddCors(options =>
     });
 });
 
+var relojRevision = RelojRevision.Configurar(builder.Services, builder.Environment, builder.Configuration["Desarrollo:FechaRevision"]);
 var app = builder.Build();
 
 app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
 {
+    if (relojRevision is not null)
+    {
+        Console.WriteLine($"Simulación local de evaluación y ranking activa. Inicio UTC {relojRevision.GetUtcNow():O}");
+    }
+
     app.UseSwagger();
     app.UseSwaggerUI(options =>
     {

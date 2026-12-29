@@ -9,7 +9,7 @@ export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
   timeoutMs?: number;
 }
 
-function construirUrlProxy(
+export function construirUrlProxy(
   service: MicroserviceKey,
   path: string,
   query?: ApiRequestOptions["query"],

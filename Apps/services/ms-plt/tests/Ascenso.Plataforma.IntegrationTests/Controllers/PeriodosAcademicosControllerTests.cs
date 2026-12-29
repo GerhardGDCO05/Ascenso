@@ -38,7 +38,9 @@ public sealed class PeriodosAcademicosControllerTests
         var publicadorAuditoria = Substitute.For<IPublicadorAuditoria>();
         var publicadorEventos = Substitute.For<IPublicadorEventosPlataforma>();
 
-        using var fabrica = CrearFabrica(publicadorAuditoria, publicadorEventos);
+        var verificador = Substitute.For<IVerificadorUsoPeriodoAcademico>();
+        verificador.TieneRegistrosAsociadosAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(false);
+        using var fabrica = CrearFabrica(publicadorAuditoria, publicadorEventos, verificador);
         using var clienteAdmin = CrearClienteGestionCon2Fa(fabrica);
         using var clienteLectura = PlataformaWebApplicationFactory.CrearClienteConClaims(
             fabrica,
@@ -108,6 +110,7 @@ public sealed class PeriodosAcademicosControllerTests
 
         var respEliminar = await clienteAdmin.DeleteAsync($"/api/v1/periodos-academicos/{p2.Id}");
         respEliminar.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await verificador.Received(1).TieneRegistrosAsociadosAsync(p2.Id, Arg.Any<CancellationToken>());
 
         var respObtenerEliminado = await clienteLectura.GetAsync($"/api/v1/periodos-academicos/{p2.Id}");
         respObtenerEliminado.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -339,6 +342,23 @@ public sealed class PeriodosAcademicosControllerTests
         {
             doc.RootElement.GetProperty("codigo").GetString().Should().Be("RANGO_FECHAS_PERIODO_INVALIDO");
         }
+    }
+
+    [Fact]
+    public async Task Eliminar_SinServiciosDeVerificacionConfigurados_Retorna503YConservaPeriodo()
+    {
+        await LimpiarPeriodosAsync();
+        using var fabrica = CrearFabrica();
+        using var cliente = CrearClienteGestionCon2Fa(fabrica);
+        var alta = await cliente.PostAsJsonAsync("/api/v1/periodos-academicos",
+            new CrearPeriodoAcademicoRequest("2027-1", "Periodo de prueba", 1,
+                new DateOnly(2027, 1, 1), new DateOnly(2027, 6, 30)));
+        alta.StatusCode.Should().Be(HttpStatusCode.Created);
+        var periodo = await alta.Content.ReadFromJsonAsync<PeriodoAcademicoDto>();
+        var ruta = $"/api/v1/periodos-academicos/{periodo!.Id}";
+
+        (await cliente.DeleteAsync(ruta)).StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        (await cliente.GetAsync(ruta)).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]

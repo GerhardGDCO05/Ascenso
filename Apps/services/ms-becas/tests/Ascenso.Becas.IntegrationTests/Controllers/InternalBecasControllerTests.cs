@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Ascenso.Becas.Application.Despacho;
 using Ascenso.Becas.Application.Otorgamiento.Consultas.ConsultarBecasActivas;
+using Ascenso.Becas.Application.Otorgamiento.Consultas.ConsultarTitularidad;
 using Ascenso.Becas.Application.Otorgamiento.Dtos;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -23,6 +24,27 @@ public sealed class InternalBecasControllerTests : IClassFixture<OfertasBecaApiF
     public InternalBecasControllerTests(OfertasBecaApiFactory fabricaBase)
     {
         _fabricaBase = fabricaBase;
+    }
+
+    [Fact]
+    public async Task TitularidadExigeServicioYRespondeConElContratoDePlataforma()
+    {
+        var beca = Guid.NewGuid();
+        var titular = Guid.NewGuid();
+        var esperado = new TitularidadBecaDto(true, true, Guid.NewGuid());
+        var consultas = Substitute.For<IQueryDispatcher>();
+        consultas.ConsultarAsync<ConsultarTitularidadQuery, TitularidadBecaDto>(
+            new ConsultarTitularidadQuery(beca, titular), Arg.Any<CancellationToken>()).Returns(esperado);
+        using var fabrica = CrearFabrica(consultas);
+        using var cliente = fabrica.CreateClient();
+        var ruta = $"/internal/v1/becas/{beca}/titularidad?usuarioId={Guid.NewGuid()}&postulanteId={titular}";
+        (await cliente.GetAsync(ruta)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        using var otro = fabrica.CreateClient();
+        AutenticarComoServicio(otro, clienteId: "ms-pos-internal");
+        (await otro.GetAsync(ruta)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        AutenticarComoServicio(cliente, clienteId: "ms-plt-internal");
+        (await cliente.GetAsync($"/internal/v1/becas/{beca}/titularidad")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await cliente.GetFromJsonAsync<TitularidadBecaDto>(ruta)).Should().Be(esperado);
     }
 
     [Fact]

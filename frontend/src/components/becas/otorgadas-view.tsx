@@ -1,5 +1,6 @@
 "use client";
 
+import { enlaceCartaOferta } from "@/lib/api/ms-becas/ofertas.service";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -1066,7 +1067,7 @@ export function OtorgadasView() {
           becaDetalle?.oferta?.urlCartaPdf ? (
             <div className="flex w-full items-center justify-between gap-2">
               <a
-                href={becaDetalle.oferta.urlCartaPdf}
+                href={enlaceCartaOferta(becaDetalle.oferta.urlCartaPdf)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={CLASE_BOTON_SECUNDARIO}

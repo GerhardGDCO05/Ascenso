@@ -160,6 +160,8 @@ public sealed class ActualizarAsignacionesUsuarioCommandHandler
             _publicadorAuditoria,
             _registradorFalloAuditoria,
             eventoActualizado.EventId,
+            eventoActualizado.CorrelationId,
+            eventoActualizado.VersionAgregado,
             IdentidadAplicacionHelper.AccionAuditoriaRolesActualizados,
             usuario.Id,
             actorId,

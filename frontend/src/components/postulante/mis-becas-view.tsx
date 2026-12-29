@@ -1,5 +1,6 @@
 "use client";
 
+import { enlaceCartaOferta } from "@/lib/api/ms-becas/ofertas.service";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
@@ -817,7 +818,7 @@ export function MisBecasView() {
                   </p>
                   {becaSeleccionada.oferta.urlCartaPdf && (
                     <a
-                      href={becaSeleccionada.oferta.urlCartaPdf}
+                      href={enlaceCartaOferta(becaSeleccionada.oferta.urlCartaPdf)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 font-semibold text-[#EA580C] hover:underline"

@@ -1,5 +1,6 @@
 "use client";
 
+import { codigoVisible, referenciaBeca } from "@/lib/api/ms-becas/presentacion-beca";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   AlertTriangle,
@@ -360,7 +361,7 @@ export function ReportesView() {
     programas.forEach((p) => mapa.set(p.id, p.nombre));
     periodos.forEach((p) => mapa.set(p.id, p.codigo));
     universidades.forEach((u) => mapa.set(u.id, u.nombre));
-    reportes.forEach((r) => mapa.set(r.becaId, r.codigoBeca));
+    reportes.forEach((r) => mapa.set(r.becaId, referenciaBeca(r)));
     return mapa;
   }, [programas, periodos, universidades, reportes]);
 
@@ -398,7 +399,7 @@ export function ReportesView() {
     try {
       await evaluarReporteAcademico(seleccionado.becaId, seleccionado.id);
       setMensajeExito(
-        `Evaluación de permanencia calculada para ${seleccionado.codigoBeca}.`,
+        `Evaluación de permanencia calculada para ${referenciaBeca(seleccionado)}.`,
       );
       await cargarReportes();
     } catch (err) {
@@ -431,8 +432,8 @@ export function ReportesView() {
       setModalConfirmarEval(null);
       setMensajeExito(
         confirmar
-          ? `Evaluación de permanencia confirmada para ${seleccionado.codigoBeca}.`
-          : `Evaluación rechazada para ${seleccionado.codigoBeca}.`,
+          ? `Evaluación de permanencia confirmada para ${referenciaBeca(seleccionado)}.`
+          : `Evaluación rechazada para ${referenciaBeca(seleccionado)}.`,
       );
       await cargarReportes();
     } catch (err) {
@@ -514,7 +515,7 @@ export function ReportesView() {
       setModalConsecuencia(false);
       setRevisarRevocacion(false);
       setMensajeExito(
-        `Consecuencia aplicada correctamente sobre ${seleccionado.codigoBeca}.`,
+        `Consecuencia aplicada correctamente sobre ${referenciaBeca(seleccionado)}.`,
       );
       await cargarReportes();
     } catch (err) {
@@ -936,7 +937,8 @@ export function ReportesView() {
                           >
                             <td className="px-4 py-3.5">
                               <div className="font-semibold text-[#0F172A]">
-                                {rep.codigoBeca}
+                                {codigoVisible(rep.codigoBeca) ||
+                                  rep.nombrePrograma || mapaProgramas.get(rep.programaBecaId) || "Programa de beca"}
                               </div>
                               <div className="text-xs text-[#64748B]">
                                 {rep.numeroDocumentoEstudiante || "Documento registrado"}
@@ -994,7 +996,7 @@ export function ReportesView() {
                   <div className="space-y-4">
                     <div className="border-b border-[#F1F5F9] pb-3">
                       <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
-                        Evaluación de permanencia · {seleccionado.codigoBeca}
+                        Evaluación de permanencia · {referenciaBeca(seleccionado)}
                       </p>
                       <h2 className="mt-1 font-display text-base font-bold text-[#0F172A]">
                         {seleccionado.nombrePrograma ||
@@ -1550,8 +1552,8 @@ export function ReportesView() {
       >
         <p className="text-sm text-[#475569]">
           {modalConfirmarEval === "confirmar"
-            ? `Se confirmará oficialmente la evaluación de permanencia de ${seleccionado?.codigoBeca}.`
-            : `Se rechazará la evaluación calculada de ${seleccionado?.codigoBeca}.`}
+            ? `Se confirmará oficialmente la evaluación de permanencia de ${referenciaBeca(seleccionado)}.`
+            : `Se rechazará la evaluación calculada de ${referenciaBeca(seleccionado)}.`}
         </p>
       </Modal>
 
@@ -1601,7 +1603,7 @@ export function ReportesView() {
             <strong>
               {etiquetaCodigo(seleccionado?.evaluacion?.consecuenciaRecomendada)}
             </strong>{" "}
-            sobre la beca <strong>{seleccionado?.codigoBeca}</strong>.
+            para <strong>{referenciaBeca(seleccionado)}</strong>.
           </p>
 
           {esRevocacionRecomendada && revisarRevocacion && (
@@ -1734,7 +1736,7 @@ export function ReportesView() {
                   <option value="">Selecciona una beca...</option>
                   {becasParaEntrega.map((b) => (
                     <option key={b.becaId} value={b.becaId}>
-                      {b.codigoBeca} · {b.nombrePrograma || "Programa"}
+                      {referenciaBeca(b)} · {b.nombrePrograma || "Programa"}
                     </option>
                   ))}
                 </select>

@@ -28,7 +28,11 @@ public sealed class DecisionAuditableConsumidorTests : IAsyncLifetime
         servicios.AddSingleton<IUnitOfWork>(_bitacora);
         servicios.AddSingleton(TimeProvider.System);
         servicios.AddScoped<RegistrarDecisionAuditadaCommandHandler>();
-        servicios.AddMassTransitTestHarness(bus => bus.AddConsumer<DecisionAuditableConsumidor>());
+        servicios.AddMassTransitTestHarness(bus =>
+        {
+            bus.AddConsumer<DecisionAuditableConsumidor>();
+            bus.AddConsumer<EventoSeguridadOtpConsumidor>();
+        });
 
         _proveedor = servicios.BuildServiceProvider(true);
         _arnes = _proveedor.GetRequiredService<ITestHarness>();
@@ -100,6 +104,79 @@ public sealed class DecisionAuditableConsumidorTests : IAsyncLifetime
         await _arnes.Bus.Publish(CrearEvento("BORRAR_TODO"));
 
         Assert.True(await _arnes.Published.Any<Fault<EventoIntegracion<DecisionAuditable>>>());
+        Assert.Empty(_bitacora.Registros);
+    }
+
+    [Fact]
+    public async Task Debe_RegistrarLasDecisionesAdministrativasDePlataforma()
+    {
+        var evento = CrearEvento("ADMINISTRACION");
+        evento = evento with
+        {
+            Producer = "ms-plt",
+            Payload = evento.Payload with
+            {
+                EntidadAfectada = "Rol",
+                IdEntidadAfectada = evento.AggregateId,
+                EstadoAnterior = null,
+                EstadoNuevo = "ROL_PERMISOS_ACTUALIZADO",
+                MotivoJustificado = "Actualización de los permisos del rol.",
+                BecaId = null
+            }
+        };
+
+        await _arnes.Bus.Publish(evento);
+        Assert.True(await _arnes.Consumed.Any<EventoIntegracion<DecisionAuditable>>());
+        var registro = Assert.Single(_bitacora.Registros);
+        Assert.Equal("ms-plt", registro.MicroservicioOrigen);
+        Assert.Equal(TipoAccionAuditoria.Administracion, registro.TipoAccion);
+        Assert.Equal("ROL_PERMISOS_ACTUALIZADO", registro.EstadoNuevo);
+    }
+
+    [Theory]
+    [InlineData("SEGURIDAD_OTP", "ms-plt")]
+    [InlineData("ADMINISTRACION", "ms-bec")]
+    public async Task Debe_RechazarCanalOProductorIncorrectos(string accion, string productor)
+    {
+        await _arnes.Bus.Publish(CrearEvento(accion) with { Producer = productor });
+        Assert.True(await _arnes.Published.Any<Fault<EventoIntegracion<DecisionAuditable>>>());
+        Assert.Empty(_bitacora.Registros);
+    }
+
+    [Theory]
+    [InlineData("OTP_BLOQUEADO_INTENTOS_FALLIDOS")]
+    [InlineData("OTP_INTENTO_BAJO_BLOQUEO_VIGENTE")]
+    public async Task Debe_RegistrarElBloqueoOtpUnaVezPorEvento(string motivo)
+    {
+        var id = Guid.NewGuid();
+        var evento = new EventoSeguridadOtpMensaje(Guid.NewGuid(), DateTimeOffset.UtcNow, Guid.NewGuid(),
+            "ms-plt", id, 4, new SeguridadOtpPayload(id, Guid.NewGuid(), motivo));
+        for (var i = 0; i < 2; i++)
+        {
+            var entrega = Guid.NewGuid();
+            await _arnes.Bus.Publish(evento, ctx => ctx.MessageId = entrega);
+            Assert.True(await _arnes.Consumed.Any<EventoSeguridadOtpMensaje>(m => m.Context.MessageId == entrega));
+        }
+
+        var registro = Assert.Single(_bitacora.Registros);
+        Assert.Equal(TipoAccionAuditoria.SeguridadOtp, registro.TipoAccion);
+        Assert.Equal(evento.EventId, registro.EventoOrigenId);
+        Assert.Equal(evento.Payload.UsuarioId, registro.UsuarioAutorId);
+        Assert.Equal(motivo, registro.MotivoJustificado);
+        Assert.False(registro.OperacionCriticaConOtp);
+    }
+
+    [Theory]
+    [InlineData("ms-prg", "OTP_BLOQUEADO_INTENTOS_FALLIDOS", true)]
+    [InlineData("ms-plt", "OTP_BLOQUEADO_INTENTOS_FALLIDOS", false)]
+    [InlineData("ms-plt", "OTP_NO_RECONOCIDO", true)]
+    public async Task Debe_RechazarUnEventoDeSeguridadInconsistente(string productor, string motivo, bool coincide)
+    {
+        var id = Guid.NewGuid();
+        var evento = new EventoSeguridadOtpMensaje(Guid.NewGuid(), DateTimeOffset.UtcNow, Guid.NewGuid(),
+            productor, id, 4, new SeguridadOtpPayload(coincide ? id : Guid.NewGuid(), Guid.NewGuid(), motivo));
+        await _arnes.Bus.Publish(evento);
+        Assert.True(await _arnes.Published.Any<Fault<EventoSeguridadOtpMensaje>>());
         Assert.Empty(_bitacora.Registros);
     }
 

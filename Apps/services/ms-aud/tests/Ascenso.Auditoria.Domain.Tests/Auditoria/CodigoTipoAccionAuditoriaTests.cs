@@ -8,6 +8,8 @@ public sealed class CodigoTipoAccionAuditoriaTests
     [InlineData(TipoAccionAuditoria.Suspension, "SUSPENSION")]
     [InlineData(TipoAccionAuditoria.CierreOferta, "CIERRE_OFERTA")]
     [InlineData(TipoAccionAuditoria.Revocacion, "REVOCACION")]
+    [InlineData(TipoAccionAuditoria.Administracion, "ADMINISTRACION")]
+    [InlineData(TipoAccionAuditoria.SeguridadOtp, "SEGURIDAD_OTP")]
     public void Debe_TraducirEnAmbosSentidos_Cuando_ElCodigoEsValido(TipoAccionAuditoria tipo, string codigo)
     {
         Assert.Equal(codigo, tipo.ACodigo());
