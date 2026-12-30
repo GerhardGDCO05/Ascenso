@@ -1,5 +1,7 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
+import { codigoVisible } from "@/lib/api/ms-becas/presentacion-beca";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   ExternalLink,
@@ -22,7 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import { Skeleton } from "@/components/ui/skeleton";
-import { etiquetaCodigo, varianteEstado } from "@/lib/api/ms-becas/catalogo";
+import { etiquetaCodigo, puedeEntregarReporte, varianteEstado } from "@/lib/api/ms-becas/catalogo";
 import {
   formatearFecha,
   formatearMonedaUsd,
@@ -79,6 +81,7 @@ export function MisBecasTramitesPanel({
   const hoyIso = useMemo(() => obtenerHoyLocalIso(), []);
   const estaActiva = beca.estado.toUpperCase() === "ACTIVA";
   const puedeSolicitar = esBecario && estaActiva;
+  const puedeReportar = puedeEntregarReporte(beca, esBecario);
 
   const [tab, setTab] = useState<TabTramite>("reportes");
   const [modal, setModal] = useState<ModalTramite>(null);
@@ -287,7 +290,7 @@ export function MisBecasTramitesPanel({
 
     setProcesando(true);
     try {
-      const res = await solicitarPausa(beca.becaId, {
+      await solicitarPausa(beca.becaId, {
         tipoPausa,
         motivo: motivoPausa.trim(),
         fechaInicio: fechaInicioPausa,
@@ -297,9 +300,7 @@ export function MisBecasTramitesPanel({
       });
       setModal(null);
       setTab("pausas");
-      setMensajeExito(
-        `Tu solicitud de pausa fue enviada correctamente (${res.numeroSolicitud}).`,
-      );
+      setMensajeExito("Tu solicitud de pausa fue enviada correctamente.");
       await cargarDatos();
     } catch (err) {
       setErrorModal(err);
@@ -399,14 +400,16 @@ export function MisBecasTramitesPanel({
               ? "Registra tu constancia académica, solicita la renovación del siguiente periodo o pide una pausa temporal."
               : !esBecario
                 ? "Estos trámites se habilitan automáticamente cuando tu cuenta recibe el rol de becario."
-                : "Los nuevos trámites están disponibles únicamente cuando tu beca se encuentra Activa."}
+                : puedeReportar
+                  ? "Durante la pausa puedes presentar una nueva constancia académica para solicitar la reactivación."
+                  : "Los nuevos trámites están disponibles únicamente cuando tu beca se encuentra Activa."}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={!puedeSolicitar}
+            disabled={!puedeReportar}
             onClick={() => abrirModal("reporte")}
             className={CLASE_BOTON_PRIMARIO}
           >
@@ -537,7 +540,7 @@ export function MisBecasTramitesPanel({
                       </p>
                       <p className="mt-0.5 text-[#64748B]">
                         Ventana hasta {formatearFecha(ren.fechaLimiteVentanaRenovacion)}
-                        {ren.motivoDecision ? ` · ${ren.motivoDecision}` : ""}
+                        {ren.motivoDecision ? ` · ${textoVisible(ren.motivoDecision, "—")}` : ""}
                       </p>
                     </div>
                     <Badge variant={varianteEstado(ren.estado)}>
@@ -560,7 +563,8 @@ export function MisBecasTramitesPanel({
                 >
                   <div>
                     <p className="font-semibold text-[#0F172A]">
-                      {etiquetaCodigo(pau.tipoPausa)} · {pau.numeroSolicitud}
+                      {etiquetaCodigo(pau.tipoPausa)}
+                      {codigoVisible(pau.numeroSolicitud) && ` · ${codigoVisible(pau.numeroSolicitud)}`}
                     </p>
                     <p className="mt-0.5 text-[#64748B]">
                       {formatearFecha(pau.fechaInicio)} al {formatearFecha(pau.fechaFinEstimada)}{" "}

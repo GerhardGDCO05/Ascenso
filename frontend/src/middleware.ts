@@ -1,3 +1,4 @@
+import { compactarRuta } from "@/lib/referencia-ruta";
 import { NextResponse, type NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import {
@@ -116,6 +117,10 @@ export async function middleware(request: NextRequest) {
   if (!esRutaProtegida) {
     return NextResponse.next();
   }
+
+  // Normaliza también los enlaces antiguos de correos y favoritos antes del login.
+  const destino = new URL(request.url);
+  if (compactarRuta(destino)) return NextResponse.redirect(destino);
 
   const token = await getToken({
     req: request,

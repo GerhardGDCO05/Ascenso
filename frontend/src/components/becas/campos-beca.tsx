@@ -1,5 +1,6 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
 import { useRef, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
@@ -185,7 +186,7 @@ export function SelectorPdfBeca({
               <FileText className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-[#0F172A]">{archivo.name}</p>
+              <p className="truncate text-xs font-semibold text-[#0F172A]">{textoVisible(archivo.name, "Documento adjunto")}</p>
               <p className="text-[11px] text-[#64748B]">
                 {(archivo.size / (1024 * 1024)).toFixed(2)} MB · PDF
               </p>

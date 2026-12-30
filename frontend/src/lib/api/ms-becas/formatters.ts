@@ -7,7 +7,6 @@ export {
   formatearMonedaUsd,
   formatearPorcentaje,
   obtenerDiasRestantes,
-  truncarGuid,
 } from "@/lib/api/ms-prg/formatters";
 
 /**

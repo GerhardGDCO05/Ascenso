@@ -1,3 +1,4 @@
+import { textoVisible } from "@/lib/presentacion";
 export interface ProblemDetails {
   type?: string;
   title: string;
@@ -446,7 +447,7 @@ export function humanizarErrorServidor(
     texto.replace(UUID_REGEX, (match) => mapaMinusculas.get(match.toLowerCase()) ?? "el registro seleccionado");
 
   const humanizarTexto = (texto: string): string =>
-    reemplazarUuids(texto)
+    textoVisible(reemplazarUuids(texto), "el registro seleccionado")
       .replace(/\[Idempotency-Key:[^\]]*\]/gi, "")
       .replace(/\(?\bRN-(?:PLT|POS|PRG|BEC|AUD)-\d+\)?/gi, "")
       .replace(/\b(?:en|por|desde|de)\s+MS-(?:PRG|POS|BEC|PLT|AUD)\b/gi, "")

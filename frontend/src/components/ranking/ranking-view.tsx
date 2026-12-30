@@ -1,5 +1,6 @@
 "use client";
 
+import { referenciaRuta } from "@/lib/referencia-ruta";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -153,10 +154,10 @@ export function RankingView({
 
     const params = new URLSearchParams();
     if (programaId.trim()) {
-      params.set("programaId", programaId.trim());
+      params.set("programaId", referenciaRuta(programaId.trim()));
     }
     if (convocatoriaId.trim()) {
-      params.set("convocatoriaId", convocatoriaId.trim());
+      params.set("convocatoriaId", referenciaRuta(convocatoriaId.trim()));
     }
     params.set("tab", tabActiva);
 
@@ -188,7 +189,7 @@ export function RankingView({
         }
       })
       .catch(() => {
-        // Degradación limpia: los selectores habilitan referencia manual.
+        // Los selectores informan si no se pudo cargar el catálogo.
       })
       .finally(() => {
         if (!cancelado) {

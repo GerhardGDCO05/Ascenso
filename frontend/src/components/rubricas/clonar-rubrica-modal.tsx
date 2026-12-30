@@ -74,7 +74,7 @@ export function ClonarRubricaModal({
       setErrorValidacion(
         convocatorias.length > 0
           ? "Selecciona una Convocatoria destino de la lista."
-          : "Ingresa una referencia válida para la Convocatoria destino.",
+          : "Selecciona la Convocatoria destino.",
       );
       return;
     }
@@ -82,7 +82,7 @@ export function ClonarRubricaModal({
       setErrorValidacion(
         programas.length > 0
           ? "Selecciona un Programa de Beca destino válido o deja el campo vacío."
-          : "Ingresa una referencia válida para el Programa de Beca destino o deja el campo vacío.",
+          : "Selecciona el Programa de Beca destino o deja el campo vacío.",
       );
       return;
     }

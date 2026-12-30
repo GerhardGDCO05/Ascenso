@@ -1,5 +1,7 @@
 "use client";
 
+import { codigoVisible, referenciaBeca } from "@/lib/api/ms-becas/presentacion-beca";
+import { idDeRuta } from "@/lib/referencia-ruta";
 import { enlaceCartaOferta } from "@/lib/api/ms-becas/ofertas.service";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -176,7 +178,7 @@ function etiquetaDesembolso(beca: BecaDto): { texto: string; clase: string } {
 export function OtorgadasView() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const becaIdParam = searchParams.get("becaId");
+  const becaIdParam = idDeRuta(searchParams.get("becaId"));
   const { esAdminBeca, esUsuarioExternoPortal, puedeAccederPanelBecas, cargandoSesion } =
     usePermisosBeca();
 
@@ -353,10 +355,10 @@ export function OtorgadasView() {
     mapaProgramas.forEach((v, k) => mapa.set(k, v));
     mapaPeriodos.forEach((v, k) => mapa.set(k, v));
     becas.forEach((b) => {
-      mapa.set(b.becaId, b.codigoBeca);
+      mapa.set(b.becaId, referenciaBeca(b));
     });
     if (becaDetalle) {
-      mapa.set(becaDetalle.becaId, becaDetalle.codigoBeca);
+      mapa.set(becaDetalle.becaId, referenciaBeca(becaDetalle));
       if (becaDetalle.compromiso) {
         mapa.set(becaDetalle.compromiso.compromisoId, "compromiso del becario");
       }
@@ -610,9 +612,9 @@ export function OtorgadasView() {
         setMensajeExito(
           aprobar
             ? res.habilitadaParaDesembolso
-              ? `Compromiso de ${becaDetalle.codigoBeca} aprobado correctamente. Los desembolsos quedaron habilitados.`
-              : `Compromiso de ${becaDetalle.codigoBeca} aprobado correctamente.`
-            : `Compromiso de ${becaDetalle.codigoBeca} observado. El becario podrá cargar una nueva versión.`,
+              ? `Compromiso de ${referenciaBeca(becaDetalle)} aprobado correctamente. Los desembolsos quedaron habilitados.`
+              : `Compromiso de ${referenciaBeca(becaDetalle)} aprobado correctamente.`
+            : `Compromiso de ${referenciaBeca(becaDetalle)} observado. El becario podrá cargar una nueva versión.`,
         );
         await Promise.all([abrirFicha(becaDetalle.becaId, becaResumenDrawer), cargarLista()]);
       } catch (err) {
@@ -642,7 +644,7 @@ export function OtorgadasView() {
           justificacion: justificacionSusp.trim(),
         });
         setModalAccion(null);
-        setMensajeExito(`La beca ${becaDetalle.codigoBeca} fue suspendida correctamente.`);
+        setMensajeExito(`La beca ${referenciaBeca(becaDetalle)} fue suspendida correctamente.`);
         await Promise.all([abrirFicha(becaDetalle.becaId, becaResumenDrawer), cargarLista()]);
       } catch (err) {
         setErrorModal(err);
@@ -662,7 +664,7 @@ export function OtorgadasView() {
           justificacion: justificacionReanudar.trim(),
         });
         setModalAccion(null);
-        setMensajeExito(`La beca ${becaDetalle.codigoBeca} fue reanudada correctamente.`);
+        setMensajeExito(`La beca ${referenciaBeca(becaDetalle)} fue reanudada correctamente.`);
         await Promise.all([abrirFicha(becaDetalle.becaId, becaResumenDrawer), cargarLista()]);
       } catch (err) {
         setErrorModal(err);
@@ -686,7 +688,7 @@ export function OtorgadasView() {
           { autorizacionOtpId },
         );
         setModalAccion(null);
-        setMensajeExito(`La beca ${becaDetalle.codigoBeca} fue revocada definitivamente.`);
+        setMensajeExito(`La beca ${referenciaBeca(becaDetalle)} fue revocada definitivamente.`);
         await Promise.all([abrirFicha(becaDetalle.becaId, becaResumenDrawer), cargarLista()]);
       } catch (err) {
         setErrorModal(err);
@@ -717,7 +719,7 @@ export function OtorgadasView() {
   }, [becaDetalle]);
 
   const estadoDrawer = becaDetalle?.estado ?? becaResumenDrawer?.estado ?? "";
-  const codigoDrawer = becaDetalle?.codigoBeca ?? becaResumenDrawer?.codigoBeca ?? "Beca";
+  const codigoDrawer = referenciaBeca(becaResumenDrawer ?? becaDetalle);
   const programaDrawer =
     becaDetalle?.nombrePrograma ??
     becaResumenDrawer?.nombrePrograma ??
@@ -946,7 +948,7 @@ export function OtorgadasView() {
                 <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] uppercase tracking-wide text-[#64748B]">
                   <tr>
                     <th className="whitespace-nowrap px-4 py-3 font-bold">Documento</th>
-                    <th className="whitespace-nowrap px-4 py-3 font-bold">Código y programa</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-bold">Referencia y programa</th>
                     <th className="whitespace-nowrap px-4 py-3 font-bold">Cobertura y monto</th>
                     <th className="whitespace-nowrap px-4 py-3 font-bold">Compromiso firmado</th>
                     <th className="whitespace-nowrap px-4 py-3 font-bold">Estado de beca</th>
@@ -973,7 +975,7 @@ export function OtorgadasView() {
                         </td>
                         <td className="px-4 py-3.5">
                           <div className="font-mono text-xs font-bold text-[#0F172A]">
-                            {item.codigoBeca}
+                            {codigoVisible(item.codigoBeca) || `Otorgada el ${formatearFecha(item.fechaOtorgamiento)}`}
                           </div>
                           <div className="text-[11px] text-[#64748B]">{nombrePrograma}</div>
                         </td>

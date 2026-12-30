@@ -1,5 +1,6 @@
 "use client";
 
+import { referenciaVisible, textoVisible } from "@/lib/presentacion";
 import { useEffect, useState } from "react";
 import { UserCheck, X } from "lucide-react";
 import { ComboboxBuscable } from "@/components/ui/combobox-buscable";
@@ -72,8 +73,8 @@ export function SelectorPersonaComite({
     !excluir.some((s) => s.toLowerCase() === p.subjectId.toLowerCase()));
   const opciones = disponibles.map((p) => ({
     valor: p.subjectId,
-    etiqueta: p.nombre,
-    detalle: [p.usuario, p.correo].filter(Boolean).join(" · "),
+    etiqueta: textoVisible(p.nombre, referenciaVisible(p.subjectId, "Persona")),
+    detalle: [textoVisible(p.usuario), textoVisible(p.correo)].filter(Boolean).join(" · "),
     textoBusqueda: [p.nombre, p.usuario, p.correo].join(" "),
   }));
   const actual = disponibles.find((p) => p.subjectId === usuarioActualId);
@@ -81,7 +82,7 @@ export function SelectorPersonaComite({
   const nombrePropio = propio && !esGuidValido(propio) ? propio : "Mi usuario actual";
   function seleccionar(subject: string, nombre: string) {
     setBusqueda("");
-    setSeleccion({ id: subject, nombre });
+    setSeleccion({ id: subject, nombre: textoVisible(nombre, "Persona seleccionada") });
     registrarNombreEnDirectorioMemoria(subject, nombre);
     onCambiar(subject);
   }

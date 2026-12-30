@@ -1,5 +1,7 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
+import { codigoVisible, referenciaBeca } from "@/lib/api/ms-becas/presentacion-beca";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -250,12 +252,12 @@ export function OtorgamientoView() {
     mapaProgramas.forEach((v, k) => mapa.set(k, v));
     mapaPeriodos.forEach((v, k) => mapa.set(k, v));
     postulaciones.forEach((p) => {
-      mapa.set(p.id, p.codigoPostulacion);
+      mapa.set(p.id, textoVisible(p.codigoPostulacion, "Postulación"));
       mapa.set(p.postulanteId, p.nombrePostulante);
     });
     ofertas.forEach((o) => {
-      mapa.set(o.ofertaId, o.codigoBeca);
-      mapa.set(o.becaId, o.codigoBeca);
+      mapa.set(o.ofertaId, referenciaBeca(o));
+      mapa.set(o.becaId, referenciaBeca(o));
     });
     return mapa;
   }, [mapaProgramas, mapaPeriodos, postulaciones, ofertas]);
@@ -306,7 +308,7 @@ export function OtorgamientoView() {
       const postEmitida = postulacionAEmitir;
       setPostulacionAEmitir(null);
       setMensajeExito(
-        `Oferta emitida correctamente para ${postEmitida.nombrePostulante} (${postEmitida.codigoPostulacion}). Fecha límite de aceptación: ${formatearFechaHora(resultado.fechaVencimientoAceptacion)}.`,
+        `Oferta emitida correctamente para ${postEmitida.nombrePostulante} (${textoVisible(postEmitida.codigoPostulacion, "Postulación")}). Fecha límite de aceptación: ${formatearFechaHora(resultado.fechaVencimientoAceptacion)}.`,
       );
       await cargarDatos();
       await abrirDetalleOferta(resultado.ofertaId, null, postEmitida);
@@ -549,7 +551,7 @@ export function OtorgamientoView() {
                         </td>
                         <td className="px-4 py-3.5">
                           <div className="font-mono text-xs font-bold text-[#0F172A]">
-                            {item.codigoPostulacion}
+                            {textoVisible(item.codigoPostulacion, "Postulación")}
                           </div>
                           <div className="text-[11px] text-[#475569]">{nombrePrograma}</div>
                           <div className="text-[11px] text-[#64748B]">{nombrePeriodo}</div>
@@ -570,7 +572,7 @@ export function OtorgamientoView() {
                                 {etiquetaCodigo(ofertaAsociada.estado)}
                               </Badge>
                               <div className="font-mono text-[11px] text-[#64748B]">
-                                {ofertaAsociada.codigoBeca}
+                                {codigoVisible(ofertaAsociada.codigoBeca) || "Oferta emitida"}
                               </div>
                             </div>
                           ) : errorOfertas && item.estado === "EN_EVALUACION" ? (
@@ -654,7 +656,7 @@ export function OtorgamientoView() {
         title="Confirmar emisión de oferta de beca"
         subtitle={
           postulacionAEmitir
-            ? `${postulacionAEmitir.nombrePostulante} · ${postulacionAEmitir.codigoPostulacion}`
+            ? `${postulacionAEmitir.nombrePostulante} · ${textoVisible(postulacionAEmitir.codigoPostulacion, "Postulación")}`
             : undefined
         }
         eyebrow="Otorgamiento"

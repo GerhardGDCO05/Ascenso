@@ -1,9 +1,12 @@
+import { contieneIdentificadorInterno, textoVisible } from "@/lib/presentacion";
+
 function escaparCeldaCsv(valor: unknown): string {
   if (valor === null || valor === undefined) {
     return "";
   }
 
-  const texto = String(valor);
+  const valorOriginal = String(valor);
+  const texto = contieneIdentificadorInterno(valorOriginal) ? textoVisible(valorOriginal, "Registro") : valorOriginal;
   const necesitaComillas = /[",\t\n\r;]/.test(texto);
   const escapado = texto.replace(/"/g, '""');
   return necesitaComillas ? `"${escapado}"` : escapado;
@@ -47,7 +50,8 @@ export function descargarCsv(
   const url = URL.createObjectURL(blob);
   const enlace = document.createElement("a");
   enlace.href = url;
-  enlace.download = nombreArchivo.endsWith(".csv") ? nombreArchivo : `${nombreArchivo}.csv`;
+  const nombre = contieneIdentificadorInterno(nombreArchivo) ? "exportacion" : nombreArchivo;
+  enlace.download = nombre.endsWith(".csv") ? nombre : `${nombre}.csv`;
   document.body.appendChild(enlace);
   enlace.click();
   document.body.removeChild(enlace);

@@ -1,5 +1,6 @@
 "use client";
 
+import { referenciaRuta } from "@/lib/referencia-ruta";
 import {
   useCallback,
   useEffect,
@@ -129,7 +130,7 @@ function construirUrlRecordatorios(programaId: string, tipoPlazo: TipoPlazoRecor
   const params = new URLSearchParams();
   const limpio = programaId.trim();
   if (limpio) {
-    params.set("programaId", limpio);
+    params.set("programaId", referenciaRuta(limpio));
   }
   if (tipoPlazo !== TIPO_PLAZO_POR_DEFECTO.clave) {
     params.set("tipoPlazo", tipoPlazo);
@@ -917,8 +918,7 @@ function RecordatoriosContenido({
 
         {programaIdLimpio.length > 0 && !programaValido && (
           <p role="alert" className="mt-2 text-xs font-medium text-[#DC2626]">
-            La referencia ingresada para el Programa de Beca no tiene un formato válido. Selecciona
-            un programa del catálogo o revisa la referencia ingresada.
+            Selecciona un programa de beca válido del catálogo.
           </p>
         )}
       </div>

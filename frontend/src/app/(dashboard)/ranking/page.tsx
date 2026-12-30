@@ -1,3 +1,4 @@
+import { idDeRuta } from "@/lib/referencia-ruta";
 import { RankingView } from "@/components/ranking/ranking-view";
 
 interface RankingPageProps {
@@ -9,5 +10,5 @@ export default async function RankingPage({ searchParams }: RankingPageProps) {
   const programaId = Array.isArray(params.programaId) ? params.programaId[0] : params.programaId;
   const convocatoriaId = Array.isArray(params.convocatoriaId) ? params.convocatoriaId[0] : params.convocatoriaId;
   const tab = Array.isArray(params.tab) ? params.tab[0] : params.tab;
-  return <RankingView initialProgramaId={programaId} initialConvocatoriaId={convocatoriaId} initialTab={tab} />;
+  return <RankingView initialProgramaId={idDeRuta(programaId)} initialConvocatoriaId={idDeRuta(convocatoriaId)} initialTab={tab} />;
 }

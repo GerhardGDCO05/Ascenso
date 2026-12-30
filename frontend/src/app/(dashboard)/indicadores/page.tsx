@@ -1,3 +1,4 @@
+import { idDeRuta } from "@/lib/referencia-ruta";
 import { IndicadoresView } from "@/components/indicadores/indicadores-view";
 
 interface IndicadoresPageProps {
@@ -9,5 +10,5 @@ export default async function IndicadoresPage({ searchParams }: IndicadoresPageP
   const periodo = Array.isArray(params.periodoAcademicoId) ? params.periodoAcademicoId[0] : params.periodoAcademicoId;
   const programa = Array.isArray(params.programaBecaId) ? params.programaBecaId[0] : params.programaBecaId;
   const moneda = Array.isArray(params.moneda) ? params.moneda[0] : params.moneda;
-  return <IndicadoresView initialPeriodoAcademicoId={periodo} initialProgramaBecaId={programa} initialMoneda={moneda} />;
+  return <IndicadoresView initialPeriodoAcademicoId={idDeRuta(periodo)} initialProgramaBecaId={idDeRuta(programa)} initialMoneda={moneda} />;
 }

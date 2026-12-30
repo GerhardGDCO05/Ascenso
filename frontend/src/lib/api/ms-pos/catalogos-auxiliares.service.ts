@@ -23,7 +23,7 @@ interface ConvocatoriaAbiertaPosDto {
 
 /**
  * Carga auxiliar best-effort de Programas de Beca desde `ms-prg`.
- * Ante cualquier error (`403`, `503` o red), devuelve lista vacía para no bloquear la entrada manual de UUID.
+ * Ante cualquier error (`403`, `503` o red), devuelve una lista vacía para que el selector informe la falta de opciones.
  */
 export async function cargarProgramasAuxiliares(): Promise<ProgramaAuxiliarOption[]> {
   try {
@@ -42,7 +42,7 @@ export async function cargarProgramasAuxiliares(): Promise<ProgramaAuxiliarOptio
 /**
  * Carga auxiliar best-effort de Convocatorias combinando `ms-prg` (si el rol cuenta con `convocatorias:leer`)
  * y el respaldo `GET /api/v1/convocatorias/abiertas` de `ms-postulaciones`.
- * Degrada silenciosamente ante `403`/`503` para no bloquear nunca la entrada manual de UUID.
+ * Ante `403`/`503` el selector queda sin opciones de este catálogo.
  */
 export async function cargarConvocatoriasAuxiliares(
   programaBecaId?: string,

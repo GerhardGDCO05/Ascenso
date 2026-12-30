@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { nombrePeriodo, usePeriodosPrograma } from "@/components/programas/periodos-programa";
 import { Check, CheckCircle2, GraduationCap, Plus, Search } from "lucide-react";
 import { PermissionGate } from "@/components/auth/permission-gate";
 import { ProgramaPasoBase } from "@/components/programas/programa-paso-base";
@@ -49,6 +50,7 @@ function badgeEstadoPrograma(estado: string): BadgeVariant {
 
 export function ProgramasView() {
   const [lista, setLista] = useState<ProgramaBecaResumenDto[]>([]);
+  const periodos = usePeriodosPrograma(lista.map((p) => p.periodoInicialId));
   const [pagina, setPagina] = useState(1);
   const [totalRegistros, setTotalRegistros] = useState(0);
   const [estadoFiltro, setEstadoFiltro] = useState("");
@@ -112,7 +114,7 @@ export function ProgramasView() {
           .map((r) => r.value),
       );
     } catch {
-      // Fallback silencioso: los pasos permiten operar y muestran GUID truncado si falla el cruce.
+      // Fallback silencioso: los pasos permiten operar y muestran una referencia legible si falla el cruce.
     }
   }, []);
 
@@ -353,7 +355,7 @@ export function ProgramasView() {
                         <td className="px-4 py-3 text-xs tabular-nums whitespace-nowrap">
                           {p.cuposOcupados} / {p.cupoTotal}
                         </td>
-                        <td className="px-4 py-3 text-xs text-[#475569]">{p.periodoInicialId}</td>
+                        <td className="px-4 py-3 text-xs text-[#475569]">{nombrePeriodo(periodos, p.periodoInicialId)}</td>
                         <td className="px-4 py-3 text-right font-semibold tabular-nums whitespace-nowrap">
                           {formatearMonedaUsd(p.presupuestoTotalAsignado)}
                         </td>

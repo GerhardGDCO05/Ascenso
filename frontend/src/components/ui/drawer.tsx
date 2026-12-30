@@ -1,5 +1,6 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
 import { useEffect, type ReactNode } from "react";
 import { X } from "lucide-react";
 
@@ -31,8 +32,11 @@ export function Drawer({ open, onClose, title, subtitle, eyebrow, children, foot
     return null;
   }
 
+  const titulo = textoVisible(title, "Detalle");
+  const subtitulo = textoVisible(subtitle);
+  const contexto = textoVisible(eyebrow);
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={title}>
+    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={titulo}>
       <div
         className="fixed inset-0 bg-[#0F172A]/45 backdrop-blur-[2px]"
         onClick={onClose}
@@ -41,13 +45,13 @@ export function Drawer({ open, onClose, title, subtitle, eyebrow, children, foot
       <div className="relative z-10 flex h-full w-full max-w-[480px] flex-col border-l border-[#E2E8F0] bg-white shadow-2xl">
         <div className="flex items-start justify-between gap-4 border-b border-[#E2E8F0] bg-[#F8FAFC] px-6 py-5">
           <div className="min-w-0">
-            {eyebrow && (
+            {contexto && (
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#EA580C]">
-                {eyebrow}
+                {contexto}
               </span>
             )}
-            <h2 className="font-display text-lg font-semibold text-[#0F172A]">{title}</h2>
-            {subtitle && <p className="mt-1 text-xs text-[#64748B]">{subtitle}</p>}
+            <h2 className="font-display text-lg font-semibold text-[#0F172A]">{titulo}</h2>
+            {subtitulo && <p className="mt-1 text-xs text-[#64748B]">{subtitulo}</p>}
           </div>
           <button
             type="button"

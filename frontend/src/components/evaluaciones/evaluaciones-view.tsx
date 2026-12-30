@@ -1,5 +1,6 @@
 "use client";
 
+import { referenciaVisible } from "@/lib/presentacion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -49,7 +50,7 @@ import type {
   ResumenMiEvaluacionDto,
   RolConflicto,
 } from "@/lib/api/ms-pos/types";
-import { esGuidValido, formatearFechaHora, truncarGuid } from "@/lib/api/ms-prg/formatters";
+import { esGuidValido, formatearFechaHora } from "@/lib/api/ms-prg/formatters";
 import { tieneAlgunPermiso, tienePermiso } from "@/lib/auth/permissions";
 
 const PERMISO_CALIFICAR = "evaluaciones:calificar";
@@ -136,7 +137,7 @@ export function EvaluacionesView({
     (convocatoriaId?: string): string => {
       if (!convocatoriaId) return "—";
       const conv = convocatoriasPorId.get(convocatoriaId);
-      return conv ? `${conv.codigo} — ${conv.nombre}` : `Referencia ${truncarGuid(convocatoriaId)}`;
+      return conv ? `${conv.codigo} — ${conv.nombre}` : referenciaVisible(convocatoriaId, "Convocatoria");
     },
     [convocatoriasPorId],
   );
@@ -257,7 +258,7 @@ export function EvaluacionesView({
     (registrado: ConflictoInteresDto) => {
       if (registrado.rolDeclarante === "EVALUADOR") {
         setAvisoGlobal(
-          `Conflicto de Interés registrado de manera irreversible para la postulación (Referencia ${truncarGuid(registrado.postulacionId)}). Tu asignación pasó a ${etiquetaEstadoAsignacion("REASIGNADA_POR_CONFLICTO").toLowerCase()} y las bandejas fueron actualizadas.`,
+          `Conflicto de Interés registrado de manera irreversible para la postulación (${referenciaVisible(registrado.postulacionId, "Postulación")}). Tu asignación pasó a ${etiquetaEstadoAsignacion("REASIGNADA_POR_CONFLICTO").toLowerCase()} y las bandejas fueron actualizadas.`,
         );
         setObjetivoDrawer((prev) =>
           prev && prev.postulacionId.toLowerCase() === registrado.postulacionId.toLowerCase()
@@ -269,7 +270,7 @@ export function EvaluacionesView({
       }
 
       setAvisoGlobal(
-        `Conflicto de Interés registrado de manera irreversible para la postulación (Referencia ${truncarGuid(registrado.postulacionId)}). Quedó pendiente de asignación de Autoridad Delegada.`,
+        `Conflicto de Interés registrado de manera irreversible para la postulación (${referenciaVisible(registrado.postulacionId, "Postulación")}). Quedó pendiente de asignación de Autoridad Delegada.`,
       );
     },
     [refrescarBandejas],
@@ -582,7 +583,7 @@ export function EvaluacionesView({
                               >
                                 <td className="px-5 py-3.5">
                                   <code className="rounded bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#0F172A]">
-                                    {truncarGuid(asig.postulacionId)}
+                                    {referenciaVisible(asig.postulacionId, "Postulación")}
                                   </code>
                                   <p className="mt-0.5 text-[11px] text-[#94A3B8]">
                                     Asignada: {formatearFechaHora(asig.fechaAsignacion)}
@@ -745,7 +746,7 @@ export function EvaluacionesView({
                               <tr key={ev.evaluacionId} className="hover:bg-[#F8FAFC]/80">
                                 <td className="px-5 py-3.5">
                                   <code className="rounded bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#0F172A]">
-                                    {truncarGuid(ev.postulacionId)}
+                                    {referenciaVisible(ev.postulacionId, "Postulación")}
                                   </code>
                                 </td>
                                 <td className="px-5 py-3.5 text-[#334155]">

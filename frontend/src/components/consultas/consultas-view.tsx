@@ -1,5 +1,6 @@
 "use client";
 
+import { referenciaVisible, textoVisible } from "@/lib/presentacion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { HubConnection } from "@microsoft/signalr";
@@ -147,21 +148,20 @@ export function ConsultasView({
 
   const mapaProgramas = useMemo(() => {
     const mapa = new Map<string, string>();
-    programas.forEach((p) => mapa.set(p.id, p.nombre));
+    programas.forEach((p) => mapa.set(p.id, textoVisible(p.nombre, "Programa de beca")));
     return mapa;
   }, [programas]);
 
   const mapaPostulacionesCodigo = useMemo(() => {
     const mapa = new Map<string, string>();
-    postulacionesSolicitante.forEach((p) => mapa.set(p.id, p.codigoPostulacion));
+    postulacionesSolicitante.forEach((p) => mapa.set(p.id, textoVisible(p.codigoPostulacion) || referenciaVisible(p.id, "Postulación")));
     return mapa;
   }, [postulacionesSolicitante]);
 
-  const mapaNombresErrores = useMemo(() => {
-    const mapa = new Map<string, string>(mapaProgramas);
-    postulacionesSolicitante.forEach((p) => mapa.set(p.id, p.codigoPostulacion));
-    return mapa;
-  }, [mapaProgramas, postulacionesSolicitante]);
+  const mapaNombresErrores = useMemo(
+    () => new Map([...mapaProgramas, ...mapaPostulacionesCodigo]),
+    [mapaProgramas, mapaPostulacionesCodigo],
+  );
 
   useEffect(() => {
     consultaActivaRef.current = consultaSeleccionadaId;
@@ -892,7 +892,7 @@ export function ConsultasView({
                 const tipoLabel = obtenerTipoReferenciaLabel(item.tipoReferencia);
                 const programaNombre = obtenerNombreProgramaLegible(item.programaId);
                 const subtituloPersona = esItemEquipo(item)
-                  ? item.nombreSolicitante || "Solicitante"
+                  ? textoVisible(item.nombreSolicitante, "Solicitante")
                   : null;
 
                 return (
@@ -908,7 +908,7 @@ export function ConsultasView({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <p className="line-clamp-2 text-sm font-semibold text-[#0F172A]">
-                        {item.asunto}
+                        {textoVisible(item.asunto, "Consulta sobre el expediente")}
                       </p>
                       <Badge variant={estadoMeta.variant} className="shrink-0 text-[11px]">
                         {estadoMeta.label}
@@ -1013,7 +1013,7 @@ export function ConsultasView({
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="truncate font-display text-lg font-semibold text-[#0F172A]">
-                      {detalle.asunto}
+                      {textoVisible(detalle.asunto, "Consulta sobre el expediente")}
                     </h2>
                     <Badge variant={obtenerEstadoConsultaMeta(detalle.estado).variant}>
                       {obtenerEstadoConsultaMeta(detalle.estado).label}
@@ -1023,7 +1023,7 @@ export function ConsultasView({
                     {esDetalleEquipo(detalle) && (
                       <>
                         <span className="font-medium text-[#334155]">
-                          {detalle.nombreSolicitante || "Solicitante"}
+                          {textoVisible(detalle.nombreSolicitante, "Solicitante")}
                         </span>
                         <span aria-hidden="true">·</span>
                       </>
@@ -1120,7 +1120,7 @@ export function ConsultasView({
                       : esEquipo
                         ? esRolSolicitante(mensaje.rolRemitente)
                           ? esDetalleEquipo(detalle)
-                            ? detalle.nombreSolicitante || "Solicitante"
+                            ? textoVisible(detalle.nombreSolicitante, "Solicitante")
                             : "Solicitante"
                           : "Equipo"
                         : esRolSolicitante(mensaje.rolRemitente)
@@ -1152,7 +1152,7 @@ export function ConsultasView({
                               : "rounded-tl-sm bg-[#F1F5F9] text-[#0F172A]"
                           }`}
                         >
-                          {mensaje.contenido}
+                          {textoVisible(mensaje.contenido, "Referencia del expediente")}
                         </div>
                       </div>
                     );
@@ -1280,7 +1280,7 @@ export function ConsultasView({
             setModalCerrarAbierto(false);
             setErrorCierre(null);
           }}
-          asunto={detalle.asunto}
+          asunto={textoVisible(detalle.asunto, "Consulta sobre el expediente")}
           onConfirmar={manejarConfirmarCierre}
           errorExterno={errorCierre}
           esConflictoVersion={esConflictoVersion}

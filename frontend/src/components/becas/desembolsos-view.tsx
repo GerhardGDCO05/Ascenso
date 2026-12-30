@@ -1,5 +1,6 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
 import { codigoVisible, referenciaBecaPago } from "@/lib/api/ms-becas/presentacion-beca";
 import {
   useCallback,
@@ -1472,7 +1473,7 @@ export function DesembolsosView() {
                 <div className="border-t border-[#E2E8F0] pt-3 text-xs">
                   <p className="text-[#64748B]">Referencia bancaria</p>
                   <p className="mt-1 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 font-mono text-xs font-semibold text-[#0F172A]">
-                    {cuotaDrawer.referenciaBancaria}
+                    {textoVisible(cuotaDrawer.referenciaBancaria, "—")}
                   </p>
                 </div>
               )}
@@ -1480,7 +1481,7 @@ export function DesembolsosView() {
               {cuotaDrawer.observacionIncidenciaBancaria && (
                 <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B]">
                   <p className="font-semibold">Última observación bancaria</p>
-                  <p className="mt-1">{cuotaDrawer.observacionIncidenciaBancaria}</p>
+                  <p className="mt-1">{textoVisible(cuotaDrawer.observacionIncidenciaBancaria, "—")}</p>
                 </div>
               )}
             </div>

@@ -170,7 +170,7 @@ export function ConsolidacionTab({
     }
 
     if (!esGuidValido(idLimpio)) {
-      setErrorConsolidarCliente("La referencia de postulación ingresada no tiene un formato válido.");
+      setErrorConsolidarCliente("Vuelve a seleccionar la postulación que deseas consolidar.");
       setErrorConsolidarServidor(null);
       return;
     }

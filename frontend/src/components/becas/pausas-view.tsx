@@ -1,5 +1,7 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
+import { codigoVisible, referenciaBeca } from "@/lib/api/ms-becas/presentacion-beca";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CalendarCheck2,
@@ -223,7 +225,7 @@ export function PausasView() {
     const mapa = new Map<string, string>();
     programas.forEach((p) => mapa.set(p.id, p.nombre));
     periodos.forEach((p) => mapa.set(p.id, p.codigo));
-    items.forEach((p) => mapa.set(p.becaId, p.codigoBeca));
+    items.forEach((p) => mapa.set(p.becaId, referenciaBeca(p)));
     return mapa;
   }, [programas, periodos, items]);
 
@@ -287,8 +289,8 @@ export function PausasView() {
       setModalDictamen(null);
       setMensajeExito(
         aprobar
-          ? `Pausa aprobada para ${seleccionada.codigoBeca}. Los desembolsos futuros quedan suspendidos temporalmente.`
-          : `Solicitud de pausa rechazada para ${seleccionada.codigoBeca}.`,
+          ? `Pausa aprobada para ${referenciaBeca(seleccionada)}. Los desembolsos futuros quedan suspendidos temporalmente.`
+          : `Solicitud de pausa rechazada para ${referenciaBeca(seleccionada)}.`,
       );
       await cargarPausas();
     } catch (err) {
@@ -322,7 +324,7 @@ export function PausasView() {
       });
       setModalReactivar(false);
       setMensajeExito(
-        `Beca ${seleccionada.codigoBeca} reactivada correctamente tras validar el reporte académico de retorno.`,
+        `Beca ${referenciaBeca(seleccionada)} reactivada correctamente tras validar el reporte académico de retorno.`,
       );
       await cargarPausas();
     } catch (err) {
@@ -560,7 +562,7 @@ export function PausasView() {
                       >
                         <td className="px-4 py-3.5">
                           <div className="font-semibold text-[#0F172A]">
-                            {pausa.codigoBeca}
+                            {codigoVisible(pausa.codigoBeca) || `Inicio el ${formatearFecha(pausa.fechaInicio)}`}
                           </div>
                           <div className="text-xs text-[#64748B]">
                             {pausa.numeroDocumentoEstudiante || "Documento registrado"}
@@ -568,7 +570,7 @@ export function PausasView() {
                         </td>
                         <td className="px-4 py-3.5">
                           <div className="line-clamp-1 max-w-[200px] text-xs font-medium text-[#0F172A]">
-                            {pausa.motivo}
+                            {textoVisible(pausa.motivo, "—")}
                           </div>
                           <div className="text-[11px] text-[#64748B]">
                             {etiquetaCodigo(pausa.tipoPausa)}
@@ -612,7 +614,7 @@ export function PausasView() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <h2 className="font-display text-base font-bold text-[#0F172A]">
-                        {seleccionada.codigoBeca}
+                        {codigoVisible(seleccionada.codigoBeca) || "Solicitud de pausa"}
                       </h2>
                       <p className="mt-0.5 text-xs text-[#64748B]">
                         {seleccionada.nombrePrograma ||
@@ -653,7 +655,7 @@ export function PausasView() {
                       Motivo detallado del becario
                     </p>
                     <p className="mt-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs leading-relaxed text-[#334155]">
-                      {seleccionada.motivo}
+                      {textoVisible(seleccionada.motivo, "—")}
                     </p>
                   </div>
 
@@ -786,7 +788,7 @@ export function PausasView() {
                           </p>
                         )}
                         <p className="leading-relaxed text-[#334155]">
-                          {seleccionada.justificacionDictamen}
+                          {textoVisible(seleccionada.justificacionDictamen, "—")}
                         </p>
                       </div>
                     )
@@ -808,7 +810,7 @@ export function PausasView() {
                       Reactivación de beca en pausa activa
                     </h3>
                     <p className="text-xs text-[#64748B]">
-                      {seleccionada.codigoBeca} · Selecciona el reporte académico de retorno
+                      {referenciaBeca(seleccionada)} · Selecciona el reporte académico de retorno
                     </p>
                   </div>
                   <Badge variant="info">Pausa activa</Badge>
@@ -924,10 +926,10 @@ export function PausasView() {
       >
         <p className="text-sm text-[#475569]">
           {modalDictamen === "aprobar"
-            ? `Se aprobará la pausa de ${seleccionada?.codigoBeca} con revisión programada para el ${formatearFecha(
+            ? `Se aprobará la pausa de ${referenciaBeca(seleccionada)} con revisión programada para el ${formatearFecha(
                 fechaRevisionObligatoria,
               )}. Los desembolsos futuros quedarán suspendidos temporalmente mientras la pausa esté activa.`
-            : `Se rechazará la solicitud de pausa de ${seleccionada?.codigoBeca} con el sustento registrado.`}
+            : `Se rechazará la solicitud de pausa de ${referenciaBeca(seleccionada)} con el sustento registrado.`}
         </p>
       </Modal>
 
@@ -959,7 +961,7 @@ export function PausasView() {
         }
       >
         <p className="text-sm text-[#475569]">
-          Se finalizará la pausa activa de <strong>{seleccionada?.codigoBeca}</strong> y se
+          Se finalizará la pausa activa de <strong>{referenciaBeca(seleccionada)}</strong> y se
           levantará la suspensión de desembolsos asociada.
         </p>
       </Modal>

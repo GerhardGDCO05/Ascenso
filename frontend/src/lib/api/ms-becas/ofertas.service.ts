@@ -84,8 +84,7 @@ export function consultarOfertas(params: ConsultaOfertasQuery = {}): Promise<Pag
 }
 
 /**
- * Endpoint planificado para la bandeja de otorgamiento. Mientras no exista,
- * la vista permite emitir ofertas ingresando el identificador de postulación.
+ * La bandeja de otorgamiento muestra las postulaciones adjudicables por código.
  */
 export function consultarPostulacionesAdjudicables(
   params: ConsultaAdjudicablesQuery = {},

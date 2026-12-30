@@ -1,5 +1,6 @@
 "use client";
 
+import { codigoVisible, referenciaBeca } from "@/lib/api/ms-becas/presentacion-beca";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -251,8 +252,8 @@ export function OfertasView() {
     mapaProgramas.forEach((v, k) => mapa.set(k, v));
     mapaPeriodos.forEach((v, k) => mapa.set(k, v));
     ofertas.forEach((o) => {
-      mapa.set(o.ofertaId, o.codigoBeca);
-      mapa.set(o.becaId, o.codigoBeca);
+      mapa.set(o.ofertaId, referenciaBeca(o));
+      mapa.set(o.becaId, referenciaBeca(o));
     });
     return mapa;
   }, [mapaProgramas, mapaPeriodos, ofertas]);
@@ -308,11 +309,11 @@ export function OfertasView() {
     setErrorAnular(null);
     try {
       await anularOferta(ofertaSeleccionada.ofertaId, { justificacion: limpio });
-      const codigo = ofertaSeleccionada.codigoBeca;
+      const codigo = referenciaBeca(ofertaSeleccionada);
       setModalAnularAbierto(false);
       setJustificacion("");
       setJustificacionTocada(false);
-      setMensajeExito(`Oferta ${codigo} anulada correctamente.`);
+      setMensajeExito(`Oferta anulada correctamente para ${codigo}.`);
       const [detalleActualizado] = await Promise.all([
         obtenerOferta(ofertaSeleccionada.ofertaId).catch(() => null),
         cargarLista(),
@@ -520,7 +521,7 @@ export function OfertasView() {
                 <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] uppercase tracking-wide text-[#64748B]">
                   <tr>
                     <th className="whitespace-nowrap px-4 py-3 font-bold">Documento</th>
-                    <th className="whitespace-nowrap px-4 py-3 font-bold">Código y programa</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-bold">Referencia y programa</th>
                     <th className="whitespace-nowrap px-4 py-3 font-bold">Periodo</th>
                     <th className="whitespace-nowrap px-4 py-3 text-right font-bold">
                       Monto por periodo
@@ -547,7 +548,7 @@ export function OfertasView() {
                         </td>
                         <td className="px-4 py-3.5">
                           <div className="font-mono text-xs font-bold text-[#0F172A]">
-                            {item.codigoBeca}
+                            {codigoVisible(item.codigoBeca) || `Emitida el ${formatearFecha(item.fechaEmision)}`}
                           </div>
                           <div className="text-[11px] text-[#64748B]">{nombrePrograma}</div>
                         </td>
@@ -646,7 +647,7 @@ export function OfertasView() {
         title="Anular oferta de beca"
         subtitle={
           ofertaSeleccionada
-            ? `${ofertaSeleccionada.codigoBeca} · ${ofertaSeleccionada.nombrePrograma ?? "Programa de beca"}`
+            ? `${referenciaBeca(ofertaSeleccionada)} · ${ofertaSeleccionada.nombrePrograma ?? "Programa de beca"}`
             : undefined
         }
         eyebrow="Acción irreversible"

@@ -1,5 +1,7 @@
 "use client";
 
+import { referenciaVisible, textoVisible } from "@/lib/presentacion";
+import { referenciaRuta } from "@/lib/referencia-ruta";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
@@ -393,11 +395,11 @@ export function PostulacionesBandejaView() {
                       >
                         <td className="px-5 py-4 align-middle">
                           <span className="font-mono text-xs font-semibold text-[#0F172A]">
-                            {item.codigoPostulacion}
+                            {textoVisible(item.codigoPostulacion, referenciaVisible(item.id, "Postulación"))}
                           </span>
                         </td>
                         <td className="px-4 py-4 align-middle">
-                          <p className="font-semibold text-[#0F172A]">{item.nombrePostulante}</p>
+                          <p className="font-semibold text-[#0F172A]">{textoVisible(item.nombrePostulante, "Postulante")}</p>
                           <p className="mt-0.5 text-xs text-[#64748B]">
                             Cédula {item.documentoIdentidad}
                           </p>
@@ -437,7 +439,7 @@ export function PostulacionesBandejaView() {
                         </td>
                         <td className="px-5 py-4 text-right align-middle whitespace-nowrap">
                           <Link
-                            href={`/postulaciones/${item.id}`}
+                            href={`/postulaciones/${referenciaRuta(item.id)}`}
                             className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F172A] shadow-2xs transition-colors hover:border-[#FED7AA] hover:bg-[#FFF7ED] hover:text-[#EA580C]"
                           >
                             <span>Revisar expediente</span>

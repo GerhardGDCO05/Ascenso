@@ -1,5 +1,6 @@
 "use client";
 
+import { contieneIdentificadorInterno } from "@/lib/presentacion";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   BadgeCheck,
@@ -194,12 +195,13 @@ export function ImpactoDonantesView() {
     setErrorExportacion(null);
     try {
       const resultado = await exportarReporteImpactoDonante(donanteId, formato, { periodoId, programaId });
-      descargarBlob(resultado.archivo, resultado.nombreArchivo);
+      const nombreArchivo = contieneIdentificadorInterno(resultado.nombreArchivo) ? "impacto-donantes.pdf" : resultado.nombreArchivo;
+      descargarBlob(resultado.archivo, nombreArchivo);
       setExportacion({
         formato,
         codigoVerificacion: resultado.codigoVerificacion,
         hashSha256: resultado.hashSha256,
-        nombreArchivo: resultado.nombreArchivo,
+        nombreArchivo,
       });
     } catch (e) {
       setErrorExportacion(e);

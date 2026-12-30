@@ -1,5 +1,6 @@
 "use client";
 
+import { referenciaVisible, textoVisible } from "@/lib/presentacion";
 import {
   useCallback,
   useEffect,
@@ -19,6 +20,10 @@ export interface OpcionCombobox<T = unknown> {
   textoBusqueda?: string;
   deshabilitado?: boolean;
   meta?: T;
+}
+
+function etiquetaOpcion(opcion: OpcionCombobox): string {
+  return textoVisible(opcion.etiqueta) || referenciaVisible(opcion.valor, "Opción");
 }
 
 export interface ComboboxBuscableProps<T = unknown> {
@@ -93,7 +98,7 @@ export function ComboboxBuscable<T = unknown>({
     () => opciones.find((op) => op.valor === valor) ?? null,
     [opciones, valor],
   );
-  const etiquetaActual = opcionActual?.etiqueta ?? etiquetaSeleccionada ?? "";
+  const etiquetaActual = opcionActual ? etiquetaOpcion(opcionActual) : textoVisible(etiquetaSeleccionada);
 
   const [abierto, setAbierto] = useState(false);
   const [textoInterno, setTextoInterno] = useState(texto ?? etiquetaActual);
@@ -132,7 +137,7 @@ export function ComboboxBuscable<T = unknown>({
     }
 
     return opciones.filter((opcion) => {
-      const partes = [opcion.etiqueta, opcion.detalle ?? "", opcion.textoBusqueda ?? ""];
+      const partes = [etiquetaOpcion(opcion), textoVisible(opcion.detalle), opcion.textoBusqueda ?? ""];
       return partes.some((parte) => normalizarTexto(parte).includes(termino));
     });
   }, [debeFiltrarEnCliente, opciones, textoLibre, haEscrito, textoMostrado]);
@@ -274,7 +279,7 @@ export function ComboboxBuscable<T = unknown>({
       if (opcion.deshabilitado) {
         return;
       }
-      actualizarTexto(opcion.etiqueta);
+      actualizarTexto(etiquetaOpcion(opcion));
       setAbierto(false);
       setHaEscrito(false);
       setIndiceActivo(-1);
@@ -456,10 +461,10 @@ export function ComboboxBuscable<T = unknown>({
                     }`}
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-semibold">{opcion.etiqueta}</p>
-                      {opcion.detalle && (
+                      <p className="truncate text-xs font-semibold">{etiquetaOpcion(opcion)}</p>
+                      {textoVisible(opcion.detalle) && (
                         <p className="mt-0.5 truncate text-[11px] text-[#64748B]">
-                          {opcion.detalle}
+                          {textoVisible(opcion.detalle)}
                         </p>
                       )}
                     </div>
@@ -493,7 +498,7 @@ export function ComboboxBuscable<T = unknown>({
         aria-label={ariaLabel}
         autoComplete="off"
         disabled={deshabilitado}
-        value={textoMostrado}
+        value={haEscrito || textoLibre ? textoMostrado : textoVisible(textoMostrado, etiquetaActual)}
         placeholder={placeholder}
         onFocus={() => {
           if (deshabilitado) return;

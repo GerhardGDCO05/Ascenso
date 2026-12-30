@@ -1,3 +1,4 @@
+import { textoVisible } from "@/lib/presentacion";
 import { AlertTriangle, ShieldAlert, X } from "lucide-react";
 import { ApiProblemError } from "@/lib/api/problem-details";
 
@@ -83,7 +84,7 @@ export function ProblemAlert({
 
   const esProblem = error instanceof ApiProblemError;
   const esPermisoDenegado = esProblem && error.esPermisoDenegado;
-  const tituloCrudo = esProblem ? error.title : "No se pudo completar la operación";
+  const tituloCrudo = textoVisible(esProblem ? error.title : null, "No se pudo completar la operación");
   const titulo = ocultarMetadatosTecnicos
     ? humanizarTitulo(tituloCrudo, esPermisoDenegado)
     : tituloCrudo;
@@ -92,8 +93,8 @@ export function ProblemAlert({
     : error instanceof Error
       ? error.message
       : "Ocurrió un error inesperado.";
-  const detalle = ocultarMetadatosTecnicos ? limpiarDetalleUsuario(detalleCrudo) : detalleCrudo;
-  const codigo = esProblem ? error.codigo : undefined;
+  const detalle = textoVisible(ocultarMetadatosTecnicos ? limpiarDetalleUsuario(detalleCrudo) : detalleCrudo);
+  const codigo = esProblem ? textoVisible(error.codigo) : undefined;
   const status = esProblem && error.status > 0 ? error.status : undefined;
   const fieldErrors = esProblem && error.errors ? Object.entries(error.errors) : [];
   const metadatosTooltip = [status ? `HTTP ${status}` : "", codigo ?? ""]
@@ -140,10 +141,10 @@ export function ProblemAlert({
               {fieldErrors.map(([campo, mensajes]) => (
                 <li key={campo}>
                   <strong className="font-semibold">
-                    {ocultarMetadatosTecnicos ? humanizarNombreCampo(campo) : campo}:
+                    {ocultarMetadatosTecnicos ? humanizarNombreCampo(textoVisible(campo, "Campo")) : textoVisible(campo, "Campo")}:
                   </strong>{" "}
                   {mensajes
-                    .map((m) => (ocultarMetadatosTecnicos ? humanizarMensajeValidacion(m) : m))
+                    .map((m) => textoVisible(ocultarMetadatosTecnicos ? humanizarMensajeValidacion(m) : m, "Valor inválido"))
                     .join(" ")}
                 </li>
               ))}

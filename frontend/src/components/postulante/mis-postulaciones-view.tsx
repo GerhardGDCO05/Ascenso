@@ -1,5 +1,7 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
+import { referenciaRuta } from "@/lib/referencia-ruta";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -357,7 +359,7 @@ export function MisPostulacionesView() {
                           <span>Descartar</span>
                         </button>
                         <Link
-                          href={`/mis-postulaciones/${borrador.id}?origen=borrador`}
+                          href={`/mis-postulaciones/${referenciaRuta(borrador.id)}?origen=borrador`}
                           className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#F97316] px-4 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#EA580C]"
                         >
                           <span>Continuar postulación</span>
@@ -415,7 +417,7 @@ export function MisPostulacionesView() {
                       <div className="min-w-0 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="rounded bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-semibold tracking-wide text-[#475569]">
-                            {postulacion.codigoPostulacion}
+                            {textoVisible(postulacion.codigoPostulacion, "Postulación")}
                           </span>
                           <Badge variant={meta.variant}>{meta.label}</Badge>
                           {requiereSubsanacion && (
@@ -462,7 +464,7 @@ export function MisPostulacionesView() {
                       </div>
 
                       <Link
-                        href={`/mis-postulaciones/${postulacion.id}`}
+                        href={`/mis-postulaciones/${referenciaRuta(postulacion.id)}`}
                         className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg px-4 text-xs font-semibold transition-colors ${
                           requiereSubsanacion
                             ? "bg-[#F97316] text-white shadow-xs hover:bg-[#EA580C]"

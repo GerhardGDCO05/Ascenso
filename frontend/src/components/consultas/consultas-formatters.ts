@@ -1,3 +1,4 @@
+import { referenciaRuta } from "@/lib/referencia-ruta";
 import type {
   EstadoConsultaCodigo,
   TipoReferenciaConsultaCodigo,
@@ -149,8 +150,9 @@ export function construirRutaExpediente(
   referenciaId: string,
   modoEquipo: boolean,
 ): string {
+  const ruta = referenciaRuta(referenciaId);
   if (tipo === "BECA") {
-    return `/becas/${referenciaId}`;
+    return modoEquipo ? `/becas/otorgadas?becaId=${ruta}` : `/mis-becas?becaId=${ruta}`;
   }
-  return modoEquipo ? `/postulaciones/${referenciaId}` : `/mis-postulaciones/${referenciaId}`;
+  return modoEquipo ? `/postulaciones/${ruta}` : `/mis-postulaciones/${ruta}`;
 }

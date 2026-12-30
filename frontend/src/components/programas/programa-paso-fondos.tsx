@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { CampoPeriodoPrograma, nombrePeriodo, usePeriodosPrograma } from "@/components/programas/periodos-programa";
+import { referenciaVisible } from "@/lib/presentacion";
 import { ArrowRight, CheckCircle2, Plus, Wallet } from "lucide-react";
 import { PermissionGate } from "@/components/auth/permission-gate";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
-import { formatearMonedaUsd, truncarGuid } from "@/lib/api/ms-prg/formatters";
+import { formatearMonedaUsd } from "@/lib/api/ms-prg/formatters";
 import {
   asignarPresupuestoDonantes,
   reajustarPresupuestoDonante,
@@ -47,6 +49,10 @@ export function ProgramaPasoFondos({
 
   const [donanteId, setDonanteId] = useState(donantesActivos[0]?.id ?? "");
   const [periodoAcademicoId, setPeriodoAcademicoId] = useState(programa.periodoInicialId);
+  const periodos = usePeriodosPrograma([
+    periodoAcademicoId,
+    ...programa.asignacionesFondo.map((a) => a.periodoAcademicoId),
+  ]);
   const [montoAsignado, setMontoAsignado] = useState("");
   const [asignando, setAsignando] = useState(false);
   const [errorAsignar, setErrorAsignar] = useState<unknown>(null);
@@ -215,11 +221,10 @@ export function ProgramaPasoFondos({
             </div>
             <div className="lg:col-span-2">
               <label className="mb-1 block text-xs font-semibold text-[#0F172A]">Período *</label>
-              <input
-                type="text"
-                required
-                value={periodoAcademicoId}
-                onChange={(e) => setPeriodoAcademicoId(e.target.value)}
+              <CampoPeriodoPrograma
+                periodos={periodos}
+                valor={periodoAcademicoId}
+                onChange={setPeriodoAcademicoId}
                 className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs focus:border-[#F97316] focus:outline-none"
               />
             </div>
@@ -275,10 +280,10 @@ export function ProgramaPasoFondos({
                 <tr key={a.id} className="hover:bg-[#F8FAFC]">
                   <td className="px-4 py-3 font-medium text-[#0F172A]">
                     {mapaDonantes.get(a.donanteId) ?? (
-                      <span className="font-mono text-[#64748B]">{truncarGuid(a.donanteId)}</span>
+                      <span className="font-mono text-[#64748B]">{referenciaVisible(a.donanteId, "Donante")}</span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-[#475569]">{a.periodoAcademicoId}</td>
+                  <td className="px-4 py-3 text-[#475569]">{nombrePeriodo(periodos, a.periodoAcademicoId)}</td>
                   <td className="px-4 py-3 text-right font-semibold text-[#0F172A] tabular-nums">
                     {formatearMonedaUsd(a.montoAsignado)}
                   </td>

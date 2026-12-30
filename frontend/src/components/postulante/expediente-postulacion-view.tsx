@@ -1,5 +1,7 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
+import { referenciaRuta } from "@/lib/referencia-ruta";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -239,7 +241,7 @@ export function ExpedientePostulacionView({ postulacionId }: ExpedientePostulaci
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <span className="inline-flex items-center rounded-md border border-[#FED7AA] bg-[#FFF7ED] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#EA580C]">
-            Expediente {postulacion.codigoPostulacion}
+            Expediente {textoVisible(postulacion.codigoPostulacion, "Postulación")}
           </span>
           <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
             {convocatoria?.nombre ?? nombrePrograma}
@@ -254,7 +256,7 @@ export function ExpedientePostulacionView({ postulacionId }: ExpedientePostulaci
             {estadoMeta.label}
           </Badge>
           <Link
-            href={`/consultas?nueva=1&tipo=POSTULACION&referenciaId=${postulacion.id}`}
+            href={`/consultas?nueva=1&tipo=POSTULACION&referenciaId=${referenciaRuta(postulacion.id)}`}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#FED7AA] bg-[#FFF7ED] px-3.5 text-xs font-semibold text-[#EA580C] transition-colors hover:bg-[#FFEDD5]"
           >
             <MessageSquare className="h-3.5 w-3.5" />
@@ -378,7 +380,7 @@ export function ExpedientePostulacionView({ postulacionId }: ExpedientePostulaci
                 Evaluación actualizada por revisión excepcional del equipo
               </p>
               {verificacion.justificacionAnulacion && (
-                <p className="mt-0.5">{verificacion.justificacionAnulacion}</p>
+                <p className="mt-0.5">{textoVisible(verificacion.justificacionAnulacion, "—")}</p>
               )}
               {verificacion.fechaAnulacion && (
                 <p className="mt-1 text-[11px] text-[#1D4ED8]">
@@ -522,7 +524,7 @@ export function ExpedientePostulacionView({ postulacionId }: ExpedientePostulaci
                     </div>
 
                     <p className="pl-6 text-xs text-[#64748B]">
-                      {doc.nombreArchivoOriginal} · {formatearTamanoArchivo(doc.tamanioBytes)}
+                      {textoVisible(doc.nombreArchivoOriginal, "Documento adjunto")} · {formatearTamanoArchivo(doc.tamanioBytes)}
                     </p>
 
                     {mostrarDetalleObservacion && doc.motivoRechazo && (
@@ -531,14 +533,14 @@ export function ExpedientePostulacionView({ postulacionId }: ExpedientePostulaci
                           esProrrogaActiva ? "text-[#92400E]" : "text-[#991B1B]"
                         }`}
                       >
-                        Motivo del revisor: &ldquo;{doc.motivoRechazo}&rdquo;
+                        Motivo del revisor: &ldquo;{textoVisible(doc.motivoRechazo, "—")}&rdquo;
                       </p>
                     )}
 
                     {esProrrogaActiva && postulacion.justificacionUltimaReapertura && (
                       <p className="pl-6 text-xs text-[#92400E]">
                         <strong>Prórroga excepcional:</strong>{" "}
-                        {postulacion.justificacionUltimaReapertura}
+                        {textoVisible(postulacion.justificacionUltimaReapertura, "—")}
                         {postulacion.fechaUltimaReapertura
                           ? ` (${formatearFechaHoraCorta(postulacion.fechaUltimaReapertura)})`
                           : ""}
@@ -673,7 +675,7 @@ export function ExpedientePostulacionView({ postulacionId }: ExpedientePostulaci
       >
         <div className="space-y-4">
           <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#991B1B]">
-            Al retirar el expediente <strong>{postulacion.codigoPostulacion}</strong>, ya no será
+            Al retirar el expediente <strong>{textoVisible(postulacion.codigoPostulacion, "Postulación")}</strong>, ya no será
             evaluado ni podrá reactivarse.
           </div>
 

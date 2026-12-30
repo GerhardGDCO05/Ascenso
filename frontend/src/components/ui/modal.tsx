@@ -1,5 +1,6 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
 import { useEffect, type ReactNode } from "react";
 import { X } from "lucide-react";
 
@@ -41,12 +42,15 @@ export function Modal({
     return null;
   }
 
+  const titulo = textoVisible(title, "Detalle");
+  const subtitulo = textoVisible(subtitle);
+  const contexto = textoVisible(eyebrow);
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={title}
+      aria-label={titulo}
     >
       <div
         className="fixed inset-0 bg-[#0F172A]/45 backdrop-blur-[2px]"
@@ -58,13 +62,13 @@ export function Modal({
       >
         <div className="flex items-start justify-between gap-4 border-b border-[#E2E8F0] bg-[#F8FAFC] px-6 py-4">
           <div className="min-w-0">
-            {eyebrow && (
+            {contexto && (
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#EA580C]">
-                {eyebrow}
+                {contexto}
               </span>
             )}
-            <h2 className="font-display text-lg font-semibold text-[#0F172A]">{title}</h2>
-            {subtitle && <p className="mt-0.5 text-xs text-[#64748B]">{subtitle}</p>}
+            <h2 className="font-display text-lg font-semibold text-[#0F172A]">{titulo}</h2>
+            {subtitulo && <p className="mt-0.5 text-xs text-[#64748B]">{subtitulo}</p>}
           </div>
           <button
             type="button"

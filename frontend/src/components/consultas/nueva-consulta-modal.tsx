@@ -1,5 +1,6 @@
 "use client";
 
+import { referenciaVisible, textoVisible } from "@/lib/presentacion";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw, Send } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
@@ -85,7 +86,7 @@ export function NuevaConsultaModal({
         return {
           referenciaId: post.id,
           programaId: post.programaBecaId,
-          etiqueta: `${post.codigoPostulacion} — ${descripcion}`,
+          etiqueta: `${textoVisible(post.codigoPostulacion) || referenciaVisible(post.id, "Postulación")} — ${textoVisible(descripcion, "Postulación registrada")}`,
         };
       });
 
@@ -106,9 +107,10 @@ export function NuevaConsultaModal({
       const mapeadas: OpcionExpediente[] = items.map((beca) => ({
         referenciaId: beca.becaId,
         programaId: beca.programaBecaId,
-        etiqueta: beca.codigoBeca
-          ? `${beca.codigoBeca} — ${beca.nombrePrograma || "Beca asignada"}`
-          : beca.nombrePrograma || "Beca asignada",
+        etiqueta: [
+          textoVisible(beca.codigoBeca) || referenciaVisible(beca.becaId, "Beca"),
+          textoVisible(beca.nombrePrograma),
+        ].filter(Boolean).join(" — "),
       }));
       setOpcionesBeca(mapeadas);
     } catch {

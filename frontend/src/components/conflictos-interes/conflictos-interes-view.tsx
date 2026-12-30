@@ -1,5 +1,6 @@
 "use client";
 
+import { referenciaVisible } from "@/lib/presentacion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -50,7 +51,7 @@ import type {
   ConvocatoriaAuxiliarOption,
   EstadoSeguimientoConflictoInteres,
 } from "@/lib/api/ms-pos/types";
-import { esGuidValido, formatearFechaHora, truncarGuid } from "@/lib/api/ms-prg/formatters";
+import { esGuidValido, formatearFechaHora } from "@/lib/api/ms-prg/formatters";
 import { tieneAlgunPermiso, tienePermiso } from "@/lib/auth/permissions";
 
 const PERMISO_GESTIONAR_CONFLICTOS = "conflictos_interes:gestionar";
@@ -151,7 +152,7 @@ export function ConflictosInteresView({
     (convocatoriaId?: string): string => {
       if (!convocatoriaId) return "—";
       const conv = convocatoriasPorId.get(convocatoriaId);
-      return conv ? `${conv.codigo} — ${conv.nombre}` : `Referencia ${truncarGuid(convocatoriaId)}`;
+      return conv ? `${conv.codigo} — ${conv.nombre}` : referenciaVisible(convocatoriaId, "Convocatoria");
     },
     [convocatoriasPorId],
   );
@@ -262,14 +263,14 @@ export function ConflictosInteresView({
 
   function manejarConflictoCoordinadorDeclarado(registrado: ConflictoInteresDto) {
     setAvisoGlobal(
-      `Conflicto de Interés registrado de manera irreversible para la postulación (Referencia ${truncarGuid(registrado.postulacionId)}). Quedó pendiente de asignación de Autoridad Delegada.`,
+      `Conflicto de Interés registrado de manera irreversible para la postulación (${referenciaVisible(registrado.postulacionId, "Postulación")}). Quedó pendiente de asignación de Autoridad Delegada.`,
     );
     refrescarTodo();
   }
 
   function manejarDelegadoAsignado(actualizado: ConflictoInteresDto) {
     setAvisoGlobal(
-      `Autoridad Delegada asignada correctamente para la postulación (Referencia ${truncarGuid(actualizado.postulacionId)}).`,
+      `Autoridad Delegada asignada correctamente para la postulación (${referenciaVisible(actualizado.postulacionId, "Postulación")}).`,
     );
     setConflictoDetalle((prev) => (prev && prev.id === actualizado.id ? actualizado : prev));
     refrescarTodo();
@@ -546,7 +547,7 @@ export function ConflictosInteresView({
                           <tr key={item.id} className="hover:bg-[#F8FAFC]/80">
                             <td className="px-5 py-3.5">
                               <code className="rounded bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#0F172A]">
-                                {truncarGuid(item.postulacionId)}
+                                {referenciaVisible(item.postulacionId, "Postulación")}
                               </code>
                               <p className="mt-0.5 text-[11px] text-[#94A3B8]">
                                 {formatearFechaHora(item.fechaDeclaracion)}
@@ -565,7 +566,7 @@ export function ConflictosInteresView({
                                 </p>
                               ) : (
                                 <code className="font-mono text-[11px] text-[#64748B]">
-                                  Referencia {truncarGuid(item.usuarioDeclaranteId)}
+                                  {referenciaVisible(item.usuarioDeclaranteId, "Persona")}
                                 </code>
                               )}
                             </td>
@@ -585,7 +586,7 @@ export function ConflictosInteresView({
                                       <p className="text-[11px] text-[#334155]">{nombreDelegado}</p>
                                     ) : (
                                       <p className="font-mono text-[11px] text-[#64748B]">
-                                        Referencia {truncarGuid(item.usuarioReemplazoDelegadoId)}
+                                        {referenciaVisible(item.usuarioReemplazoDelegadoId, "Persona")}
                                       </p>
                                     ))}
                                 </div>

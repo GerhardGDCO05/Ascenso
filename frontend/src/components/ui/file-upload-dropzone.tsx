@@ -1,5 +1,7 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
+
 import { useRef, useState } from "react";
 import { FileText, Trash2, Upload } from "lucide-react";
 import type { PerfilCargaDocumento } from "@/lib/storage/types";
@@ -78,7 +80,7 @@ export function FileUploadDropzone({
               <FileText className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-[#0F172A]">{file.name}</p>
+              <p className="truncate text-xs font-semibold text-[#0F172A]">{textoVisible(file.name, "Documento adjunto")}</p>
               <p className="text-[11px] text-[#64748B]">
                 {(file.size / (1024 * 1024)).toFixed(2)} MB · {file.type || "archivo"}
               </p>
@@ -124,7 +126,7 @@ export function FileUploadDropzone({
         </button>
       )}
 
-      {errorValidacion && <p className="text-xs font-medium text-[#DC2626]">{errorValidacion}</p>}
+      {errorValidacion && <p className="text-xs font-medium text-[#DC2626]">{textoVisible(errorValidacion, "Archivo no válido")}</p>}
     </div>
   );
 }

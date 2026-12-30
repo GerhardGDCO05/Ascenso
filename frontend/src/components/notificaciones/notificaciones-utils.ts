@@ -1,3 +1,5 @@
+import { textoVisible } from "@/lib/presentacion";
+import { referenciaRuta } from "@/lib/referencia-ruta";
 import type { BadgeVariant } from "@/components/ui/badge";
 import type {
   EntidadTipoNotificacion,
@@ -124,7 +126,15 @@ function resolverDestinoPortalPostulante(urlAccion?: string | null): DestinoNoti
   const destino = DESTINOS_PORTAL_POSTULANTE.find(
     (d) => ruta === d.prefijo || ruta.startsWith(`${d.prefijo}/`),
   );
-  return destino ? { href: ruta, etiqueta: destino.etiqueta } : null;
+  if (!destino) return null;
+  const id = ruta.slice(destino.prefijo.length + 1);
+  const referencia = referenciaRuta(id);
+  const href = !id ? ruta
+    : destino.prefijo === "/mis-becas" ? `/mis-becas?becaId=${referencia}`
+    : destino.prefijo === "/mis-ofertas" ? `/mis-ofertas?ofertaId=${referencia}`
+    : destino.prefijo === "/mis-postulaciones" ? `/mis-postulaciones/${referencia}`
+    : destino.prefijo;
+  return { href, etiqueta: destino.etiqueta };
 }
 
 const REEMPLAZOS_CONSECUENCIAS_MENSAJE: Record<string, string> = {
@@ -134,7 +144,6 @@ const REEMPLAZOS_CONSECUENCIAS_MENSAJE: Record<string, string> = {
   SIN_DEFINIR: "por definir",
 };
 
-const UUID_REGEX = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
 const ENLACE_FINAL_REGEX =
   /\s*(?:Rúbrica de evaluación|Formulario de calificación):\s*(?:https?:\/\/|\/)\S+/gi;
 const URL_EXTERNA_REGEX = /https?:\/\/\S+/gi;
@@ -256,10 +265,8 @@ export function formatearFechaHoraCaracas(fechaIso?: string | null): string {
  * cuerpo del mensaje y formatea fechas ISO embebidas para preservar lenguaje ubicuo legible.
  */
 export function limpiarMensajeNotificacion(mensaje: string): string {
-  return mensaje
-    .replace(ENLACE_FINAL_REGEX, "")
-    .replace(URL_EXTERNA_REGEX, "")
-    .replace(UUID_REGEX, "")
+  const sinEnlaces = mensaje.replace(ENLACE_FINAL_REGEX, "").replace(URL_EXTERNA_REGEX, "");
+  return textoVisible(sinEnlaces)
     .replace(FECHA_ISO_EMBEBIDA_REGEX, formatearFechaIsoEmbebida)
     .replace(
       TOKEN_CONSECUENCIA_REGEX,

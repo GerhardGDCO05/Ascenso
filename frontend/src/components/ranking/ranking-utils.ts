@@ -1,6 +1,6 @@
+import { referenciaVisible, textoVisible } from "@/lib/presentacion";
 import {
   formatearMonedaUsd as formatearMonedaUsdBase,
-  truncarGuid,
 } from "@/lib/api/ms-prg/formatters";
 import { ApiProblemError, humanizarErrorServidor } from "@/lib/api/problem-details";
 
@@ -142,10 +142,7 @@ export function resolverEtiquetaPostulacion(
 ): string {
   const clave = postulacionId.trim().toLowerCase();
   const codigo = codigosPorPostulacion.get(clave);
-  if (codigo && codigo.trim().length > 0) {
-    return codigo;
-  }
-  return `Referencia ${truncarGuid(postulacionId)}`;
+  return textoVisible(codigo, referenciaVisible(postulacionId, "Postulación"));
 }
 
 export function resolverEtiquetaActorInterno(
@@ -156,10 +153,7 @@ export function resolverEtiquetaActorInterno(
     return "—";
   }
   const nombre = resolverNombre(usuarioId);
-  if (nombre && nombre.trim().length > 0) {
-    return nombre;
-  }
-  return `Referencia ${truncarGuid(usuarioId)}`;
+  return textoVisible(nombre, referenciaVisible(usuarioId, "Persona"));
 }
 
 export function esErrorListaEsperaSinCandidatos(error: unknown): boolean {

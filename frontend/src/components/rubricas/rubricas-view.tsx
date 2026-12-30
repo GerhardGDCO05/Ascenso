@@ -1,9 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { leerReferencia, referenciaRuta } from "@/lib/referencia-ruta";
+
+import { CopiarEnlace } from "@/components/evaluacion/copiar-enlace";
+import { contieneIdentificadorInterno, referenciaVisible, textoVisible } from "@/lib/presentacion";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
-  Check,
   CheckCircle2,
   ClipboardCheck,
   Copy,
@@ -56,7 +59,7 @@ import type {
   ProgramaAuxiliarOption,
   RubricaDto,
 } from "@/lib/api/ms-pos/types";
-import { esGuidValido, formatearFechaHora, truncarGuid } from "@/lib/api/ms-prg/formatters";
+import { esGuidValido, formatearFechaHora } from "@/lib/api/ms-prg/formatters";
 import { ApiProblemError } from "@/lib/api/problem-details";
 import { tieneAlgunPermiso, tienePermiso } from "@/lib/auth/permissions";
 
@@ -110,7 +113,7 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
   const [programas, setProgramas] = useState<ProgramaAuxiliarOption[]>([]);
   const [convocatorias, setConvocatorias] = useState<ConvocatoriaAuxiliarOption[]>([]);
 
-  const [busquedaInput, setBusquedaInput] = useState(initialRubricaId ?? "");
+  const [busquedaInput, setBusquedaInput] = useState("");
   const [filtroProgramaReciente, setFiltroProgramaReciente] = useState("");
   const [rubrica, setRubrica] = useState<RubricaDto | null>(null);
   const [historialLocal, setHistorialLocal] = useState<EntradaHistorialLocal[]>([]);
@@ -119,7 +122,6 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
   const [avisoHistorial, setAvisoHistorial] = useState<string | null>(null);
   const [errorApi, setErrorApi] = useState<unknown>(null);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
-  const [copiadoTexto, setCopiadoTexto] = useState<string | null>(null);
 
   const [modalCrearAbierto, setModalCrearAbierto] = useState(false);
   const [modalCriterioAbierto, setModalCriterioAbierto] = useState(false);
@@ -182,7 +184,7 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
       const limpio = id.trim();
       if (!esGuidValido(limpio)) {
         setErrorBusqueda(
-          "Elige una rúbrica de la lista o ingresa una referencia válida para consultar.",
+          "Elige una rúbrica de la lista para consultar.",
         );
         return;
       }
@@ -196,7 +198,7 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
       try {
         const data = await obtenerRubricaPorId(limpio);
         setRubrica(data);
-        setBusquedaInput(data.nombre);
+        setBusquedaInput(textoVisible(data.nombre));
         registrarEnHistorial(data);
       } catch (err) {
         if (err instanceof ApiProblemError && err.status === 404) {
@@ -232,8 +234,15 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
     };
   }, [puedeGestionarRubricas]);
 
+  // Registrar el acceso cambia el historial y recrea la función de carga.
+  const enlaceConsultado = useRef<string | null>(null);
   useEffect(() => {
-    if (initialRubricaId && esGuidValido(initialRubricaId) && puedeLeerRubrica) {
+    if (!initialRubricaId || !puedeLeerRubrica) {
+      enlaceConsultado.current = null;
+      return;
+    }
+    if (esGuidValido(initialRubricaId) && enlaceConsultado.current !== initialRubricaId) {
+      enlaceConsultado.current = initialRubricaId;
       void cargarRubrica(initialRubricaId, false);
     }
   }, [initialRubricaId, puedeLeerRubrica, cargarRubrica]);
@@ -243,16 +252,16 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
     const termino = busquedaInput.trim();
     if (!termino) {
       setErrorBusqueda(
-        "Escribe el nombre de una rúbrica del historial o ingresa su referencia para consultar.",
+        "Escribe el nombre de una rúbrica del historial para consultar.",
       );
       return;
     }
 
-    if (esGuidValido(termino)) {
-      void cargarRubrica(termino);
+    const directa = leerReferencia(termino, "rubrica");
+    if (directa) {
+      void cargarRubrica(directa, false);
       return;
     }
-
     const consultaNorm = normalizarComparacion(termino);
     const coincidenciaExacta = historialLocal.find(
       (item) => normalizarComparacion(item.nombre) === consultaNorm,
@@ -273,21 +282,13 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
     }
 
     setErrorBusqueda(
-      "Elige una rúbrica de la lista desplegable o ingresa una referencia válida para consultar.",
+      "Elige una rúbrica de la lista desplegable para consultar.",
     );
-  }
-
-  function copiarValor(clave: string, valor: string) {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      void navigator.clipboard.writeText(valor);
-      setCopiadoTexto(clave);
-      setTimeout(() => setCopiadoTexto((actual) => (actual === clave ? null : actual)), 1800);
-    }
   }
 
   function actualizarRubricaActiva(actualizada: RubricaDto, mensaje: string) {
     setRubrica(actualizada);
-    setBusquedaInput(actualizada.nombre);
+    setBusquedaInput(textoVisible(actualizada.nombre));
     registrarEnHistorial(actualizada);
     setErrorApi(null);
     setAvisoHistorial(null);
@@ -332,9 +333,9 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
         const contexto = [item.programaNombre, item.convocatoriaNombre].filter(Boolean).join(" · ");
         return {
           valor: item.id,
-          etiqueta: item.nombre,
-          detalle: contexto || `Referencia ${truncarGuid(item.id)}`,
-          textoBusqueda: `${item.nombre} ${item.programaNombre} ${item.convocatoriaNombre} ${item.id}`,
+          etiqueta: textoVisible(item.nombre, referenciaVisible(item.id, "Rúbrica")),
+          detalle: textoVisible(contexto, referenciaVisible(item.id, "Rúbrica")),
+          textoBusqueda: `${item.nombre} ${item.programaNombre} ${item.convocatoriaNombre}`,
           meta: item,
         };
       }),
@@ -474,9 +475,10 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
                   textoLibre
                   opciones={opcionesHistorial}
                   valor={rubrica?.id ?? ""}
-                  texto={busquedaInput}
+                  texto={leerReferencia(busquedaInput) ? "Referencia de rúbrica recibida" : busquedaInput}
                   onTextoCambiar={(nuevo) => {
-                    setBusquedaInput(nuevo);
+                    const directa = leerReferencia(nuevo, "rubrica");
+                    setBusquedaInput(directa ? referenciaRuta(directa) : contieneIdentificadorInterno(nuevo) ? "" : nuevo);
                     setErrorBusqueda(null);
                     setAvisoHistorial(null);
                   }}
@@ -484,18 +486,18 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
                     setErrorBusqueda(null);
                     setAvisoHistorial(null);
                     if (nuevoId) {
-                      setBusquedaInput(opcion?.etiqueta ?? nuevoId);
+                      setBusquedaInput(opcion?.etiqueta ?? "");
                       void cargarRubrica(nuevoId, true, true);
                     } else {
                       setBusquedaInput("");
                     }
                   }}
-                  placeholder="Escribe el nombre de la rúbrica, programa, convocatoria o pega una referencia..."
+                  placeholder="Escribe el nombre de la rúbrica, programa o convocatoria..."
                   ariaLabel="Buscar rúbrica por nombre o referencia"
                   textoSinResultados={
                     historialLocal.length > 0
-                      ? "Sin coincidencias en el historial local. Si tienes una referencia directa, pulsa Cargar Rúbrica."
-                      : "Aún no hay rúbricas en el historial local. Pega una referencia directa o crea una nueva."
+                      ? "Sin coincidencias en el historial local."
+                      : "Aún no hay rúbricas en el historial local. Puedes crear una nueva."
                   }
                 />
               </div>
@@ -545,7 +547,6 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
                       valorId={filtroProgramaReciente}
                       onCambiar={(nuevoId) => setFiltroProgramaReciente(nuevoId)}
                       mostrarEtiqueta={false}
-                      permitirReferenciaManual={false}
                       placeholder="Filtrar por Programa de Beca..."
                       ariaLabel="Filtrar rúbricas recientes por Programa de Beca"
                       tamano="sm"
@@ -577,10 +578,10 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
                           }`}
                         >
                           <span className="max-w-[200px] truncate font-semibold">
-                            {item.nombre}
+                            {textoVisible(item.nombre, referenciaVisible(item.id, "Rúbrica"))}
                           </span>
                           <span className="max-w-[240px] truncate text-[11px] text-[#64748B]">
-                            {contexto || `Referencia ${truncarGuid(item.id)}`}
+                            {textoVisible(contexto, referenciaVisible(item.id, "Rúbrica"))}
                           </span>
                         </button>
                       );
@@ -609,7 +610,7 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
             <EmptyState
               icon={<ClipboardCheck className="h-6 w-6 text-[#F97316]" />}
               title="Ninguna Rúbrica de Evaluación cargada"
-              description="Busca una rúbrica por nombre o referencia en el buscador superior, o crea una nueva rúbrica en estado Borrador asociada a un Programa de Beca y una Convocatoria."
+              description="Busca una rúbrica por nombre en el buscador superior, o crea una nueva rúbrica en estado Borrador asociada a un Programa de Beca y una Convocatoria."
               action={
                 <PermissionGate permission={PERMISO_GESTIONAR_RUBRICAS}>
                   <button
@@ -673,7 +674,7 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-2.5">
                       <h2 className="font-display text-xl font-bold text-[#0F172A]">
-                        {rubrica.nombre}
+                        {textoVisible(rubrica.nombre, referenciaVisible(rubrica.id, "Rúbrica"))}
                       </h2>
                       <Badge variant={badgeActual.variant} dot>
                         {badgeActual.label}
@@ -688,39 +689,21 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
                         >
                           <Copy className="h-3 w-3" />
                           {historialOrigen
-                            ? `Clonada de ${historialOrigen.nombre}`
-                            : `Rúbrica origen · Referencia ${truncarGuid(rubrica.rubricaOrigenClonadaId)}`}
+                            ? `Clonada de ${textoVisible(historialOrigen.nombre, "otra rúbrica")}`
+                            : "Ver rúbrica de origen"}
                         </button>
                       )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#475569]">
-                      <span className="inline-flex items-center gap-1.5">
-                        <strong className="text-[#0F172A]">Referencia:</strong>
-                        <code className="rounded bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[11px]">
-                          {truncarGuid(rubrica.id)}
-                        </code>
-                        <button
-                          type="button"
-                          onClick={() => copiarValor("rubrica", rubrica.id)}
-                          className="text-[#64748B] hover:text-[#EA580C]"
-                          title="Copiar referencia completa de la rúbrica"
-                          aria-label="Copiar referencia completa de la rúbrica"
-                        >
-                          {copiadoTexto === "rubrica" ? (
-                            <Check className="h-3.5 w-3.5 text-[#10B981]" />
-                          ) : (
-                            <Copy className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-                      </span>
+                      <CopiarEnlace key={rubrica.id} tipo="rubrica" id={rubrica.id} />
 
                       <span>
                         <strong className="text-[#0F172A]">Programa de Beca:</strong>{" "}
                         {programaActual
                           ? `${programaActual.codigo} — ${programaActual.nombre}`
                           : historialActual?.programaNombre ||
-                            `Referencia ${truncarGuid(rubrica.programaBecaId)}`}
+                            referenciaVisible(rubrica.programaBecaId, "Programa")}
                       </span>
 
                       <span>
@@ -728,7 +711,7 @@ export function RubricasView({ initialRubricaId }: RubricasViewProps) {
                         {convocatoriaActual
                           ? `${convocatoriaActual.codigo} — ${convocatoriaActual.nombre}`
                           : historialActual?.convocatoriaNombre ||
-                            `Referencia ${truncarGuid(rubrica.convocatoriaId)}`}
+                            referenciaVisible(rubrica.convocatoriaId, "Convocatoria")}
                       </span>
                     </div>
                   </div>

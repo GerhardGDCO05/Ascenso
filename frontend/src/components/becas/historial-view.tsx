@@ -1,5 +1,7 @@
 "use client";
 
+import { codigoVisible, referenciaBeca } from "@/lib/api/ms-becas/presentacion-beca";
+import { referenciaRuta } from "@/lib/referencia-ruta";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -23,7 +25,7 @@ import { ProblemAlert } from "@/components/ui/problem-alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { consultarBecas } from "@/lib/api/ms-becas/becas.service";
 import { etiquetaCodigo, varianteEstado } from "@/lib/api/ms-becas/catalogo";
-import { formatearFechaHora } from "@/lib/api/ms-becas/formatters";
+import { formatearFecha, formatearFechaHora } from "@/lib/api/ms-becas/formatters";
 import { buscarBecariosHistorial } from "@/lib/api/ms-becas/historial.service";
 import type {
   BecaResumenDto,
@@ -37,6 +39,11 @@ import type { ProgramaBecaResumenDto } from "@/lib/api/ms-prg/types";
 import { humanizarErrorServidor } from "@/lib/api/problem-details";
 
 const TAMANO_PAGINA = 10;
+
+function referenciaHistorial(beca?: BecaResumenDto): string {
+  if (!beca) return "Beca registrada";
+  return codigoVisible(beca.codigoBeca) || `Otorgada el ${formatearFecha(beca.fechaOtorgamiento)}`;
+}
 
 type FiltroEstadoCliente = "" | "ACTIVA" | "SUSPENDIDA" | "CONCLUIDA" | "REVOCADA";
 
@@ -159,7 +166,7 @@ export function HistorialView() {
     const mapa = new Map<string, string>();
     programas.forEach((p) => mapa.set(p.id, p.nombre));
     periodos.forEach((p) => mapa.set(p.id, p.codigo));
-    becasCatalogo.forEach((b) => mapa.set(b.becaId, b.codigoBeca));
+    becasCatalogo.forEach((b) => mapa.set(b.becaId, referenciaBeca(b)));
     return mapa;
   }, [programas, periodos, becasCatalogo]);
 
@@ -174,7 +181,7 @@ export function HistorialView() {
       const programa = mapaProgramas.get(item.programaBecaId) ?? "";
       const periodo = mapaPeriodos.get(item.periodoAcademicoId) ?? "";
       const haystack = [
-        beca?.codigoBeca ?? "",
+        referenciaHistorial(beca),
         beca?.numeroDocumentoEstudiante ?? "",
         programa,
         periodo,
@@ -199,7 +206,7 @@ export function HistorialView() {
 
   function manejarExportarCsv() {
     const encabezados = [
-      "Código de Beca",
+      "Referencia de beca",
       "Documento del Estudiante",
       "Programa",
       "Periodo Académico",
@@ -210,7 +217,7 @@ export function HistorialView() {
     const filas = itemsVisibles.map((item) => {
       const beca = mapaBecas.get(item.becaId);
       return [
-        beca?.codigoBeca ?? "Beca registrada",
+        referenciaHistorial(beca),
         beca?.numeroDocumentoEstudiante ?? "No disponible",
         mapaProgramas.get(item.programaBecaId) ?? "Programa de beca",
         mapaPeriodos.get(item.periodoAcademicoId) ?? "Periodo registrado",
@@ -448,7 +455,7 @@ export function HistorialView() {
                       >
                         <td className="px-4 py-3.5">
                           <div className="font-semibold text-[#0F172A]">
-                            {beca?.codigoBeca ?? "Beca registrada"}
+                            {referenciaHistorial(beca)}
                           </div>
                           <div className="text-xs text-[#64748B]">
                             {beca?.numeroDocumentoEstudiante || "Estudiante registrado"}
@@ -473,7 +480,7 @@ export function HistorialView() {
                         </td>
                         <td className="px-4 py-3.5 text-right">
                           <Link
-                            href={`/becas/historial/${encodeURIComponent(item.postulanteEstudianteId)}`}
+                            href={`/becas/historial/${referenciaRuta(item.postulanteEstudianteId)}`}
                             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] transition-colors hover:border-[#FED7AA] hover:bg-[#FFF7ED] hover:text-[#EA580C]"
                           >
                             Ver historial

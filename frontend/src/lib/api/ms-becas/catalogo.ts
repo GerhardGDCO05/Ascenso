@@ -1,5 +1,6 @@
 import type { BadgeVariant } from "@/components/ui/badge";
 import type {
+  BecaDto,
   ConsecuenciaPermanencia,
   DestinatarioPago,
   EstadoBeca,
@@ -21,6 +22,13 @@ import type {
   TipoIncidenciaDesembolso,
   TipoPausa,
 } from "@/lib/api/ms-becas/types";
+
+export function puedeEntregarReporte(beca: BecaDto, esBecario: boolean): boolean {
+  return esBecario && (
+    beca.estado === "ACTIVA" ||
+    (beca.estado === "SUSPENDIDA" && beca.suspensionVigente?.tipoSuspension === "PAUSA_APLAZAMIENTO")
+  );
+}
 
 type MapaNumerico = Readonly<Record<number, string>>;
 

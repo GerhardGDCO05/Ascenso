@@ -1,12 +1,11 @@
 "use client";
 
+import { referenciaVisible, textoVisible } from "@/lib/presentacion";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   CalendarClock,
-  Check,
   CheckCircle2,
   ClipboardList,
-  Copy,
   History,
   Search,
   ShieldCheck,
@@ -41,7 +40,7 @@ import type {
   ComiteEvaluadorDto,
   ExcepcionEvaluadorUnicoDto,
 } from "@/lib/api/ms-pos/types";
-import { esGuidValido, formatearFechaHora, truncarGuid } from "@/lib/api/ms-prg/formatters";
+import { esGuidValido, formatearFechaHora } from "@/lib/api/ms-prg/formatters";
 import { ApiProblemError } from "@/lib/api/problem-details";
 
 export interface AsignarEvaluadoresPanelProps {
@@ -98,7 +97,6 @@ export function AsignarEvaluadoresPanel({
   const [errorAsignar, setErrorAsignar] = useState<unknown>(null);
   const [asignando, setAsignando] = useState(false);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
-  const [copiadoId, setCopiadoId] = useState<string | null>(null);
 
   useEffect(() => {
     const inicial = leerHistorialSupervision();
@@ -134,7 +132,7 @@ export function AsignarEvaluadoresPanel({
       if (nombre) {
         return { texto: nombre, esNombre: true };
       }
-      return { texto: "Nombre no disponible", esNombre: false };
+      return { texto: referenciaVisible(subjectId, "Evaluador"), esNombre: false };
     },
     [obtenerNombrePorSubjectId],
   );
@@ -142,7 +140,7 @@ export function AsignarEvaluadoresPanel({
   const resolverEtiquetaPostulacion = useCallback(
     (postulacionId: string): string => {
       const codigo = codigosPorPostulacion[postulacionId.trim().toLowerCase()];
-      return codigo || `Referencia ${truncarGuid(postulacionId)}`;
+      return textoVisible(codigo, referenciaVisible(postulacionId, "Postulación"));
     },
     [codigosPorPostulacion],
   );
@@ -159,7 +157,7 @@ export function AsignarEvaluadoresPanel({
           valor: miembro.usuarioEvaluadorId,
           etiqueta: `${persona.texto}${usuarioActualId === miembro.usuarioEvaluadorId ? " (Tú)" : ""}`,
           detalle: `${rolEtiqueta} · ${tipoEtiqueta} · ${abierta} abiertas${yaSeleccionado ? " · Seleccionado" : ""}`,
-          textoBusqueda: `${persona.texto} ${rolEtiqueta} ${tipoEtiqueta} ${miembro.usuarioEvaluadorId}`,
+          textoBusqueda: `${persona.texto} ${rolEtiqueta} ${tipoEtiqueta}`,
           meta: miembro.usuarioEvaluadorId,
         };
       }),
@@ -205,7 +203,7 @@ export function AsignarEvaluadoresPanel({
       const limpio = id.trim();
       if (!esGuidValido(limpio)) {
         setErrorValidacionConsulta(
-          "Elige una postulación de la lista o ingresa una referencia válida para consultar.",
+          "Elige una postulación de la lista para consultar.",
         );
         return;
       }
@@ -311,14 +309,6 @@ export function AsignarEvaluadoresPanel({
     );
   }
 
-  function copiar(valor: string) {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      void navigator.clipboard.writeText(valor);
-      setCopiadoId(valor);
-      setTimeout(() => setCopiadoId((actual) => (actual === valor ? null : actual)), 1600);
-    }
-  }
-
   async function manejarAsignar(event: FormEvent) {
     event.preventDefault();
     setErrorValidacionAsignar(null);
@@ -328,7 +318,7 @@ export function AsignarEvaluadoresPanel({
     const postTrim = postulacionIdInput.trim();
     if (!esGuidValido(postTrim)) {
       setErrorValidacionAsignar(
-        "Elige una postulación en estado En evaluación o ingresa una referencia válida.",
+        "Elige una postulación en estado En evaluación.",
       );
       return;
     }
@@ -477,7 +467,7 @@ export function AsignarEvaluadoresPanel({
                 }`}
               >
                 <span className="font-mono">
-                  {item.codigoPostulacion || truncarGuid(item.postulacionId)}
+                  {textoVisible(item.codigoPostulacion, referenciaVisible(item.postulacionId, "Postulación"))}
                 </span>
                 <span className="font-sans text-[10px] text-[#64748B]">
                   ({item.cantidadAsignaciones} asig.{item.tieneExcepcion ? " · Exc. 1" : ""})
@@ -584,19 +574,6 @@ export function AsignarEvaluadoresPanel({
                               {usuarioActualId === asig.usuarioEvaluadorId && (
                                 <Badge variant="primary">Tú</Badge>
                               )}
-                              <button
-                                type="button"
-                                onClick={() => copiar(asig.usuarioEvaluadorId)}
-                                className="text-[#94A3B8] hover:text-[#EA580C]"
-                                title="Copiar referencia completa"
-                                aria-label="Copiar referencia completa"
-                              >
-                                {copiadoId === asig.usuarioEvaluadorId ? (
-                                  <Check className="h-3.5 w-3.5 text-[#10B981]" />
-                                ) : (
-                                  <Copy className="h-3.5 w-3.5" />
-                                )}
-                              </button>
                             </span>
                           </td>
                           <td className="px-4 py-2.5">
