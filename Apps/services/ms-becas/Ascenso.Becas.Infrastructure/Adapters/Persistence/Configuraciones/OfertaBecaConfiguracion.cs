@@ -60,6 +60,10 @@ internal sealed class OfertaBecaConfiguracion : IEntityTypeConfiguration<OfertaB
         builder.Property(oferta => oferta.MontoOfertaPorPeriodo)
             .ConfigurarMonto("monto_oferta_por_periodo");
 
+        builder.Property(oferta => oferta.MontoReservadoInicial)
+            .HasColumnName("monto_reservado_inicial")
+            .HasPrecision(18, 2);
+
         builder.Property(oferta => oferta.MontoTotalEstimadoDuracion)
             .ConfigurarMonto("monto_total_estimado_duracion");
 

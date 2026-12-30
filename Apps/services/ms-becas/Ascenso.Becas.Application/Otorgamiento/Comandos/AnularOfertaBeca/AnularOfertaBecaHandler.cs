@@ -68,6 +68,9 @@ public sealed class AnularOfertaBecaHandler : ICommandHandler<AnularOfertaBecaCo
                     throw new ConflictoOperacionException(
                         "La oferta tiene una aceptación pendiente de coordinación.");
 
+                if (await _intenciones.TieneMovimientoPendienteAsync(beca.Id, token))
+                    throw new ConflictoOperacionException("Existe una revocación pendiente de conciliación.");
+
                 var contexto = ContextoAplicacion.Crear(
                     _contextoActual,
                     _reloj,

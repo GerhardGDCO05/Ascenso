@@ -194,7 +194,7 @@ public sealed class CasosUsoCicloVidaBecaTests
 
     private static ResultadoMovimientoPresupuesto Acuse(MovimientoPresupuestoPrograma movimiento)
         => new(Guid.CreateVersion7(), movimiento.ReferenciaId, movimiento.ClaveIdempotencia,
-            "REGISTRADO", HuellaMovimientoPresupuesto.Calcular(movimiento));
+            "REGISTRADO", HuellaMovimientoPresupuesto.Calcular(movimiento), movimiento.ReservaId);
 
     [Fact]
     public async Task ElJobNoGuardaLaSuspensionSinAcuseAlResolverLaSiguienteBeca()
@@ -545,6 +545,62 @@ public sealed class CasosUsoCicloVidaBecaTests
         db.ChangeTracker.Clear();
         Assert.Equal(EstadoBeca.Otorgada,
             (await db.Becas.SingleAsync(item => item.Id == beca.Id)).Estado);
+    }
+
+    [Theory]
+    [InlineData(null, 3000)]
+    [InlineData(1500, 1500)]
+    public async Task RevocacionDeOfertaRecuperaSoloElAcuseDeSuReservaSinRepetirOtp(
+        int? montoInicial, int montoEsperado)
+    {
+        await using var db = _fixture.CrearContexto();
+        var datos = DatosPrueba.CrearDatosBeca();
+        var contexto = DatosPrueba.CrearContextoOperacion();
+        var beca = Ascenso.Becas.Domain.Otorgamiento.Agregados.Beca.CrearOtorgada(datos, contexto);
+        var oferta = beca.EmitirOferta(DatosPrueba.CrearDatosOferta(datos) with
+        {
+            MontoReservadoInicial = montoInicial
+        }, contexto);
+        db.Becas.Add(beca);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var otp = new OtpPrueba();
+        var movimientos = new MovimientosPrueba { FallarDespuesDeRegistrarSiguiente = true };
+        var casos = CrearCasos(db, otp, movimientos: movimientos);
+        await Assert.ThrowsAsync<DependenciaNoDisponibleException>(() =>
+            casos.HandleAsync(new RevocarBecaDefinitivamenteCommand(beca.Id,
+                "Revocación documentada por coordinación", "123456")));
+
+        var movimiento = Assert.Single(movimientos.Intentos);
+        Assert.Equal(beca.Id, movimiento.BecaId);
+        Assert.Equal(oferta.Id, movimiento.ReferenciaId);
+        Assert.Equal(oferta.ReservaPresupuestoId, movimiento.ReservaId);
+        Assert.Equal(montoEsperado, movimiento.Monto);
+
+        await using var recuperacion = _fixture.CrearContexto();
+        var store = new IntencionMovimientoFinancieroStore(recuperacion);
+        var aceptaciones = new IntencionAceptacionOfertaStore(recuperacion);
+        Assert.True(await aceptaciones.TieneMovimientoPendienteAsync(beca.Id));
+        var pendiente = await store.ObtenerAsync(movimiento.ClaveIdempotencia);
+        Assert.NotNull(pendiente);
+        var reconciliador = CrearCasos(recuperacion, otp, movimientos: movimientos);
+        movimientos.Acuse = Acuse(movimiento) with { ReservaId = Guid.CreateVersion7() };
+        await Assert.ThrowsAsync<DependenciaNoDisponibleException>(() =>
+            reconciliador.ReconciliarRevocacionAsync(pendiente));
+        recuperacion.ChangeTracker.Clear();
+        Assert.Equal(EstadoBeca.Otorgada, (await recuperacion.Becas.AsNoTracking()
+            .SingleAsync(b => b.Id == beca.Id)).Estado);
+
+        movimientos.Acuse = Acuse(movimiento);
+        await reconciliador.ReconciliarRevocacionAsync(pendiente);
+        await reconciliador.ReconciliarRevocacionAsync(pendiente);
+
+        Assert.Single(movimientos.Intentos);
+        Assert.Equal(1, otp.Consumos);
+        Assert.False(await aceptaciones.TieneMovimientoPendienteAsync(beca.Id));
+        Assert.Equal(EstadoBeca.Revocada, (await recuperacion.Becas.AsNoTracking()
+            .SingleAsync(b => b.Id == beca.Id)).Estado);
     }
 
     [Fact]

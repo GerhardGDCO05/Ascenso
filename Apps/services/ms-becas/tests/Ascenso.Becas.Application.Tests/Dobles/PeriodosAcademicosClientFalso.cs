@@ -10,6 +10,9 @@ public sealed class PeriodosAcademicosClientFalso : IPeriodosAcademicosClient
 
     public int Llamadas { get; private set; }
 
+    public Task<ResultadoPeriodoAcademico> ObtenerPorIdAsync(Guid periodoId,
+        CancellationToken cancellationToken = default) => ObtenerActualAsync(cancellationToken);
+
     public Task<ResultadoPeriodoAcademico> ObtenerActualAsync(
         CancellationToken cancellationToken = default)
     {

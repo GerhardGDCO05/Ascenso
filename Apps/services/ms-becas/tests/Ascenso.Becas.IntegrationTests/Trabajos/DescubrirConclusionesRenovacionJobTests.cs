@@ -14,6 +14,25 @@ namespace Ascenso.Becas.IntegrationTests.Trabajos;
 public sealed class DescubrirConclusionesRenovacionJobTests
 {
     [Fact]
+    public async Task UltimoPeriodoNoExigeQueExistaUnPeriodoAdicional()
+    {
+        var candidata = new BecaCandidataConclusion(Guid.CreateVersion7(),
+            Guid.CreateVersion7(), Guid.CreateVersion7(), UltimoPeriodo: true);
+        var repositorio = Substitute.For<IBecaRepository>();
+        repositorio.ObtenerActivasSinRenovacionAsync(10, null, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<BecaCandidataConclusion>>([candidata]));
+        var periodos = Substitute.For<IPeriodoSiguienteRenovacionPrograma>();
+        var despachador = Substitute.For<ICommandDispatcher>();
+
+        await CrearJob(repositorio, periodos, despachador, 10).Ejecutar();
+
+        Assert.Empty(periodos.ReceivedCalls());
+        await despachador.Received(1).EnviarAsync<ConcluirBecaPorVencimientoCommand, bool>(
+            new ConcluirBecaPorVencimientoCommand(candidata.BecaId, null),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task RecorrePaginasYUsaSoloElPeriodoSiguienteOficial()
     {
         var programa = Guid.CreateVersion7();

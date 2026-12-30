@@ -51,7 +51,7 @@ public sealed class EvaluadorElegibilidadRenovacionTests
                 escenario.Beca.Id, escenario.PeriodoSolicitadoId, 500m));
         await escenario.Presupuestos.DidNotReceive()
             .TieneDisponibilidadAsync(Arg.Any<Guid>(), Arg.Any<Guid>(),
-                Arg.Any<decimal>(), Arg.Any<CancellationToken>());
+                Arg.Any<decimal>(), Arg.Any<decimal?>(), Arg.Any<CancellationToken>());
         Assert.Equal(EstadoBeca.Activa, escenario.Beca.Estado);
     }
 
@@ -83,7 +83,7 @@ public sealed class EvaluadorElegibilidadRenovacionTests
 
         Assert.Equal("MS-PLT", error.Dependencia);
         await escenario.Presupuestos.DidNotReceiveWithAnyArgs()
-            .TieneDisponibilidadAsync(default, default, default, default);
+            .TieneDisponibilidadAsync(default, default, default, default, default);
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public sealed class EvaluadorElegibilidadRenovacionTests
 
         Assert.Equal(503, error.EstadoHttp);
         await escenario.Presupuestos.DidNotReceiveWithAnyArgs()
-            .TieneDisponibilidadAsync(default, default, default, default);
+            .TieneDisponibilidadAsync(default, default, default, default, default);
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public sealed class EvaluadorElegibilidadRenovacionTests
                 escenario.Beca.Id, escenario.PeriodoSolicitadoId, 500m));
         await escenario.Presupuestos.DidNotReceive()
             .TieneDisponibilidadAsync(Arg.Any<Guid>(), Arg.Any<Guid>(),
-                Arg.Any<decimal>(), Arg.Any<CancellationToken>());
+                Arg.Any<decimal>(), Arg.Any<decimal?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public sealed class EvaluadorElegibilidadRenovacionTests
         var escenario = new Escenario();
         escenario.Presupuestos.TieneDisponibilidadAsync(
             Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<decimal>(),
-            Arg.Any<CancellationToken>()).Returns(false);
+            Arg.Any<decimal?>(), Arg.Any<CancellationToken>()).Returns(false);
 
         await Assert.ThrowsAsync<ConflictoOperacionException>(() =>
             escenario.Evaluador.EvaluarAsync(
@@ -171,7 +171,7 @@ public sealed class EvaluadorElegibilidadRenovacionTests
             .Returns(new VentanaRenovacionPrograma(_inicio, _fin, true));
         escenario.Presupuestos.TieneDisponibilidadAsync(
             Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<decimal>(),
-            Arg.Any<CancellationToken>()).Returns((bool?)null);
+            Arg.Any<decimal?>(), Arg.Any<CancellationToken>()).Returns((bool?)null);
         await Assert.ThrowsAsync<ConfiguracionProgramaNoDisponibleException>(() =>
             escenario.Evaluador.EvaluarAsync(
                 escenario.Beca.Id, escenario.PeriodoSolicitadoId, 500m));
@@ -185,7 +185,7 @@ public sealed class EvaluadorElegibilidadRenovacionTests
         await Assert.ThrowsAsync<ConflictoOperacionException>(() =>
             e.Evaluador.EvaluarAsync(e.Beca.Id, Guid.CreateVersion7(), 500m));
         await e.Presupuestos.DidNotReceiveWithAnyArgs().TieneDisponibilidadAsync(
-            default, default, default, default);
+            default, default, default, default, default);
     }
 
     [Fact]
@@ -223,7 +223,7 @@ public sealed class EvaluadorElegibilidadRenovacionTests
                 Arg.Any<CancellationToken>())
                 .Returns(new VentanaRenovacionPrograma(_inicio, _fin, true));
             Presupuestos.TieneDisponibilidadAsync(Beca.ProgramaBecaId,
-                PeriodoSolicitadoId, 500m, Arg.Any<CancellationToken>())
+                PeriodoSolicitadoId, 500m, Arg.Any<decimal?>(), Arg.Any<CancellationToken>())
                 .Returns(true);
             Periodos.ObtenerActualAsync(Arg.Any<CancellationToken>())
                 .Returns(new ResultadoPeriodoAcademico(

@@ -6,6 +6,20 @@ public sealed class ReservarPresupuestoInternoCommandValidator : AbstractValidat
 {
     public ReservarPresupuestoInternoCommandValidator()
     {
+        RuleFor(x => x.BecaId)
+            .Must(id => id != Guid.Empty)
+            .WithErrorCode("VALIDACION_INVALIDA")
+            .WithMessage("El identificador de la beca no puede estar vacío.");
+
+        RuleFor(x => x.SaldoAnterior)
+            .Must((x, saldo) => x.BecaAnteriorId is Guid id && id != Guid.Empty
+                && x.ReservaAnteriorId is Guid reserva && reserva != Guid.Empty
+                && x.Cupos == 0 && string.Equals(x.ReferenciaTipo?.Trim(), "RENOVACION", StringComparison.OrdinalIgnoreCase)
+                && saldo is decimal valor && valor >= 0m && decimal.Round(valor, 2) == valor)
+            .When(x => x.BecaAnteriorId.HasValue || x.ReservaAnteriorId.HasValue || x.SaldoAnterior.HasValue)
+            .WithErrorCode("VALIDACION_INVALIDA")
+            .WithMessage("La continuidad requiere beca anterior, reserva anterior, saldo anterior y cero cupos adicionales.");
+
         RuleFor(x => x.ProgramaBecaId)
             .NotEmpty()
             .WithErrorCode("PROGRAMA_ID_REQUERIDO")

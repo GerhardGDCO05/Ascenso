@@ -67,7 +67,8 @@ public sealed class ReconciliarAprobacionesRenovacionJob
                 }
                 catch (Exception error) when (error is
                     DependenciaNoDisponibleException or ConflictoOperacionException
-                    or ConfiguracionProgramaNoDisponibleException or HttpRequestException)
+                    or ConfiguracionProgramaNoDisponibleException or HttpRequestException
+                    or ReservaPresupuestoRechazadaException)
                 {
                     _pendiente(_logger, id, null);
                 }

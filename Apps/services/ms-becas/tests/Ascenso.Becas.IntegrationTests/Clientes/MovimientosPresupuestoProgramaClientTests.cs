@@ -293,6 +293,45 @@ public sealed class MovimientosPresupuestoProgramaClientTests
         json.RootElement.GetProperty("tipoMovimiento").GetString().Should().Be(codigo);
     }
 
+    [Fact]
+    public async Task RevocacionPendienteVinculaLaReservaEnElPostYEnLaConsulta()
+    {
+        using var servidor = WireMockServer.Start();
+        var movimiento = CrearMovimiento() with
+        {
+            Tipo = TipoMovimientoPresupuestoPrograma.Revocacion,
+            ReservaId = Guid.CreateVersion7()
+        };
+        var huella = HuellaMovimientoPresupuesto.Calcular(movimiento);
+        huella.Should().NotBe(HuellaMovimientoPresupuesto.Calcular(
+            movimiento with { ReservaId = Guid.CreateVersion7() }));
+        var respuesta = JsonSerializer.Serialize(new
+        {
+            movimientoId = Guid.CreateVersion7(),
+            movimiento.ReferenciaId,
+            movimiento.ClaveIdempotencia,
+            movimiento.ReservaId,
+            estado = "REGISTRADO",
+            huellaPayload = huella
+        });
+        servidor.Given(Request.Create().UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(respuesta));
+        servidor.Given(Request.Create().UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(respuesta));
+        using var http = CrearHttp(servidor.Url);
+        var cliente = new MovimientosPresupuestoProgramaClient(http, new CorrelacionFija(), true);
+
+        await cliente.RegistrarAsync(movimiento);
+        var acuse = await cliente.ConsultarAsync(movimiento.ProgramaBecaId, movimiento.ClaveIdempotencia);
+
+        using var json = JsonDocument.Parse(servidor.LogEntries.Single(e =>
+            e.RequestMessage!.Method == "POST").RequestMessage!.Body!);
+        json.RootElement.GetProperty("reservaId").GetGuid().Should().Be(movimiento.ReservaId!.Value);
+        json.RootElement.GetProperty("referenciaId").GetGuid().Should().Be(movimiento.ReferenciaId);
+        Assert.NotNull(acuse);
+        acuse.ValidarContra(movimiento);
+    }
+
     private static HttpClient CrearHttp(string? url)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(url);

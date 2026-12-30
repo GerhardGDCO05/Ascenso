@@ -56,6 +56,25 @@ public sealed class ReservaPresupuestaria : EntidadAuditable<Guid>
 
     public int Cupos { get; private set; }
 
+    public Guid? BecaId { get; private set; }
+
+    public Guid? BecaAnteriorId { get; private set; }
+
+    public Guid? ReservaAnteriorId { get; private set; }
+
+    public decimal? SaldoAnterior { get; private set; }
+
+    // Mientras no se active la sucesora, el saldo anterior sigue en la bolsa activa.
+    public decimal MontoAdicional => Math.Max(0m, Monto - (SaldoAnterior ?? 0m));
+
+    internal void VincularBeca(Guid? becaId, Guid? becaAnteriorId, Guid? reservaAnteriorId, decimal? saldoAnterior)
+    {
+        BecaId = becaId;
+        BecaAnteriorId = becaAnteriorId;
+        ReservaAnteriorId = reservaAnteriorId;
+        SaldoAnterior = saldoAnterior;
+    }
+
     public string Moneda { get; private set; } = "USD";
 
     public string Descripcion { get; private set; } = string.Empty;

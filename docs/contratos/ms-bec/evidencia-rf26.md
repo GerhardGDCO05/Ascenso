@@ -1,5 +1,7 @@
 # RF-26 · Renovación y conclusión
 
+> Alcance histórico. La aceptación del 28 de diciembre cubre la versión entonces probada. Para el cambio posterior de reserva incremental, continuidad del cupo y cierre con saldo, consultar el [ciclo financiero](ciclo-financiero.md).
+
 ## Alcance del 28 de diciembre de 2026
 
 Base `f980b3d`, rama `feature/rf26-renovacion-becas`. Se usaron copias aisladas de PostgreSQL 17, RabbitMQ, Mailpit y servicios de Programas, Plataforma y Auditoría del proyecto. El token de servicio de MS-BEC se obtuvo en Keycloak. MS-BEC ejecutó sus rutas en el servidor de pruebas de .NET con identidad de usuario y segundo factor simulados. No se realizó un inicio de sesión humano por PKCE para RF-26.

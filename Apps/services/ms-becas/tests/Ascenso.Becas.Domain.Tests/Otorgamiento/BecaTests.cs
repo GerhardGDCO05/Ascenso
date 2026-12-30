@@ -65,6 +65,14 @@ public sealed class BecaTests
     }
 
     [Fact]
+    public void Debe_RechazarLaCreacion_Cuando_LaCarreraDeOrigenEstaVacia()
+    {
+        var datos = PruebasOtorgamiento.DatosBeca() with { CarreraId = Guid.Empty };
+        Assert.Throws<ArgumentException>(
+            () => Beca.CrearOtorgada(datos, PruebasOtorgamiento.Contexto()));
+    }
+
+    [Fact]
     public void Debe_RechazarLaCreacion_Cuando_ElProgramaExigeCompromisoSinPlantilla()
     {
         var datos = PruebasOtorgamiento.DatosBeca(requiereCompromiso: true) with

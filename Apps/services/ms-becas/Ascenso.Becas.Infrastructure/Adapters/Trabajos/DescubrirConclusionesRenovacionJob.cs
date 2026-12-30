@@ -68,7 +68,8 @@ public sealed class DescubrirConclusionesRenovacionJob
                 cancellationToken.ThrowIfCancellationRequested();
                 var clave = (ProgramaId: beca.ProgramaBecaId,
                     PeriodoOrigenId: beca.PeriodoOrigenId);
-                if (!periodos.TryGetValue(clave, out var siguiente))
+                PeriodoSiguienteRenovacionPrograma? siguiente = null;
+                if (!beca.UltimoPeriodo && !periodos.TryGetValue(clave, out siguiente))
                 {
                     try
                     {
@@ -86,15 +87,19 @@ public sealed class DescubrirConclusionesRenovacionJob
                     }
                     periodos.Add(clave, siguiente);
                 }
-                if (!EsVentanaVencidaValida(siguiente, beca, hoy))
+                if (!beca.UltimoPeriodo && !EsVentanaVencidaValida(siguiente, beca, hoy))
                     continue;
 
                 try
                 {
                     await _despachador.EnviarAsync<ConcluirBecaPorVencimientoCommand, bool>(
                         new ConcluirBecaPorVencimientoCommand(
-                            beca.BecaId, siguiente!.PeriodoSiguienteId),
+                            beca.BecaId, siguiente?.PeriodoSiguienteId),
                         cancellationToken);
+                }
+                catch (ConflictoOperacionException)
+                {
+                    _conclusionPendiente(_logger, beca.BecaId, null);
                 }
                 catch (ConfiguracionProgramaNoDisponibleException)
                 {

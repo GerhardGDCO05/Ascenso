@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Ascenso.Becas.Application.Excepciones;
 using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Domain.Ports;
 using Microsoft.EntityFrameworkCore;
@@ -43,7 +44,10 @@ public sealed class IntencionMovimientoFinancieroStore : IIntencionMovimientoFin
         await using var comando = new NpgsqlCommand("""
             INSERT INTO becas.intencion_movimiento_financiero
                 (clave_idempotencia, beca_id, payload, creado_en)
-            VALUES (@clave, @beca, @payload, @creado)
+            SELECT @clave, @beca, @payload, @creado
+            WHERE NOT EXISTS (
+                SELECT 1 FROM becas.intencion_aprobacion_renovacion WHERE beca_id = @beca
+            )
             ON CONFLICT (clave_idempotencia) DO NOTHING
             """, conexion);
         comando.Parameters.AddWithValue("clave", intencion.Movimiento.ClaveIdempotencia);
@@ -59,7 +63,10 @@ public sealed class IntencionMovimientoFinancieroStore : IIntencionMovimientoFin
                 """, conexion);
             existente.Parameters.AddWithValue("clave", intencion.Movimiento.ClaveIdempotencia);
             var payloadExistente = (string?)await existente.ExecuteScalarAsync(cancellationToken);
-            if (payloadExistente is null || !MismaHuella(payloadExistente, payload))
+            if (payloadExistente is null)
+                throw new ConflictoOperacionException(
+                    "La beca tiene una aprobación de renovación pendiente de conciliación.");
+            if (!MismaHuella(payloadExistente, payload))
                 throw new InvalidOperationException(
                     "La clave de idempotencia ya fue usada con un payload diferente.");
         }

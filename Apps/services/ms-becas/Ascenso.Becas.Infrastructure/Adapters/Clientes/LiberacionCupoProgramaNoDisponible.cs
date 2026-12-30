@@ -7,6 +7,7 @@ public sealed class LiberacionCupoProgramaNoDisponible : ILiberacionCupoPrograma
 {
     public Task<bool?> LiberarPorConclusionAsync(
         Guid programaBecaId, Guid becaId, Guid periodoVigenteId,
+        Guid? reservaId = null, decimal? montoPendiente = null,
         CancellationToken cancellationToken = default)
         => Task.FromResult<bool?>(null);
 }

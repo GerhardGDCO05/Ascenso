@@ -25,6 +25,7 @@ public sealed class ExpirarSolicitudRenovacionHandler
     private readonly IClock _reloj;
     private readonly IOutboxBeca _outbox;
     private readonly IIntencionAprobacionRenovacionStore _intenciones;
+    private readonly IIntencionMovimientoFinancieroStore _movimientos;
 
     public ExpirarSolicitudRenovacionHandler(
         ISolicitudRenovacionRepository solicitudes, IBecaRepository becas,
@@ -32,7 +33,8 @@ public sealed class ExpirarSolicitudRenovacionHandler
         IVentanaRenovacionPrograma ventanas, ILiberacionCupoPrograma cupos,
         IProgramasClient programas, IUnitOfWork unidad,
         IContextoOperacionActual contextoActual, IClock reloj, IOutboxBeca outbox,
-        IIntencionAprobacionRenovacionStore intenciones)
+        IIntencionAprobacionRenovacionStore intenciones,
+        IIntencionMovimientoFinancieroStore movimientos)
     {
         _solicitudes = solicitudes ?? throw new ArgumentNullException(nameof(solicitudes));
         _becas = becas ?? throw new ArgumentNullException(nameof(becas));
@@ -44,6 +46,7 @@ public sealed class ExpirarSolicitudRenovacionHandler
         _contextoActual = contextoActual ?? throw new ArgumentNullException(nameof(contextoActual));
         _reloj = reloj ?? throw new ArgumentNullException(nameof(reloj));
         _outbox = outbox ?? throw new ArgumentNullException(nameof(outbox));
+        _movimientos = movimientos ?? throw new ArgumentNullException(nameof(movimientos));
         _intenciones = intenciones ?? throw new ArgumentNullException(nameof(intenciones));
     }
 
@@ -96,12 +99,16 @@ public sealed class ExpirarSolicitudRenovacionHandler
                 throw new ConflictoOperacionException(
                     "La beca no coincide con la renovación pendiente de vencimiento.");
 
+            if ((await _movimientos.ObtenerPorBecaAsync(beca.Id, token)).Count != 0)
+                return;
+
             if (solicitud.ReservaPresupuestoId is Guid reservaId)
                 await _programas.LiberarReservaAsync(beca.ProgramaBecaId,
                     reservaId, solicitud.Id, token);
             var cupoLiberado = await _cupos.LiberarPorConclusionAsync(
                 beca.ProgramaBecaId, beca.Id, beca.PeriodoVigenteActualId,
-                token);
+                await ReservaVigente.ObtenerIdAsync(beca, _solicitudes, token),
+                beca.ObtenerSaldoReservaVigente(), token);
             if (cupoLiberado is not true)
                 throw new DependenciaNoDisponibleException("MS-PRG",
                     new InvalidOperationException(

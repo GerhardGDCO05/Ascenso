@@ -1044,7 +1044,8 @@ public sealed class ConsultasBeca : IConsultasBeca
                     suspension.RequisitosParaReanudar,
                     suspension.FechaInicio,
                     suspension.FechaRevisionProgramada,
-                    suspension.EsIndefinida)
+                    suspension.EsIndefinida,
+                    suspension.TipoSuspension.ACodigo())
                 : null);
 
     private static OfertaBecaDto MapearOferta(

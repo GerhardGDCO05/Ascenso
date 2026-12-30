@@ -40,7 +40,7 @@ public sealed class DetalleSuspensionTests(ExtremoAExtremoFixture fixture)
         Assert.True(respuesta.Headers.CacheControl?.NoStore);
         var detalle = await respuesta.Content.ReadFromJsonAsync<BecaDto>();
         Assert.Equal(new SuspensionVigenteDto(suspension.Id, suspension.MotivoSuspension,
-            suspension.RequisitosParaReanudar, inicio, revision, indefinida), detalle?.SuspensionVigente);
+            suspension.RequisitosParaReanudar, inicio, revision, indefinida, "MANUAL"), detalle?.SuspensionVigente);
 
         beca.Reactivar(new ContextoOperacion(contexto.UsuarioAutorId, Guid.CreateVersion7(),
             contexto.Fecha.AddDays(1), "Constancia comprobada"));

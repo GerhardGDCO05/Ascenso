@@ -7,7 +7,7 @@ public sealed class PresupuestoRenovacionProgramaNoDisponible
     : IPresupuestoRenovacionPrograma
 {
     public Task<bool?> TieneDisponibilidadAsync(
-        Guid programaBecaId, Guid periodoSolicitadoId, decimal montoSolicitado,
+        Guid programaBecaId, Guid periodoSolicitadoId, decimal montoSolicitado, decimal? saldoAnterior = null,
         CancellationToken cancellationToken = default)
         => Task.FromResult<bool?>(null);
 }

@@ -48,7 +48,9 @@ Content-Type: application/json
 | `DESEMBOLSO_CONFIRMADO` | `> 0.00` (máx. 2 decimales) | `comprometidoBecasActivas -= monto`, `presupuestoEjecutado += monto`. No altera `presupuestoDisponible` ni cupos. | `CONFIRMACION_DESEMBOLSO` |
 | `SUSPENSION` | `>= 0.00` (máx. 2 decimales) | `comprometidoBecasActivas -= monto`, `comprometidoBecasSuspendidas += monto`, `cuposOcupados -= 1`, `cuposSuspendidos += 1`. No altera `presupuestoDisponible` ni `cuposDisponibles`. | `SUSPENSION_BECA` |
 | `REANUDACION` | `>= 0.00` (máx. 2 decimales) | `comprometidoBecasSuspendidas -= monto`, `comprometidoBecasActivas += monto`, `cuposSuspendidos -= 1`, `cuposOcupados += 1`. No altera `presupuestoDisponible` ni `cuposDisponibles`. | `REANUDACION_BECA` |
-| `REVOCACION` | `>= 0.00` (máx. 2 decimales) | Descuenta `monto` y `1` cupo desde la bolsa vigente de la beca (activa o suspendida), restituyéndolos a `presupuestoDisponible` y `cuposDisponibles`. No altera `presupuestoEjecutado`. Rechaza doble cierre terminal (`BECA_YA_LIQUIDADA`). | `REVOCACION_BECA` |
+| `REVOCACION` | `>= 0.00` (máx. 2 decimales) | Con `reservaId` libera el saldo y el cupo de la oferta confirmada pendiente. En becas activas o suspendidas descuenta el monto y un cupo desde su bolsa vigente, restituyéndolos a `presupuestoDisponible` y `cuposDisponibles`. No altera `presupuestoEjecutado`. Rechaza doble cierre terminal (`BECA_YA_LIQUIDADA`). | `REVOCACION_BECA` |
+
+Al revocar una oferta pendiente se envían `referenciaId=ofertaId`, `reservaId` y el monto íntegro reservado. Se comprueban tipo, estado, programa, periodo, referencia, importe y vínculo de beca cuando existe. Ante una discrepancia se rechaza la operación sin recurrir a otras bolsas. La causa sigue siendo `REVOCACION_DEFINITIVA`. Tanto el POST como la consulta por clave devuelven `reservaId` en el acuse.
 
 ### Respuesta `200 OK` (ejecución inicial y replay idempotente)
 
@@ -86,7 +88,7 @@ X-Correlation-Id: <uuid-opcional>
 ## 4. Política de idempotencia y recuperación
 
 - **Unicidad:** índice único `ux_idempotencia_operaciones_clave_operacion` sobre `(clave_idempotencia, operacion = "PROGRAMA_MOVIMIENTO_PRESUPUESTO")`.
-- **Huella determinista (`huellaPayload`):** SHA-256 hex en minúsculas de `operacion | programaBecaId | becaId | periodoAcademicoId | referenciaId | tipoMovimiento | monto(0.00)`.
+- **Huella determinista (`huellaPayload`):** SHA-256 hex en minúsculas de `operacion | programaBecaId | becaId | periodoAcademicoId | referenciaId | tipoMovimiento | monto(0.00)`. Para la revocación de oferta pendiente se añade `|reservaId` en formato UUID D. Se conserva la huella anterior si el campo está ausente.
 - **Replay idéntico (`POST` con misma clave y misma huella):** devuelve `200 OK` con el mismo `movimientoId`, `referenciaId`, `claveIdempotencia`, `estado: "REGISTRADO"` y `huellaPayload`, sin modificar saldos ni duplicar filas.
 - **Conflicto de payload (`POST` con misma clave y huella distinta):** rechaza con `409 Conflict` y `codigo = "IDEMPOTENCY_KEY_CONFLICTO"` (sin alterar estado).
 - **No contaminación ante fallos previos:** si una solicitud falla por validación (`400`), inexistencia (`404`) o regla financiera (`409`), la transacción se revierte y no se inserta fila alguna en `programas.idempotencia_operaciones`, permitiendo reintentar limpiamente con la misma clave.

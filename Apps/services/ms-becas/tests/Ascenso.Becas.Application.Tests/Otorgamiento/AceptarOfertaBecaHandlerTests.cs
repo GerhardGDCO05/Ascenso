@@ -16,6 +16,20 @@ namespace Ascenso.Becas.Application.Tests.Otorgamiento;
 public sealed class AceptarOfertaBecaHandlerTests
 {
     [Fact]
+    public async Task Debe_ImpedirActivacion_Cuando_RevocacionEsIncierta()
+    {
+        var escenario = new EscenarioOtorgamiento();
+        var beca = CrearOfertaPendiente(escenario);
+        escenario.Aceptaciones.BecaConMovimientoPendiente = beca.Id;
+
+        await Assert.ThrowsAsync<ConflictoOperacionException>(() =>
+            escenario.CrearAceptar().HandleAsync(new AceptarOfertaBecaCommand(beca.Oferta!.Id)));
+
+        escenario.Aceptaciones.Pendientes.Should().BeEmpty();
+        escenario.Programas.Activaciones.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Debe_ConservarIntencionYReintentarCuando_FallaActivacionRemota()
     {
         var escenario = new EscenarioOtorgamiento();

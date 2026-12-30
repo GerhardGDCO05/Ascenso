@@ -35,11 +35,12 @@ public sealed class PresupuestoYLiberacionRenovacionProgramaClientTests
             new CorrelacionFija());
 
         (await cliente.TieneDisponibilidadAsync(_programaId, _periodoId,
-                125.50m)).Should().Be(disponible);
+                125.50m, 75.5m)).Should().Be(disponible);
         var peticion = servidor.LogEntries.Should().ContainSingle().Subject.RequestMessage!;
         peticion.Path.Should().Be(
             $"/internal/v1/programas/{_programaId}/periodos/{_periodoId}/disponibilidad-renovacion");
         peticion.Query!["montoSolicitado"]!.Single().Should().Be("125.50");
+        peticion.Query!["saldoAnterior"]!.Single().Should().Be("75.50");
         peticion.Headers![CorrelacionConstantes.Encabezado]!.Single()
             .Should().Be("correlacion-renovacion-financiera");
     }
@@ -86,10 +87,13 @@ public sealed class PresupuestoYLiberacionRenovacionProgramaClientTests
         await accion.Should().ThrowAsync<DependenciaNoDisponibleException>();
     }
 
-    [Fact]
-    public async Task LiberaCupoOcupadoConLaMismaClaveAlReintentar()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LiberaCupoOcupadoConLaMismaClaveAlReintentar(bool acuseValido)
     {
         using var servidor = WireMockServer.Start();
+        var reservaId = Guid.CreateVersion7();
         var clave = $"concluir-beca-{_becaId}-{_periodoId}";
         servidor.Given(Request.Create().UsingPost())
             .RespondWith(Response.Create().WithStatusCode(200)
@@ -100,16 +104,24 @@ public sealed class PresupuestoYLiberacionRenovacionProgramaClientTests
                     becaId = _becaId,
                     periodoAcademicoId = _periodoId,
                     claveIdempotencia = clave,
+                    reservaId,
+                    montoPendiente = acuseValido ? 500m : 0m,
                     estado = "LIBERADO"
                 })));
         using var http = CrearHttp(servidor.Url);
         var cliente = new LiberacionCupoProgramaClient(http,
             new CorrelacionFija());
 
+        if (!acuseValido)
+        {
+            await Assert.ThrowsAsync<DependenciaNoDisponibleException>(() =>
+                cliente.LiberarPorConclusionAsync(_programaId, _becaId, _periodoId, reservaId, 500m));
+            return;
+        }
         (await cliente.LiberarPorConclusionAsync(_programaId, _becaId,
-            _periodoId)).Should().BeTrue();
+            _periodoId, reservaId, 500m)).Should().BeTrue();
         (await cliente.LiberarPorConclusionAsync(_programaId, _becaId,
-            _periodoId)).Should().BeTrue();
+            _periodoId, reservaId, 500m)).Should().BeTrue();
 
         servidor.LogEntries.Should().HaveCount(2);
         foreach (var entrada in servidor.LogEntries)
@@ -123,6 +135,8 @@ public sealed class PresupuestoYLiberacionRenovacionProgramaClientTests
             using var cuerpo = JsonDocument.Parse(peticion.Body!);
             cuerpo.RootElement.GetProperty("periodoAcademicoId").GetGuid()
                 .Should().Be(_periodoId);
+            cuerpo.RootElement.GetProperty("reservaId").GetGuid().Should().Be(reservaId);
+            cuerpo.RootElement.GetProperty("montoPendiente").GetDecimal().Should().Be(500m);
             cuerpo.RootElement.GetProperty("motivo").GetString()
                 .Should().Be("CONCLUSION_RENOVACION");
         }

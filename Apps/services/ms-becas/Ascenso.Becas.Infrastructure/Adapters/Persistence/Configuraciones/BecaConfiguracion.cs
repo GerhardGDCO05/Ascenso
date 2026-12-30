@@ -84,6 +84,10 @@ internal sealed class BecaConfiguracion : IEntityTypeConfiguration<Beca>
             .HasColumnName("universidad_aliada_id")
             .HasColumnType("uuid");
 
+        builder.Property(beca => beca.CarreraId)
+            .HasColumnName("carrera_id")
+            .HasColumnType("uuid");
+
         builder.Property(beca => beca.NombreProgramaSnapshot)
             .HasColumnName("nombre_programa_snapshot")
             .HasMaxLength(200);

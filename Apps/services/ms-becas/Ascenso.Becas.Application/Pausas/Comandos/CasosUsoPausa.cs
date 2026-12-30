@@ -265,7 +265,7 @@ public sealed class CasosUsoPausa :
         TipoMovimientoPresupuestoPrograma tipo, int version)
         => new(
             beca.ProgramaBecaId, beca.Id, beca.PeriodoVigenteActualId,
-            pausaId, tipo, beca.MontoComprometidoPeriodoActual,
+            pausaId, tipo, beca.ObtenerSaldoReservaVigente(),
             $"pausa-{tipo.ToString().ToLowerInvariant()}-{pausaId:N}-{version}");
 
     private async Task<IntencionMovimientoFinanciero> PrepararIntencionAsync(

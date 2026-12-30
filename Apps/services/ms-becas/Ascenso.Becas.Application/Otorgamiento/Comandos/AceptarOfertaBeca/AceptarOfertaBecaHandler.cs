@@ -55,6 +55,9 @@ public sealed class AceptarOfertaBecaHandler
                     referencia.PostulanteEstudianteId, token);
                 var beca = await _becas.ObtenerBecaParaActualizarAsync(referencia.Id, token)
                     ?? throw new RecursoNoEncontradoException("beca", referencia.Id);
+                if (await _intenciones.TieneMovimientoPendienteAsync(beca.Id, token))
+                    throw new ConflictoOperacionException("Existe una revocación pendiente de conciliación.");
+
                 var contexto = ContextoAplicacion.Crear(_contextoActual, _reloj);
                 try
                 {

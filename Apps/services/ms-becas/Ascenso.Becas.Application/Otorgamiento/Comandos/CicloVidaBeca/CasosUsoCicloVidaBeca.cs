@@ -87,7 +87,7 @@ public sealed class CasosUsoCicloVidaBeca :
                 throw new ConflictoOperacionException("La beca debe estar activa para suspenderse.");
             await _movimientos.AsegurarDisponibleAsync(token);
             var version = beca.Version;
-            var monto = beca.MontoComprometidoPeriodoActual;
+            var monto = beca.ObtenerSaldoReservaVigente();
             var calendario = await ObtenerCalendarioActualAsync(beca, token);
             var movimiento = CrearMovimiento(beca,
                 TipoMovimientoPresupuestoPrograma.Suspension, monto, version);
@@ -129,7 +129,7 @@ public sealed class CasosUsoCicloVidaBeca :
                 throw new ConflictoOperacionException("La beca debe estar suspendida para reanudarse.");
             await _movimientos.AsegurarDisponibleAsync(token);
             var version = beca.Version;
-            var monto = beca.MontoComprometidoPeriodoActual;
+            var monto = beca.ObtenerSaldoReservaVigente();
             var calendario = await ObtenerCalendarioActualAsync(beca, token);
             var movimiento = CrearMovimiento(beca,
                 TipoMovimientoPresupuestoPrograma.Reanudacion, monto, version);
@@ -180,7 +180,7 @@ public sealed class CasosUsoCicloVidaBeca :
                 throw new SolicitudInvalidaException("La revocación requiere una justificación suficiente.");
 
             var version = beca.Version;
-            var montoPendiente = beca.MontoComprometidoPeriodoActual;
+            var montoPendiente = beca.ObtenerSaldoReservaVigente();
             var calendario = await ObtenerCalendarioActualAsync(beca, token);
             var movimiento = CrearMovimiento(beca,
                 TipoMovimientoPresupuestoPrograma.Revocacion, montoPendiente, version);
@@ -262,7 +262,7 @@ public sealed class CasosUsoCicloVidaBeca :
             var calendario = await ObtenerCalendarioActualAsync(beca, token);
             var movimiento = CrearMovimiento(beca,
                 TipoMovimientoPresupuestoPrograma.Revocacion,
-                beca.MontoComprometidoPeriodoActual, beca.Version);
+                beca.ObtenerSaldoReservaVigente(), beca.Version);
             if (movimiento != intencion.Movimiento)
                 throw new ConflictoOperacionException(
                     "El movimiento financiero no coincide con la intención de revocación.");
@@ -314,9 +314,16 @@ public sealed class CasosUsoCicloVidaBeca :
 
     private static MovimientoPresupuestoPrograma CrearMovimiento(Beca beca,
         TipoMovimientoPresupuestoPrograma tipo, decimal monto, int version)
-        => new(beca.ProgramaBecaId, beca.Id, beca.PeriodoVigenteActualId,
-            beca.Id, tipo, monto,
-            $"{tipo.ToString().ToLowerInvariant()}-{beca.Id:N}-{version}");
+    {
+        var oferta = tipo == TipoMovimientoPresupuestoPrograma.Revocacion && beca.Estado == EstadoBeca.Otorgada
+            ? beca.Oferta : null;
+        if (beca.Estado == EstadoBeca.Otorgada && oferta?.Estado != EstadoOferta.PendienteRespuesta)
+            throw new ConflictoOperacionException("La beca otorgada requiere una oferta pendiente con reserva.");
+
+        return new MovimientoPresupuestoPrograma(beca.ProgramaBecaId, beca.Id, beca.PeriodoVigenteActualId,
+            oferta?.Id ?? beca.Id, tipo, monto,
+            $"{tipo.ToString().ToLowerInvariant()}-{beca.Id:N}-{version}", oferta?.ReservaPresupuestoId);
+    }
 
     public Task<Guid> ReconciliarTransicionAsync(IntencionMovimientoFinanciero pendiente,
         CancellationToken cancellationToken = default)

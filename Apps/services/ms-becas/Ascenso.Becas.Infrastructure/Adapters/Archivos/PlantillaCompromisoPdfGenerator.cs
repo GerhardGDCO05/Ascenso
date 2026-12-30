@@ -29,7 +29,8 @@ public sealed class PlantillaCompromisoPdfGenerator : IPlantillaCompromisoPdfGen
         using var documento = new PdfDocument();
         documento.Info.Title = TituloDocumento;
         documento.Info.Author = DocumentoPdfComun.Fundacion;
-        documento.Info.Subject = $"Compromiso del becario para la beca {datos.BecaId}";
+        var folio = DocumentoPdfComun.CodigoVisible(datos.BecaId, datos.CodigoBeca);
+        documento.Info.Subject = $"Compromiso del becario para la beca {folio}";
         documento.Info.Creator = "MS-BEC";
 
         var fechaCreacion = datos.FechaEmision
@@ -42,7 +43,7 @@ public sealed class PlantillaCompromisoPdfGenerator : IPlantillaCompromisoPdfGen
 
         using (var grafico = XGraphics.FromPdfPage(pagina))
         {
-            DibujarPlantilla(grafico, datos);
+            DibujarPlantilla(grafico, datos, folio);
         }
 
         using var memoria = new MemoryStream();
@@ -54,12 +55,12 @@ public sealed class PlantillaCompromisoPdfGenerator : IPlantillaCompromisoPdfGen
 
     private static void DibujarPlantilla(
         XGraphics grafico,
-        DatosPlantillaCompromiso datos)
+        DatosPlantillaCompromiso datos,
+        string folio)
     {
         var titulo = new XFont(ResolutorFuenteCarta.Familia, 18, XFontStyle.Bold);
         var seccion = new XFont(ResolutorFuenteCarta.Familia, 12, XFontStyle.Bold);
         var cuerpo = new XFont(ResolutorFuenteCarta.Familia, 10.5, XFontStyle.Regular);
-        var pie = new XFont(ResolutorFuenteCarta.Familia, 8, XFontStyle.Regular);
 
         var y = 58d;
 
@@ -67,7 +68,7 @@ public sealed class PlantillaCompromisoPdfGenerator : IPlantillaCompromisoPdfGen
         y = Escribir(grafico, "COMPROMISO DEL BECARIO", seccion, y + 4);
 
         y += 12;
-        y = Escribir(grafico, $"Código de beca: {datos.CodigoBeca}", cuerpo, y);
+        y = Escribir(grafico, $"Código de beca: {folio}", cuerpo, y);
         y = Escribir(
             grafico,
             $"Fecha de emisión: {datos.FechaEmision.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}",
@@ -155,13 +156,6 @@ public sealed class PlantillaCompromisoPdfGenerator : IPlantillaCompromisoPdfGen
         y = Escribir(grafico, "Firma del becario: ______________________________", cuerpo, y);
         y = Escribir(grafico, $"Nombre: {datos.NombreEstudiante}", cuerpo, y);
         y = Escribir(grafico, $"Documento: {datos.NumeroDocumentoEstudiante}", cuerpo, y);
-
-        grafico.DrawString(
-            $"Beca: {datos.BecaId}",
-            pie,
-            XBrushes.Black,
-            new XRect(DocumentoPdfComun.Margen, 800, DocumentoPdfComun.AnchoContenido, 14),
-            XStringFormats.TopLeft);
     }
 
     private static double Escribir(

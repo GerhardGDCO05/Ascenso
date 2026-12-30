@@ -6,6 +6,12 @@ public sealed class LiberarCupoOcupadoInternoCommandValidator : AbstractValidato
 {
     public LiberarCupoOcupadoInternoCommandValidator()
     {
+        RuleFor(x => x.MontoPendiente)
+            .Must((x, monto) => x.ReservaId.HasValue == monto.HasValue && x.ReservaId != Guid.Empty
+                && (monto is null || (monto.Value >= 0m && decimal.Round(monto.Value, 2) == monto.Value)))
+            .WithErrorCode("VALIDACION_INVALIDA")
+            .WithMessage("El saldo de conclusión debe estar informado para la reserva, con un máximo de dos decimales.");
+
         RuleFor(x => x.ProgramaBecaId)
             .NotEmpty()
             .WithErrorCode("VALIDACION_INVALIDA")

@@ -21,6 +21,12 @@ public sealed class RegistrarMovimientoPresupuestoInternoCommandValidator
 
     public RegistrarMovimientoPresupuestoInternoCommandValidator()
     {
+        RuleFor(comando => comando.ReservaId)
+            .Must((comando, id) => id is null || (id != Guid.Empty &&
+                string.Equals(comando.TipoMovimiento?.Trim(), TipoRevocacion, StringComparison.OrdinalIgnoreCase)))
+            .WithErrorCode(CodigoValidacion)
+            .WithMessage("La reserva de oferta solo se permite para una revocación.");
+
         RuleFor(comando => comando.ProgramaBecaId)
             .NotEmpty()
             .WithErrorCode(CodigoValidacion)

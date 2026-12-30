@@ -16,7 +16,7 @@ public enum TipoMovimientoPresupuestoPrograma
 public sealed record MovimientoPresupuestoPrograma(
     Guid ProgramaBecaId, Guid BecaId, Guid PeriodoAcademicoId,
     Guid ReferenciaId, TipoMovimientoPresupuestoPrograma Tipo,
-    decimal Monto, string ClaveIdempotencia);
+    decimal Monto, string ClaveIdempotencia, Guid? ReservaId = null);
 
 /// <summary>
 /// Huella canónica exigida por el contrato interno de movimientos de MS-PRG.
@@ -41,6 +41,9 @@ public static class HuellaMovimientoPresupuesto
             decimal.Round(movimiento.Monto, 2, MidpointRounding.AwayFromZero)
                 .ToString("0.00", CultureInfo.InvariantCulture));
 
+        if (movimiento.ReservaId is Guid reservaId)
+            canonico += $"|{reservaId:D}";
+
         return Convert.ToHexStringLower(
             SHA256.HashData(Encoding.UTF8.GetBytes(canonico)));
     }
@@ -62,12 +65,14 @@ public sealed record ResultadoMovimientoPresupuesto(
     Guid ReferenciaId,
     string ClaveIdempotencia,
     string Estado,
-    string? HuellaPayload = null)
+    string? HuellaPayload = null,
+    Guid? ReservaId = null)
 {
     public void ValidarContra(MovimientoPresupuestoPrograma movimiento)
     {
         if (MovimientoId == Guid.Empty
             || ReferenciaId != movimiento.ReferenciaId
+            || ReservaId != movimiento.ReservaId
             || !string.Equals(ClaveIdempotencia, movimiento.ClaveIdempotencia,
                 StringComparison.Ordinal)
             || !string.Equals(Estado, "REGISTRADO", StringComparison.Ordinal)

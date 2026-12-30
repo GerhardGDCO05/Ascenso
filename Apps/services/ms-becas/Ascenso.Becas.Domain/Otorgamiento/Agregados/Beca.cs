@@ -50,6 +50,8 @@ public sealed class Beca : AggregateRoot
 
     public Guid? UniversidadAliadaId { get; private set; }
 
+    public Guid? CarreraId { get; private set; }
+
     public string? NombreProgramaSnapshot { get; private set; }
 
     public Guid ConvocatoriaOrigenId { get; private set; }
@@ -125,6 +127,7 @@ public sealed class Beca : AggregateRoot
             PostulacionOrigenId = datos.PostulacionOrigenId,
             ProgramaBecaId = datos.ProgramaBecaId,
             UniversidadAliadaId = datos.UniversidadAliadaId,
+            CarreraId = datos.CarreraId,
             NombreProgramaSnapshot = datos.NombreProgramaSnapshot?.Trim(),
             ConvocatoriaOrigenId = datos.ConvocatoriaOrigenId,
             PeriodoOtorgamientoId = datos.PeriodoOtorgamientoId,
@@ -510,6 +513,16 @@ public sealed class Beca : AggregateRoot
         return suspension;
     }
 
+    /// <summary>Las ofertas históricas reservaron la duración completa y las sucesoras solo el periodo.</summary>
+    public decimal ObtenerSaldoReservaVigente()
+        => Estado is EstadoBeca.Renovada or EstadoBeca.Concluida or EstadoBeca.Revocada
+            ? 0m : Oferta is { } oferta
+                ? (oferta.MontoReservadoInicial ?? oferta.MontoTotalEstimadoDuracion)
+                    - MontoDesembolsadoPeriodoActual
+                : MontoComprometidoPeriodoActual;
+
+    public bool EsUltimoPeriodo() => PeriodosCursados + 1 >= DuracionTotalPeriodos;
+
     public void Renovar(ContextoOperacion contexto)
     {
         ArgumentNullException.ThrowIfNull(contexto);
@@ -518,6 +531,7 @@ public sealed class Beca : AggregateRoot
 
         var estadoAnterior = Estado;
         Estado = EstadoBeca.Renovada;
+        MontoComprometidoPeriodoActual = 0m;
         FechaConclusionORevocacion = DateOnly.FromDateTime(contexto.Fecha.UtcDateTime);
         HabilitadaParaDesembolso = false;
         TieneRenovacionEnCurso = false;
@@ -537,7 +551,7 @@ public sealed class Beca : AggregateRoot
         ArgumentNullException.ThrowIfNull(datos);
         ArgumentNullException.ThrowIfNull(contexto);
         if (Estado != EstadoBeca.Activa || !TieneRenovacionEnCurso
-            || PeriodosCursados >= DuracionTotalPeriodos)
+            || EsUltimoPeriodo())
             throw new InvalidOperationException(
                 "La beca debe estar activa, en renovación y dentro de su duración.");
         if (datos.PeriodoSolicitadoId == Guid.Empty
@@ -562,7 +576,9 @@ public sealed class Beca : AggregateRoot
             throw new ArgumentException(
                 "La nueva firma requiere una plantilla de compromiso.", nameof(datos));
 
-        var sucesora = new Beca(UuidV7.Nuevo(), contexto)
+        if (datos.BecaSucesoraId is Guid nueva && (nueva == Id || !UuidV7.EsVersion7(nueva)))
+            throw new ArgumentException("La identidad de la sucesora es inválida.", nameof(datos));
+        var sucesora = new Beca(datos.BecaSucesoraId ?? UuidV7.Nuevo(), contexto)
         {
             CadenaBecaId = CadenaBecaId,
             BecaAnteriorId = Id,
@@ -572,6 +588,7 @@ public sealed class Beca : AggregateRoot
             PostulacionOrigenId = PostulacionOrigenId,
             ProgramaBecaId = ProgramaBecaId,
             UniversidadAliadaId = this.UniversidadAliadaId,
+            CarreraId = this.CarreraId,
             NombreProgramaSnapshot = datos.NombreProgramaSnapshot.Trim(),
             ConvocatoriaOrigenId = ConvocatoriaOrigenId,
             PeriodoOtorgamientoId = datos.PeriodoSolicitadoId,
@@ -611,9 +628,9 @@ public sealed class Beca : AggregateRoot
     public void IniciarRenovacion(ContextoOperacion contexto)
     {
         ArgumentNullException.ThrowIfNull(contexto);
-        if (Estado != EstadoBeca.Activa || TieneRenovacionEnCurso)
+        if (Estado != EstadoBeca.Activa || TieneRenovacionEnCurso || EsUltimoPeriodo())
             throw new InvalidOperationException(
-                "La beca debe estar activa y sin otra renovación en curso.");
+                "La beca debe estar activa, sin otra renovación y con periodos disponibles.");
 
         TieneRenovacionEnCurso = true;
         ActualizarAuditoria(contexto.UsuarioAutorId, contexto.Fecha);
@@ -650,6 +667,15 @@ public sealed class Beca : AggregateRoot
             "Conclusión de la beca",
             contexto,
             estadoTerminalIrreversible: true);
+    }
+
+    public void ConcluirPorDuracion(ContextoOperacion contexto)
+    {
+        if (Estado != EstadoBeca.Activa || TieneRenovacionEnCurso || !EsUltimoPeriodo())
+            throw new InvalidOperationException(
+                "La beca no está en el último periodo activo sin renovación.");
+        Concluir(contexto);
+        PeriodosCursados = DuracionTotalPeriodos;
     }
 
     public void ConcluirPorVencimientoRenovacion(Guid periodoSolicitadoId,
@@ -823,6 +849,9 @@ public sealed class Beca : AggregateRoot
 
     private static void ValidarDatosCreacion(DatosCreacionBeca datos)
     {
+        if (datos.CarreraId == Guid.Empty)
+            throw new ArgumentException("La carrera de origen no puede estar vacía.", nameof(datos));
+
         if (datos.UniversidadAliadaId == Guid.Empty)
             throw new ArgumentException("La universidad de origen no puede estar vacía.", nameof(datos));
 

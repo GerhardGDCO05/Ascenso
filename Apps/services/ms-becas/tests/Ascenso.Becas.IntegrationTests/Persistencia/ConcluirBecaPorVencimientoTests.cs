@@ -39,7 +39,7 @@ public sealed class ConcluirBecaPorVencimientoTests
         var ventanas = Ventanas(beca.ProgramaBecaId, periodoNuevo, false);
         var cupos = Substitute.For<ILiberacionCupoPrograma>();
         cupos.LiberarPorConclusionAsync(beca.ProgramaBecaId, beca.Id,
-            beca.PeriodoVigenteActualId, Arg.Any<CancellationToken>())
+            beca.PeriodoVigenteActualId, beca.Oferta!.ReservaPresupuestoId, beca.ObtenerSaldoReservaVigente(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<bool?>(true));
         await using var contexto = _fixture.CrearContexto();
         var reloj = Reloj(new DateTimeOffset(2026, 3, 16, 12, 0, 0,
@@ -62,7 +62,7 @@ public sealed class ConcluirBecaPorVencimientoTests
             valor.BecaAnteriorId == beca.Id));
         await cupos.Received(1).LiberarPorConclusionAsync(
             beca.ProgramaBecaId, beca.Id, beca.PeriodoVigenteActualId,
-            Arg.Any<CancellationToken>());
+            beca.Oferta!.ReservaPresupuestoId, beca.ObtenerSaldoReservaVigente(), Arg.Any<CancellationToken>());
         await outbox.Received(1).EncolarAsync(
             Arg.Is<BecaConcluidaPorVencimientoRenovacionEvento>(evento =>
                 evento.BecaId == beca.Id), Arg.Any<int>(),
@@ -114,7 +114,7 @@ public sealed class ConcluirBecaPorVencimientoTests
         var ventanas = Ventanas(beca.ProgramaBecaId, periodoNuevo, false);
         var cupos = Substitute.For<ILiberacionCupoPrograma>();
         cupos.LiberarPorConclusionAsync(beca.ProgramaBecaId, beca.Id,
-            beca.PeriodoVigenteActualId, Arg.Any<CancellationToken>())
+            beca.PeriodoVigenteActualId, beca.Oferta!.ReservaPresupuestoId, beca.ObtenerSaldoReservaVigente(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<bool?>(null));
         await using var contexto = _fixture.CrearContexto();
         var handler = CrearHandler(contexto, periodoNuevo, ventanas, cupos,
@@ -214,6 +214,46 @@ public sealed class ConcluirBecaPorVencimientoTests
             default, default, default);
     }
 
+    [Theory]
+    [InlineData(15, "FINALIZADO", false)]
+    [InlineData(16, "VIGENTE", false)]
+    [InlineData(16, "FINALIZADO", true)]
+    public async Task UltimoPeriodoConcluyeSinVentanaSoloTrasElFinOficial(
+        int dia, string estado, bool debeConcluir)
+    {
+        var beca = DatosPrueba.CrearBecaActiva(DatosPrueba.CrearDatosBeca(duracionPeriodos: 1),
+            DatosPrueba.CrearContextoOperacion());
+        await using (var inicio = _fixture.CrearContexto())
+        {
+            inicio.Becas.Add(beca);
+            await inicio.SaveChangesAsync();
+        }
+        var ventanas = Substitute.For<IVentanaRenovacionPrograma>();
+        var cupos = Substitute.For<ILiberacionCupoPrograma>();
+        cupos.LiberarPorConclusionAsync(beca.ProgramaBecaId, beca.Id,
+            beca.PeriodoVigenteActualId, beca.Oferta!.ReservaPresupuestoId, 1500m,
+            Arg.Any<CancellationToken>()).Returns(Task.FromResult<bool?>(true));
+        var periodos = Substitute.For<IPeriodosAcademicosClient>();
+        periodos.ObtenerPorIdAsync(beca.PeriodoVigenteActualId, Arg.Any<CancellationToken>())
+            .Returns(new ResultadoPeriodoAcademico(beca.PeriodoVigenteActualId, "2026-1",
+                "Primer periodo", 1, new DateOnly(2026, 1, 1), new DateOnly(2026, 3, 15),
+                estado, estado == "VIGENTE"));
+        await using var contexto = _fixture.CrearContexto();
+        var handler = CrearHandler(contexto, Guid.Empty, ventanas, cupos,
+            Reloj(new DateTimeOffset(2026, 3, dia, 12, 0, 0, TimeSpan.Zero)), periodos: periodos);
+        var comando = new ConcluirBecaPorVencimientoCommand(beca.Id, null);
+
+        Assert.Equal(debeConcluir, await handler.HandleAsync(comando));
+        Assert.False(await handler.HandleAsync(comando));
+
+        await using var lectura = _fixture.CrearContexto();
+        var actual = await lectura.Becas.SingleAsync(valor => valor.Id == beca.Id);
+        Assert.Equal(debeConcluir ? EstadoBeca.Concluida : EstadoBeca.Activa, actual.Estado);
+        Assert.Equal(debeConcluir ? 1 : 0, actual.PeriodosCursados);
+        Assert.Empty(ventanas.ReceivedCalls());
+        Assert.Equal(debeConcluir ? 1 : 0, cupos.ReceivedCalls().Count());
+    }
+
     private static IVentanaRenovacionPrograma Ventanas(Guid programaId,
         Guid periodoId, bool? permiteTardia, bool activa = true)
     {
@@ -235,7 +275,7 @@ public sealed class ConcluirBecaPorVencimientoTests
         BecasDbContext contexto, Guid periodoNuevo,
         IVentanaRenovacionPrograma ventanas,
         ILiberacionCupoPrograma cupos, IClock reloj,
-        IOutboxBeca? outbox = null)
+        IOutboxBeca? outbox = null, IPeriodosAcademicosClient? periodos = null)
     {
         var contextoActual = Substitute.For<IContextoOperacionActual>();
         contextoActual.CorrelationId.Returns(Guid.CreateVersion7().ToString());
@@ -247,6 +287,7 @@ public sealed class ConcluirBecaPorVencimientoTests
         return new ConcluirBecaPorVencimientoHandler(
             new BecaRepository(contexto), new SolicitudRenovacionRepository(contexto),
             siguientes, ventanas, cupos, new UnidadDeTrabajo(contexto), contextoActual, reloj,
-            outbox ?? Substitute.For<IOutboxBeca>());
+            outbox ?? Substitute.For<IOutboxBeca>(), periodos ?? Substitute.For<IPeriodosAcademicosClient>(),
+            Substitute.For<IIntencionMovimientoFinancieroStore>());
     }
 }

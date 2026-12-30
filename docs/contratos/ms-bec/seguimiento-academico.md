@@ -129,3 +129,9 @@ La suspensión deja las cuotas programadas suspendidas y la revocación cancela
 las cuotas que corresponden. En recuperación se consulta el acuse de MS-PRG
 por clave y se valida contra el movimiento antes de confirmar localmente.
 El llamado no requiere movimiento. Véanse los [recorridos de RF-25](evidencia-rf25.md).
+
+## Informe de retorno tras una pausa
+
+La entrega ordinaria se mantiene limitada a una por beca y periodo. Una suspensión vigente de tipo `PAUSA_APLAZAMIENTO` admite una entrega de retorno posterior a la aprobación, con una constancia diferente de las anteriores de ese periodo. Se conserva el historial y se evalúa la nueva evidencia para la reactivación. La consulta de permanencia para renovar toma el reporte más reciente.
+
+El detalle autorizado de la beca incorpora `suspensionVigente.tipoSuspension`. El portal del becario usa ese dato para permitir la entrega durante una pausa aprobada. Se mantienen los controles de titularidad, universidad, calendario y evidencia en el servicio.

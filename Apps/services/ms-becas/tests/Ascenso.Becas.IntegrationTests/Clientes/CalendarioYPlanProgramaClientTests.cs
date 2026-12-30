@@ -88,7 +88,8 @@ public sealed class CalendarioYPlanProgramaClientTests
     public async Task CalendarioLeeFechaOficialYPropagaCorrelacion()
     {
         using var servidor = WireMockServer.Start();
-        servidor.Given(Request.Create().UsingGet())
+        var ruta = $"/internal/v1/programas/{_programaId}/periodos/{_periodoId}/calendario-academico";
+        servidor.Given(Request.Create().WithPath(ruta).UsingGet())
             .RespondWith(Response.Create().WithStatusCode(200)
                 .WithHeader("Content-Type", "application/json")
                 .WithBody(JsonSerializer.Serialize(new
@@ -105,8 +106,7 @@ public sealed class CalendarioYPlanProgramaClientTests
         (await cliente.ObtenerFechaLimiteReporteAsync(_programaId, _periodoId))
             .Should().Be(new DateOnly(2027, 6, 30));
         var peticion = servidor.LogEntries.Should().ContainSingle().Subject.RequestMessage!;
-        peticion.Path.Should().Be(
-            $"/internal/v1/programas/{_programaId}/periodos/{_periodoId}/calendario-academico");
+        peticion.Path.Should().Be(ruta);
         peticion.Headers![CorrelacionConstantes.Encabezado]!.Single()
             .Should().Be("correlacion-contrato");
     }
@@ -141,7 +141,9 @@ public sealed class CalendarioYPlanProgramaClientTests
         var cliente = new CalendarioAcademicoProgramaClient(http, new CorrelacionFija());
 
         var accion = () => cliente.ObtenerFechaLimiteReporteAsync(_programaId, _periodoId);
-        await accion.Should().ThrowAsync<DependenciaNoDisponibleException>();
+        (await accion.Should().ThrowAsync<DependenciaNoDisponibleException>())
+            .Which.Dependencia.Should().Be("MS-PRG: calendario académico");
+        servidor.LogEntries.Should().ContainSingle().Subject.ResponseMessage!.StatusCode.Should().Be(estado);
     }
 
     [Fact]
@@ -352,7 +354,8 @@ public sealed class CalendarioYPlanProgramaClientTests
         return new HttpClient
         {
             BaseAddress = new Uri(url.TrimEnd('/') + "/"),
-            Timeout = TimeSpan.FromSeconds(3)
+            // Margen para WireMock bajo carga de CI. Estas pruebas verifican el contrato HTTP, no la latencia.
+            Timeout = TimeSpan.FromSeconds(15)
         };
     }
 

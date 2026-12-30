@@ -71,43 +71,15 @@ internal static class FabricaEventosAuditoria
     }
 
     public static Ascenso.Contratos.Auditoria.EventoIntegracion<HechoReportable> CrearBecaActivada(
-        Guid becaId,
-        Guid programaBecaId,
-        Guid periodoAcademicoId,
-        Guid postulanteEstudianteId,
-        ContextoOperacion contexto,
-        int aggregateVersion,
-        Guid? eventId = null)
-    {
-        ArgumentNullException.ThrowIfNull(contexto);
-
-        return new Ascenso.Contratos.Auditoria.EventoIntegracion<HechoReportable>
-        {
-            EventId = eventId ?? UuidV7.Nuevo(contexto.Fecha),
-            OccurredAt = contexto.Fecha,
-            CorrelationId = contexto.CorrelacionId,
-            Producer = MapeadorEventosIntegracion.Productor,
-            AggregateId = becaId,
-            AggregateVersion = aggregateVersion,
-            Payload = new HechoReportable(
-                TipoHecho: "BECA_ACTIVADA",
-                ProgramaBecaId: programaBecaId,
-                PeriodoAcademicoId: periodoAcademicoId,
-                UniversidadAliadaId: null,
-                CarreraId: null,
-                PostulanteEstudianteId: postulanteEstudianteId,
-                BecaId: becaId,
-                Monto: null,
-                Moneda: null)
-        };
-    }
+        Beca beca, ContextoOperacion contexto)
+        => CrearHechoReportable("BECA_ACTIVADA", beca, beca.PeriodoVigenteActualId,
+            beca.PostulanteEstudianteId, contexto, beca.Version, UuidV7.Nuevo(contexto.Fecha));
 
     public static Ascenso.Contratos.Auditoria.EventoIntegracion<HechoReportable>
         CrearHechoReportable(
             string tipoHecho,
-            Guid programaBecaId,
+            Beca beca,
             Guid periodoAcademicoId,
-            Guid becaId,
             Guid? postulanteEstudianteId,
             ContextoOperacion contexto,
             int aggregateVersion,
@@ -128,12 +100,12 @@ internal static class FabricaEventosAuditoria
             OccurredAt = contexto.Fecha,
             CorrelationId = contexto.CorrelacionId,
             Producer = MapeadorEventosIntegracion.Productor,
-            AggregateId = becaId,
+            AggregateId = beca.Id,
             AggregateVersion = aggregateVersion,
             Payload = new HechoReportable(
-                tipoHecho.Trim().ToUpperInvariant(), programaBecaId,
-                periodoAcademicoId, null, null, postulanteEstudianteId,
-                becaId, monto, moneda, PromedioAcademico: promedioAcademico)
+                tipoHecho.Trim().ToUpperInvariant(), beca.ProgramaBecaId,
+                periodoAcademicoId, beca.UniversidadAliadaId, beca.CarreraId, postulanteEstudianteId,
+                beca.Id, monto, moneda, PromedioAcademico: promedioAcademico)
         };
     }
 
@@ -141,8 +113,8 @@ internal static class FabricaEventosAuditoria
         CrearFinalizacionPorRevocacion(Beca beca, ContextoOperacion contexto)
     {
         var revocacion = beca.EventosDominio.OfType<BecaRevocadaDefinitivamenteEvento>().Single();
-        return CrearHechoReportable("BECA_FINALIZADA", revocacion.ProgramaBecaId,
-            revocacion.PeriodoAcademicoId, beca.Id, null, contexto, beca.Version, revocacion.EventId);
+        return CrearHechoReportable("BECA_FINALIZADA", beca,
+            revocacion.PeriodoAcademicoId, null, contexto, beca.Version, revocacion.EventId);
     }
 
     private static string? Normalizar(string? valor)

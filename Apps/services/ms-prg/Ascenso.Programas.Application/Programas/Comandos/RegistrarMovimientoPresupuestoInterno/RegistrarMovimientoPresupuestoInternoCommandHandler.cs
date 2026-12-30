@@ -59,7 +59,8 @@ public sealed class RegistrarMovimientoPresupuestoInternoCommandHandler
             periodoTexto,
             command.ReferenciaId.ToString("D"),
             tipoNormalizado,
-            montoRedondeado.ToString("0.00", CultureInfo.InvariantCulture));
+            montoRedondeado.ToString("0.00", CultureInfo.InvariantCulture)
+                + (command.ReservaId.HasValue ? $"|{command.ReservaId:D}" : string.Empty));
 
         var resultado = await _idempotenciaStore.EjecutarAsync(
             claveNormalizada,
@@ -120,7 +121,8 @@ public sealed class RegistrarMovimientoPresupuestoInternoCommandHandler
                             await _programaRepository.BecaTieneCierreTerminalEnProgramaAsync(
                                 command.ProgramaBecaId,
                                 command.BecaId,
-                                ct)),
+                                ct),
+                            command.ReservaId),
 
                     _ => throw new ArgumentOutOfRangeException(
                         nameof(command),
@@ -154,7 +156,7 @@ public sealed class RegistrarMovimientoPresupuestoInternoCommandHandler
                             movimiento.Monto,
                             movimiento.Id,
                             becaId: command.BecaId,
-                            reservaId: null,
+                            reservaId: command.ReservaId,
                             tipoCierre: tipoCierre,
                             movimiento.CorrelacionId,
                             movimiento.FechaMovimiento),
@@ -168,7 +170,8 @@ public sealed class RegistrarMovimientoPresupuestoInternoCommandHandler
                     command.ReferenciaId,
                     claveNormalizada,
                     EstadoRegistrado,
-                    huella);
+                    huella,
+                    command.ReservaId);
             },
             cancellationToken);
 

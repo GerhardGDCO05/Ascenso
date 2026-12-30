@@ -185,7 +185,7 @@ public sealed class OfertasBecaController : ControllerBase
         try
         {
             var carta = local.AbrirCarta(recurso.BecaId, recurso.OfertaId);
-            return File(carta, "application/pdf", $"carta-otorgamiento-{ofertaId}.pdf");
+            return File(carta, "application/pdf", "carta-otorgamiento.pdf");
         }
         catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException)
         {

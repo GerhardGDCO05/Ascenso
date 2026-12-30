@@ -46,7 +46,7 @@ public sealed class EvaluadorElegibilidadRenovacion
             ?? throw new RecursoNoEncontradoException("beca", becaId);
         if (beca.Estado != EstadoBeca.Activa
             || beca.PeriodoVigenteActualId == periodoSolicitadoId
-            || beca.PeriodosCursados >= beca.DuracionTotalPeriodos)
+            || beca.EsUltimoPeriodo())
             throw new ConflictoOperacionException(
                 "La beca no admite una renovación para el periodo solicitado.");
 
@@ -89,7 +89,7 @@ public sealed class EvaluadorElegibilidadRenovacion
 
         var disponible = await _presupuestos.TieneDisponibilidadAsync(
             beca.ProgramaBecaId, periodoSolicitadoId, montoSolicitado,
-            cancellationToken);
+            beca.ObtenerSaldoReservaVigente(), cancellationToken);
         if (disponible is null)
             throw new ConfiguracionProgramaNoDisponibleException(beca.ProgramaBecaId,
                 "MS-PRG no confirmó la disponibilidad presupuestaria de la renovación.");

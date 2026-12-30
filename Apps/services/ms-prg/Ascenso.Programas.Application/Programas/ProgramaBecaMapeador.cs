@@ -127,7 +127,11 @@ internal static class ProgramaBecaMapeador
             AEstadoReservaInterno(reserva.Estado),
             reserva.Monto,
             reserva.Cupos,
-            reserva.ExpiraEn);
+            reserva.ExpiraEn,
+            reserva.BecaId,
+            reserva.BecaAnteriorId,
+            reserva.ReservaAnteriorId,
+            reserva.SaldoAnterior);
 
     private static PoliticaCoberturaDto ADto(PoliticaCobertura politica)
         => new(

@@ -9,4 +9,8 @@ public sealed record ReservarPresupuestoInternoCommand(
     decimal Monto,
     int Cupos,
     Guid UsuarioAutorId,
-    Guid? CorrelacionId = null);
+    Guid? CorrelacionId = null,
+    Guid? BecaId = null,
+    Guid? BecaAnteriorId = null,
+    Guid? ReservaAnteriorId = null,
+    decimal? SaldoAnterior = null);

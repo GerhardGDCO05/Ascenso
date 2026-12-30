@@ -1,13 +1,18 @@
 using Ascenso.Programas.Application.Convocatorias.Abstracciones;
 using Ascenso.Programas.Application.Donantes.Abstracciones;
+using Ascenso.Programas.Application.Programas.Comandos.ActivarReservaInterna;
 using Ascenso.Programas.Application.Programas.Comandos.ConfirmarReservaInterna;
 using Ascenso.Programas.Application.Programas.Comandos.ExpirarReservasPendientes;
+using Ascenso.Programas.Application.Programas.Comandos.LiberarCupoOcupadoInterno;
+using Ascenso.Programas.Application.Programas.Comandos.RegistrarMovimientoPresupuestoInterno;
 using Ascenso.Programas.Application.Programas.Comandos.ReservarPresupuestoInterno;
+using Ascenso.Programas.Application.Programas.Consultas.ObtenerMovimientoPresupuestoPorClave;
 using Ascenso.Programas.Application.Programas.EventosIntegracion;
 using Ascenso.Programas.Domain.Enums;
 using Ascenso.Programas.Domain.Excepciones;
 using Ascenso.Programas.Domain.Programas.Agregados;
 using Ascenso.Programas.Domain.Programas.ObjetosValor;
+using Ascenso.Programas.Infrastructure.Adapters.Consultas;
 using Ascenso.Programas.Infrastructure.Persistence;
 using Ascenso.Programas.Infrastructure.Persistence.Repositorios;
 using FluentAssertions;
@@ -398,6 +403,153 @@ public sealed class IdempotenciaReservasPostgreSqlTests : IAsyncLifetime
         await using var ctxVerif = CrearContexto();
         (await ctxVerif.RegistrosIdempotencia.CountAsync(r => r.ClaveIdempotencia == clave && r.Operacion == operacion))
             .Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Debe_RevocarReservaConfirmadaYRecuperarAcuse_SinTocarOtraBecaActiva()
+    {
+        var fecha = new DateTimeOffset(2026, 9, 1, 10, 0, 0, TimeSpan.Zero);
+        var programa = CrearProgramaActivo("BECA-REV-OFERTA", 4500m, 2, fecha);
+        var activa = programa.ReservarPresupuesto(Guid.NewGuid(), _periodoId.ToString("D"),
+            3000m, "Beca independiente", _usuarioId, fecha).Reserva;
+        programa.ConfirmarReservaInterna(activa.Id, _usuarioId, fecha);
+        programa.ActivarReservaInterna(activa.Id, _usuarioId, fecha);
+        var beca = Guid.NewGuid();
+        var oferta = Guid.NewGuid();
+        var reloj = new RelojFijo(fecha);
+        Guid reservaId;
+        await using (var ctx = CrearContexto())
+        {
+            ctx.ProgramasBeca.Add(programa);
+            await ctx.GuardarCambiosAsync();
+            var repositorio = new ProgramaBecaRepository(ctx);
+            var store = new IdempotenciaOperacionStore(ctx, reloj);
+            var reservar = new ReservarPresupuestoInternoCommandHandler(repositorio, store, ctx,
+                Substitute.For<IIntegrationEventPublisher>(), reloj, new ReservarPresupuestoInternoCommandValidator());
+            var respuesta = await reservar.HandleAsync(new ReservarPresupuestoInternoCommand(
+                programa.Id, "reserva-oferta", "OFERTA_BECA", oferta, _periodoId, 1500m, 1, _usuarioId, BecaId: beca));
+            respuesta.Datos.BecaId.Should().Be(beca);
+            reservaId = respuesta.Datos.ReservaId;
+            var confirmar = new ConfirmarReservaInternaCommandHandler(repositorio, store, ctx, reloj, new ConfirmarReservaInternaCommandValidator());
+            await confirmar.HandleAsync(new ConfirmarReservaInternaCommand(programa.Id, reservaId, "confirma-oferta", _usuarioId));
+        }
+
+        var revocacion = new RegistrarMovimientoPresupuestoInternoCommand(programa.Id, "revocar-oferta",
+            beca, _periodoId, oferta, "REVOCACION", 1500m, _usuarioId, ReservaId: reservaId);
+        Guid movimiento;
+        await using (var ctx = CrearContexto())
+        {
+            var handler = new RegistrarMovimientoPresupuestoInternoCommandHandler(new ProgramaBecaRepository(ctx),
+                new IdempotenciaOperacionStore(ctx, reloj), ctx, reloj, new RegistrarMovimientoPresupuestoInternoCommandValidator());
+            movimiento = (await handler.HandleAsync(revocacion)).Datos.MovimientoId;
+        }
+
+        await using var verificacion = CrearContexto();
+        var registros = new IdempotenciaOperacionStore(verificacion, reloj);
+        var consulta = new ObtenerMovimientoPresupuestoPorClaveQueryHandler(registros, new ProgramaInternoReader(verificacion));
+        var acuse = await consulta.HandleAsync(new ObtenerMovimientoPresupuestoPorClaveQuery(programa.Id, "revocar-oferta"));
+        acuse.MovimientoId.Should().Be(movimiento);
+        acuse.ReservaId.Should().Be(reservaId);
+        var reintentar = new RegistrarMovimientoPresupuestoInternoCommandHandler(new ProgramaBecaRepository(verificacion),
+            registros, verificacion, reloj, new RegistrarMovimientoPresupuestoInternoCommandValidator());
+        (await reintentar.HandleAsync(revocacion)).EsReintento.Should().BeTrue();
+        var distinto = () => reintentar.HandleAsync(revocacion with { ReservaId = activa.Id });
+        await distinto.Should().ThrowAsync<IdempotencyKeyConflictoException>();
+        var balance = await verificacion.ProgramasBeca.SingleAsync();
+        balance.CuposReservados.Should().Be(0);
+        balance.CuposOcupados.Should().Be(1);
+        balance.ComprometidoBecasActivas.Should().Be(3000m);
+        balance.PresupuestoDisponible.Should().Be(1500m);
+        (await verificacion.MovimientosPresupuestarios.CountAsync(m => m.TipoMovimiento == TipoMovimientoPresupuestario.RevocacionBeca))
+            .Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Debe_ConservarUnCupoYSaldoNeto_AlRepetirRenovacionYConclusionTrasReinicio()
+    {
+        var fecha = new DateTimeOffset(2026, 9, 1, 10, 0, 0, TimeSpan.Zero);
+        var reloj = new RelojFijo(fecha);
+        var programa = CrearProgramaActivo("BECA-REN-CIERRE", 2500m, 1, fecha);
+        var anterior = Guid.NewGuid();
+        var sucesora = Guid.NewGuid();
+        var periodoSiguiente = Guid.NewGuid();
+        var original = programa.ReservarPresupuesto(Guid.NewGuid(), _periodoId.ToString("D"),
+            1500m, "Beca anterior", _usuarioId, fecha, becaId: anterior).Reserva;
+        programa.ConfirmarReservaInterna(original.Id, _usuarioId, fecha);
+        programa.ActivarReservaInterna(original.Id, _usuarioId, fecha);
+        programa.RegistrarDesembolsoConfirmado(anterior, Guid.NewGuid(), _periodoId.ToString("D"), 1000m, _usuarioId, fecha);
+        var renovacion = new ReservarPresupuestoInternoCommand(programa.Id, "reserva-renovacion", "RENOVACION",
+            Guid.NewGuid(), periodoSiguiente, 1500m, 0, _usuarioId,
+            BecaAnteriorId: anterior, ReservaAnteriorId: original.Id, SaldoAnterior: 500m);
+        var publicador = Substitute.For<IIntegrationEventPublisher>();
+        Guid nueva;
+        await using (var ctx = CrearContexto())
+        {
+            ctx.ProgramasBeca.Add(programa);
+            await ctx.GuardarCambiosAsync();
+            var repositorio = new ProgramaBecaRepository(ctx);
+            var store = new IdempotenciaOperacionStore(ctx, reloj);
+            var reservar = new ReservarPresupuestoInternoCommandHandler(repositorio, store, ctx,
+                publicador, reloj, new ReservarPresupuestoInternoCommandValidator());
+            var respuesta = await reservar.HandleAsync(renovacion);
+            nueva = respuesta.Datos.ReservaId;
+            respuesta.Datos.SaldoAnterior.Should().Be(500m);
+            respuesta.Datos.BecaAnteriorId.Should().Be(anterior);
+            respuesta.Datos.ReservaAnteriorId.Should().Be(original.Id);
+            var confirmar = new ConfirmarReservaInternaCommandHandler(repositorio, store, ctx, reloj, new ConfirmarReservaInternaCommandValidator());
+            await confirmar.HandleAsync(new ConfirmarReservaInternaCommand(programa.Id, nueva, "confirma-renovacion", _usuarioId));
+        }
+
+        var activar = new ActivarReservaInternaCommand(programa.Id, nueva, "activar-renovacion", _usuarioId);
+        await using (var ctx = CrearContexto())
+        {
+            var activador = new ActivarReservaInternaCommandHandler(new ProgramaBecaRepository(ctx),
+                new IdempotenciaOperacionStore(ctx, reloj), ctx, publicador, reloj, new ActivarReservaInternaCommandValidator());
+            var balance = await ctx.ProgramasBeca.SingleAsync();
+            balance.ReservasRenovacionEnCurso.Should().Be(1000m);
+            balance.CuposOcupados.Should().Be(1);
+            balance.PresupuestoDisponible.Should().Be(0m);
+            await activador.HandleAsync(activar);
+        }
+
+        var cierre = new LiberarCupoOcupadoInternoCommand(programa.Id, sucesora, "cierre-renovacion",
+            periodoSiguiente, "CONCLUSION_RENOVACION", _usuarioId, ReservaId: nueva, MontoPendiente: 500m);
+        await using (var ctx = CrearContexto())
+        {
+            var repo = new ProgramaBecaRepository(ctx);
+            var balance = (await repo.ObtenerPorIdAsync(programa.Id))!;
+            balance.ComprometidoBecasActivas.Should().Be(1500m);
+            balance.CuposOcupados.Should().Be(1);
+            balance.ReservasRenovacionEnCurso.Should().Be(0m);
+            balance.RegistrarDesembolsoConfirmado(sucesora, Guid.NewGuid(), periodoSiguiente.ToString("D"), 1000m, _usuarioId, fecha);
+            await ctx.GuardarCambiosAsync();
+            var concluir = new LiberarCupoOcupadoInternoCommandHandler(repo, new IdempotenciaOperacionStore(ctx, reloj),
+                ctx, reloj, new LiberarCupoOcupadoInternoCommandValidator());
+            (await concluir.HandleAsync(cierre)).Datos.MontoPendiente.Should().Be(500m);
+        }
+
+        await using var verificacion = CrearContexto();
+        var repositorioFinal = new ProgramaBecaRepository(verificacion);
+        var idempotencia = new IdempotenciaOperacionStore(verificacion, reloj);
+        var reintentoReserva = new ReservarPresupuestoInternoCommandHandler(repositorioFinal, idempotencia, verificacion,
+            publicador, reloj, new ReservarPresupuestoInternoCommandValidator());
+        var reintentoActivacion = new ActivarReservaInternaCommandHandler(repositorioFinal, idempotencia,
+            verificacion, publicador, reloj, new ActivarReservaInternaCommandValidator());
+        var reintentoCierre = new LiberarCupoOcupadoInternoCommandHandler(repositorioFinal, idempotencia,
+            verificacion, reloj, new LiberarCupoOcupadoInternoCommandValidator());
+        (await reintentoReserva.HandleAsync(renovacion)).EsReintento.Should().BeTrue();
+        (await reintentoActivacion.HandleAsync(activar)).EsReintento.Should().BeTrue();
+        (await reintentoCierre.HandleAsync(cierre)).EsReintento.Should().BeTrue();
+        var conflicto = () => reintentoCierre.HandleAsync(cierre with { MontoPendiente = 499.99m });
+        await conflicto.Should().ThrowAsync<IdempotencyKeyConflictoException>();
+        var final = await verificacion.ProgramasBeca.SingleAsync();
+        final.CuposOcupados.Should().Be(0);
+        final.CuposDisponibles.Should().Be(1);
+        final.ComprometidoBecasActivas.Should().Be(0m);
+        final.PresupuestoEjecutado.Should().Be(2000m);
+        final.PresupuestoDisponible.Should().Be(500m);
+        (await verificacion.MovimientosPresupuestarios.SingleAsync(m => m.TipoMovimiento == TipoMovimientoPresupuestario.ConclusionBeca))
+            .Monto.Should().Be(500m);
     }
 
     private sealed record AcusePruebaIdempotencia(Guid ReservaId, int Ganador);

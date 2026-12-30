@@ -316,14 +316,18 @@ public sealed class ClientesInternosTests
         claves.Should().OnlyContain(clave => clave == $"oferta-{ofertaId}");
     }
 
-    [Fact]
-    public async Task Debe_ReservarRenovacionConReferenciaYClaveEstable()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Debe_ReservarRenovacionConReferenciaYClaveEstable(bool acuseValido)
     {
         using var servidor = WireMockServer.Start();
         var programaId = Guid.CreateVersion7();
         var solicitudId = Guid.CreateVersion7();
         var periodoId = Guid.CreateVersion7();
         var reservaId = Guid.CreateVersion7();
+        var becaAnteriorId = Guid.CreateVersion7();
+        var reservaAnteriorId = Guid.CreateVersion7();
         servidor
             .Given(Request.Create()
                 .WithPath($"/internal/v1/programas/{programaId}/reservas")
@@ -336,14 +340,24 @@ public sealed class ClientesInternosTests
                     reservaId,
                     estado = "PENDIENTE",
                     monto = 1600m,
-                    cupos = 1,
+                    cupos = 0,
+                    becaAnteriorId,
+                    reservaAnteriorId,
+                    saldoAnterior = acuseValido ? 500m : 499m,
                     expiraEn = DateTimeOffset.UtcNow.AddMinutes(5)
                 })));
 
         using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
         var programas = new ProgramasClient(cliente, new CorrelacionFija());
         var solicitud = new SolicitudReservaPresupuesto(
-            "RENOVACION", solicitudId, periodoId, 1600m, 1);
+            "RENOVACION", solicitudId, periodoId, 1600m, 0, becaAnteriorId, reservaAnteriorId, 500m);
+
+        if (!acuseValido)
+        {
+            await Assert.ThrowsAsync<HttpRequestException>(() =>
+                programas.ReservarAsync(programaId, solicitud));
+            return;
+        }
 
         var resultado = await programas.ReservarAsync(programaId, solicitud);
 
@@ -352,6 +366,10 @@ public sealed class ClientesInternosTests
         peticion.Headers!["Idempotency-Key"]!.Single()
             .Should().Be($"renovacion-{solicitudId}");
         using var cuerpo = JsonDocument.Parse(peticion.Body!);
+        cuerpo.RootElement.GetProperty("cupos").GetInt32().Should().Be(0);
+        cuerpo.RootElement.GetProperty("becaAnteriorId").GetGuid().Should().Be(becaAnteriorId);
+        cuerpo.RootElement.GetProperty("reservaAnteriorId").GetGuid().Should().Be(reservaAnteriorId);
+        cuerpo.RootElement.GetProperty("saldoAnterior").GetDecimal().Should().Be(500m);
         cuerpo.RootElement.GetProperty("referenciaTipo").GetString()
             .Should().Be("RENOVACION");
         cuerpo.RootElement.GetProperty("referenciaId").GetGuid()

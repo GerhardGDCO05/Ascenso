@@ -25,10 +25,12 @@ public sealed class LiberacionCupoProgramaClient : ILiberacionCupoPrograma
 
     public async Task<bool?> LiberarPorConclusionAsync(Guid programaBecaId,
         Guid becaId, Guid periodoVigenteId,
+        Guid? reservaId = null, decimal? montoPendiente = null,
         CancellationToken cancellationToken = default)
     {
         if (programaBecaId == Guid.Empty || becaId == Guid.Empty
-            || periodoVigenteId == Guid.Empty)
+            || periodoVigenteId == Guid.Empty || reservaId == Guid.Empty
+            || reservaId.HasValue != montoPendiente.HasValue || montoPendiente < 0m)
             throw new ArgumentException("La liberación del cupo ocupado está incompleta.");
 
         var clave = $"concluir-beca-{becaId}-{periodoVigenteId}";
@@ -36,11 +38,19 @@ public sealed class LiberacionCupoProgramaClient : ILiberacionCupoPrograma
             $"internal/v1/programas/{programaBecaId}/cupos/{becaId}/liberaciones",
             _correlacion);
         solicitud.Headers.TryAddWithoutValidation("Idempotency-Key", clave);
-        solicitud.Content = SolicitudIntegracion.ContenidoJson(new
-        {
-            periodoAcademicoId = periodoVigenteId,
-            motivo = MotivoConclusion
-        });
+        solicitud.Content = reservaId is null
+            ? SolicitudIntegracion.ContenidoJson(new
+            {
+                periodoAcademicoId = periodoVigenteId,
+                motivo = MotivoConclusion
+            })
+            : SolicitudIntegracion.ContenidoJson(new
+            {
+                periodoAcademicoId = periodoVigenteId,
+                motivo = MotivoConclusion,
+                reservaId,
+                montoPendiente
+            });
 
         HttpResponseMessage respuesta;
         try
@@ -88,6 +98,7 @@ public sealed class LiberacionCupoProgramaClient : ILiberacionCupoPrograma
                 || acuse.ProgramaBecaId != programaBecaId
                 || acuse.BecaId != becaId
                 || acuse.PeriodoAcademicoId != periodoVigenteId
+                || acuse.ReservaId != reservaId || acuse.MontoPendiente != montoPendiente
                 || acuse.ClaveIdempotencia != clave
                 || !string.Equals(acuse.Estado, "LIBERADO", StringComparison.Ordinal))
                 throw NoDisponible();
@@ -101,5 +112,6 @@ public sealed class LiberacionCupoProgramaClient : ILiberacionCupoPrograma
 
     private sealed record AcuseLiberacion(Guid? LiberacionId,
         Guid? ProgramaBecaId, Guid? BecaId, Guid? PeriodoAcademicoId,
-        string? ClaveIdempotencia, string? Estado);
+        string? ClaveIdempotencia, string? Estado,
+        Guid? ReservaId, decimal? MontoPendiente);
 }

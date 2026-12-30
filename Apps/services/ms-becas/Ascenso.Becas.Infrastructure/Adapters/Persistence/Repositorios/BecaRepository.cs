@@ -161,7 +161,8 @@ public sealed class BecaRepository : IBecaRepository
         return await consulta.OrderBy(beca => beca.Id)
             .Take(limite)
             .Select(beca => new BecaCandidataConclusion(
-                beca.Id, beca.ProgramaBecaId, beca.PeriodoVigenteActualId))
+                beca.Id, beca.ProgramaBecaId, beca.PeriodoVigenteActualId,
+                beca.PeriodosCursados + 1 >= beca.DuracionTotalPeriodos))
             .ToArrayAsync(cancellationToken);
     }
 

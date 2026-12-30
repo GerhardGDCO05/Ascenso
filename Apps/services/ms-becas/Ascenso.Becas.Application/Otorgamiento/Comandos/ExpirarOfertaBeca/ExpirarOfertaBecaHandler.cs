@@ -74,7 +74,8 @@ public sealed class ExpirarOfertaBecaHandler
                     return;
                 }
 
-                if (await _intenciones.ObtenerAsync(command.OfertaId, token) is not null)
+                if (await _intenciones.ObtenerAsync(command.OfertaId, token) is not null
+                    || await _intenciones.TieneMovimientoPendienteAsync(beca.Id, token))
                     return;
 
                 var contexto = ContextoAplicacion.Crear(

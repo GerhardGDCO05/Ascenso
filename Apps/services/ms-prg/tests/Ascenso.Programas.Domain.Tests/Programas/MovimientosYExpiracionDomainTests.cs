@@ -279,6 +279,136 @@ public sealed class MovimientosYExpiracionDomainTests
         programa.CuposDisponibles.Should().Be(2);
     }
 
+    [Fact]
+    public void Debe_RevocarOfertaConfirmada_SinNecesitarBecasActivas()
+    {
+        var programa = CrearProgramaConfigurado(1, 1500m);
+        var reserva = programa.ReservarPresupuesto(_referenciaId, _periodoId.ToString("D"),
+            1500m, "Oferta pendiente", _actorId, _fechaBase, becaId: _becaId).Reserva;
+        programa.ConfirmarReservaInterna(reserva.Id, _actorId, _fechaBase);
+
+        var movimiento = programa.RegistrarRevocacionBeca(_becaId, _referenciaId, _periodoId.ToString("D"),
+            1500m, false, _actorId, _fechaBase, reservaId: reserva.Id);
+
+        movimiento.TipoMovimiento.Should().Be(TipoMovimientoPresupuestario.RevocacionBeca);
+        movimiento.ReferenciaExternaId.Should().Be(_referenciaId);
+        reserva.Estado.Should().Be(EstadoReservaPresupuestaria.Liberada);
+        programa.PresupuestoDisponible.Should().Be(1500m);
+        programa.CuposDisponibles.Should().Be(1);
+        programa.CuposOcupados.Should().Be(0);
+    }
+
+    [Fact]
+    public void Debe_RechazarOfertaDeOtraBeca_AunqueCoincidanMontoPeriodoYReferencia()
+    {
+        var programa = CrearProgramaConBecaActiva(2, 4000m, 2000m);
+        var reserva = programa.ReservarPresupuesto(_referenciaId, _periodoId.ToString("D"),
+            1500m, "Oferta ajena", _actorId, _fechaBase, becaId: Guid.NewGuid()).Reserva;
+        programa.ConfirmarReservaInterna(reserva.Id, _actorId, _fechaBase);
+
+        var revocar = () => programa.RegistrarRevocacionBeca(_becaId, _referenciaId,
+            _periodoId.ToString("D"), 1500m, false, _actorId, _fechaBase, reservaId: reserva.Id);
+
+        revocar.Should().Throw<ReservaConParametrosDistintosException>();
+        programa.ComprometidoBecasActivas.Should().Be(2000m);
+        programa.PresupuestoReservado.Should().Be(1500m);
+        programa.CuposOcupados.Should().Be(1);
+        reserva.Estado.Should().Be(EstadoReservaPresupuestaria.Confirmada);
+    }
+
+    [Fact]
+    public void Debe_MantenerCupoYTransferirRemanenteHistorico_AlRenovarConProgramaLleno()
+    {
+        var programa = CrearProgramaConBecaActiva(1, 3000m, 3000m);
+        var anterior = programa.ReservasPresupuestarias.Single();
+        programa.RegistrarDesembolsoConfirmado(_becaId, _referenciaId, _periodoId.ToString("D"), 1000m, _actorId, _fechaBase);
+        var nueva = programa.ReservarPresupuesto(Guid.NewGuid(), "2027-1", 1500m, "Renovación",
+            _actorId, _fechaBase, tipoReserva: TipoReservaPresupuestaria.Renovacion, cupos: 0,
+            becaAnteriorId: _becaId, reservaAnteriorId: anterior.Id, saldoAnterior: 2000m).Reserva;
+        programa.ConfirmarReservaInterna(nueva.Id, _actorId, _fechaBase);
+        programa.ActivarReservaInterna(nueva.Id, _actorId, _fechaBase);
+
+        anterior.Estado.Should().Be(EstadoReservaPresupuestaria.Liberada);
+        programa.CuposOcupados.Should().Be(1);
+        programa.ComprometidoBecasActivas.Should().Be(1500m);
+        programa.PresupuestoDisponible.Should().Be(500m);
+        programa.PresupuestoEjecutado.Should().Be(1000m);
+        programa.ReservasRenovacionEnCurso.Should().Be(0m);
+        var reusar = () => programa.RegistrarConclusionBeca(_becaId, _periodoId.ToString("D"),
+            "CONCLUSION_RENOVACION", false, _actorId, _fechaBase, reservaId: anterior.Id, montoPendiente: 2000m);
+        reusar.Should().Throw<ReservaConParametrosDistintosException>();
+        var liberar = () => programa.LiberarReservaInterna(nueva.Id, "Cierre sin referencia", _actorId, _fechaBase);
+        liberar.Should().Throw<ReservaConParametrosDistintosException>();
+        programa.CuposOcupados.Should().Be(1);
+
+        programa.RegistrarConclusionBeca(Guid.NewGuid(), "2027-1", "CONCLUSION", false, _actorId,
+            _fechaBase, reservaId: nueva.Id, montoPendiente: 1500m);
+        reusar.Should().Throw<ReservaConParametrosDistintosException>();
+        programa.CuposOcupados.Should().Be(0);
+        programa.PresupuestoDisponible.Should().Be(2000m);
+    }
+
+    [Fact]
+    public void Debe_RechazarRenovacion_SiElSaldoNoConcuerdaConReservaMenosDesembolsos()
+    {
+        var programa = CrearProgramaConBecaActiva(1, 5000m, 3000m);
+        var anterior = programa.ReservasPresupuestarias.Single();
+        programa.RegistrarDesembolsoConfirmado(_becaId, _referenciaId, _periodoId.ToString("D"), 1000m, _actorId, _fechaBase);
+
+        var renovar = () => programa.ReservarPresupuesto(Guid.NewGuid(), "2027-1", 1500m, "Renovación",
+            _actorId, _fechaBase, tipoReserva: TipoReservaPresupuestaria.Renovacion, cupos: 0,
+            becaAnteriorId: _becaId, reservaAnteriorId: anterior.Id, saldoAnterior: 1999.99m);
+
+        renovar.Should().Throw<ReservaConParametrosDistintosException>();
+        programa.ReservasPresupuestarias.Should().ContainSingle();
+        programa.ComprometidoBecasActivas.Should().Be(2000m);
+        programa.ReservasRenovacionEnCurso.Should().Be(0m);
+    }
+
+    [Fact]
+    public void Debe_RestituirSoloLaDiferencia_AlCancelarUnaContinuidad()
+    {
+        var programa = CrearProgramaConBecaActiva(1, 2500m, 1500m);
+        var anterior = programa.ReservasPresupuestarias.Single();
+        programa.RegistrarDesembolsoConfirmado(_becaId, _referenciaId, _periodoId.ToString("D"), 1000m, _actorId, _fechaBase);
+        var nueva = programa.ReservarPresupuesto(Guid.NewGuid(), "2027-1", 1500m, "Renovación",
+            _actorId, _fechaBase, tipoReserva: TipoReservaPresupuestaria.Renovacion, cupos: 0,
+            becaAnteriorId: _becaId, reservaAnteriorId: anterior.Id, saldoAnterior: 500m).Reserva;
+        programa.ReservasRenovacionEnCurso.Should().Be(1000m);
+        programa.PresupuestoDisponible.Should().Be(0m);
+
+        programa.LiberarReservaInterna(nueva.Id, "Cancelada", _actorId, _fechaBase);
+
+        programa.CuposOcupados.Should().Be(1);
+        anterior.Estado.Should().Be(EstadoReservaPresupuestaria.Activada);
+        programa.ComprometidoBecasActivas.Should().Be(500m);
+        programa.ReservasRenovacionEnCurso.Should().Be(0m);
+        programa.PresupuestoDisponible.Should().Be(1000m);
+    }
+
+    [Fact]
+    public void Debe_ImpedirQueLaReanudacionTomeSaldoDeOtraBecaSuspendida()
+    {
+        var programa = CrearProgramaConBecaActiva(2, 4000m, 2000m);
+        var segunda = programa.ReservarPresupuesto(Guid.NewGuid(), "2026-1", 2000m, "Otra beca", _actorId, _fechaBase).Reserva;
+        programa.ConfirmarReservaInterna(segunda.Id, _actorId, _fechaBase);
+        programa.ActivarReservaInterna(segunda.Id, _actorId, _fechaBase);
+        programa.RegistrarSuspensionBeca(_becaId, _referenciaId, "2026-1", 500m, _actorId, _fechaBase);
+        var concluir = () => programa.RegistrarConclusionBeca(_becaId, _periodoId.ToString("D"), "CONCLUSION", false,
+            _actorId, _fechaBase, reservaId: programa.ReservasPresupuestarias.First().Id, montoPendiente: 2000m);
+        concluir.Should().Throw<ReservaConParametrosDistintosException>();
+        programa.CuposOcupados.Should().Be(1);
+        programa.RegistrarSuspensionBeca(Guid.NewGuid(), Guid.NewGuid(), "2026-1", 2000m, _actorId, _fechaBase);
+
+        var reanudar = () => programa.RegistrarReanudacionBeca(_becaId, _referenciaId, "2026-1", 1500m, _actorId, _fechaBase);
+        var revocar = () => programa.RegistrarRevocacionBeca(_becaId, _referenciaId, "2026-1", 1500m, true, _actorId, _fechaBase);
+
+        reanudar.Should().Throw<SaldoSuspendidoInsuficienteException>();
+        revocar.Should().Throw<SaldoSuspendidoInsuficienteException>();
+        programa.ComprometidoBecasSuspendidas.Should().Be(2500m);
+        programa.CuposSuspendidos.Should().Be(2);
+    }
+
     private static ProgramaBeca CrearProgramaConfigurado(int cupoTotal, decimal presupuestoTotal)
     {
         var programa = ProgramaBeca.Crear(

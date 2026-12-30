@@ -66,4 +66,4 @@ public interface IBecaRepository
 }
 
 public sealed record BecaCandidataConclusion(
-    Guid BecaId, Guid ProgramaBecaId, Guid PeriodoOrigenId);
+    Guid BecaId, Guid ProgramaBecaId, Guid PeriodoOrigenId, bool UltimoPeriodo = false);

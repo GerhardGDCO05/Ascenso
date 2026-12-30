@@ -469,6 +469,27 @@ public sealed class ContratosInternosApplicationTests
     }
 
     [Fact]
+    public void Debe_ExigirReservaYSaldoJuntosEnConclusionYProtegerLaContinuidadSinOrigen()
+    {
+        var concluir = new LiberarCupoOcupadoInternoCommand(Guid.NewGuid(), Guid.NewGuid(), "cierre",
+            Guid.NewGuid(), "CONCLUSION_RENOVACION", _actorId, ReservaId: Guid.NewGuid(), MontoPendiente: 0m);
+        var cierre = new LiberarCupoOcupadoInternoCommandValidator();
+        cierre.Validate(concluir).IsValid.Should().BeTrue();
+        cierre.Validate(concluir with { MontoPendiente = null }).IsValid.Should().BeFalse();
+        cierre.Validate(concluir with { ReservaId = null }).IsValid.Should().BeFalse();
+        cierre.Validate(concluir with { ReservaId = null, MontoPendiente = null }).IsValid.Should().BeTrue();
+
+        var renovar = new ReservarPresupuestoInternoCommand(Guid.NewGuid(), "continuidad", "RENOVACION",
+            Guid.NewGuid(), Guid.NewGuid(), 1500m, 0, _actorId, BecaAnteriorId: Guid.NewGuid(),
+            ReservaAnteriorId: Guid.NewGuid(), SaldoAnterior: 0m);
+        var continuidad = new ReservarPresupuestoInternoCommandValidator();
+        continuidad.Validate(renovar).IsValid.Should().BeTrue();
+        continuidad.Validate(renovar with { ReservaAnteriorId = null }).IsValid.Should().BeFalse();
+        continuidad.Validate(renovar with { ReservaAnteriorId = Guid.Empty }).IsValid.Should().BeFalse();
+        continuidad.Validate(renovar with { Cupos = 1 }).IsValid.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Debe_LiberarCupoOcupadoPorConclusionConIdempotenciaYEvitarDobleCierreConRevocacion()
     {
         var (programa, _, _, periodoId) = CrearEscenarioCondiciones();

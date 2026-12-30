@@ -27,7 +27,8 @@ public sealed class CartaOfertaPdfGenerator : ICartaOfertaPdfGenerator
         using var documento = new PdfDocument();
         documento.Info.Title = TituloDocumento;
         documento.Info.Author = DocumentoPdfComun.Fundacion;
-        documento.Info.Subject = $"Oferta de beca {datos.OfertaId}";
+        var folio = DocumentoPdfComun.CodigoVisible(datos.BecaId, datos.CodigoBeca);
+        documento.Info.Subject = $"Oferta de beca {folio}";
         documento.Info.Creator = "MS-BEC";
 
         var fechaCreacion = datos.FechaVencimientoAceptacion
@@ -41,7 +42,7 @@ public sealed class CartaOfertaPdfGenerator : ICartaOfertaPdfGenerator
 
         using (var grafico = XGraphics.FromPdfPage(pagina))
         {
-            DibujarCarta(grafico, datos);
+            DibujarCarta(grafico, datos, folio);
         }
 
         using var memoria = new MemoryStream();
@@ -51,7 +52,7 @@ public sealed class CartaOfertaPdfGenerator : ICartaOfertaPdfGenerator
         return Task.FromResult<Stream>(new MemoryStream(pdf, writable: false));
     }
 
-    private static void DibujarCarta(XGraphics grafico, DatosCartaOferta datos)
+    private static void DibujarCarta(XGraphics grafico, DatosCartaOferta datos, string folio)
     {
         var titulo = new XFont(ResolutorFuenteCarta.Familia, 18, XFontStyle.Bold);
         var subtitulo = new XFont(ResolutorFuenteCarta.Familia, 12, XFontStyle.Bold);
@@ -133,7 +134,7 @@ public sealed class CartaOfertaPdfGenerator : ICartaOfertaPdfGenerator
             XStringFormats.TopLeft);
 
         grafico.DrawString(
-            $"Beca: {datos.BecaId}  |  Oferta: {datos.OfertaId}",
+            $"Código de beca: {folio}",
             pie,
             XBrushes.Black,
             new XRect(

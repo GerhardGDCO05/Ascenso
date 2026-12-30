@@ -31,6 +31,12 @@
 
 ---
 
+### Continuidad de la cadena
+
+Para una oferta nueva se envían `becaId`, el monto del periodo y un cupo. Para RENOVACION vinculada se envían la solicitud en `referenciaId`, la sucesora en `becaId`, `becaAnteriorId`, `reservaAnteriorId`, `saldoAnterior`, periodo de destino, nuevo monto completo y `cupos=0`. El acuse reproduce los campos de vinculación y la huella cubre sus valores.
+
+MS-PRG contrasta el compromiso de origen con los desembolsos. Se inmoviliza solo `max(0, monto - saldoAnterior)` y solo se devuelve esa diferencia si se libera o expira antes de la activación. Al activar se sustituye el saldo anterior por el nuevo monto y se conserva un cupo. Una continuidad activada requiere un movimiento terminal para cerrar. Estas reglas prevalecen sobre la matriz general para renovaciones vinculadas. Véase el [ciclo financiero](../ms-bec/ciclo-financiero.md).
+
 ## 3. Estados serializados y matriz de transiciones
 
 `MS-PRG` serializa los estados del ciclo interno **exactamente** con los códigos consumidos por `ProgramasClient.cs` de `MS-BEC`:
@@ -135,6 +141,19 @@ components:
         cupos:
           type: integer
           minimum: 0
+        becaId:
+          type: ["string", "null"]
+          format: uuid
+        becaAnteriorId:
+          type: ["string", "null"]
+          format: uuid
+        reservaAnteriorId:
+          type: ["string", "null"]
+          format: uuid
+        saldoAnterior:
+          type: ["number", "null"]
+          minimum: 0
+          multipleOf: 0.01
     LiberarReservaInternaRequest:
       type: object
       properties:
@@ -155,6 +174,19 @@ components:
           format: decimal
         cupos:
           type: integer
+        becaId:
+          type: ["string", "null"]
+          format: uuid
+        becaAnteriorId:
+          type: ["string", "null"]
+          format: uuid
+        reservaAnteriorId:
+          type: ["string", "null"]
+          format: uuid
+        saldoAnterior:
+          type: ["number", "null"]
+          minimum: 0
+          multipleOf: 0.01
         expiraEn:
           type: string
           format: date-time

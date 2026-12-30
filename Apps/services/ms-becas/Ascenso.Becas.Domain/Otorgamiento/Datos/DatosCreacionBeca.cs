@@ -21,4 +21,5 @@ public sealed record class DatosCreacionBeca(
     string CodigoBeca,
     string? UrlPlantillaCompromiso,
     string? NombreProgramaSnapshot = null,
-    Guid? UniversidadAliadaId = null);
+    Guid? UniversidadAliadaId = null,
+    Guid? CarreraId = null);
