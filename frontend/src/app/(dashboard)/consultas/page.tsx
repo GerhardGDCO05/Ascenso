@@ -1,5 +1,6 @@
 "use client";
 
+import { idDeRuta } from "@/lib/referencia-ruta";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -62,7 +63,7 @@ function ConsultasPageContent() {
   const tipoParam = searchParams.get("tipo")?.toUpperCase();
   const tipoInicial: TipoReferenciaConsultaCodigo =
     tipoParam === "BECA" ? "BECA" : "POSTULACION";
-  const referenciaIdInicial = searchParams.get("referenciaId");
+  const referenciaIdInicial = idDeRuta(searchParams.get("referenciaId"));
 
   return (
     <ConsultasView

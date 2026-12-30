@@ -1,5 +1,6 @@
 "use client";
 
+import { referenciaVisible } from "@/lib/presentacion";
 import { useEffect, useState } from "react";
 import { CalendarClock, Lock, ShieldAlert, UserCheck } from "lucide-react";
 import {
@@ -18,7 +19,7 @@ import { ProblemAlert } from "@/components/ui/problem-alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { obtenerConflictosInteresPostulacion } from "@/lib/api/ms-pos/conflictos-interes.service";
 import type { ConflictoInteresDto } from "@/lib/api/ms-pos/types";
-import { formatearFechaHora, truncarGuid } from "@/lib/api/ms-prg/formatters";
+import { formatearFechaHora } from "@/lib/api/ms-prg/formatters";
 
 export interface DetalleConflictoDrawerProps {
   open: boolean;
@@ -118,13 +119,13 @@ export function DetalleConflictoDrawer({
       title="Detalle del Conflicto de Interés"
       subtitle={
         activo
-          ? `Referencia de la postulación: ${truncarGuid(activo.postulacionId)}${
+          ? `${referenciaVisible(activo.postulacionId, "Postulación")}${
               etiquetaConvocatoria && etiquetaConvocatoria !== "—"
                 ? ` · ${etiquetaConvocatoria}`
                 : ""
             }`
           : postulacionId
-            ? `Referencia de la postulación: ${truncarGuid(postulacionId)}`
+            ? referenciaVisible(postulacionId, "Postulación")
             : undefined
       }
       footer={
@@ -205,7 +206,7 @@ export function DetalleConflictoDrawer({
               <div>
                 <dt className="text-[11px] text-[#64748B]">Referencia de la postulación</dt>
                 <dd className="mt-0.5 font-mono font-semibold text-[#0F172A]">
-                  {truncarGuid(activo.postulacionId)}
+                  {referenciaVisible(activo.postulacionId, "Postulación")}
                 </dd>
               </div>
               <div>
@@ -213,7 +214,7 @@ export function DetalleConflictoDrawer({
                 <dd className="mt-0.5 font-medium text-[#0F172A]">
                   {etiquetaConvocatoria && etiquetaConvocatoria !== "—"
                     ? etiquetaConvocatoria
-                    : `Referencia ${truncarGuid(activo.convocatoriaId)}`}
+                    : referenciaVisible(activo.convocatoriaId, "Convocatoria")}
                 </dd>
               </div>
               <div>
@@ -222,7 +223,7 @@ export function DetalleConflictoDrawer({
                   {nombreDeclarante ? (
                     <span className="font-semibold">{nombreDeclarante}</span>
                   ) : (
-                    <span className="font-mono">Referencia {truncarGuid(activo.usuarioDeclaranteId)}</span>
+                    <span className="font-mono">{referenciaVisible(activo.usuarioDeclaranteId, "Persona")}</span>
                   )}
                 </dd>
               </div>
@@ -254,7 +255,7 @@ export function DetalleConflictoDrawer({
                   <dt className="text-[#64748B]">Asignación reasignada</dt>
                   <dd className="font-mono font-medium text-[#0F172A]">
                     {activo.asignacionReasignadaId
-                      ? truncarGuid(activo.asignacionReasignadaId)
+                      ? referenciaVisible(activo.asignacionReasignadaId, "Asignación")
                       : "Sin referencia"}
                   </dd>
                 </div>
@@ -262,7 +263,7 @@ export function DetalleConflictoDrawer({
                   <dt className="text-[#64748B]">Asignación de reemplazo</dt>
                   <dd className="font-mono font-medium text-[#0F172A]">
                     {activo.asignacionReemplazoId
-                      ? truncarGuid(activo.asignacionReemplazoId)
+                      ? referenciaVisible(activo.asignacionReemplazoId, "Asignación")
                       : "Pendiente de asignar reemplazo"}
                   </dd>
                 </div>
@@ -279,7 +280,7 @@ export function DetalleConflictoDrawer({
                   <dt className="text-[#64748B]">Persona delegada</dt>
                   <dd className="font-medium text-[#0F172A]">
                     {activo.usuarioReemplazoDelegadoId
-                      ? nombreDelegado ?? `Referencia ${truncarGuid(activo.usuarioReemplazoDelegadoId)}`
+                      ? nombreDelegado ?? referenciaVisible(activo.usuarioReemplazoDelegadoId, "Persona")
                       : "Pendiente de designación"}
                   </dd>
                 </div>

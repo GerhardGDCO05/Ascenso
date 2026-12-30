@@ -58,14 +58,19 @@ public sealed record ReservaPresupuestoInternaDto(
     string Estado,
     decimal Monto,
     int Cupos,
-    DateTimeOffset ExpiraEn);
+    DateTimeOffset ExpiraEn,
+    Guid? BecaId = null,
+    Guid? BecaAnteriorId = null,
+    Guid? ReservaAnteriorId = null,
+    decimal? SaldoAnterior = null);
 
 public sealed record MovimientoPresupuestoInternoAcuseDto(
     Guid MovimientoId,
     Guid ReferenciaId,
     string ClaveIdempotencia,
     string Estado,
-    string? HuellaPayload = null);
+    string? HuellaPayload = null,
+    Guid? ReservaId = null);
 
 public sealed record LiberacionCupoInternoAcuseDto(
     Guid LiberacionId,
@@ -73,7 +78,9 @@ public sealed record LiberacionCupoInternoAcuseDto(
     Guid BecaId,
     Guid PeriodoAcademicoId,
     string ClaveIdempotencia,
-    string Estado);
+    string Estado,
+    Guid? ReservaId = null,
+    decimal? MontoPendiente = null);
 
 public sealed record CalendarioAcademicoInternoDto(
     Guid ProgramaBecaId,

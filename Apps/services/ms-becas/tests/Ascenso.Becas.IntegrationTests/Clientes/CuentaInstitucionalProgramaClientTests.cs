@@ -7,6 +7,7 @@ using WireMock.Server;
 
 namespace Ascenso.Becas.IntegrationTests.Clientes;
 
+[Collection(nameof(ColeccionWireMock))]
 public sealed class CuentaInstitucionalProgramaClientTests
 {
     [Theory]

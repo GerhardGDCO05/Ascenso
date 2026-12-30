@@ -107,9 +107,9 @@ siguiente, ventana, disponibilidad, plan del nuevo periodo y liberación del
 | --- | --- |
 | `GET /internal/v1/programas/{id}/periodos/{periodoOrigenId}/siguiente` | `programaBecaId`, `periodoOrigenId`, `periodoSiguienteId`, objeto `ventana` con `periodoAcademicoId`, `ventanaRenovacionInicio`, `ventanaRenovacionFin`, `activo` y `permiteRenovacionTardiaExcepcional` |
 | `GET /internal/v1/programas/{id}/periodos/{periodoSolicitadoId}/renovacion` | `programaBecaId`, `periodoAcademicoId`, `ventanaRenovacionInicio`, `ventanaRenovacionFin`, `activo`, `permiteRenovacionTardiaExcepcional` explícito |
-| `GET /internal/v1/programas/{id}/periodos/{periodoSolicitadoId}/disponibilidad-renovacion?montoSolicitado=...` | identidad de programa/periodo, monto consultado y disponibilidad explícita; la consulta no reserva |
+| `GET /internal/v1/programas/{id}/periodos/{periodoSolicitadoId}/disponibilidad-renovacion?montoSolicitado=...&saldoAnterior=...` | identidad de programa/periodo, monto consultado y disponibilidad explícita; la consulta no reserva |
 | `GET /internal/v1/programas/{id}/periodos/{periodoSolicitadoId}/plan-renovacion` | `programaBecaId`, `periodoAcademicoId`, `nombrePrograma`, `permiteAcumulacion`, costo vigente/ID de referencia, cobertura, condiciones, firmas requeridas, plantilla si aplica, frecuencia/destinatario/fechas/cuotas |
-| `POST /internal/v1/programas/{id}/cupos/{becaId}/liberaciones` | solicitud: `periodoAcademicoId`, `motivo: CONCLUSION_RENOVACION`; ACK: `liberacionId`, `programaBecaId`, `becaId`, `periodoAcademicoId`, `claveIdempotencia`, `estado: LIBERADO` |
+| `POST /internal/v1/programas/{id}/cupos/{becaId}/liberaciones` | solicitud y acuse incluyen `reservaId` y `montoPendiente`. La solicitud lleva `periodoAcademicoId`, `motivo: CONCLUSION_RENOVACION`; ACK: `liberacionId`, `programaBecaId`, `becaId`, `periodoAcademicoId`, `claveIdempotencia`, `estado: LIBERADO` |
 
 El nombre y `permiteAcumulacion` del nuevo periodo son obligatorios: la beca
 sucesora no debe heredarlos de la anterior. El plan debe identificar el
@@ -118,7 +118,7 @@ arancel vigente que se fotografía; la reserva atómica usa el ciclo de
 de una oferta pendiente. Su idempotencia debe estar ligada a beca y periodo;
 MS-BEC exige ACK coincidente antes de concluir localmente.
 
-La consulta de disponibilidad utiliza `montoSolicitado` en la URL con dos
+La [continuidad de reserva](../ms-prg/reservas-internas.md#continuidad-de-la-cadena) conserva el cupo vigente. La consulta de disponibilidad incorpora `saldoAnterior` y utiliza `montoSolicitado` en la URL con dos
 decimales y punto decimal. Su `200` debe repetir `programaBecaId`,
 `periodoAcademicoId`, `montoSolicitado` y `tieneDisponibilidad: true|false`.
 Un `false` explícito indica falta de capacidad preliminar; campo omitido,
@@ -127,14 +127,14 @@ Esta consulta **no** compromete fondos ni sustituye la reserva atómica.
 
 La liberación de cupo ocupado utiliza
 `Idempotency-Key: concluir-beca-{becaId}-{periodoVigenteId}` y un cuerpo
-`{"periodoAcademicoId":"...","motivo":"CONCLUSION_RENOVACION"}`. El `200`
+`{"periodoAcademicoId":"...","motivo":"CONCLUSION_RENOVACION","reservaId":"...","montoPendiente":500.00}`. El `200`
 debe repetir la misma clave y las tres identidades, además de un
 `liberacionId` no vacío y `estado: LIBERADO`. Un reintento idéntico debe
 devolver el mismo resultado durable; una clave reutilizada con otro cuerpo
 debe rechazarse. MS-BEC no concluye localmente con `204`, `409`, un acuse
 vacío ni un acuse de otra beca. MS-PRG registra un único
-movimiento `CONCLUSION_BECA` por la liberación del cupo con monto cero.
-La operación no liquida saldos monetarios. MS-BEC no descuenta el cupo dos veces.
+movimiento `CONCLUSION_BECA` por el saldo pendiente validado, que puede ser cero.
+El acuse devuelve la reserva y el mismo saldo. Se libera un cupo y se conserva el importe ejecutado.
 
 El cliente del plan del nuevo periodo exige
 `costoMatricula` vigente (ID, monto, moneda, versión y vigencia),

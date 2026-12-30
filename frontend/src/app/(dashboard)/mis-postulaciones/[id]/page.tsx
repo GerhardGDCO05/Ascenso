@@ -1,3 +1,4 @@
+import { idDeRuta } from "@/lib/referencia-ruta";
 import type { Metadata } from "next";
 import { DetallePostulacionRouter } from "@/components/postulante/detalle-postulacion-router";
 
@@ -18,5 +19,5 @@ export default async function DetallePostulacionPage({
 }: DetallePostulacionPageProps) {
   const { id } = await params;
   const { origen } = await searchParams;
-  return <DetallePostulacionRouter id={id} origen={origen} />;
+  return <DetallePostulacionRouter id={idDeRuta(id)} origen={origen} />;
 }

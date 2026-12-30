@@ -7,4 +7,6 @@ public sealed record LiberarCupoOcupadoInternoCommand(
     Guid PeriodoAcademicoId,
     string Motivo,
     Guid UsuarioAutorId,
-    Guid? CorrelacionId = null);
+    Guid? CorrelacionId = null,
+    Guid? ReservaId = null,
+    decimal? MontoPendiente = null);

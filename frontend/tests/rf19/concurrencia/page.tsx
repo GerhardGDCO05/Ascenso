@@ -1,5 +1,7 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
+
 import { useState, type FormEvent } from "react";
 import { consultarDesembolsos, registrarEjecucionDesembolso, confirmarDesembolso } from "@/lib/api/ms-becas/desembolsos.service";
 import { revocarBeca } from "@/lib/api/ms-becas/becas.service";
@@ -12,7 +14,7 @@ const cuota = "01a2bac0-6b83-7eaf-880f-2c284f52d8e2";
 const referencia = "REF-CONCURRENCIA-026";
 const justificacion = "Prueba local RF19 de concurrencia entre revocación y confirmación de pago";
 const local = () => location.origin === "http://localhost:3000" && window.top === window;
-const error = (e: unknown) => e instanceof ApiProblemError ? [e.status, e.codigo, e.message].join(" ") : "Error de prueba";
+const error = (e: unknown) => e instanceof ApiProblemError ? textoVisible([e.status, e.codigo, e.message].join(" ")) : "Error de prueba";
 
 async function leer() {
   const { items } = await consultarDesembolsos({ becaId });

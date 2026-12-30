@@ -56,12 +56,6 @@ export function formatearFechaHora(iso?: string | null): string {
   }).format(fecha);
 }
 
-export function truncarGuid(guid?: string | null): string {
-  if (!guid) return "—";
-  if (guid.length <= 13) return guid;
-  return `${guid.slice(0, 8)}...${guid.slice(-4)}`;
-}
-
 export function esGuidValido(valor: string): boolean {
   return REGEX_GUID.test(valor.trim());
 }

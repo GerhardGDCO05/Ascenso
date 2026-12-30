@@ -1,5 +1,6 @@
 "use client";
 
+import { contieneIdentificadorInterno } from "@/lib/presentacion";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   Archive,
@@ -227,10 +228,11 @@ export function AuditoriaExternaView() {
     setPaquete(null);
     try {
       const resultado = await generarPaqueteAuditoria(plantilla.id);
-      descargarBlob(resultado.archivo, resultado.nombreArchivo);
+      const nombreArchivo = contieneIdentificadorInterno(resultado.nombreArchivo) ? "paquete-auditoria.zip" : resultado.nombreArchivo;
+      descargarBlob(resultado.archivo, nombreArchivo);
       setPaquete({
         plantilla: plantilla.nombrePlantilla,
-        nombreArchivo: resultado.nombreArchivo,
+        nombreArchivo,
         codigoVerificacion: resultado.codigoVerificacion,
         hashSha256: resultado.hashSha256,
         netoPorMoneda: resultado.netoPorMoneda,

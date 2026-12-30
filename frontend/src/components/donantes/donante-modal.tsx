@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { textoVisible } from "@/lib/presentacion";
 import { AlertTriangle, X } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { ApiProblemError } from "@/lib/api/problem-details";
@@ -156,7 +157,7 @@ export function DonanteModal({ open, onClose, donanteEditar, onSuccess }: Donant
       error instanceof ApiProblemError &&
       error.codigo === "IDENTIFICACION_FISCAL_DUPLICADA"
     ) {
-      return error.detail ?? error.message;
+      return textoVisible(error.detail ?? error.message, "El valor indicado ya está registrado.");
     }
     return tocados[campo] ? erroresCampos[campo] : null;
   }
@@ -236,7 +237,9 @@ export function DonanteModal({ open, onClose, donanteEditar, onSuccess }: Donant
               className="mr-auto flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs font-medium text-[#991B1B]"
             >
               <AlertTriangle className="h-4 w-4 shrink-0 text-[#DC2626]" />
-              <span className="min-w-0 flex-1 leading-snug">{mensajeErrorServidor}</span>
+              <span className="min-w-0 flex-1 leading-snug">
+                {textoVisible(mensajeErrorServidor, "No se pudo completar la operación.")}
+              </span>
               <button
                 type="button"
                 onClick={() => setError(null)}

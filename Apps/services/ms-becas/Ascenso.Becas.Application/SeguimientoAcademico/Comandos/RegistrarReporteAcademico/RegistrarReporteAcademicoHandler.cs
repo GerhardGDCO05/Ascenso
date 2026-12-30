@@ -57,7 +57,13 @@ public sealed class RegistrarReporteAcademicoHandler
             if (beca.UniversidadAliadaId is { } origen && origen != command.UniversidadAliadaId
                 || command.FuenteEntrega == FuenteReporte.Universidad && beca.UniversidadAliadaId is null)
                 throw new OperacionNoPermitidaException("La universidad no corresponde a la beca.");
-            if (await _reportes.ExistePorBecaYPeriodoAsync(beca.Id, command.PeriodoAcademicoId, token))
+            // La aprobación de la pausa y su suspensión comparten el mismo instante.
+            // El bloqueo de la beca serializa las entregas y la reactivación.
+            var pausa = beca.Suspensiones.SingleOrDefault(suspension =>
+                suspension.TipoSuspension == TipoSuspensionBeca.PausaAplazamiento
+                && suspension.Estado == EstadoSuspension.Vigente);
+            if (pausa is null && await _reportes.ExistePorBecaYPeriodoAsync(
+                    beca.Id, command.PeriodoAcademicoId, token))
                 throw new ConflictoOperacionException("Ya se entregó un reporte para esta beca y periodo.");
 
             var condiciones = beca.CondicionesPermanenciaSnapshot ?? beca.Oferta?.CondicionesSnapshot;
@@ -96,6 +102,13 @@ public sealed class RegistrarReporteAcademicoHandler
                 throw new SolicitudInvalidaException(excepcion.Message);
             }
 
+            if (pausa is not null && (reporte.FechaEntrega <= pausa.FechaCreacion
+                || await _reportes.ExisteEntregaDesdeOConComprobanteAsync(
+                    beca.Id, reporte.PeriodoAcademicoId, pausa.FechaCreacion,
+                    reporte.HashComprobanteSha256, token)))
+                throw new ConflictoOperacionException(
+                    "La pausa admite una sola entrega posterior a su aprobación con una nueva constancia.");
+
             reporte.PrepararAlertaTardia(beca.ProgramaBecaId, contexto);
             await _reportes.AgregarAsync(reporte, token);
             foreach (var evento in reporte.EventosDominio)
@@ -106,9 +119,8 @@ public sealed class RegistrarReporteAcademicoHandler
             await _outbox.EncolarMensajeAsync(
                 FabricaEventosAuditoria.CrearHechoReportable(
                     "RESULTADO_ACADEMICO_REGISTRADO",
-                    beca.ProgramaBecaId,
+                    beca,
                     reporte.PeriodoAcademicoId,
-                    beca.Id,
                     beca.PostulanteEstudianteId,
                     contexto,
                     reporte.Version,

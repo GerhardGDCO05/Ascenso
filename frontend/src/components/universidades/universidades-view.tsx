@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { nombrePeriodo, usePeriodosPrograma } from "@/components/programas/periodos-programa";
 import {
   AlertTriangle,
   Building2,
@@ -72,6 +73,7 @@ export function UniversidadesView() {
 
   const [carreraSeleccionadaId, setCarreraSeleccionadaId] = useState<string | null>(null);
   const [costos, setCostos] = useState<CostoMatriculaReferenciaDto[]>([]);
+  const periodos = usePeriodosPrograma(costos.map((c) => c.periodoAcademicoId));
   const [filtroPeriodoCosto, setFiltroPeriodoCosto] = useState("");
   const [cargandoCostos, setCargandoCostos] = useState(false);
   const [errorCostos, setErrorCostos] = useState<unknown>(null);
@@ -237,7 +239,7 @@ export function UniversidadesView() {
       });
       setNuevoMontoCosto("");
       setMensajeExito(
-        `Versión v${nuevo.numeroVersion} publicada para ${nuevo.periodoAcademicoId}.`,
+        `Versión v${nuevo.numeroVersion} publicada para ${nombrePeriodo(periodos, nuevo.periodoAcademicoId)}.`,
       );
       await cargarCostos(detalle.id, carreraSeleccionadaId, filtroPeriodoCosto);
     } catch (err) {
@@ -250,9 +252,8 @@ export function UniversidadesView() {
   function exportarCsv() {
     descargarCsv(
       `universidades-pagina-${pagina}`,
-      ["ID", "Código", "Nombre", "Estado", "Convenio Vigente", "Total Carreras"],
+      ["Código", "Nombre", "Estado", "Convenio Vigente", "Total Carreras"],
       lista.map((u) => [
-        u.id,
         u.codigoInstitucional,
         u.nombre,
         u.estado,
@@ -354,7 +355,7 @@ export function UniversidadesView() {
           footer={
             <span className="text-[#64748B]">
               {kpis.arancelVigente
-                ? `v${kpis.arancelVigente.numeroVersion} · ${kpis.arancelVigente.periodoAcademicoId}`
+                ? `v${kpis.arancelVigente.numeroVersion} · ${nombrePeriodo(periodos, kpis.arancelVigente.periodoAcademicoId)}`
                 : "Selecciona una carrera con arancel"}
             </span>
           }
@@ -763,7 +764,7 @@ export function UniversidadesView() {
                                       v{c.numeroVersion}
                                     </td>
                                     <td className="px-3 py-2.5 font-semibold text-[#0F172A]">
-                                      {c.periodoAcademicoId}
+                                      {nombrePeriodo(periodos, c.periodoAcademicoId)}
                                     </td>
                                     <td className="px-3 py-2.5 text-right font-mono font-bold text-[#0F172A] tabular-nums">
                                       {formatearMonedaUsd(c.montoReferenciaMatricula)}

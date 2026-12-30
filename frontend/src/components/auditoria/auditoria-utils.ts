@@ -1,3 +1,4 @@
+import { textoVisible } from "@/lib/presentacion";
 import type { BadgeVariant } from "@/components/ui/badge";
 
 const ETIQUETAS_ACCION: Record<string, string> = {
@@ -27,7 +28,7 @@ const VARIANTES_ACCION: Record<string, BadgeVariant> = {
 /** Convierte un código técnico (`EN_REVISION`) en texto legible (`En revisión`). */
 export function humanizarCodigo(codigo: string | null | undefined): string {
   if (!codigo) return "—";
-  const texto = codigo.trim().replace(/[_-]+/g, " ").toLowerCase();
+  const texto = textoVisible(codigo, "Registro").replace(/[_-]+/g, " ").toLowerCase();
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 

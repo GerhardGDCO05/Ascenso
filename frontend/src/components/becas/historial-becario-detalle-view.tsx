@@ -1,5 +1,8 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
+import { codigoVisible, referenciaBeca } from "@/lib/api/ms-becas/presentacion-beca";
+import { referenciaRuta } from "@/lib/referencia-ruta";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -139,7 +142,7 @@ export function HistorialBecarioDetalleView({
     const mapa = new Map<string, string>();
     programas.forEach((p) => mapa.set(p.id, p.nombre));
     periodos.forEach((p) => mapa.set(p.id, p.codigo));
-    detallesBecas.forEach((b) => mapa.set(b.becaId, b.codigoBeca));
+    detallesBecas.forEach((b) => mapa.set(b.becaId, referenciaBeca(b)));
     return mapa;
   }, [programas, periodos, detallesBecas]);
 
@@ -266,7 +269,7 @@ export function HistorialBecarioDetalleView({
                       const periodoNombre =
                         mapaPeriodos.get(alerta.periodoAcademicoId) ?? "Periodo académico";
                       const becasTexto = alerta.becaIds
-                        .map((id) => detallesBecas.get(id)?.codigoBeca ?? "Beca registrada")
+                        .map((id) => referenciaBeca(detallesBecas.get(id)))
                         .join(", ");
                       const programasTexto = alerta.programaBecaIds
                         .map((id) => mapaProgramas.get(id) ?? "Programa de beca")
@@ -292,7 +295,7 @@ export function HistorialBecarioDetalleView({
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-display text-lg font-bold text-[#0F172A]">
-                    {detallePrincipal?.codigoBeca ?? "Expediente de estudiante becado"}
+                    {codigoVisible(detallePrincipal?.codigoBeca) || "Expediente de estudiante becado"}
                   </h2>
                   {becaPrincipal && (
                     <Badge variant={varianteEstado(becaPrincipal.estadoActual)}>
@@ -380,7 +383,7 @@ export function HistorialBecarioDetalleView({
                 <div className="divide-y divide-[#F1F5F9] px-5">
                   {hechosFiltrados.map((hecho, idx) => {
                     const becaHecho = detallesBecas.get(hecho.becaId);
-                    const codigoBeca = becaHecho?.codigoBeca ?? "Beca registrada";
+                    const codigoBeca = referenciaBeca(becaHecho);
                     const periodoNombre =
                       mapaPeriodos.get(hecho.periodoAcademicoId) ?? "Periodo";
                     const transicion = hecho.estadoAnterior
@@ -412,7 +415,7 @@ export function HistorialBecarioDetalleView({
                           </div>
 
                           <p className="mt-1 text-xs leading-relaxed text-[#475569]">
-                            {hecho.motivoJustificado}
+                            {textoVisible(hecho.motivoJustificado, "—")}
                           </p>
 
                           <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -486,7 +489,7 @@ export function HistorialBecarioDetalleView({
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-bold text-[#0F172A]">
-                              {detalle?.codigoBeca ?? "Beca registrada"}
+                              {referenciaBeca(detalle)}
                             </span>
                             <Badge variant={varianteEstado(beca.estadoActual)}>
                               {etiquetaCodigo(beca.estadoActual)}
@@ -508,7 +511,7 @@ export function HistorialBecarioDetalleView({
                           )}
                           <div className="mt-2 flex justify-end">
                             <Link
-                              href={`/becas/otorgadas?becaId=${encodeURIComponent(beca.becaId)}`}
+                              href={`/becas/otorgadas?becaId=${referenciaRuta(beca.becaId)}`}
                               className="inline-flex items-center gap-1 font-semibold text-[#EA580C] hover:underline"
                             >
                               Ver ficha de beca

@@ -9032,7 +9032,8 @@
           "requisitosParaReanudar",
           "fechaInicio",
           "fechaRevisionProgramada",
-          "esIndefinida"
+          "esIndefinida",
+          "tipoSuspension"
         ],
         "type": "object",
         "properties": {
@@ -9059,6 +9060,9 @@
           },
           "esIndefinida": {
             "type": "boolean"
+          },
+          "tipoSuspension": {
+            "type": "string"
           }
         },
         "description": "Información para subsanar la suspensión, solo en el detalle autorizado de la beca."

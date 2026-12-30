@@ -3,4 +3,5 @@ namespace Ascenso.Programas.Application.Programas.Consultas.ObtenerDisponibilida
 public sealed record ObtenerDisponibilidadRenovacionInternaQuery(
     Guid ProgramaBecaId,
     Guid PeriodoSolicitadoId,
-    decimal MontoSolicitado);
+    decimal MontoSolicitado,
+    decimal? SaldoAnterior = null);

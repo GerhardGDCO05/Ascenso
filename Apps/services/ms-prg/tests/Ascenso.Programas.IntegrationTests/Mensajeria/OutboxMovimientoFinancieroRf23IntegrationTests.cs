@@ -359,6 +359,75 @@ public sealed class OutboxMovimientoFinancieroRf23IntegrationTests : IAsyncLifet
             provider, programaId, cantidadEsperada, ultimaVersion, "CIERRE_PERIODO", null);
     }
 
+    [Fact]
+    public async Task Debe_CuadrarCortesAlRevocarOfertaYTransferirSaldoSinDuplicarCupoNiOutbox()
+    {
+        await using var provider = ConstruirServiceProvider(_fechaBase);
+        var titular = Guid.NewGuid();
+        var becaPendiente = Guid.NewGuid();
+        var oferta = Guid.NewGuid();
+        var periodoDestino = Guid.NewGuid();
+        Guid programaId;
+        Guid reservaActiva;
+        await using (var seed = provider.CreateAsyncScope())
+        {
+            var db = seed.ServiceProvider.GetRequiredService<ProgramasDbContext>();
+            var donante = CrearDonanteConSaldo("J-23000003-3", "Donante prueba", 3000m, "REF-RF23-003");
+            var programa = ProgramaBeca.Crear("BECA-RF23-CONT", "Continuidad", "Prueba de saldo",
+                new PoliticaCobertura(ModalidadCobertura.MontoFijo, 0m, 1500m, "USD"), 2, 4, "2026-I",
+                new DateOnly(2026, 1, 1), new DateOnly(2028, 12, 31), false, true, null, _usuarioId, _fechaBase);
+            programa.AsignarFondoDonante(donante.Id, _periodoId.ToString("D"), 3000m, _usuarioId, _fechaBase);
+            programa.ConfigurarElegibilidadYPermanencia(
+                new CriteriosElegibilidadPrograma(15m, 17, 25, 1000m, [_universidadId], [_carreraId]),
+                new CondicionesPermanencia(15m, 4, 1, 20, FrecuenciaReporteAcademico.Semestral,
+                    ConsecuenciaIncumplimiento.LlamadoAtencion, 1m, 1, false), true, true, _usuarioId, _fechaBase);
+            programa.Activar(_usuarioId, _fechaBase);
+            programaId = programa.Id;
+            reservaActiva = programa.ReservarPresupuesto(Guid.NewGuid(), _periodoId.ToString("D"), 1500m,
+                "Beca inicial", _usuarioId, _fechaBase, becaId: titular).Reserva.Id;
+            programa.ConfirmarReservaInterna(reservaActiva, _usuarioId, _fechaBase);
+            programa.ActivarReservaInterna(reservaActiva, _usuarioId, _fechaBase);
+            programa.RegistrarDesembolsoConfirmado(titular, Guid.NewGuid(), _periodoId.ToString("D"), 1000m, _usuarioId, _fechaBase);
+            db.Donantes.Add(donante);
+            db.ProgramasBeca.Add(programa);
+            await db.GuardarCambiosAsync();
+        }
+
+        await using var scope = provider.CreateAsyncScope();
+        var servicios = scope.ServiceProvider;
+        var reservar = servicios.GetRequiredService<ReservarPresupuestoInternoCommandHandler>();
+        var confirmar = servicios.GetRequiredService<ConfirmarReservaInternaCommandHandler>();
+        var activar = servicios.GetRequiredService<ActivarReservaInternaCommandHandler>();
+        var registrar = servicios.GetRequiredService<RegistrarMovimientoPresupuestoInternoCommandHandler>();
+        var reserva = await reservar.HandleAsync(new ReservarPresupuestoInternoCommand(
+            programaId, "reserva-oferta", "OFERTA_BECA", oferta, _periodoId, 1500m, 1, _usuarioId, BecaId: becaPendiente));
+        await confirmar.HandleAsync(new ConfirmarReservaInternaCommand(programaId, reserva.Datos.ReservaId, "confirmar-oferta", _usuarioId));
+        var revocar = new RegistrarMovimientoPresupuestoInternoCommand(programaId, "revocar-oferta", becaPendiente,
+            _periodoId, oferta, "REVOCACION", 1500m, _usuarioId, ReservaId: reserva.Datos.ReservaId);
+        await registrar.HandleAsync(revocar);
+        (await registrar.HandleAsync(revocar)).EsReintento.Should().BeTrue();
+        var version = await VerificarUltimoEventoCuadraConBalanceAsync(provider, programaId, 2, 0, "REVOCACION", "REVOCACION_DEFINITIVA");
+        var renovar = new ReservarPresupuestoInternoCommand(programaId, "reserva-renovacion", "RENOVACION",
+            Guid.NewGuid(), periodoDestino, 1500m, 0, _usuarioId, BecaAnteriorId: titular,
+            ReservaAnteriorId: reservaActiva, SaldoAnterior: 500m);
+        var sinOrigen = () => reservar.HandleAsync(renovar with { ReservaAnteriorId = null });
+        await sinOrigen.Should().ThrowAsync<FluentValidation.ValidationException>();
+        var nueva = await reservar.HandleAsync(renovar);
+        version = await VerificarUltimoEventoCuadraConBalanceAsync(provider, programaId, 3, version, "RESERVA_RENOVACION", null);
+        await confirmar.HandleAsync(new ConfirmarReservaInternaCommand(programaId, nueva.Datos.ReservaId, "confirmar-renovacion", _usuarioId));
+        var activacion = new ActivarReservaInternaCommand(programaId, nueva.Datos.ReservaId, "activar-renovacion", _usuarioId);
+        await activar.HandleAsync(activacion);
+        (await activar.HandleAsync(activacion)).EsReintento.Should().BeTrue();
+        await VerificarUltimoEventoCuadraConBalanceAsync(provider, programaId, 4, version, "ACTIVACION_RESERVA", null);
+        var balance = await servicios.GetRequiredService<ObtenerBalanceProgramaQueryHandler>()
+            .HandleAsync(new ObtenerBalanceProgramaQuery(programaId));
+        balance.CuposOcupados.Should().Be(1);
+        balance.CuposReservados.Should().Be(0);
+        balance.ComprometidoBecasActivas.Should().Be(1500m);
+        balance.PresupuestoDisponible.Should().Be(500m);
+        balance.PresupuestoEjecutado.Should().Be(1000m);
+    }
+
     private static async Task<int> VerificarUltimoEventoCuadraConBalanceAsync(
         ServiceProvider provider,
         Guid programaId,

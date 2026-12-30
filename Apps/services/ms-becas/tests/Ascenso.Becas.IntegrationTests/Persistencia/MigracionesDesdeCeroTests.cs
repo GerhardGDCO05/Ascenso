@@ -134,6 +134,32 @@ public sealed class MigracionesDesdeCeroTests
     }
 
     [Fact]
+    public async Task Debe_ConservarLaOfertaHistoricaAlAgregarLaCarreraYLaReservaInicial()
+    {
+        var nombreBase = $"becas_origen_{Guid.NewGuid():N}";
+        await CrearBaseDeDatosAsync(nombreBase);
+        await using var contexto = CrearContexto(nombreBase);
+        await contexto.Database.MigrateAsync();
+
+        var datos = DatosPrueba.CrearDatosBeca() with { UniversidadAliadaId = Guid.CreateVersion7() };
+        var beca = DatosPrueba.CrearBecaActiva(datos, DatosPrueba.CrearContextoOperacion());
+        contexto.Becas.Add(beca);
+        await contexto.SaveChangesAsync();
+        contexto.ChangeTracker.Clear();
+
+        await contexto.Database.MigrateAsync("20261228071732_UniversidadOrigenBeca");
+        await contexto.Database.MigrateAsync();
+        var historica = await contexto.Becas.AsNoTracking().Include(x => x.Oferta)
+            .SingleAsync(x => x.Id == beca.Id);
+        Assert.Equal(datos.UniversidadAliadaId, historica.UniversidadAliadaId);
+        Assert.Null(historica.CarreraId);
+        Assert.Equal(beca.Oferta!.Id, historica.Oferta!.Id);
+        Assert.Null(historica.Oferta.MontoReservadoInicial);
+        Assert.Equal(3000m, historica.Oferta.MontoTotalEstimadoDuracion);
+        Assert.Equal(3000m, historica.ObtenerSaldoReservaVigente());
+    }
+
+    [Fact]
     public async Task Debe_ConservarSoloElNombreComprobableAlRetirarCatalogosEspejo()
     {
         var nombreBase = $"becas_migracion_espejos_{Guid.NewGuid():N}";

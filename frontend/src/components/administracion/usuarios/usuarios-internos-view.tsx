@@ -1,5 +1,6 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import {
@@ -287,7 +288,7 @@ function UsuariosInternosContenido() {
         >
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-[#16A34A]" />
-            <span className="font-medium">{mensajeExito}</span>
+            <span className="font-medium">{textoVisible(mensajeExito)}</span>
           </div>
           <button
             type="button"
@@ -497,9 +498,9 @@ function UsuariosInternosContenido() {
                       <td className="px-5 py-3.5">
                         <div className="flex flex-col">
                           <span className="text-sm font-medium text-[#0F172A]">
-                            {usuario.nombres} {usuario.apellidos}
+                            {textoVisible(usuario.nombres)} {textoVisible(usuario.apellidos)}
                           </span>
-                          <span className="text-xs text-[#64748B]">{usuario.emailLogin}</span>
+                          <span className="text-xs text-[#64748B]">{textoVisible(usuario.emailLogin, "Correo no disponible")}</span>
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
@@ -558,7 +559,7 @@ function UsuariosInternosContenido() {
                             type="button"
                             onClick={() => setUsuarioGestionId(usuario.id)}
                             title="Gestionar roles y alcance"
-                            aria-label={`Gestionar roles y alcance de ${usuario.nombres} ${usuario.apellidos}`}
+                            aria-label={textoVisible(`Gestionar roles y alcance de ${usuario.nombres} ${usuario.apellidos}`)}
                             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A]"
                           >
                             <UserCog className="h-4 w-4" />
@@ -738,9 +739,9 @@ function UsuariosInternosContenido() {
           <p className="text-sm text-[#475569]">
             ¿Confirmas que deseas {primeraActivacion ? "activar" : "reactivar"} la cuenta de{" "}
             <strong className="text-[#0F172A]">
-              {usuarioActivar?.nombres} {usuarioActivar?.apellidos}
+              {textoVisible(usuarioActivar?.nombres)} {textoVisible(usuarioActivar?.apellidos)}
             </strong>{" "}
-            ({usuarioActivar?.emailLogin})?
+            ({textoVisible(usuarioActivar?.emailLogin, "Correo no disponible")})?
           </p>
         </div>
       </Modal>

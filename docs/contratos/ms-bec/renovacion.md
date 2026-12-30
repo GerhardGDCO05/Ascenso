@@ -33,8 +33,9 @@ creación de su sucesora `ACTIVA`, el calendario y el borrado de la intención
 se confirman en una transacción local. `ReconciliarAprobacionesRenovacionJob`
 reanuda las fases pendientes; una solicitud con aprobación pendiente no vence.
 El rechazo ordena liberar una reserva existente antes del cambio local.
+Si MS-PRG deniega la creación definitivamente por falta de recursos o convenio vencido, se retira solo la intención que aún carece de reserva y acuses. La solicitud se puede rechazar o expirar. Una respuesta ambigua sigue pendiente de conciliación.
 
-Para la reserva de renovación, MS-BEC envía `referenciaTipo = RENOVACION`,
+Para las nuevas reservas de continuidad, la intención fija el identificador de la sucesora, la reserva de origen y su saldo. Se envían `becaId`, `becaAnteriorId`, `reservaAnteriorId`, `saldoAnterior` y `cupos=0` según el [ciclo financiero](ciclo-financiero.md). MS-BEC envía `referenciaTipo = RENOVACION`,
 `referenciaId = solicitudRenovacionId` e `Idempotency-Key:
 renovacion-{solicitudRenovacionId}` al contrato interno de reservas. Las
 transiciones de la reserva reutilizan el identificador de la solicitud para
@@ -84,6 +85,8 @@ por esa beca y periodo; ante respuesta ausente o negativa, MS-BEC conserva
 reservas pendientes y no sirve para un cupo ocupado. MS-PRG registra `CONCLUSION_BECA` al liberar
 el cupo ocupado. MS-BEC no envía un segundo movimiento. Ambas formas de
 vencimiento publican `BECA_FINALIZADA` con el identificador de la conclusión.
+
+Al agotarse la duración, el cierre exige que MS-PLT identifique el periodo vigente de la beca como `FINALIZADO`, con fechas válidas, fin anterior a hoy y `esActual=false`. No necesita calendario posterior. Se exige el acuse de liberación del cupo y del saldo pendiente de la reserva. El evento `BECA_FINALIZADA` toma el identificador de la transición a `CONCLUIDA`.
 
 El comando local de solicitud persiste la solicitud y marca
 `Beca.TieneRenovacionEnCurso` en una transacción con bloqueo de la beca. El

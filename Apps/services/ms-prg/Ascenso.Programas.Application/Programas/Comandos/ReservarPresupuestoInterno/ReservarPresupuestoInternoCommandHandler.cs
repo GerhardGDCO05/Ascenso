@@ -7,7 +7,9 @@ using Ascenso.Programas.Application.Programas.DTOs;
 using Ascenso.Programas.Application.Programas.EventosIntegracion;
 using Ascenso.Programas.Domain.Comun;
 using Ascenso.Programas.Domain.Enums;
+using Ascenso.Programas.Domain.Excepciones;
 using Ascenso.Programas.Domain.Interfaces;
+using Ascenso.Programas.Domain.Programas.Agregados;
 using Ascenso.Programas.Domain.Programas.Entidades;
 using FluentValidation;
 
@@ -57,14 +59,24 @@ public sealed class ReservarPresupuestoInternoCommandHandler
         var montoRedondeado = decimal.Round(command.Monto, 2, MidpointRounding.AwayFromZero);
         var periodoTexto = command.PeriodoAcademicoId.ToString("D");
 
-        var huella = HuellaIdempotencia.Calcular(
+        var partes = new List<string>
+        {
             OperacionIdempotencia,
             command.ProgramaBecaId.ToString("D"),
             tipoNormalizado,
             command.ReferenciaId.ToString("D"),
             periodoTexto,
             montoRedondeado.ToString("F2", CultureInfo.InvariantCulture),
-            command.Cupos.ToString(CultureInfo.InvariantCulture));
+            command.Cupos.ToString(CultureInfo.InvariantCulture)
+        };
+        if (command.BecaId.HasValue || command.BecaAnteriorId.HasValue)
+        {
+            partes.Add(command.BecaId?.ToString("D") ?? string.Empty);
+            partes.Add(command.BecaAnteriorId?.ToString("D") ?? string.Empty);
+            partes.Add(command.ReservaAnteriorId?.ToString("D") ?? string.Empty);
+            partes.Add(command.SaldoAnterior?.ToString("F2", CultureInfo.InvariantCulture) ?? string.Empty);
+        }
+        var huella = HuellaIdempotencia.Calcular(partes.ToArray());
 
         var resultado = await _idempotenciaStore.EjecutarAsync(
             claveNormalizada,
@@ -77,19 +89,29 @@ public sealed class ReservarPresupuestoInternoCommandHandler
                 var expiraEn = fechaReserva.AddMinutes(ReservaPresupuestaria.DuracionTtlMinutos);
                 var descripcion = $"Reserva interna {tipoNormalizado} para referencia '{command.ReferenciaId}'.";
 
-                var (programa, reserva, movimiento) = await _programaRepository.ReservarPresupuestoInternoAtomicoAsync(
-                    command.ProgramaBecaId,
-                    tipoReserva,
-                    command.ReferenciaId,
-                    periodoTexto,
-                    montoRedondeado,
-                    command.Cupos,
-                    descripcion,
-                    command.UsuarioAutorId,
-                    fechaReserva,
-                    expiraEn,
-                    command.CorrelacionId,
-                    ct);
+                ProgramaBeca programa;
+                ReservaPresupuestaria reserva;
+                MovimientoPresupuestario movimiento;
+                if (command.BecaAnteriorId.HasValue || command.BecaId.HasValue)
+                {
+                    // C2: se valida el saldo de origen en el mismo agregado protegido por versión.
+                    programa = await _programaRepository.ObtenerPorIdAsync(command.ProgramaBecaId, ct)
+                        ?? throw new ProgramaBecaNoEncontradoException(command.ProgramaBecaId);
+                    if (programa.ReservasPresupuestarias.Any(r => r.ReferenciaExternaId == command.ReferenciaId))
+                    {
+                        throw new ReservaConParametrosDistintosException(programa.Id, command.ReferenciaId);
+                    }
+                    (reserva, movimiento, _) = programa.ReservarPresupuesto(
+                        command.ReferenciaId, periodoTexto, montoRedondeado, descripcion, command.UsuarioAutorId,
+                        fechaReserva, command.CorrelacionId, tipoReserva, command.Cupos, command.BecaId,
+                        command.BecaAnteriorId, command.ReservaAnteriorId, command.SaldoAnterior);
+                }
+                else
+                {
+                    (programa, reserva, movimiento) = await _programaRepository.ReservarPresupuestoInternoAtomicoAsync(
+                        command.ProgramaBecaId, tipoReserva, command.ReferenciaId, periodoTexto, montoRedondeado,
+                        command.Cupos, descripcion, command.UsuarioAutorId, fechaReserva, expiraEn, command.CorrelacionId, ct);
+                }
 
                 await _eventPublisher.PublicarAsync(
                     new PresupuestoProgramaReservado(

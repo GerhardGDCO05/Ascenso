@@ -1,5 +1,6 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
 import { codigoVisible, referenciaBeca } from "@/lib/api/ms-becas/presentacion-beca";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
@@ -1101,11 +1102,11 @@ export function ReportesView() {
                           <dl className="space-y-2 rounded-lg border border-[#E2E8F0] p-3 text-xs text-[#475569]">
                             <div>
                               <dt className="font-semibold text-[#0F172A]">Motivo de la decisión</dt>
-                              <dd className="mt-1 whitespace-pre-wrap break-words">{seleccionado.evaluacion.motivoDecision}</dd>
+                              <dd className="mt-1 whitespace-pre-wrap break-words">{textoVisible(seleccionado.evaluacion.motivoDecision, "—")}</dd>
                             </div>
                             <div>
                               <dt className="font-semibold text-[#0F172A]">Siguiente paso para el becario</dt>
-                              <dd className="mt-1 whitespace-pre-wrap break-words">{seleccionado.evaluacion.siguientePasoBecario}</dd>
+                              <dd className="mt-1 whitespace-pre-wrap break-words">{textoVisible(seleccionado.evaluacion.siguientePasoBecario, "—")}</dd>
                             </div>
                           </dl>
                         )}
@@ -1698,7 +1699,8 @@ export function ReportesView() {
                 <input
                   id="codigo-beca-reporte"
                   className={`${CLASE_CAMPO_BECA} min-w-0 flex-1`}
-                  value={codigoBeca}
+                  value={codigoVisible(codigoBeca) ? codigoBeca : ""}
+                  placeholder={codigoBeca.trim() && !codigoVisible(codigoBeca) ? "Código recibido" : "Código de beca"}
                   maxLength={20}
                   disabled={verificandoBeca || registrandoReporte}
                   onChange={(event) => {
@@ -1715,6 +1717,13 @@ export function ReportesView() {
                 >
                   {verificandoBeca ? "Verificando…" : "Verificar beca"}
                 </button>
+                {codigoBeca.trim() && !codigoVisible(codigoBeca) && (
+                  <button type="button" className={CLASE_BOTON_SECUNDARIO}
+                    disabled={verificandoBeca || registrandoReporte}
+                    onClick={() => { setCodigoBeca(""); setRegBecaId(""); setErrorRegistro(null); }}>
+                    Quitar código
+                  </button>
+                )}
               </div>
               <p className="mt-2 text-sm text-[#475569]" role="status">
                 {regBecaId

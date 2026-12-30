@@ -5,6 +5,9 @@ namespace Ascenso.Becas.Application.Otorgamiento.Puertos;
 /// <summary>Guarda la aceptación antes de activar la reserva externa.</summary>
 public interface IIntencionAceptacionOfertaStore
 {
+    /// <summary>Consulta la coordinación financiera después de bloquear la beca antes de resolver su oferta.</summary>
+    Task<bool> TieneMovimientoPendienteAsync(Guid becaId, CancellationToken cancellationToken = default);
+
     Task GuardarAsync(IntencionAceptacionOferta intencion,
         CancellationToken cancellationToken = default);
 

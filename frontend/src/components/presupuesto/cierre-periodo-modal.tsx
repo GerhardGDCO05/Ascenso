@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CampoPeriodoPrograma, usePeriodosPrograma } from "@/components/programas/periodos-programa";
 import { AlertTriangle, CheckCircle2, Info } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
@@ -27,6 +28,7 @@ export function CierrePeriodoModal({
   onSuccess,
 }: CierrePeriodoModalProps) {
   const [periodoAcademicoId, setPeriodoAcademicoId] = useState(periodoInicial);
+  const periodos = usePeriodosPrograma([open ? periodoAcademicoId : null]);
   const [observaciones, setObservaciones] = useState("");
   const [cerrarDefinitivamente, setCerrarDefinitivamente] = useState(false);
   const [ejecutando, setEjecutando] = useState(false);
@@ -145,12 +147,10 @@ export function CierrePeriodoModal({
           <label className="mb-1 block text-xs font-semibold text-[#0F172A]">
             Período Académico a Cerrar *
           </label>
-          <input
-            type="text"
-            required
-            value={periodoAcademicoId}
-            onChange={(e) => setPeriodoAcademicoId(e.target.value)}
-            placeholder="2026-2"
+          <CampoPeriodoPrograma
+            periodos={periodos}
+            valor={periodoAcademicoId}
+            onChange={setPeriodoAcademicoId}
             className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-sm focus:border-[#F97316] focus:bg-white focus:outline-none"
           />
         </div>

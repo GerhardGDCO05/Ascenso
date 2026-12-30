@@ -1,3 +1,4 @@
+import { textoVisible } from "@/lib/presentacion";
 import { ApiProblemError } from "@/lib/api/problem-details";
 
 export interface OpcionesComandoBeca {
@@ -118,7 +119,7 @@ export function textoVisibleBeca(texto?: string | null): string | undefined {
 
   return REEMPLAZOS_LENGUAJE_DOMINIO.reduce(
     (resultado, [patron, reemplazo]) => resultado.replace(patron, reemplazo),
-    texto,
+    textoVisible(texto),
   );
 }
 

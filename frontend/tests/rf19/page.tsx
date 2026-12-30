@@ -1,5 +1,7 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
+
 import { useState } from "react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
@@ -33,7 +35,7 @@ export default function PruebaLocal() {
         if (!actual || vigentes.length !== 1 || actual.codigoBeca !== "BECA-E2E-2026-25" ||
           actual.montoProgramado !== 1000 || actual.periodoAcademicoId !== periodo)
           throw Error("No se pudo verificar la cuota local de prueba.");
-        anotar(actual.estado + " · " + actual.id);
+        anotar(actual.estado + " · Cuota " + actual.numeroCuota);
         if (actual.estado === "PAGADO_CONFIRMADO") return;
         if (paso === 0) {
           const fecha = "2026-02-15";
@@ -78,7 +80,7 @@ export default function PruebaLocal() {
       }
       throw Error("Límite de pasos alcanzado.");
     } catch (e) {
-      anotar(e instanceof ApiProblemError ? [e.status, e.codigo, e.message].join(" ") : String(e));
+      anotar(e instanceof ApiProblemError ? textoVisible([e.status, e.codigo, e.message].join(" ")) : textoVisible(String(e), "Error de prueba"));
     } finally { setOcupado(false); }
   }
   return <main className="mx-auto max-w-3xl space-y-5 p-8">

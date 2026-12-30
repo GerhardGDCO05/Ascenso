@@ -49,14 +49,17 @@ public sealed class MovimientosPresupuestoProgramaClient : IMovimientoPresupuest
             _correlacion);
         peticion.Headers.TryAddWithoutValidation(EncabezadoIdempotencia,
             movimiento.ClaveIdempotencia);
-        peticion.Content = SolicitudIntegracion.ContenidoJson(new
+        var datos = new Dictionary<string, object>
         {
-            becaId = movimiento.BecaId,
-            periodoAcademicoId = movimiento.PeriodoAcademicoId,
-            referenciaId = movimiento.ReferenciaId,
-            tipoMovimiento = Codigo(movimiento.Tipo),
-            monto = movimiento.Monto
-        });
+            ["becaId"] = movimiento.BecaId,
+            ["periodoAcademicoId"] = movimiento.PeriodoAcademicoId,
+            ["referenciaId"] = movimiento.ReferenciaId,
+            ["tipoMovimiento"] = Codigo(movimiento.Tipo),
+            ["monto"] = movimiento.Monto
+        };
+        if (movimiento.ReservaId is Guid reservaId)
+            datos["reservaId"] = reservaId;
+        peticion.Content = SolicitudIntegracion.ContenidoJson(datos);
 
         HttpResponseMessage respuesta;
         try
@@ -111,6 +114,7 @@ public sealed class MovimientosPresupuestoProgramaClient : IMovimientoPresupuest
                 || acuse.MovimientoId == Guid.Empty
                 || acuse.ClaveIdempotencia != movimiento.ClaveIdempotencia
                 || acuse.ReferenciaId != movimiento.ReferenciaId
+                || acuse.ReservaId != movimiento.ReservaId
                 || !string.Equals(acuse.Estado, "REGISTRADO", StringComparison.Ordinal)
                 || !string.Equals(acuse.HuellaPayload,
                     HuellaMovimientoPresupuesto.Calcular(movimiento),
@@ -176,7 +180,7 @@ public sealed class MovimientosPresupuestoProgramaClient : IMovimientoPresupuest
                 throw new DependenciaNoDisponibleException("MS-PRG",
                     new InvalidOperationException("MS-PRG devolvió un acuse de conciliación inconsistente."));
             return new ResultadoMovimientoPresupuesto(movimientoId, referenciaId,
-                acuse.ClaveIdempotencia!, acuse.Estado!, acuse.HuellaPayload);
+                acuse.ClaveIdempotencia!, acuse.Estado!, acuse.HuellaPayload, acuse.ReservaId);
         }
     }
 
@@ -184,6 +188,9 @@ public sealed class MovimientosPresupuestoProgramaClient : IMovimientoPresupuest
     {
         if (movimiento.ProgramaBecaId == Guid.Empty || movimiento.BecaId == Guid.Empty
             || movimiento.PeriodoAcademicoId == Guid.Empty || movimiento.ReferenciaId == Guid.Empty
+            || movimiento.ReservaId == Guid.Empty
+            || movimiento.ReservaId.HasValue && (movimiento.Tipo != TipoMovimientoPresupuestoPrograma.Revocacion
+                || movimiento.ReferenciaId == movimiento.BecaId)
             || movimiento.Monto < 0m
             || movimiento.Tipo == TipoMovimientoPresupuestoPrograma.DesembolsoConfirmado
                 && movimiento.Monto == 0m
@@ -212,5 +219,5 @@ public sealed class MovimientosPresupuestoProgramaClient : IMovimientoPresupuest
 
     private sealed record AcuseMovimiento(Guid? MovimientoId,
         Guid? ReferenciaId, string? ClaveIdempotencia, string? Estado,
-        string? HuellaPayload = null);
+        string? HuellaPayload = null, Guid? ReservaId = null);
 }

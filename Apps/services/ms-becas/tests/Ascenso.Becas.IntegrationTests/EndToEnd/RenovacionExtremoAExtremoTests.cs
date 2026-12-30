@@ -1,6 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Ascenso.Becas.Application.Despacho;
+using Ascenso.Becas.Application.Excepciones;
+using Ascenso.Becas.Application.Renovacion.Comandos.ConcluirBecaPorVencimiento;
+using Ascenso.Becas.Application.Renovacion.Comandos.ExpirarSolicitudRenovacion;
 using Ascenso.Becas.Application.Renovacion.Puertos;
 using Ascenso.Becas.Domain.Desembolsos.Datos;
 using Ascenso.Becas.Domain.Enums;
@@ -116,10 +120,27 @@ public sealed class RenovacionExtremoAExtremoTests
             valor.BecaAnteriorId == beca.Id));
     }
 
-    [Fact]
-    public async Task AprobacionConPuertosConfirmadosCreaDosPeriodosYCalendario()
+    [Theory]
+    [InlineData(false, 500)]
+    [InlineData(true, 2000)]
+    public async Task AprobacionConservaCupoYConcluyeSucesoraAlCumplirDuracion(
+        bool historica, int saldoEsperado)
     {
-        var beca = await SembrarBecaAsync(conReporte: true);
+        var datos = DatosPrueba.CrearDatosBeca();
+        var contexto = DatosPrueba.CrearContextoOperacion();
+        var beca = Beca.CrearOtorgada(datos, contexto);
+        var oferta = beca.EmitirOferta(DatosPrueba.CrearDatosOferta(datos) with
+        {
+            MontoReservadoInicial = historica ? null : 1500m
+        }, contexto);
+        beca.AceptarOferta(oferta.Id, contexto);
+        beca.RegistrarDesembolsoConfirmado(1000m, contexto);
+        await using (var inicio = _fixture.CrearContexto())
+        {
+            inicio.Becas.Add(beca);
+            inicio.ReportesAcademicos.Add(CrearReporteAprobado(beca));
+            await inicio.SaveChangesAsync();
+        }
         var periodoNuevo = Guid.CreateVersion7();
         var costoNuevo = Guid.CreateVersion7();
         var reservaId = Guid.CreateVersion7();
@@ -128,10 +149,13 @@ public sealed class RenovacionExtremoAExtremoTests
                 Arg.Is<SolicitudReservaPresupuesto>(valor =>
                     valor.ReferenciaTipo == "RENOVACION"
                     && valor.PeriodoAcademicoId == periodoNuevo
-                    && valor.Monto == 1600m && valor.Cupos == 1),
+                    && valor.Monto == 1600m && valor.Cupos == 0
+                    && valor.BecaAnteriorId == beca.Id
+                    && valor.ReservaAnteriorId == beca.Oferta!.ReservaPresupuestoId
+                    && valor.SaldoAnterior == saldoEsperado),
                 Arg.Any<CancellationToken>())
             .Returns(new ResultadoReservaPresupuesto(reservaId,
-                "PENDIENTE", 1600m, 1,
+                "PENDIENTE", 1600m, 0,
                 new DateTimeOffset(2026, 3, 15, 12, 0, 0, TimeSpan.Zero)));
         var plan = new PlanNuevoPeriodo(beca.ProgramaBecaId, periodoNuevo,
             costoNuevo, 2666.67m,
@@ -165,8 +189,12 @@ public sealed class RenovacionExtremoAExtremoTests
         var anterior = await lectura.Becas.SingleAsync(valor => valor.Id == beca.Id);
         var sucesora = await lectura.Becas.SingleAsync(valor =>
             valor.BecaAnteriorId == beca.Id);
+        await programas.Received(1).ReservarAsync(beca.ProgramaBecaId,
+            Arg.Is<SolicitudReservaPresupuesto>(valor => valor.BecaId == sucesora.Id),
+            Arg.Any<CancellationToken>());
         Assert.Equal(EstadoBeca.Renovada, anterior.Estado);
         Assert.Equal(EstadoBeca.Activa, sucesora.Estado);
+        Assert.Matches("^BECA-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$", sucesora.CodigoBeca);
         Assert.Equal(anterior.CadenaBecaId, sucesora.CadenaBecaId);
         Assert.Equal(periodoNuevo, sucesora.PeriodoVigenteActualId);
         Assert.Equal(anterior.PeriodosCursados + 1, sucesora.PeriodosCursados);
@@ -174,7 +202,7 @@ public sealed class RenovacionExtremoAExtremoTests
         Assert.Equal(costoNuevo, sucesora.CostoMatriculaReferenciaSnapshotId);
         Assert.Equal("Programa renovado", sucesora.NombreProgramaSnapshot);
         Assert.True(sucesora.PermiteAcumulacion);
-        Assert.Equal(1500m, anterior.MontoComprometidoPeriodoActual);
+        Assert.Equal(0m, anterior.MontoComprometidoPeriodoActual);
         var solicitud = await lectura.SolicitudesRenovacion.SingleAsync(valor =>
             valor.Id == solicitudId);
         Assert.Equal(EstadoRenovacion.Aprobada, solicitud.Estado);
@@ -192,6 +220,34 @@ public sealed class RenovacionExtremoAExtremoTests
             reservaId, solicitudId, Arg.Any<CancellationToken>());
         await programas.Received(1).ActivarReservaAsync(beca.ProgramaBecaId,
             reservaId, solicitudId, Arg.Any<CancellationToken>());
+
+        var cupos = Substitute.For<ILiberacionCupoPrograma>();
+        cupos.LiberarPorConclusionAsync(beca.ProgramaBecaId, sucesora.Id,
+                periodoNuevo, reservaId, 1600m, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<bool?>(true));
+        var periodos = Substitute.For<IPeriodosAcademicosClient>();
+        periodos.ObtenerPorIdAsync(periodoNuevo, Arg.Any<CancellationToken>())
+            .Returns(new ResultadoPeriodoAcademico(periodoNuevo, "2026-2",
+                "Segundo periodo", 2, plan.FechaInicio, plan.FechaFin, "FINALIZADO", false));
+        using var cierre = CrearFabrica(baseFabrica, sucesora, Guid.Empty,
+            new DateTimeOffset(2026, 8, 1, 12, 0, 0, TimeSpan.Zero), cupos,
+            configurarServicios: servicios =>
+            {
+                servicios.RemoveAll<IPeriodosAcademicosClient>();
+                servicios.AddSingleton(periodos);
+            });
+        using var ambito = cierre.Services.CreateScope();
+        var despachador = ambito.ServiceProvider.GetRequiredService<ICommandDispatcher>();
+        var comando = new ConcluirBecaPorVencimientoCommand(sucesora.Id, null);
+        Assert.True(await despachador.EnviarAsync<ConcluirBecaPorVencimientoCommand, bool>(comando));
+        Assert.False(await despachador.EnviarAsync<ConcluirBecaPorVencimientoCommand, bool>(comando));
+        await using var verificacion = _fixture.CrearContexto();
+        var fin = await verificacion.Becas.SingleAsync(valor => valor.Id == sucesora.Id);
+        Assert.Equal(EstadoBeca.Concluida, fin.Estado);
+        Assert.Equal(2, fin.PeriodosCursados);
+        Assert.Equal(0m, fin.MontoComprometidoPeriodoActual);
+        Assert.Single(cupos.ReceivedCalls());
+        Assert.False(await verificacion.Becas.AnyAsync(valor => valor.BecaAnteriorId == fin.Id));
     }
 
     [Fact]
@@ -204,7 +260,7 @@ public sealed class RenovacionExtremoAExtremoTests
         programas.ReservarAsync(beca.ProgramaBecaId,
                 Arg.Any<SolicitudReservaPresupuesto>(), Arg.Any<CancellationToken>())
             .Returns(new ResultadoReservaPresupuesto(reservaId,
-                "PENDIENTE", 1600m, 1,
+                "PENDIENTE", 1600m, 0,
                 new DateTimeOffset(2026, 3, 15, 12, 0, 0, TimeSpan.Zero)));
         var plan = new PlanNuevoPeriodo(beca.ProgramaBecaId, periodoNuevo,
             Guid.CreateVersion7(), 2000m,
@@ -293,7 +349,7 @@ public sealed class RenovacionExtremoAExtremoTests
         programas.ReservarAsync(beca.ProgramaBecaId,
                 Arg.Any<SolicitudReservaPresupuesto>(), Arg.Any<CancellationToken>())
             .Returns(new ResultadoReservaPresupuesto(reservaId,
-                "PENDIENTE", 1600m, 1,
+                "PENDIENTE", 1600m, 0,
                 new DateTimeOffset(2026, 3, 15, 12, 0, 0, TimeSpan.Zero)));
         var planes = Substitute.For<IPlanNuevoPeriodoPrograma>();
         planes.ObtenerAsync(beca.ProgramaBecaId, periodoNuevo,
@@ -336,17 +392,24 @@ public sealed class RenovacionExtremoAExtremoTests
                 ReconciliarAprobacionesRenovacionJob>().Ejecutar();
 
         await using var lectura = _fixture.CrearContexto();
-        Assert.Single(await lectura.Becas.Where(item =>
+        var sucesora = Assert.Single(await lectura.Becas.Where(item =>
             item.BecaAnteriorId == beca.Id).ToListAsync());
         await programas.Received(2).ReservarAsync(beca.ProgramaBecaId,
             Arg.Is<SolicitudReservaPresupuesto>(valor =>
-                valor.ReferenciaId == solicitudId), Arg.Any<CancellationToken>());
+                valor.ReferenciaId == solicitudId && valor.BecaId == sucesora.Id), Arg.Any<CancellationToken>());
         await programas.Received(1).ActivarReservaAsync(beca.ProgramaBecaId,
             reservaId, solicitudId, Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task ReservaInvalidaNoApruebaNiCreaSucesora()
+    [Theory]
+    [InlineData(null, HttpStatusCode.Conflict, false, false)]
+    [InlineData("CONFLICTO_IDEMPOTENCIA", HttpStatusCode.Conflict, false, false)]
+    [InlineData("SIN_CUPO_O_PRESUPUESTO", HttpStatusCode.Conflict, true, false)]
+    [InlineData("CONVENIO_VENCIDO", HttpStatusCode.UnprocessableEntity, true, false)]
+    [InlineData("SIN_CUPO_O_PRESUPUESTO", HttpStatusCode.Conflict, true, true)]
+    [InlineData("CONVENIO_VENCIDO", HttpStatusCode.UnprocessableEntity, true, true)]
+    public async Task SoloRechazoDefinitivoDeReservaPermiteDecidirDeNuevo(
+        string? codigo, HttpStatusCode estado, bool definitivo, bool expirar)
     {
         var beca = await SembrarBecaAsync(conReporte: true);
         var periodoNuevo = Guid.CreateVersion7();
@@ -364,8 +427,12 @@ public sealed class RenovacionExtremoAExtremoTests
         var programas = Substitute.For<IProgramasClient>();
         programas.ReservarAsync(beca.ProgramaBecaId,
                 Arg.Any<SolicitudReservaPresupuesto>(), Arg.Any<CancellationToken>())
-            .Returns(new ResultadoReservaPresupuesto(Guid.Empty,
-                "PENDIENTE", 1600m, 1, DateTimeOffset.UtcNow));
+            .Returns(_ => codigo is null
+                ? Task.FromResult(new ResultadoReservaPresupuesto(Guid.Empty,
+                    "PENDIENTE", 1600m, 0, DateTimeOffset.UtcNow))
+                : Task.FromException<ResultadoReservaPresupuesto>(
+                    new ReservaPresupuestoRechazadaException(codigo,
+                        "Reserva denegada por MS-PRG.", (int)estado)));
         using var baseFabrica = new FabricaApiExtremoAExtremo(_fixture);
         using var fabrica = CrearFabrica(baseFabrica, beca, periodoNuevo,
             new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero),
@@ -380,7 +447,7 @@ public sealed class RenovacionExtremoAExtremoTests
             $"/api/v1/renovaciones/{solicitudId}/evaluacion",
             new { aprobar = true, motivoDecision = "Cumple condiciones" });
 
-        Assert.Equal(HttpStatusCode.Conflict, respuesta.StatusCode);
+        Assert.Equal(estado, respuesta.StatusCode);
         await using var lectura = _fixture.CrearContexto();
         Assert.Equal(EstadoBeca.Activa,
             (await lectura.Becas.SingleAsync(valor => valor.Id == beca.Id)).Estado);
@@ -389,6 +456,45 @@ public sealed class RenovacionExtremoAExtremoTests
         Assert.Equal(EstadoRenovacion.SolicitadaEnCurso,
             (await lectura.SolicitudesRenovacion.SingleAsync(valor =>
                 valor.Id == solicitudId)).Estado);
+        var intencion = await new Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios
+            .IntencionAprobacionRenovacionStore(lectura).ObtenerAsync(solicitudId);
+        Assert.Equal(definitivo, intencion is null);
+
+        if (expirar)
+        {
+            var cupos = Substitute.For<ILiberacionCupoPrograma>();
+            cupos.LiberarPorConclusionAsync(beca.ProgramaBecaId, beca.Id,
+                    beca.PeriodoVigenteActualId, beca.Oferta.ReservaPresupuestoId,
+                    beca.ObtenerSaldoReservaVigente(), Arg.Any<CancellationToken>())
+                .Returns(Task.FromResult<bool?>(true));
+            using var cierre = CrearFabrica(baseFabrica, beca, periodoNuevo,
+                new DateTimeOffset(2026, 3, 16, 12, 0, 0, TimeSpan.Zero), cupos);
+            using var alcance = cierre.Services.CreateScope();
+            var despachador = alcance.ServiceProvider.GetRequiredService<ICommandDispatcher>();
+            Assert.True(await despachador.EnviarAsync<ExpirarSolicitudRenovacionCommand, bool>(
+                new ExpirarSolicitudRenovacionCommand(solicitudId), CancellationToken.None));
+            await using var final = _fixture.CrearContexto();
+            Assert.Equal(EstadoRenovacion.ExpiradaConcluida,
+                (await final.SolicitudesRenovacion.SingleAsync(item => item.Id == solicitudId)).Estado);
+            return;
+        }
+
+        using var segundaDecision = CrearCliente(fabrica, "COORDINADOR_PROGRAMA",
+            programaId: beca.ProgramaBecaId, con2Fa: true);
+        var rechazo = await segundaDecision.PostAsJsonAsync(
+            $"/api/v1/renovaciones/{solicitudId}/evaluacion",
+            new { aprobar = false, motivoDecision = "Sin disponibilidad confirmada." });
+        Assert.Equal(definitivo ? HttpStatusCode.OK : HttpStatusCode.Conflict, rechazo.StatusCode);
+
+        // La base de la colección es compartida. Aislar únicamente la intención
+        // simulada de este escenario, después de verificar que siguió protegida.
+        if (!definitivo)
+        {
+            var store = new Ascenso.Becas.Infrastructure.Adapters.Persistence.Repositorios
+                .IntencionAprobacionRenovacionStore(lectura);
+            Assert.NotNull(await store.ObtenerAsync(solicitudId));
+            await store.DescartarReservaRechazadaAsync(solicitudId);
+        }
     }
 
     [Fact]
@@ -398,7 +504,7 @@ public sealed class RenovacionExtremoAExtremoTests
         var periodoNuevo = Guid.CreateVersion7();
         var cupos = Substitute.For<ILiberacionCupoPrograma>();
         cupos.LiberarPorConclusionAsync(beca.ProgramaBecaId, beca.Id,
-            beca.PeriodoVigenteActualId, Arg.Any<CancellationToken>())
+            beca.PeriodoVigenteActualId, beca.Oferta!.ReservaPresupuestoId, beca.ObtenerSaldoReservaVigente(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<bool?>(true));
         using var baseFabrica = new FabricaApiExtremoAExtremo(_fixture);
         using var fabrica = CrearFabrica(baseFabrica, beca,
@@ -424,7 +530,7 @@ public sealed class RenovacionExtremoAExtremoTests
             valor.BecaAnteriorId == beca.Id));
         await cupos.Received(1).LiberarPorConclusionAsync(
             beca.ProgramaBecaId, beca.Id, beca.PeriodoVigenteActualId,
-            Arg.Any<CancellationToken>());
+            beca.Oferta!.ReservaPresupuestoId, beca.ObtenerSaldoReservaVigente(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -443,7 +549,7 @@ public sealed class RenovacionExtremoAExtremoTests
 
         var cupos = Substitute.For<ILiberacionCupoPrograma>();
         cupos.LiberarPorConclusionAsync(beca.ProgramaBecaId, beca.Id,
-                beca.PeriodoVigenteActualId, Arg.Any<CancellationToken>())
+                beca.PeriodoVigenteActualId, beca.Oferta!.ReservaPresupuestoId, beca.ObtenerSaldoReservaVigente(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<bool?>(true));
         using var baseFabrica = new FabricaApiExtremoAExtremo(_fixture);
         using var fabrica = CrearFabrica(baseFabrica, beca, periodoNuevo,
@@ -473,7 +579,7 @@ public sealed class RenovacionExtremoAExtremoTests
             valor.BecaAnteriorId == beca.Id));
         await cupos.Received(1).LiberarPorConclusionAsync(beca.ProgramaBecaId,
             beca.Id, beca.PeriodoVigenteActualId,
-            Arg.Any<CancellationToken>());
+            beca.Oferta!.ReservaPresupuestoId, beca.ObtenerSaldoReservaVigente(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -509,7 +615,7 @@ public sealed class RenovacionExtremoAExtremoTests
                 valor.BecaId == beca.Id)).Estado);
         await cupos.DidNotReceive().LiberarPorConclusionAsync(
             beca.ProgramaBecaId, beca.Id, beca.PeriodoVigenteActualId,
-            Arg.Any<CancellationToken>());
+            beca.Oferta!.ReservaPresupuestoId, beca.ObtenerSaldoReservaVigente(), Arg.Any<CancellationToken>());
     }
 
     [Theory]
@@ -548,7 +654,7 @@ public sealed class RenovacionExtremoAExtremoTests
                 valor.BecaId == beca.Id)).Estado);
         await cupos.DidNotReceive().LiberarPorConclusionAsync(
             beca.ProgramaBecaId, beca.Id, beca.PeriodoVigenteActualId,
-            Arg.Any<CancellationToken>());
+            beca.Oferta!.ReservaPresupuestoId, beca.ObtenerSaldoReservaVigente(), Arg.Any<CancellationToken>());
     }
 
     [Theory]
@@ -647,7 +753,7 @@ public sealed class RenovacionExtremoAExtremoTests
                     beca.ProgramaBecaId, beca.PeriodoVigenteActualId, periodoNuevo, ventanaOficial));
             var presupuestos = Substitute.For<IPresupuestoRenovacionPrograma>();
             presupuestos.TieneDisponibilidadAsync(beca.ProgramaBecaId,
-                periodoNuevo, 1600m, Arg.Any<CancellationToken>())
+                periodoNuevo, 1600m, Arg.Any<decimal?>(), Arg.Any<CancellationToken>())
                 .Returns(true);
             var periodos = Substitute.For<IPeriodosAcademicosClient>();
             periodos.ObtenerActualAsync(Arg.Any<CancellationToken>())
@@ -718,6 +824,10 @@ public sealed class RenovacionExtremoAExtremoTests
         public Task<IReadOnlyList<Guid>> ListarPendientesAsync(int limite,
             Guid? despuesDe = null, CancellationToken token = default)
             => real.ListarPendientesAsync(limite, despuesDe, token);
+
+        public Task DescartarReservaRechazadaAsync(Guid solicitudId,
+            CancellationToken token = default)
+            => real.DescartarReservaRechazadaAsync(solicitudId, token);
 
         public Task EliminarEnTransaccionAsync(Guid solicitudId,
             CancellationToken token = default)

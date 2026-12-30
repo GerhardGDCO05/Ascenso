@@ -72,7 +72,10 @@ public sealed class EmitirOfertaBecaHandlerTests
         escenario.Programas.UltimaSolicitud.Should().NotBeNull();
         escenario.Programas.UltimaSolicitud!.ReferenciaTipo.Should().Be("OFERTA_BECA");
         escenario.Programas.UltimaSolicitud.ReferenciaId.Should().Be(resultado.OfertaId);
-        escenario.Programas.UltimaSolicitud.Monto.Should().Be(2000m);
+        escenario.Programas.UltimaSolicitud.Monto.Should().Be(500m);
+        escenario.Programas.UltimaSolicitud.BecaId.Should().Be(beca.Id);
+        beca.Oferta.MontoReservadoInicial.Should().Be(500m);
+        beca.Oferta.MontoTotalEstimadoDuracion.Should().Be(2000m);
         escenario.Programas.UltimaSolicitud.Cupos.Should().Be(1);
         escenario.Postulaciones.PostulacionSolicitada.Should().Be(escenario.PostulacionId);
         escenario.Periodos.Llamadas.Should().Be(1);
@@ -137,13 +140,13 @@ public sealed class EmitirOfertaBecaHandlerTests
                     null,
                     "VIGENTE")
             };
-        escenario.Programas.Resultado = DatosAplicacion.Reserva(monto: 2400m);
+        escenario.Programas.Resultado = DatosAplicacion.Reserva(monto: 600m);
 
         await escenario.CrearEmitir().HandleAsync(
             new EmitirOfertaBecaCommand(escenario.PostulacionId));
 
         escenario.Generador.Datos!.MontoOfertaPorPeriodo.Should().Be(600m);
-        escenario.Programas.UltimaSolicitud!.Monto.Should().Be(2400m);
+        escenario.Programas.UltimaSolicitud!.Monto.Should().Be(600m);
     }
 
     [Fact]
@@ -296,9 +299,11 @@ public sealed class EmitirOfertaBecaHandlerTests
     }
 
     [Theory]
-    [InlineData("RECHAZADA", 2000, 1)]
-    [InlineData("PENDIENTE", 1999, 1)]
-    [InlineData("PENDIENTE", 2000, 0)]
+    [InlineData("RECHAZADA", 500, 1)]
+    [InlineData("PENDIENTE", 499, 1)]
+    [InlineData("PENDIENTE", 2000, 1)]
+    [InlineData("PENDIENTE", 500, 0)]
+    [InlineData("PENDIENTE", 500, 2)]
     public async Task Debe_RechazarLaEmision_Cuando_LaReservaNoEsAceptable(
         string estado,
         decimal monto,
@@ -615,6 +620,8 @@ public sealed class EmitirOfertaBecaHandlerTests
         var datos = escenario.GeneradorPlantilla.Datos!;
         datos.BecaId.Should().Be(resultado.BecaId);
         datos.CodigoBeca.Should().Be(beca.CodigoBeca);
+        escenario.Generador.Datos!.CodigoBeca.Should().Be(beca.CodigoBeca);
+        beca.CodigoBeca.Should().MatchRegex("^BECA-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$");
         datos.NombreEstudiante.Should().Be("Ana Pérez");
         datos.NumeroDocumentoEstudiante.Should().Be("12345678");
         datos.NombrePrograma.Should().Be("Programa de becas de prueba");

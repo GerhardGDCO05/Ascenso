@@ -1,5 +1,6 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
 import { codigoVisible, referenciaBeca } from "@/lib/api/ms-becas/presentacion-beca";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -700,7 +701,7 @@ export function RenovacionesView() {
                     )}
                     {seleccionada.motivoDecision && (
                       <p className="leading-relaxed text-[#334155]">
-                        {seleccionada.motivoDecision}
+                        {textoVisible(seleccionada.motivoDecision, "—")}
                       </p>
                     )}
                   </div>

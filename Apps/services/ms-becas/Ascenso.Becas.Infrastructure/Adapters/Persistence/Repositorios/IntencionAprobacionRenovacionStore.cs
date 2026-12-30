@@ -129,6 +129,15 @@ public sealed class IntencionAprobacionRenovacionStore : IIntencionAprobacionRen
         return ids;
     }
 
+    // Conexión propia como GuardarAsync. La transacción de la API se revierte al devolver 409/422.
+    public Task DescartarReservaRechazadaAsync(Guid solicitudId,
+        CancellationToken cancellationToken = default)
+        => ActualizarFaseAsync("""
+            DELETE FROM becas.intencion_aprobacion_renovacion
+            WHERE solicitud_id = @solicitud AND reserva_id IS NULL
+                AND NOT reserva_confirmada AND NOT reserva_activada
+            """, solicitudId, null, cancellationToken);
+
     public async Task EliminarEnTransaccionAsync(Guid solicitudId,
         CancellationToken cancellationToken = default)
     {

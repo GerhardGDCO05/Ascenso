@@ -1,5 +1,6 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Lock, RefreshCw, School, ShieldCheck, X } from "lucide-react";
 import {
@@ -261,10 +262,10 @@ export function AsignacionesUsuarioModal({
               </span>
               <div>
                 <p className="text-sm font-semibold text-[#0F172A]">
-                  {detalle.nombres} {detalle.apellidos}
+                  {textoVisible(detalle.nombres)} {textoVisible(detalle.apellidos)}
                 </p>
                 <p className="text-xs text-[#64748B]">
-                  {detalle.emailLogin} ·{" "}
+                  {textoVisible(detalle.emailLogin, "Correo no disponible")} ·{" "}
                   {detalle.tipoUsuario === "ENLACE_INSTITUCIONAL"
                     ? "Enlace Universitario"
                     : "Personal Interno"}

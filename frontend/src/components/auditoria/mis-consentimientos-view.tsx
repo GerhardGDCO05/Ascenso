@@ -1,5 +1,6 @@
 "use client";
 
+import { referenciaVisible, textoVisible } from "@/lib/presentacion";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, EyeOff, HeartHandshake, Plus, RefreshCw, ShieldCheck, X } from "lucide-react";
@@ -118,8 +119,8 @@ export function MisConsentimientosView() {
 
   function etiquetaBeca(id: string): string {
     const beca = becasPorId.get(id);
-    if (!beca) return "Beca registrada";
-    return beca.nombrePrograma ? `${beca.codigoBeca} · ${beca.nombrePrograma}` : beca.codigoBeca;
+    const codigo = textoVisible(beca?.codigoBeca) || referenciaVisible(id, "Beca");
+    return [codigo, textoVisible(beca?.nombrePrograma)].filter(Boolean).join(" · ");
   }
 
   function abrirModal() {

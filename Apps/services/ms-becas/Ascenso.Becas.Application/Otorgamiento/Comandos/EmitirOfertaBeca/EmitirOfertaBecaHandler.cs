@@ -23,7 +23,6 @@ namespace Ascenso.Becas.Application.Otorgamiento.Comandos.EmitirOfertaBeca;
 public sealed class EmitirOfertaBecaHandler
     : ICommandHandler<EmitirOfertaBecaCommand, OfertaEmitidaDto>
 {
-    private const int MaximoLongitudCodigoBeca = 20;
     private const string TipoMimePdf = "application/pdf";
 
     private readonly IContextoOperacionActual _contextoActual;
@@ -131,11 +130,12 @@ public sealed class EmitirOfertaBecaHandler
 
         var becaId = UuidV7.Nuevo(ahora);
         var ofertaId = UuidV7.Nuevo(ahora);
-        var codigoBeca = CrearCodigoBeca(becaId);
+        var codigoBeca = FolioBeca.Crear(becaId);
         var reserva = await ReservarAsync(
             adjudicacion,
             ofertaId,
-            montoTotal,
+            becaId,
+            montoPorPeriodo,
             cancellationToken);
 
         var fechaVencimiento = ahora.AddDays(Beca.DiasVigenciaOferta);
@@ -151,6 +151,7 @@ public sealed class EmitirOfertaBecaHandler
         {
             carta = await GenerarCartaAsync(
                 becaId,
+                codigoBeca,
                 ofertaId,
                 adjudicacion,
                 proyeccion,
@@ -295,15 +296,17 @@ public sealed class EmitirOfertaBecaHandler
     private async Task<ResultadoReservaPresupuesto> ReservarAsync(
         ResultadoAdjudicabilidad adjudicacion,
         Guid ofertaId,
-        decimal montoTotal,
+        Guid becaId,
+        decimal montoPorPeriodo,
         CancellationToken cancellationToken)
     {
         var solicitud = new SolicitudReservaPresupuesto(
             "OFERTA_BECA",
             ofertaId,
             adjudicacion.PeriodoAcademicoId,
-            montoTotal,
-            1);
+            montoPorPeriodo,
+            1,
+            BecaId: becaId);
 
         ResultadoReservaPresupuesto resultado;
 
@@ -337,7 +340,7 @@ public sealed class EmitirOfertaBecaHandler
             throw ReservaPresupuestoRechazadaException.PorFaltaDeCupoOPresupuesto();
         }
 
-        if (resultado.Cupos < 1 || resultado.Monto < montoTotal)
+        if (resultado.Cupos != 1 || resultado.Monto != montoPorPeriodo)
         {
             throw ReservaPresupuestoRechazadaException.PorFaltaDeCupoOPresupuesto();
         }
@@ -421,6 +424,7 @@ public sealed class EmitirOfertaBecaHandler
 
     private async Task<Stream> GenerarCartaAsync(
         Guid becaId,
+        string codigoBeca,
         Guid ofertaId,
         ResultadoAdjudicabilidad adjudicacion,
         ProyeccionOtorgamiento proyeccion,
@@ -439,7 +443,8 @@ public sealed class EmitirOfertaBecaHandler
                     adjudicacion.PeriodoCodigo,
                     proyeccion.Programa.PoliticaCobertura,
                     montoPorPeriodo,
-                    DateOnly.FromDateTime(fechaVencimiento.UtcDateTime)),
+                    DateOnly.FromDateTime(fechaVencimiento.UtcDateTime),
+                    codigoBeca),
                 cancellationToken);
         }
         catch (Exception excepcion) when (!cancellationToken.IsCancellationRequested)
@@ -584,7 +589,8 @@ public sealed class EmitirOfertaBecaHandler
                     codigoBeca,
                     urlPlantillaCompromiso,
                     proyeccion.Programa.Nombre,
-                    adjudicacion.UniversidadAliadaId);
+                    adjudicacion.UniversidadAliadaId,
+                    adjudicacion.CarreraId);
             var datosOferta = new DatosOfertaBeca(
                     adjudicacion.PostulacionId,
                     reserva.ReservaId,
@@ -597,7 +603,8 @@ public sealed class EmitirOfertaBecaHandler
                     TipoMimePdf,
                     archivo.TamanioBytes,
                     referenciaJob,
-                    contexto.AutorizacionOtpId);
+                    contexto.AutorizacionOtpId,
+                    reserva.Monto);
             var intencion = new IntencionEmisionOferta(becaId, ofertaId,
                 adjudicacion.PostulacionId, datosBeca, datosOferta, contexto,
                 rolAutor, nombreAutor);
@@ -733,9 +740,6 @@ public sealed class EmitirOfertaBecaHandler
                 "El convenio con la universidad no está vigente para emitir ofertas.");
         }
     }
-
-    private static string CrearCodigoBeca(Guid becaId)
-        => $"BECA-{becaId:N}"[..MaximoLongitudCodigoBeca];
 
     private static bool EsHashSha256Valido(string? hash)
     {

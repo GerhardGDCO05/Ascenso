@@ -1,3 +1,4 @@
+import { textoVisible } from "@/lib/presentacion";
 import { ETIQUETAS_ESTADO_POSTULACION } from "@/components/postulante/postulante-formatters";
 import type { BadgeVariant } from "@/components/ui/badge";
 
@@ -13,7 +14,7 @@ function normalizarClave(valor?: string | null): string {
 }
 
 function formatearFallbackLegible(valor: string | null | undefined, defecto: string): string {
-  const limpio = valor?.trim() ?? "";
+  const limpio = textoVisible(valor);
   if (!limpio) {
     return defecto;
   }

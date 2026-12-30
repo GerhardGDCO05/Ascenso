@@ -1,3 +1,4 @@
+import { referenciaRuta } from "@/lib/referencia-ruta";
 import type { BadgeVariant } from "@/components/ui/badge";
 import type {
   PanelIndicadoresDireccionDto,
@@ -160,10 +161,10 @@ export function sanearMonedaInicial(valor?: string | null): string {
 export function construirUrlIndicadores(filtros: FiltrosIndicadoresEstado): string {
   const params = new URLSearchParams();
   if (filtros.periodoAcademicoId) {
-    params.set("periodoAcademicoId", filtros.periodoAcademicoId);
+    params.set("periodoAcademicoId", referenciaRuta(filtros.periodoAcademicoId));
   }
   if (filtros.programaBecaId) {
-    params.set("programaBecaId", filtros.programaBecaId);
+    params.set("programaBecaId", referenciaRuta(filtros.programaBecaId));
   }
   if (filtros.moneda) {
     params.set("moneda", filtros.moneda);

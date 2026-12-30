@@ -67,7 +67,8 @@ internal static class DatosPrueba
             new string('a', 64),
             "application/pdf",
             1024L,
-            $"job-{Guid.NewGuid():N}");
+            $"job-{Guid.NewGuid():N}",
+            MontoReservadoInicial: 1500m);
 
     public static Beca CrearBecaActiva(
         DatosCreacionBeca datosBeca,

@@ -238,6 +238,13 @@ public sealed class ProgramasClient : IProgramasClient
                 nameof(solicitud));
         }
 
+        if (solicitud.ReferenciaTipo == "RENOVACION"
+            && (solicitud.Cupos != 0 || solicitud.BecaAnteriorId is null
+                || solicitud.BecaAnteriorId == Guid.Empty || solicitud.ReservaAnteriorId is null
+                || solicitud.ReservaAnteriorId == Guid.Empty || solicitud.SaldoAnterior is null or < 0m))
+            throw new ArgumentException("La renovación requiere la reserva y el saldo del cupo anterior.",
+                nameof(solicitud));
+
         var prefijoIdempotencia = solicitud.ReferenciaTipo switch
         {
             "OFERTA_BECA" => "oferta",
@@ -255,14 +262,25 @@ public sealed class ProgramasClient : IProgramasClient
             EncabezadoIdempotencia,
             $"{prefijoIdempotencia}-{solicitud.ReferenciaId}");
 
-        peticion.Content = SolicitudIntegracion.ContenidoJson(new
+        var datos = new Dictionary<string, object>
         {
-            referenciaTipo = solicitud.ReferenciaTipo,
-            referenciaId = solicitud.ReferenciaId,
-            periodoAcademicoId = solicitud.PeriodoAcademicoId,
-            monto = solicitud.Monto,
-            cupos = solicitud.Cupos
-        });
+            ["referenciaTipo"] = solicitud.ReferenciaTipo,
+            ["referenciaId"] = solicitud.ReferenciaId,
+            ["periodoAcademicoId"] = solicitud.PeriodoAcademicoId,
+            ["monto"] = solicitud.Monto,
+            ["cupos"] = solicitud.Cupos
+        };
+        if (solicitud.BecaId is { } becaId)
+            datos["becaId"] = becaId;
+        if (solicitud.BecaAnteriorId is { } anterior)
+        {
+            datos["becaAnteriorId"] = anterior;
+            datos["reservaAnteriorId"] = solicitud.ReservaAnteriorId
+                ?? throw new ArgumentException("Falta la reserva anterior.", nameof(solicitud));
+            datos["saldoAnterior"] = solicitud.SaldoAnterior
+                ?? throw new ArgumentException("Falta el saldo anterior.", nameof(solicitud));
+        }
+        peticion.Content = SolicitudIntegracion.ContenidoJson(datos);
 
         using var respuesta = await _cliente.SendAsync(
             peticion,
@@ -311,11 +329,22 @@ public sealed class ProgramasClient : IProgramasClient
                 respuesta.StatusCode);
         }
 
+        if (resultado.Cupos is null || (resultado.BecaId is not null && resultado.BecaId != solicitud.BecaId))
+            throw new HttpRequestException("MS-PRG no confirmó los datos de la reserva.");
+
+        if (solicitud.BecaAnteriorId is not null
+            && (resultado.BecaId != solicitud.BecaId
+                || resultado.BecaAnteriorId != solicitud.BecaAnteriorId
+                || resultado.ReservaAnteriorId != solicitud.ReservaAnteriorId
+                || resultado.SaldoAnterior != solicitud.SaldoAnterior
+                || resultado.Cupos != 0))
+            throw new HttpRequestException("MS-PRG no confirmó la continuidad de la reserva.");
+
         return new ResultadoReservaPresupuesto(
             resultado.ReservaId,
             resultado.Estado ?? string.Empty,
             resultado.Monto,
-            resultado.Cupos,
+            resultado.Cupos.Value,
             resultado.ExpiraEn);
     }
 
@@ -412,7 +441,7 @@ public sealed class ProgramasClient : IProgramasClient
             || acuse.ReservaId != reservaId
             || !string.Equals(acuse.Estado?.Trim(), estadoEsperado, StringComparison.Ordinal)
             || acuse.Monto < 0m
-            || acuse.Cupos < 0
+            || acuse.Cupos is null or < 0
             || acuse.ExpiraEn == default)
         {
             throw new HttpRequestException(
@@ -648,6 +677,11 @@ public sealed class ProgramasClient : IProgramasClient
 
     private sealed record RespuestaReserva
     {
+        public Guid? BecaId { get; init; }
+        public Guid? BecaAnteriorId { get; init; }
+        public Guid? ReservaAnteriorId { get; init; }
+        public decimal? SaldoAnterior { get; init; }
+
         [JsonPropertyName("reservaId")]
         public Guid ReservaId { get; init; }
 
@@ -658,7 +692,7 @@ public sealed class ProgramasClient : IProgramasClient
         public decimal Monto { get; init; }
 
         [JsonPropertyName("cupos")]
-        public int Cupos { get; init; }
+        public int? Cupos { get; init; }
 
         [JsonPropertyName("expiraEn")]
         public DateTimeOffset ExpiraEn { get; init; }

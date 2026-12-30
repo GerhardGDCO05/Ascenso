@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { textoVisible } from "@/lib/presentacion";
+import { nombrePeriodo, usePeriodosPrograma } from "@/components/programas/periodos-programa";
 import { AlertTriangle, Lock, X } from "lucide-react";
 import { PermissionGate } from "@/components/auth/permission-gate";
 import { ApiProblemError } from "@/lib/api/problem-details";
@@ -92,6 +94,7 @@ export function ProgramaPasoBase({
   const [nombre, setNombre] = useState("");
   const [descripcion, setDescripcion] = useState("");
   const [periodoInicialId, setPeriodoInicialId] = useState("2026-2");
+  const periodos = usePeriodosPrograma([programa?.periodoInicialId]);
   const [cupoTotal, setCupoTotal] = useState("20");
   const [duracionPeriodos, setDuracionPeriodos] = useState("8");
   const [vigenciaDesde, setVigenciaDesde] = useState("2026-08-01");
@@ -188,7 +191,7 @@ export function ProgramaPasoBase({
       error instanceof ApiProblemError &&
       error.codigo === "CODIGO_PROGRAMA_DUPLICADO"
     ) {
-      return error.detail ?? error.message;
+      return textoVisible(error.detail ?? error.message, "El valor indicado ya está registrado.");
     }
     return tocados[campo] ? erroresCampos[campo] : null;
   }
@@ -224,7 +227,7 @@ export function ProgramaPasoBase({
           <div className="rounded-lg border border-[#E2E8F0] bg-white p-3">
             <span className="block text-[#64748B]">Período Inicial</span>
             <strong className="mt-0.5 block text-sm text-[#0F172A]">
-              {programa.periodoInicialId}
+              {nombrePeriodo(periodos, programa.periodoInicialId)}
             </strong>
           </div>
           <div className="rounded-lg border border-[#E2E8F0] bg-white p-3">
@@ -247,7 +250,7 @@ export function ProgramaPasoBase({
           </div>
           <div className="rounded-lg border border-[#E2E8F0] bg-white p-3 sm:col-span-2 lg:col-span-4">
             <span className="block text-[#64748B]">Descripción</span>
-            <p className="mt-1 text-sm text-[#0F172A]">{programa.descripcion}</p>
+            <p className="mt-1 text-sm text-[#0F172A]">{textoVisible(programa.descripcion, "Sin descripción")}</p>
           </div>
         </div>
       </div>
@@ -690,7 +693,9 @@ export function ProgramaPasoBase({
               className="mr-auto flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs font-medium text-[#991B1B]"
             >
               <AlertTriangle className="h-4 w-4 shrink-0 text-[#DC2626]" />
-              <span className="min-w-0 flex-1 leading-snug">{mensajeErrorServidor}</span>
+              <span className="min-w-0 flex-1 leading-snug">
+                {textoVisible(mensajeErrorServidor, "No se pudo completar la operación.")}
+              </span>
               <button
                 type="button"
                 onClick={() => setError(null)}

@@ -14,4 +14,5 @@ public sealed record class DatosBecaSucesora(
     string CodigoBeca,
     string? UrlPlantillaCompromiso,
     string NombreProgramaSnapshot,
-    bool PermiteAcumulacion);
+    bool PermiteAcumulacion,
+    Guid? BecaSucesoraId = null);

@@ -1,5 +1,6 @@
 "use client";
 
+import { referenciaVisible, textoVisible } from "@/lib/presentacion";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { CheckCircle2, Search, ShieldAlert, ShieldCheck, Users } from "lucide-react";
 import { useSession } from "next-auth/react";
@@ -23,7 +24,7 @@ import {
   obtenerExcepcionEvaluadorUnico,
 } from "@/lib/api/ms-pos/asignaciones.service";
 import type { ExcepcionEvaluadorUnicoDto } from "@/lib/api/ms-pos/types";
-import { esGuidValido, formatearFechaHora, truncarGuid } from "@/lib/api/ms-prg/formatters";
+import { esGuidValido, formatearFechaHora } from "@/lib/api/ms-prg/formatters";
 import { ApiProblemError } from "@/lib/api/problem-details";
 import { tienePermiso } from "@/lib/auth/permissions";
 
@@ -102,7 +103,7 @@ export function ExcepcionEvaluadorUnicoPanel({
 
   const resolverEtiquetaPersona = useCallback(
     (subjectId: string): string => {
-      return obtenerNombrePorSubjectId(subjectId) ?? "Nombre no disponible";
+      return obtenerNombrePorSubjectId(subjectId) ?? referenciaVisible(subjectId, "Evaluador");
     },
     [obtenerNombrePorSubjectId],
   );
@@ -110,7 +111,7 @@ export function ExcepcionEvaluadorUnicoPanel({
   const resolverEtiquetaPostulacion = useCallback(
     (id: string): string => {
       const codigo = codigosPorPostulacion[id.trim().toLowerCase()];
-      return codigo || `Referencia ${truncarGuid(id)}`;
+      return textoVisible(codigo, referenciaVisible(id, "Postulación"));
     },
     [codigosPorPostulacion],
   );
@@ -125,7 +126,7 @@ export function ExcepcionEvaluadorUnicoPanel({
       const postTrim = (idObjetivo ?? postulacionId).trim();
       if (!esGuidValido(postTrim)) {
         setErrorValidacionConsulta(
-          "Elige una postulación de la lista o ingresa una referencia válida para consultar el estado de excepción.",
+          "Elige una postulación de la lista para consultar el estado de excepción.",
         );
         return;
       }
@@ -170,7 +171,7 @@ export function ExcepcionEvaluadorUnicoPanel({
 
     if (!esGuidValido(postTrim)) {
       setErrorValidacion(
-        "Elige una postulación en estado En evaluación o ingresa una referencia válida.",
+        "Elige una postulación en estado En evaluación.",
       );
       return;
     }

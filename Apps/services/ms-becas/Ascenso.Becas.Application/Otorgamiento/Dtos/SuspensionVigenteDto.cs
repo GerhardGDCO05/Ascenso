@@ -7,4 +7,5 @@ public sealed record SuspensionVigenteDto(
     string RequisitosParaReanudar,
     DateOnly FechaInicio,
     DateOnly? FechaRevisionProgramada,
-    bool EsIndefinida);
+    bool EsIndefinida,
+    string TipoSuspension);

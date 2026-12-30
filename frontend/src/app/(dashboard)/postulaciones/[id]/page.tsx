@@ -1,3 +1,4 @@
+import { idDeRuta } from "@/lib/referencia-ruta";
 import { ExpedienteRevisionView } from "@/components/admision/expediente-revision-view";
 
 export default async function ExpedienteRevisionPage({
@@ -6,5 +7,5 @@ export default async function ExpedienteRevisionPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  return <ExpedienteRevisionView postulacionId={id} />;
+  return <ExpedienteRevisionView postulacionId={idDeRuta(id)} />;
 }

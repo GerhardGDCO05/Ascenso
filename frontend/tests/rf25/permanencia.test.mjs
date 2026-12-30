@@ -30,7 +30,19 @@ const hooks = registerHooks({
 const { PermanenciaBecario } = await import("@/components/becas/evaluacion-permanencia");
 const { consultarReportesAcademicos, registrarReporteAcademico, aplicarConsecuenciaPermanencia } =
   await import("@/lib/api/ms-becas/reportes-academicos.service");
+const { puedeEntregarReporte } = await import("@/lib/api/ms-becas/catalogo");
 hooks.deregister();
+
+test("Solo el becario activo o en pausa puede presentar el reporte desde el portal", () => {
+  const pausa = { estado: "SUSPENDIDA", suspensionVigente: { tipoSuspension: "PAUSA_APLAZAMIENTO" } };
+  assert.equal(puedeEntregarReporte({ estado: "ACTIVA" }, true), true);
+  assert.equal(puedeEntregarReporte(pausa, true), true);
+  assert.equal(puedeEntregarReporte(pausa, false), false);
+  assert.equal(puedeEntregarReporte({ estado: "SUSPENDIDA" }, true), false);
+  assert.equal(puedeEntregarReporte({ ...pausa, estado: "REVOCADA" }, true), false);
+  assert.equal(puedeEntregarReporte({ ...pausa, suspensionVigente: { tipoSuspension: "MANUAL" } }, true), false);
+  assert.equal(puedeEntregarReporte({ ...pausa, suspensionVigente: { tipoSuspension: "INCUMPLIMIENTO_ACADEMICO" } }, true), false);
+});
 
 const evaluacion = {
   detalleCondiciones: [

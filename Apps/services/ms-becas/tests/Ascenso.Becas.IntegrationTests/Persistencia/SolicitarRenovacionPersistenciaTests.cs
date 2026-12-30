@@ -56,7 +56,7 @@ public sealed class SolicitarRenovacionPersistenciaTests
                 beca.ProgramaBecaId, beca.PeriodoVigenteActualId, periodoSolicitadoId, ventanaOficial));
         var presupuestos = Substitute.For<IPresupuestoRenovacionPrograma>();
         presupuestos.TieneDisponibilidadAsync(beca.ProgramaBecaId,
-            periodoSolicitadoId, 1500m, Arg.Any<CancellationToken>())
+            periodoSolicitadoId, 1500m, Arg.Any<decimal?>(), Arg.Any<CancellationToken>())
             .Returns(true);
         var periodos = Substitute.For<IPeriodosAcademicosClient>();
         periodos.ObtenerActualAsync(Arg.Any<CancellationToken>())
@@ -93,7 +93,8 @@ public sealed class SolicitarRenovacionPersistenciaTests
             new CalendarioDesembolsoRepository(contexto),
             Substitute.For<IPlanNuevoPeriodoPrograma>(), ventanas, siguientes,
             Substitute.For<IProgramasClient>(), unidad, contextoActual,
-            reloj, outbox, new IntencionAprobacionRenovacionStore(contexto));
+            reloj, outbox, new IntencionAprobacionRenovacionStore(contexto),
+            new IntencionMovimientoFinancieroStore(contexto));
         await Assert.ThrowsAsync<ConflictoOperacionException>(() =>
             evaluar.HandleAsync(new EvaluarRenovacionCommand(resultado.Id,
                 true, "Aprobación pendiente de reserva y sucesora")));
@@ -130,7 +131,7 @@ public sealed class SolicitarRenovacionPersistenciaTests
             .Returns(new VentanaRenovacionPrograma(
                 new DateOnly(2026, 2, 28), new DateOnly(2026, 3, 15), true));
         presupuestos.TieneDisponibilidadAsync(beca.ProgramaBecaId,
-            periodoSinPresupuestoId, 1500m, Arg.Any<CancellationToken>())
+            periodoSinPresupuestoId, 1500m, Arg.Any<decimal?>(), Arg.Any<CancellationToken>())
             .Returns(false);
         await Assert.ThrowsAsync<ConflictoOperacionException>(() =>
             solicitar.HandleAsync(new SolicitarRenovacionCommand(

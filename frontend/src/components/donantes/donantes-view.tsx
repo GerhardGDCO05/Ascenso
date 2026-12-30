@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { nombrePeriodo, usePeriodosPrograma } from "@/components/programas/periodos-programa";
 import {
   CheckCircle2,
   Download,
@@ -64,6 +65,7 @@ export function DonantesView() {
 
   const [donanteSeleccionado, setDonanteSeleccionado] = useState<DonanteResumenDto | null>(null);
   const [aportes, setAportes] = useState<AporteDonanteDto[]>([]);
+  const periodos = usePeriodosPrograma(aportes.map((a) => a.periodoAcademicoId));
   const [filtroPeriodoAporte, setFiltroPeriodoAporte] = useState("");
   const [cargandoAportes, setCargandoAportes] = useState(false);
   const [errorAportes, setErrorAportes] = useState<unknown>(null);
@@ -174,7 +176,6 @@ export function DonantesView() {
     descargarCsv(
       `donantes-pagina-${pagina}`,
       [
-        "ID",
         "Razón Social",
         "Tipo",
         "Identificación Fiscal",
@@ -185,7 +186,6 @@ export function DonantesView() {
         "Disponible (USD)",
       ],
       items.map((d) => [
-        d.id,
         d.razonSocialNombre,
         d.tipoDonante,
         d.identificacionFiscal,
@@ -599,7 +599,7 @@ export function DonantesView() {
                 {aportes.map((a) => (
                   <tr key={a.id} className="hover:bg-[#F8FAFC]">
                     <td className="px-4 py-3 font-semibold text-[#0F172A]">
-                      {a.periodoAcademicoId}
+                      {nombrePeriodo(periodos, a.periodoAcademicoId)}
                     </td>
                     <td className="px-4 py-3 text-xs text-[#475569]">
                       {formatearFecha(a.fechaAporte)}

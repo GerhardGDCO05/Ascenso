@@ -399,6 +399,7 @@ public sealed class OfertasBecaControllerTests : IClassFixture<OfertasBecaApiFac
             respuesta.Headers.CacheControl!.NoStore.Should().BeTrue();
             respuesta.Content.Headers.ContentType!.MediaType.Should().Be("application/pdf");
             respuesta.Content.Headers.ContentDisposition!.DispositionType.Should().Be("attachment");
+            respuesta.Content.Headers.ContentDisposition.FileNameStar.Should().Be("carta-otorgamiento.pdf");
             (await respuesta.Content.ReadAsByteArrayAsync()).Should().Equal(pdf);
             await almacen.EliminarAsync(archivo.Url);
             (await cliente.GetAsync(carta)).StatusCode.Should().Be(HttpStatusCode.NotFound);

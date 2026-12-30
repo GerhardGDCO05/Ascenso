@@ -19,7 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import { etiquetaCodigo, varianteEstado } from "@/lib/api/ms-becas/catalogo";
-import { formatearFechaHora, truncarGuid } from "@/lib/api/ms-becas/formatters";
+import { formatearFechaHora } from "@/lib/api/ms-becas/formatters";
 import {
   esErrorConsultaPendiente,
   esErrorServicioNoDisponible,
@@ -189,7 +189,7 @@ export function ConfiguracionView() {
         {items.map((item) => (
           <tr key={item.id} className="hover:bg-[#F8FAFC]">
             <td className="px-4 py-3">
-              <div className="font-semibold text-[#0F172A]">{item.nombre}</div>
+              <div className="font-semibold text-[#0F172A]">{textoVisibleBeca(item.nombre) || "Parámetro"}</div>
               {item.descripcion && (
                 <div className="mt-0.5 text-[11px] text-[#64748B]">
                   {textoVisibleBeca(item.descripcion)}
@@ -204,7 +204,7 @@ export function ConfiguracionView() {
             </td>
             <td className="max-w-[220px] px-4 py-3">
               <span className="block truncate font-mono text-[11px] text-[#0F172A]">
-                {item.valor}
+                {textoVisibleBeca(item.valor) || "—"}
               </span>
             </td>
             <td className="whitespace-nowrap px-4 py-3">
@@ -238,7 +238,7 @@ export function ConfiguracionView() {
       <Modal
         open={detalle !== null}
         onClose={() => setDetalle(null)}
-        title={detalle?.nombre ?? "Detalle de configuración"}
+        title={textoVisibleBeca(detalle?.nombre) || "Detalle de configuración"}
         subtitle={detalle ? etiquetaCodigo(detalle.tipo) : undefined}
         eyebrow="Administración de becas"
         maxWidthClass="max-w-xl"
@@ -265,7 +265,7 @@ export function ConfiguracionView() {
                 {textoVisibleBeca(detalle.origen) || "—"}
               </DatoResumenBeca>
               <DatoResumenBeca label="Valor">
-                <span className="break-all font-mono text-[11px]">{detalle.valor}</span>
+                <span className="break-all font-mono text-[11px]">{textoVisibleBeca(detalle.valor) || "—"}</span>
               </DatoResumenBeca>
               <DatoResumenBeca label="Estado">
                 <Badge variant={varianteEstado(detalle.activo ? "ACTIVO" : "REEMPLAZADO")} dot>
@@ -277,9 +277,6 @@ export function ConfiguracionView() {
               </DatoResumenBeca>
               <DatoResumenBeca label="Vigente hasta">
                 {formatearFechaHora(detalle.vigenteHasta)}
-              </DatoResumenBeca>
-              <DatoResumenBeca label="Identificador">
-                <span className="font-mono text-[11px]">{truncarGuid(detalle.id)}</span>
               </DatoResumenBeca>
             </div>
           </div>

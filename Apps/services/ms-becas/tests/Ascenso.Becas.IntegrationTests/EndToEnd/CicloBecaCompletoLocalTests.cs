@@ -216,7 +216,7 @@ public sealed class CicloBecaCompletoLocalTests
         programas.ReservarAsync(inicio.ProgramaId,
                 Arg.Any<SolicitudReservaPresupuesto>(), Arg.Any<CancellationToken>())
             .Returns(new ResultadoReservaPresupuesto(Guid.CreateVersion7(),
-                "PENDIENTE", 1600m, 1, new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero)));
+                "PENDIENTE", 1600m, 0, new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero)));
         var planes = Substitute.For<IPlanNuevoPeriodoPrograma>();
         planes.ObtenerAsync(inicio.ProgramaId, periodoNuevo, Arg.Any<CancellationToken>())
             .Returns(new PlanNuevoPeriodo(inicio.ProgramaId, periodoNuevo,
@@ -241,7 +241,7 @@ public sealed class CicloBecaCompletoLocalTests
                 inicio.ProgramaId, inicio.PeriodoId, periodoNuevo, ventanaOficial));
         var presupuesto = Substitute.For<IPresupuestoRenovacionPrograma>();
         presupuesto.TieneDisponibilidadAsync(inicio.ProgramaId, periodoNuevo,
-                1600m, Arg.Any<CancellationToken>()).Returns(true);
+                1600m, Arg.Any<decimal?>(), Arg.Any<CancellationToken>()).Returns(true);
         var periodos = Substitute.For<IPeriodosAcademicosClient>();
         var actualId = inicio.PeriodoId;
         periodos.ObtenerActualAsync(Arg.Any<CancellationToken>())
@@ -298,6 +298,12 @@ public sealed class CicloBecaCompletoLocalTests
         Assert.Equal(pago.EventId, hecho.EventId);
         Assert.Equal(100m, hecho.Payload.Monto);
         Assert.Equal("USD", hecho.Payload.Moneda);
+        Assert.Equal(inicio.UniversidadId, hecho.Payload.UniversidadAliadaId);
+        Assert.Equal(inicio.CarreraId, hecho.Payload.CarreraId);
+        var activacion = Assert.Single(baseFabrica.Outbox.Mensajes.OfType<EventoIntegracion<HechoReportable>>(),
+            mensaje => mensaje.Payload.TipoHecho == "BECA_ACTIVADA" && mensaje.Payload.BecaId == oferta.BecaId);
+        Assert.Equal(inicio.UniversidadId, activacion.Payload.UniversidadAliadaId);
+        Assert.Equal(inicio.CarreraId, activacion.Payload.CarreraId);
 
         Guid sucesoraId;
         await using (var lectura = _fixture.CrearContexto())
@@ -307,11 +313,18 @@ public sealed class CicloBecaCompletoLocalTests
             Assert.Equal(EstadoBeca.Renovada, anterior.Estado);
             Assert.Equal(EstadoBeca.Activa, sucesora.Estado);
             Assert.Equal(anterior.CadenaBecaId, sucesora.CadenaBecaId);
+            Assert.Equal(inicio.CarreraId, sucesora.CarreraId);
+            Assert.Equal(inicio.UniversidadId, sucesora.UniversidadAliadaId);
             sucesoraId = sucesora.Id;
         }
         actualId = periodoNuevo;
         fechaOperacion = new DateTimeOffset(2027, 1, 16, 12, 0, 0,
             TimeSpan.Zero);
+        using var formularioPrevio = FormularioSeguimiento(periodoNuevo, inicio.UniversidadId, notas);
+        using var respuestaPrevia = await PostFormularioAsync(becarioSegundo,
+            $"/api/v1/becas/{sucesoraId}/reportes-academicos", formularioPrevio);
+        await ExigirAsync(respuestaPrevia, HttpStatusCode.Created);
+        fechaOperacion = fechaOperacion.AddMinutes(1);
         using var formularioPausa = FormularioPdf(notas, "archivo", "soporte.pdf");
         formularioPausa.Add(new StringContent("PAUSA"), "tipoPausa");
         formularioPausa.Add(new StringContent("Licencia médica temporal"), "motivo");
@@ -352,28 +365,19 @@ public sealed class CicloBecaCompletoLocalTests
         }
 
         fechaOperacion = fechaOperacion.AddDays(1);
-        using var formularioReactivacion = FormularioPdf(notas, "archivo", "notas-nuevas.pdf");
-        formularioReactivacion.Add(new StringContent(periodoNuevo.ToString()), "periodoAcademicoId");
-        formularioReactivacion.Add(new StringContent("18"), "promedioPeriodo");
-        formularioReactivacion.Add(new StringContent("5"), "materiasAprobadas");
-        formularioReactivacion.Add(new StringContent("0"), "materiasReprobadas");
-        formularioReactivacion.Add(new StringContent("0"), "materiasCursando");
-        formularioReactivacion.Add(new StringContent("20"), "creditosAprobados");
-        formularioReactivacion.Add(new StringContent("40"), "horasServicioCumplidas");
-        formularioReactivacion.Add(new StringContent("https://archivos.prueba/servicio-nuevo.pdf"),
-            "urlComprobanteServicio");
-        formularioReactivacion.Add(new StringContent(new string('c', 64)),
-            "hashComprobanteServicioSha256");
-        formularioReactivacion.Add(new StringContent("MATRICULADO"), "estadoMatricula");
-        formularioReactivacion.Add(new StringContent(inicio.UniversidadId.ToString()), "universidadAliadaId");
-        formularioReactivacion.Add(new StringContent(Convert.ToHexString(SHA256.HashData(notas))),
-            "hashSha256");
+        using var formularioReactivacion = FormularioSeguimiento(periodoNuevo, inicio.UniversidadId,
+            "%PDF-1.7 constancia actualizada para retorno"u8.ToArray());
         using var respuestaReactivacion = await PostFormularioAsync(becarioSegundo,
             $"/api/v1/becas/{sucesoraId}/reportes-academicos", formularioReactivacion);
         await ExigirAsync(respuestaReactivacion, HttpStatusCode.Created);
         var reporteNuevo = await respuestaReactivacion.Content
             .ReadFromJsonAsync<ReporteAcademicoDto>();
         Assert.NotNull(reporteNuevo);
+        using var formularioDuplicado = FormularioSeguimiento(periodoNuevo, inicio.UniversidadId,
+            "%PDF-1.7 otro intento en la misma pausa"u8.ToArray());
+        using var duplicado = await PostFormularioAsync(becarioSegundo,
+            $"/api/v1/becas/{sucesoraId}/reportes-academicos", formularioDuplicado);
+        await ExigirAsync(duplicado, HttpStatusCode.Conflict);
         await ExigirAsync(await PostAsync(coordSegundo,
             $"/api/v1/becas/{sucesoraId}/reportes-academicos/{reporteNuevo.Id}/evaluaciones"),
             HttpStatusCode.OK);
@@ -407,6 +411,10 @@ public sealed class CicloBecaCompletoLocalTests
         Assert.Equal(apertura.PausaId, cierre.PausaId);
         Assert.Equal(apertura.SuspensionId, cierre.SuspensionId);
         Assert.Equal(reporteNuevo.Id, cierre.ReporteAcademicoId);
+        Assert.Equal(2, await final.ReportesAcademicos.CountAsync(r => r.BecaId == sucesoraId));
+        var ultimo = await new ReporteAcademicoRepository(final)
+            .ObtenerPorBecaYPeriodoParaConsultaAsync(sucesoraId, periodoNuevo);
+        Assert.Equal(reporteNuevo.Id, ultimo!.Id);
         Assert.Equal(EstadoDesembolso.Programado,
             (await final.Desembolsos.SingleAsync(d => d.CalendarioDesembolsoId == calendarioSucesora)).Estado);
         Assert.Equal(EstadoBeca.Activa,
@@ -506,6 +514,28 @@ public sealed class CicloBecaCompletoLocalTests
         };
         solicitud.Headers.Add("Idempotency-Key", Guid.CreateVersion7().ToString());
         return await cliente.SendAsync(solicitud);
+    }
+
+    private static MultipartFormDataContent FormularioSeguimiento(
+        Guid periodoId, Guid universidadId, byte[] notas)
+    {
+        var formularioReactivacion = FormularioPdf(notas, "archivo", "notas-nuevas.pdf");
+        formularioReactivacion.Add(new StringContent(periodoId.ToString()), "periodoAcademicoId");
+        formularioReactivacion.Add(new StringContent("18"), "promedioPeriodo");
+        formularioReactivacion.Add(new StringContent("5"), "materiasAprobadas");
+        formularioReactivacion.Add(new StringContent("0"), "materiasReprobadas");
+        formularioReactivacion.Add(new StringContent("0"), "materiasCursando");
+        formularioReactivacion.Add(new StringContent("20"), "creditosAprobados");
+        formularioReactivacion.Add(new StringContent("40"), "horasServicioCumplidas");
+        formularioReactivacion.Add(new StringContent("https://archivos.prueba/servicio-nuevo.pdf"),
+            "urlComprobanteServicio");
+        formularioReactivacion.Add(new StringContent(new string('c', 64)),
+            "hashComprobanteServicioSha256");
+        formularioReactivacion.Add(new StringContent("MATRICULADO"), "estadoMatricula");
+        formularioReactivacion.Add(new StringContent(universidadId.ToString()), "universidadAliadaId");
+        formularioReactivacion.Add(new StringContent(Convert.ToHexString(SHA256.HashData(notas))),
+            "hashSha256");
+        return formularioReactivacion;
     }
 
     private static MultipartFormDataContent FormularioPdf(byte[] pdf,

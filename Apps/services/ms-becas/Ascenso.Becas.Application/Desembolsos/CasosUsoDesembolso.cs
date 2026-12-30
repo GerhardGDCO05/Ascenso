@@ -626,8 +626,7 @@ public sealed class CasosUsoDesembolso :
         await _outbox.EncolarAsync(eventoConfirmado, cancellationToken: cancellationToken);
         await _outbox.EncolarMensajeAsync(
             FabricaEventosAuditoria.CrearHechoReportable(
-                "DESEMBOLSO_CONFIRMADO", beca.ProgramaBecaId,
-                beca.PeriodoVigenteActualId, beca.Id,
+                "DESEMBOLSO_CONFIRMADO", beca, beca.PeriodoVigenteActualId,
                 beca.PostulanteEstudianteId, contexto, beca.Version,
                 eventoConfirmado.EventId, monto: movimiento.Monto,
                 moneda: beca.CoberturaAplicada.Moneda), cancellationToken);

@@ -46,9 +46,23 @@ public sealed class ReporteAcademicoRepository : IReporteAcademicoRepository
             .Include(reporte => reporte.Evaluacion!)
             .ThenInclude(evaluacion => evaluacion.DetalleCondiciones)
             .AsSplitQuery()
-            .SingleOrDefaultAsync(reporte => reporte.BecaId == becaId
-                && reporte.PeriodoAcademicoId == periodoAcademicoId,
-                cancellationToken);
+            .Where(reporte => reporte.BecaId == becaId
+                && reporte.PeriodoAcademicoId == periodoAcademicoId)
+            .OrderByDescending(reporte => reporte.FechaEntrega)
+            .ThenByDescending(reporte => reporte.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public Task<bool> ExisteEntregaDesdeOConComprobanteAsync(
+        Guid becaId, Guid periodoAcademicoId, DateTimeOffset aprobacionPausa,
+        string hashComprobante, CancellationToken cancellationToken = default)
+    {
+        var hash = hashComprobante.ToUpperInvariant();
+        return _contexto.ReportesAcademicos.AnyAsync(
+            reporte => reporte.BecaId == becaId
+                && reporte.PeriodoAcademicoId == periodoAcademicoId
+                && (reporte.FechaEntrega > aprobacionPausa || reporte.HashComprobanteSha256 == hash),
+            cancellationToken);
+    }
 
     public Task<bool> ExistePorBecaYPeriodoAsync(
         Guid becaId, Guid periodoAcademicoId,

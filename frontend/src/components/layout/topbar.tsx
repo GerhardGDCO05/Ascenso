@@ -1,5 +1,6 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
 import {
   useCallback,
   useEffect,
@@ -715,8 +716,8 @@ export function Topbar() {
   const rolPrincipal = obtenerRolFuncionalPrincipal(roles);
   const rolPrincipalLabel = rolPrincipal ? formatearNombreRol(rolPrincipal) : null;
   const nombreMostrar =
-    session?.user?.name?.trim() ||
-    session?.user?.email?.trim() ||
+    textoVisible(session?.user?.name) ||
+    textoVisible(session?.user?.email) ||
     rolPrincipalLabel ||
     "Miembro del equipo";
   const iniciales =

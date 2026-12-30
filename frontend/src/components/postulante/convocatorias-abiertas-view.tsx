@@ -1,5 +1,7 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
+import { referenciaRuta } from "@/lib/referencia-ruta";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -185,13 +187,13 @@ export function ConvocatoriasAbiertasView() {
 
     const postulacionExistente = postulacionPorConvocatoria.get(convocatoria.id);
     if (postulacionExistente) {
-      router.push(`/mis-postulaciones/${postulacionExistente.id}`);
+      router.push(`/mis-postulaciones/${referenciaRuta(postulacionExistente.id)}`);
       return;
     }
 
     const borradorExistente = borradorPorConvocatoria.get(convocatoria.id);
     if (borradorExistente) {
-      router.push(`/mis-postulaciones/${borradorExistente.id}?origen=borrador`);
+      router.push(`/mis-postulaciones/${referenciaRuta(borradorExistente.id)}?origen=borrador`);
       return;
     }
 
@@ -211,7 +213,7 @@ export function ConvocatoriasAbiertasView() {
     setIniciandoId(convocatoria.id);
     try {
       const borrador = await iniciarORetomarBorrador(convocatoria.id);
-      router.push(`/mis-postulaciones/${borrador.id}?origen=borrador`);
+      router.push(`/mis-postulaciones/${referenciaRuta(borrador.id)}?origen=borrador`);
     } catch (error) {
       setErrorVista(error);
     } finally {
@@ -556,7 +558,7 @@ export function ConvocatoriasAbiertasView() {
                       </span>
                     </div>
                     {doc.descripcion && (
-                      <p className="mt-1 text-xs text-[#64748B]">{doc.descripcion}</p>
+                      <p className="mt-1 text-xs text-[#64748B]">{textoVisible(doc.descripcion, "—")}</p>
                     )}
                   </div>
                 ))}

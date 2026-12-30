@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Ascenso.Becas.Domain.Enums;
+using Ascenso.Becas.Domain.Otorgamiento.Servicios;
 using Ascenso.Becas.Domain.ValueObjects;
 
 namespace Ascenso.Becas.Infrastructure.Adapters.Archivos;
@@ -18,6 +19,14 @@ internal static partial class DocumentoPdfComun
     internal const double Margen = 56;
     internal const double AnchoPagina = 595;
     internal const double AnchoContenido = AnchoPagina - (Margen * 2);
+
+    internal static string CodigoVisible(Guid becaId, string? codigo)
+        => string.IsNullOrWhiteSpace(codigo) || Guid.TryParse(codigo, out _) || PatronCodigoHistorico().IsMatch(codigo.Trim())
+            ? FolioBeca.Crear(becaId)
+            : codigo.Trim();
+
+    [GeneratedRegex(@"^(?:BECA-[a-f0-9]{15}|B[a-f0-9]{19})$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PatronCodigoHistorico();
 
     internal static string DescribirCobertura(PoliticaCobertura cobertura)
     {

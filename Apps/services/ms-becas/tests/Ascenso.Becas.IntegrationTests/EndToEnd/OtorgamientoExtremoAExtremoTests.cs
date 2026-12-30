@@ -446,7 +446,7 @@ public sealed class OtorgamientoExtremoAExtremoTests
                 {
                     reservaId,
                     estado = "PENDIENTE",
-                    monto = 3000m,
+                    monto = 1500m,
                     cupos = 1,
                     expiraEn = DateTimeOffset.UtcNow.AddMinutes(30)
                 })));
@@ -463,7 +463,7 @@ public sealed class OtorgamientoExtremoAExtremoTests
                 {
                     reservaId,
                     estado = "CONFIRMADA",
-                    monto = 3000m,
+                    monto = 1500m,
                     cupos = 1,
                     expiraEn = DateTimeOffset.UtcNow.AddMinutes(30)
                 })));
@@ -480,7 +480,7 @@ public sealed class OtorgamientoExtremoAExtremoTests
                 {
                     reservaId,
                     estado = "ACTIVADA",
-                    monto = 3000m,
+                    monto = 1500m,
                     cupos = 1,
                     expiraEn = DateTimeOffset.UtcNow.AddMinutes(30)
                 })));
@@ -497,7 +497,7 @@ public sealed class OtorgamientoExtremoAExtremoTests
                 {
                     reservaId,
                     estado = "LIBERADA",
-                    monto = 3000m,
+                    monto = 1500m,
                     cupos = 1,
                     expiraEn = DateTimeOffset.UtcNow.AddMinutes(30)
                 })));

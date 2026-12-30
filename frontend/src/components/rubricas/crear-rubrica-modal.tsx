@@ -60,7 +60,7 @@ export function CrearRubricaModal({
       setErrorValidacion(
         programas.length > 0
           ? "Selecciona un Programa de Beca de la lista."
-          : "Ingresa una referencia válida para el Programa de Beca.",
+          : "Selecciona el Programa de Beca.",
       );
       return;
     }
@@ -68,7 +68,7 @@ export function CrearRubricaModal({
       setErrorValidacion(
         convocatorias.length > 0
           ? "Selecciona una Convocatoria de la lista."
-          : "Ingresa una referencia válida para la Convocatoria.",
+          : "Selecciona la Convocatoria.",
       );
       return;
     }
@@ -145,7 +145,7 @@ export function CrearRubricaModal({
           <p className="rounded-lg border border-[#FED7AA] bg-[#FFF7ED] px-3.5 py-2.5 text-xs text-[#9A3412]">
             Ya existe una Rúbrica de Evaluación para esta combinación de Programa de Beca y
             Convocatoria. Cierra esta ventana y ábrela mediante el buscador{" "}
-            <strong>Buscar rúbrica por nombre o referencia</strong>.
+            <strong>Buscar rúbrica por nombre</strong>.
           </p>
         )}
 

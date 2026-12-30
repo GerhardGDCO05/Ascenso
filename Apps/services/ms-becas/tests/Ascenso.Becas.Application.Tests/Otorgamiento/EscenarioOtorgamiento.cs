@@ -116,7 +116,7 @@ internal sealed class EscenarioOtorgamiento
                 ConvenioId,
                 DateOnly.FromDateTime(DatosAplicacion.FechaBase.UtcDateTime));
 
-        Programas.Resultado = DatosAplicacion.Reserva(monto: 2000m);
+        Programas.Resultado = DatosAplicacion.Reserva(monto: 500m);
 
         var fechaPlan = DateOnly.FromDateTime(DatosAplicacion.FechaBase.UtcDateTime);
         Planes.ObtenerAsync(ProgramaBecaId, PeriodoAcademicoId,

@@ -1,8 +1,9 @@
-// Las ofertas usan 15 dígitos del UUID de beca y las renovaciones 19 del de solicitud.
-export function codigoVisible(codigo: string): string {
-  return /^(?:BECA-[a-f0-9]{15}|B[a-f0-9]{19}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(codigo)
-    ? ""
-    : codigo;
+import { contieneIdentificadorInterno } from "@/lib/presentacion";
+
+// Una beca o solicitud puede llevar un folio público o un código derivado de un UUID.
+export function codigoVisible(codigo?: string | null): string {
+  const valor = codigo?.trim() ?? "";
+  return contieneIdentificadorInterno(valor) ? "" : valor;
 }
 
 const clave = "ascenso.mis-becas.seleccion";
@@ -26,13 +27,15 @@ export function ultimaBeca(): string | null {
 // Los listados de becas incluyen el documento del titular, pero no su nombre.
 export function referenciaBeca(beca: {
   codigoBeca: string;
-  numeroDocumentoEstudiante: string;
-} | null): string {
+  numeroDocumentoEstudiante?: string | null;
+  nombrePrograma?: string | null;
+} | null | undefined): string {
   if (!beca) return "la beca seleccionada";
   const codigo = codigoVisible(beca.codigoBeca);
   if (codigo) return codigo;
-  const documento = beca.numeroDocumentoEstudiante.trim();
-  return documento ? `Becario · ${documento}` : "Beca del estudiante";
+  const documento = codigoVisible(beca.numeroDocumentoEstudiante);
+  if (documento) return `Becario · ${documento}`;
+  return codigoVisible(beca.nombrePrograma) || "Beca del estudiante";
 }
 
 export const referenciaBecaPago = referenciaBeca;

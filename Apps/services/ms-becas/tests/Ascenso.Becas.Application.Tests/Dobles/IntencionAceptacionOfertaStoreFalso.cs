@@ -7,6 +7,11 @@ public sealed class IntencionAceptacionOfertaStoreFalso : IIntencionAceptacionOf
     private readonly HashSet<Guid> _eliminaciones = [];
     public List<IntencionAceptacionOferta> Pendientes { get; } = [];
 
+    public Guid? BecaConMovimientoPendiente { get; set; }
+
+    public Task<bool> TieneMovimientoPendienteAsync(Guid becaId, CancellationToken cancellationToken = default)
+        => Task.FromResult(BecaConMovimientoPendiente == becaId);
+
     public void Confirmar()
     {
         Pendientes.RemoveAll(item => _eliminaciones.Contains(item.OfertaId));

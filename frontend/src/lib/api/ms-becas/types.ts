@@ -236,6 +236,7 @@ export interface BecaDto {
   oferta: OfertaBecaDto | null;
   compromiso: CompromisoBecarioDto | null;
   suspensionVigente?: {
+    tipoSuspension?: TipoSuspensionBeca;
     suspensionId: string;
     motivoSuspension: string;
     requisitosParaReanudar: string;

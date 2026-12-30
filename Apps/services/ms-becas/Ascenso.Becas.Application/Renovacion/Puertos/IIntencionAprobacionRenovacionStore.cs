@@ -23,6 +23,9 @@ public interface IIntencionAprobacionRenovacionStore
     Task<IReadOnlyList<Guid>> ListarPendientesAsync(int limite,
         Guid? despuesDe = null, CancellationToken cancellationToken = default);
 
+    Task DescartarReservaRechazadaAsync(Guid solicitudId,
+        CancellationToken cancellationToken = default);
+
     Task EliminarEnTransaccionAsync(Guid solicitudId,
         CancellationToken cancellationToken = default);
 }
@@ -33,4 +36,6 @@ public sealed record IntencionAprobacionRenovacion(
     decimal MontoSolicitado, string MotivoDecision, PlanNuevoPeriodo Plan,
     ContextoOperacion Contexto, Guid? ReservaId = null,
     bool ReservaConfirmada = false, bool ReservaActivada = false,
-    string? RolAutor = null, string? NombreAutor = null);
+    string? RolAutor = null, string? NombreAutor = null,
+    Guid? ReservaAnteriorId = null, decimal? SaldoAnterior = null,
+    Guid? BecaSucesoraId = null);

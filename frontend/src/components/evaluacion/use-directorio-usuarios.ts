@@ -1,5 +1,6 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import type { UsuarioInternoDto, UsuarioInternoResumenDto } from "@/lib/api/ms-plt/types";
@@ -32,7 +33,7 @@ export function formatearNombreUsuarioInterno(
   usuario: Pick<UsuarioInternoResumenDto, "nombres" | "apellidos" | "emailLogin">,
 ): string {
   const completo = `${usuario.nombres} ${usuario.apellidos}`.trim();
-  return completo || usuario.emailLogin;
+  return textoVisible(completo) || textoVisible(usuario.emailLogin, "Usuario interno");
 }
 
 export function registrarNombreEnDirectorioMemoria(
@@ -40,7 +41,7 @@ export function registrarNombreEnDirectorioMemoria(
   nombre?: string | null,
 ): void {
   const clave = subjectId?.trim().toLowerCase() ?? "";
-  const etiqueta = nombre?.trim() ?? "";
+  const etiqueta = textoVisible(nombre);
   if (!clave || !etiqueta) {
     return;
   }

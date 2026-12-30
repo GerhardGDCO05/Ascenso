@@ -1,3 +1,4 @@
+import { idDeRuta } from "@/lib/referencia-ruta";
 import { RecordatoriosView } from "@/components/administracion/recordatorios-view";
 
 interface RecordatoriosPageProps {
@@ -12,7 +13,7 @@ export default async function RecordatoriosPage({ searchParams }: RecordatoriosP
   const params = await searchParams;
   return (
     <RecordatoriosView
-      initialProgramaId={primerValor(params.programaId)?.trim() || ""}
+      initialProgramaId={idDeRuta(primerValor(params.programaId)?.trim() || "")}
       initialTipoPlazo={primerValor(params.tipoPlazo)?.trim()}
     />
   );

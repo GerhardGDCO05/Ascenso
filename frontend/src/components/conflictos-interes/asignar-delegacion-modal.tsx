@@ -1,5 +1,6 @@
 "use client";
 
+import { referenciaVisible } from "@/lib/presentacion";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { AlertTriangle, UserCheck } from "lucide-react";
 import {
@@ -14,7 +15,7 @@ import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import { asignarDelegadoConflictoInteres } from "@/lib/api/ms-pos/conflictos-interes.service";
 import type { ConflictoInteresDto, TipoDelegado } from "@/lib/api/ms-pos/types";
-import { esGuidValido, truncarGuid } from "@/lib/api/ms-prg/formatters";
+import { esGuidValido } from "@/lib/api/ms-prg/formatters";
 
 export interface AsignarDelegacionModalProps {
   open: boolean;
@@ -91,11 +92,11 @@ export function AsignarDelegacionModal({
 
     const delegadoLimpio = usuarioDelegadoId.trim();
     if (!delegadoLimpio) {
-      setErrorValidacion("Elige la persona delegada de la lista o ingresa su identificador.");
+      setErrorValidacion("Elige la persona delegada de la lista.");
       return;
     }
     if (!esGuidValido(delegadoLimpio)) {
-      setErrorValidacion("El identificador de la persona delegada no tiene un formato válido.");
+      setErrorValidacion("Vuelve a seleccionar a la persona delegada.");
       return;
     }
 
@@ -167,7 +168,7 @@ export function AsignarDelegacionModal({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[#64748B]">Referencia de la postulación</span>
               <code className="rounded bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0F172A]">
-                {truncarGuid(conflicto.postulacionId)}
+                {referenciaVisible(conflicto.postulacionId, "Postulación")}
               </code>
             </div>
             {etiquetaConvocatoria && etiquetaConvocatoria !== "—" && (
@@ -182,7 +183,7 @@ export function AsignarDelegacionModal({
                 <span className="font-semibold text-[#0F172A]">{nombreDeclarante}</span>
               ) : (
                 <code className="font-mono text-[11px] text-[#475569]">
-                  Referencia {truncarGuid(conflicto.usuarioDeclaranteId)}
+                  {referenciaVisible(conflicto.usuarioDeclaranteId, "Persona")}
                 </code>
               )}
             </div>
@@ -278,7 +279,6 @@ export function AsignarDelegacionModal({
               setErrorValidacion(null);
             }}
             etiqueta="Persona a delegar"
-            etiquetaManual="Identificador de la persona delegada"
             placeholder="Buscar persona elegible por nombre, apellido o correo..."
             obligatorio
             deshabilitado={guardando || esMismoDeclarante}

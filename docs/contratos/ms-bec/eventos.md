@@ -104,6 +104,8 @@ Adicionalmente a los exchanges `Ascenso.Becas:*`, `MS-BEC` publica mediante Outb
 | `DecisionAuditable` | `Ascenso.Auditoria:DecisionAuditable` | Emisión (`OTORGAMIENTO`), aceptación (`ACTIVACION`), rechazo, anulación y expiración (`CIERRE_OFERTA`), además de suspensión, reanudación, revocación y renovación; los nuevos hechos reutilizan el `eventId` del hecho de dominio. |
 | `HechoReportable` | `Ascenso.Auditoria:HechoReportable` | Activación (`BECA_ACTIVADA`), conclusión o revocación (`BECA_FINALIZADA`), pago confirmado (`DESEMBOLSO_CONFIRMADO` con monto ejecutado y moneda de cobertura) y resultado académico (`RESULTADO_ACADEMICO_REGISTRADO`), con `becaId` y `promedioAcademico` entre 0 y 20 según [MS-AUD](../ms-aud/eventos.md). Conserva el `eventId` de la entrega. El promedio solo viaja en el hecho institucional, sin identidad civil. |
 
+En los nuevos hechos reportables se transmiten `universidadAliadaId` y `carreraId` de la beca cuando constan en el origen. Las sucesoras conservan esos datos. Una dimensión desconocida permanece nula y no acredita pertenencia a una universidad concreta.
+
 El payload representa el estado resultante; las transiciones de oferta y beca
 se publican mediante Outbox.
 `DesembolsosBecaSuspendidos`, `DesembolsosBecaReanudados` y

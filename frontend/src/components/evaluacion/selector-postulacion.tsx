@@ -1,7 +1,10 @@
 "use client";
 
+import { CampoReferencia } from "@/components/ui/campo-referencia";
+
+import { referenciaVisible, textoVisible } from "@/lib/presentacion";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { History, Info, X } from "lucide-react";
+import { History, Info } from "lucide-react";
 import { etiquetaEstadoPostulacion } from "@/components/evaluacion/etiquetas-dominio";
 import {
   leerHistorialSupervision,
@@ -12,7 +15,6 @@ import { ComboboxBuscable, type OpcionCombobox } from "@/components/ui/combobox-
 import type { EstadoPostulacionCodigo } from "@/lib/api/ms-pos/postulante.types";
 import { listarPostulacionesEquipo } from "@/lib/api/ms-pos/revision-postulaciones.service";
 import type { PostulacionEquipoResumenDto } from "@/lib/api/ms-pos/revision-postulaciones.types";
-import { truncarGuid } from "@/lib/api/ms-prg/formatters";
 
 const DEBOUNCE_BUSQUEDA_MS = 275;
 const REGEX_CARACTERES_CODIGO = /^[A-Za-z0-9-]+$/;
@@ -49,7 +51,7 @@ export interface SelectorPostulacionProps {
 function mapearPostulacionConfidencial(item: PostulacionEquipoResumenDto): OpcionPostulacion {
   return {
     id: item.id,
-    codigoPostulacion: item.codigoPostulacion,
+    codigoPostulacion: textoVisible(item.codigoPostulacion, referenciaVisible(item.id, "Postulación")),
     estado: item.estado,
     fechaEnvio: item.fechaEnvio,
     convocatoriaId: item.convocatoriaId,
@@ -205,19 +207,19 @@ export function SelectorPostulacion({
   const historialDisponible = historialReciente ?? historialLocal;
   const etiquetaActual = useMemo(() => {
     if (seleccionada && seleccionada.id === valorId) {
-      return seleccionada.codigoPostulacion;
+      return textoVisible(seleccionada.codigoPostulacion, referenciaVisible(valorId, "Postulación"));
     }
     const enResultados = resultados.find((item) => item.id === valorId);
     if (enResultados) {
-      return enResultados.codigoPostulacion;
+      return textoVisible(enResultados.codigoPostulacion, referenciaVisible(valorId, "Postulación"));
     }
     const enHistorial = historialDisponible.find(
       (item) => item.postulacionId.toLowerCase() === valorId.trim().toLowerCase(),
     );
     if (enHistorial?.codigoPostulacion) {
-      return enHistorial.codigoPostulacion;
+      return textoVisible(enHistorial.codigoPostulacion, referenciaVisible(valorId, "Postulación"));
     }
-    return valorId ? truncarGuid(valorId) : "";
+    return valorId ? referenciaVisible(valorId, "Postulación") : "";
   }, [seleccionada, resultados, historialDisponible, valorId]);
 
   if (degradado) {
@@ -228,7 +230,7 @@ export function SelectorPostulacion({
             htmlFor={campoId}
             className="mb-1.5 block text-xs font-semibold text-[#0F172A]"
           >
-            Referencia de la postulación
+            Postulación
             {obligatorio && <span className="ml-0.5 text-[#EF4444]">*</span>}
           </label>
         )}
@@ -238,31 +240,25 @@ export function SelectorPostulacion({
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#2563EB]" />
             <span>
               El buscador de postulaciones no está disponible para tu perfil en este momento.
-              Ingresa la referencia de la postulación o elige una consulta reciente.
+              Reintenta la búsqueda o elige una consulta reciente.
             </span>
           </div>
 
-          <div className="relative">
-            <input
-              id={campoId}
-              type="text"
+          <CampoReferencia id={campoId} valor={valorId} entidad="Postulación" etiqueta={etiquetaActual}
+            deshabilitado={deshabilitado} onCambiar={(id) => onCambiar(id, null)} />
+          <div className="flex items-center gap-2 text-xs">
+            <button
+              type="button"
               disabled={deshabilitado}
-              value={valorId}
-              onChange={(event) => onCambiar(event.target.value, null)}
-              placeholder="Ingresa la referencia de la postulación"
-              aria-label={ariaLabel ?? "Referencia de la postulación"}
-              className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-2 pr-8 pl-3 font-mono text-xs text-[#0F172A] placeholder:font-sans placeholder:text-[#94A3B8] focus:border-[#F97316] focus:bg-white focus:outline-none disabled:opacity-60"
-            />
-            {!deshabilitado && valorId.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onCambiar("", null)}
-                aria-label="Limpiar referencia de la postulación"
-                className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-[#94A3B8] hover:bg-[#F1F5F9] hover:text-[#475569]"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
+              onClick={() => {
+                degradadoRef.current = false;
+                setDegradado(false);
+                void ejecutarConsulta(undefined);
+              }}
+              className="font-semibold text-[#EA580C] hover:underline"
+            >
+              Reintentar búsqueda
+            </button>
           </div>
 
           {historialDisponible.length > 0 && (
@@ -287,7 +283,7 @@ export function SelectorPostulacion({
                           : "border-[#E2E8F0] bg-white text-[#475569] hover:border-[#CBD5E1] hover:bg-[#F8FAFC]"
                       }`}
                     >
-                      {item.codigoPostulacion || truncarGuid(item.postulacionId)}
+                      {textoVisible(item.codigoPostulacion, referenciaVisible(item.postulacionId, "Postulación"))}
                     </button>
                   );
                 })}

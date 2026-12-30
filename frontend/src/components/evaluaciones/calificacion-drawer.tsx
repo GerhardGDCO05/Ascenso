@@ -1,5 +1,6 @@
 "use client";
 
+import { referenciaVisible } from "@/lib/presentacion";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -48,7 +49,7 @@ import type {
   GuardarBorradorEvaluacionRequest,
   RubricaDto,
 } from "@/lib/api/ms-pos/types";
-import { formatearFechaHora, truncarGuid } from "@/lib/api/ms-prg/formatters";
+import { formatearFechaHora } from "@/lib/api/ms-prg/formatters";
 
 interface EntradaCriterioFormulario {
   puntajeTexto: string;
@@ -383,7 +384,7 @@ export function CalificacionDrawer({
         title={rubrica ? rubrica.nombre : "Panel de Calificación"}
         subtitle={
           objetivo
-            ? `Referencia de la postulación: ${truncarGuid(objetivo.postulacionId)}${
+            ? `${referenciaVisible(objetivo.postulacionId, "Postulación")}${
                 etiquetaConvocatoria ? ` · ${etiquetaConvocatoria}` : ""
               }`
             : undefined
@@ -813,7 +814,7 @@ export function CalificacionDrawer({
           error={errorEnvio}
           onDismissError={() => setErrorEnvio(null)}
           nombreRubrica={rubrica.nombre}
-          referenciaPostulacion={truncarGuid(objetivo.postulacionId)}
+          referenciaPostulacion={referenciaVisible(objetivo.postulacionId, "Postulación")}
           criteriosCalificados={calculoEstimado.criteriosCalificados}
           totalCriterios={calculoEstimado.totalCriterios}
           puntajeEstimado={calculoEstimado.puntajeEstimado}

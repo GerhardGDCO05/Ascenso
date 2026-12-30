@@ -2538,6 +2538,20 @@
             "type": "string",
             "format": "uuid"
           },
+          "universidadAliadaId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "carreraId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "becaId": {
             "type": "string",
             "format": "uuid"

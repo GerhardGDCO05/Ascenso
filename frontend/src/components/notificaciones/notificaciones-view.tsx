@@ -1,5 +1,6 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -623,7 +624,7 @@ export function NotificacionesView({
                                   !notificacion.leida ? "font-bold" : "font-semibold"
                                 }`}
                               >
-                                {notificacion.titulo}
+                                {textoVisible(notificacion.titulo, "Notificación")}
                               </h2>
                               <p className="mt-1.5 text-sm leading-relaxed text-[#475569]">
                                 {mensajeLimpio}

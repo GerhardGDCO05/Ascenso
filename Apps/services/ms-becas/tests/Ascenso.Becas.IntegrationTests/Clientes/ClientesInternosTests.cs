@@ -13,6 +13,7 @@ using WireMock.Server;
 
 namespace Ascenso.Becas.IntegrationTests.Clientes;
 
+[Collection(nameof(ColeccionWireMock))]
 public sealed class ClientesInternosTests
 {
     private const string Correlacion = "correlacion-cliente-123";
@@ -49,7 +50,7 @@ public sealed class ClientesInternosTests
                     promovidaDeListaEspera = false
                 })));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var resultado = await new PostulacionesClient(cliente, new CorrelacionFija())
             .ObtenerAdjudicabilidadAsync(postulacionId);
 
@@ -78,7 +79,7 @@ public sealed class ClientesInternosTests
                 .UsingGet())
             .RespondWith(Response.Create().WithStatusCode(404));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
 
         var accion = () => new PostulacionesClient(cliente, new CorrelacionFija())
             .ObtenerAdjudicabilidadAsync(postulacionId);
@@ -109,7 +110,7 @@ public sealed class ClientesInternosTests
                     motivoNoAdjudicable = "sin cupo disponible"
                 })));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var resultado = await new PostulacionesClient(cliente, new CorrelacionFija())
             .ObtenerAdjudicabilidadAsync(postulacionId);
 
@@ -155,7 +156,7 @@ public sealed class ClientesInternosTests
                 .UsingPost())
             .RespondWith(Response.Create().WithStatusCode(204));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         await new PostulacionesClient(cliente, new CorrelacionFija())
             .OtorgarAsync(postulacionId, ofertaId);
 
@@ -184,7 +185,7 @@ public sealed class ClientesInternosTests
                 .WithHeader("Content-Type", "application/json")
                 .WithBody("{}"));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
 
         var accion = () => new PostulacionesClient(cliente, new CorrelacionFija())
             .OtorgarAsync(postulacionId, ofertaId);
@@ -208,7 +209,7 @@ public sealed class ClientesInternosTests
                 .UsingPost())
             .RespondWith(Response.Create().WithStatusCode(503));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
 
         var accion = () => new PostulacionesClient(cliente, new CorrelacionFija())
             .OtorgarAsync(postulacionId, ofertaId);
@@ -243,7 +244,7 @@ public sealed class ClientesInternosTests
                     expiraEn
                 })));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var solicitud = new SolicitudReservaPresupuesto(
             "OFERTA_BECA",
             ofertaId,
@@ -296,7 +297,7 @@ public sealed class ClientesInternosTests
                     expiraEn = DateTimeOffset.UtcNow.AddMinutes(30)
                 })));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var clienteProgramas = new ProgramasClient(cliente, new CorrelacionFija());
         var solicitud = new SolicitudReservaPresupuesto(
             "OFERTA_BECA",
@@ -316,14 +317,18 @@ public sealed class ClientesInternosTests
         claves.Should().OnlyContain(clave => clave == $"oferta-{ofertaId}");
     }
 
-    [Fact]
-    public async Task Debe_ReservarRenovacionConReferenciaYClaveEstable()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Debe_ReservarRenovacionConReferenciaYClaveEstable(bool acuseValido)
     {
         using var servidor = WireMockServer.Start();
         var programaId = Guid.CreateVersion7();
         var solicitudId = Guid.CreateVersion7();
         var periodoId = Guid.CreateVersion7();
         var reservaId = Guid.CreateVersion7();
+        var becaAnteriorId = Guid.CreateVersion7();
+        var reservaAnteriorId = Guid.CreateVersion7();
         servidor
             .Given(Request.Create()
                 .WithPath($"/internal/v1/programas/{programaId}/reservas")
@@ -336,14 +341,24 @@ public sealed class ClientesInternosTests
                     reservaId,
                     estado = "PENDIENTE",
                     monto = 1600m,
-                    cupos = 1,
+                    cupos = 0,
+                    becaAnteriorId,
+                    reservaAnteriorId,
+                    saldoAnterior = acuseValido ? 500m : 499m,
                     expiraEn = DateTimeOffset.UtcNow.AddMinutes(5)
                 })));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var programas = new ProgramasClient(cliente, new CorrelacionFija());
         var solicitud = new SolicitudReservaPresupuesto(
-            "RENOVACION", solicitudId, periodoId, 1600m, 1);
+            "RENOVACION", solicitudId, periodoId, 1600m, 0, becaAnteriorId, reservaAnteriorId, 500m);
+
+        if (!acuseValido)
+        {
+            await Assert.ThrowsAsync<HttpRequestException>(() =>
+                programas.ReservarAsync(programaId, solicitud));
+            return;
+        }
 
         var resultado = await programas.ReservarAsync(programaId, solicitud);
 
@@ -352,6 +367,10 @@ public sealed class ClientesInternosTests
         peticion.Headers!["Idempotency-Key"]!.Single()
             .Should().Be($"renovacion-{solicitudId}");
         using var cuerpo = JsonDocument.Parse(peticion.Body!);
+        cuerpo.RootElement.GetProperty("cupos").GetInt32().Should().Be(0);
+        cuerpo.RootElement.GetProperty("becaAnteriorId").GetGuid().Should().Be(becaAnteriorId);
+        cuerpo.RootElement.GetProperty("reservaAnteriorId").GetGuid().Should().Be(reservaAnteriorId);
+        cuerpo.RootElement.GetProperty("saldoAnterior").GetDecimal().Should().Be(500m);
         cuerpo.RootElement.GetProperty("referenciaTipo").GetString()
             .Should().Be("RENOVACION");
         cuerpo.RootElement.GetProperty("referenciaId").GetGuid()
@@ -377,7 +396,7 @@ public sealed class ClientesInternosTests
                     {"code":"SIN_CUPO_O_PRESUPUESTO","message":"sin cupo"}
                     """));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
 
         var accion = () => new ProgramasClient(cliente, new CorrelacionFija())
             .ReservarAsync(
@@ -413,7 +432,7 @@ public sealed class ClientesInternosTests
                     {"codigo":"CONVENIO_VENCIDO","mensaje":"convenio vencido"}
                     """));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
 
         var accion = () => new ProgramasClient(cliente, new CorrelacionFija())
             .ReservarAsync(
@@ -500,7 +519,7 @@ public sealed class ClientesInternosTests
                     }
                 })));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var resultado = await new ProgramasClient(cliente, new CorrelacionFija())
             .ObtenerCondicionesAsync(programaId, carreraId, periodoId, universidadId);
 
@@ -532,7 +551,7 @@ public sealed class ClientesInternosTests
                 .UsingGet())
             .RespondWith(Response.Create().WithStatusCode(404));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var resultado = await new ProgramasClient(cliente, new CorrelacionFija())
             .ObtenerCondicionesAsync(
                 programaId,
@@ -558,7 +577,7 @@ public sealed class ClientesInternosTests
                 .WithHeader("Content-Type", "application/json")
                 .WithBody("""{"politicaCobertura":null,"condicionesPermanencia":null}"""));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
 
         var accion = () => new ProgramasClient(cliente, new CorrelacionFija())
             .ObtenerCondicionesAsync(
@@ -624,7 +643,7 @@ public sealed class ClientesInternosTests
                     }
                 })));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var accion = () => new ProgramasClient(cliente, new CorrelacionFija())
             .ObtenerCondicionesAsync(programaId, carreraId, periodoId, universidadId);
 
@@ -648,7 +667,7 @@ public sealed class ClientesInternosTests
                 .WithHeader("Content-Type", "application/json")
                 .WithBody("""{"codigo":"CONVENIO_VENCIDO"}"""));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
 
         var accion = () => new ProgramasClient(cliente, new CorrelacionFija())
             .ObtenerCondicionesAsync(
@@ -696,7 +715,7 @@ public sealed class ClientesInternosTests
                     expiraEn = DateTimeOffset.UtcNow.AddMinutes(30)
                 })));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var programas = new ProgramasClient(cliente, new CorrelacionFija());
 
         for (var intento = 0; intento < 2; intento++)
@@ -749,7 +768,7 @@ public sealed class ClientesInternosTests
                     expiraEn = DateTimeOffset.UtcNow.AddMinutes(30)
                 })));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var accion = () => new ProgramasClient(cliente, new CorrelacionFija())
             .ActivarReservaAsync(programaId, reservaId, ofertaId);
 
@@ -782,7 +801,7 @@ public sealed class ClientesInternosTests
                     esActual = true
                 })));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var resultado = await new PeriodosAcademicosClient(cliente, new CorrelacionFija())
             .ObtenerActualAsync();
 
@@ -823,7 +842,7 @@ public sealed class ClientesInternosTests
                     esActual = true
                 })));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
 
         var accion = () => new PeriodosAcademicosClient(cliente, new CorrelacionFija())
             .ObtenerActualAsync();
@@ -856,7 +875,7 @@ public sealed class ClientesInternosTests
                     esActual = true
                 })));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var resultado = await new PeriodosAcademicosClient(cliente, new CorrelacionFija())
             .ObtenerActualAsync();
 
@@ -879,7 +898,7 @@ public sealed class ClientesInternosTests
                 .UsingGet())
             .RespondWith(Response.Create().WithStatusCode(503));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
 
         var accion = () => new PeriodosAcademicosClient(cliente, new CorrelacionFija())
             .ObtenerActualAsync();
@@ -920,7 +939,7 @@ public sealed class ClientesInternosTests
                     fechaConsumoUtc = DateTimeOffset.UtcNow
                 })));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var resultado = await new OtpClient(cliente, new CorrelacionFija())
             .ConsumirAsync(
                 autorizacionOtpId,
@@ -969,7 +988,7 @@ public sealed class ClientesInternosTests
                 .WithHeader("Content-Type", "application/json")
                 .WithBody(cuerpo));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var accion = () => new OtpClient(cliente, new CorrelacionFija())
             .ConsumirAsync(Guid.CreateVersion7(), Guid.CreateVersion7(),
                 TipoOperacionOTP.ConfirmarDesembolso, "DESEMBOLSO", Guid.CreateVersion7(),
@@ -990,7 +1009,7 @@ public sealed class ClientesInternosTests
         using var servidor = WireMockServer.Start();
         servidor.Given(Request.Create().UsingGet())
             .RespondWith(Response.Create().WithStatusCode(estado).WithBody("{"));
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var accion = () => new OtpClient(cliente, new CorrelacionFija())
             .ConsultarConsumoAsync(Guid.CreateVersion7(), Guid.CreateVersion7(),
                 TipoOperacionOTP.ConfirmarDesembolso, "DESEMBOLSO", Guid.CreateVersion7(),
@@ -1028,7 +1047,7 @@ public sealed class ClientesInternosTests
     public async Task Debe_FallarCerrado_SiLaConciliacionOtpNoEstaConfirmada()
     {
         using var servidor = WireMockServer.Start();
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var otp = new OtpClient(cliente, new CorrelacionFija(), conciliacionHabilitada: false);
 
         var accion = () => otp.ConsultarConsumoAsync(
@@ -1078,7 +1097,7 @@ public sealed class ClientesInternosTests
                     huellaVinculacion = huella
                 })));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var resultado = await new OtpClient(cliente, new CorrelacionFija())
             .ConsultarConsumoAsync(autorizacion, usuario,
                 TipoOperacionOTP.ConfirmarDesembolso, "DESEMBOLSO", recurso,
@@ -1114,7 +1133,7 @@ public sealed class ClientesInternosTests
                     fechaConsumoUtc = DateTimeOffset.UtcNow
                 })));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var accion = () => new OtpClient(cliente, new CorrelacionFija())
             .ConsultarConsumoAsync(autorizacion, usuario,
                 TipoOperacionOTP.ConfirmarDesembolso, "DESEMBOLSO", recurso,
@@ -1131,7 +1150,7 @@ public sealed class ClientesInternosTests
         using var servidor = WireMockServer.Start();
         servidor.Given(Request.Create().WithPath("/internal/v1/otp/consumir").UsingPost())
             .RespondWith(Response.Create().WithStatusCode(estado));
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
 
         var accion = () => new OtpClient(cliente, new CorrelacionFija())
             .ConsumirAsync(Guid.CreateVersion7(), Guid.CreateVersion7(),
@@ -1163,7 +1182,7 @@ public sealed class ClientesInternosTests
                 .WithHeader("Content-Type", "application/json")
                 .WithBody(JsonSerializer.Serialize(new { code = codigo })));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var resultado = await new OtpClient(cliente, new CorrelacionFija())
             .ConsumirAsync(
                 Guid.CreateVersion7(),
@@ -1187,7 +1206,7 @@ public sealed class ClientesInternosTests
         servidor.Given(Request.Create().WithPath("/internal/v1/otp/consumir").UsingPost())
             .RespondWith(Response.Create().WithStatusCode(409)
                 .WithBody(JsonSerializer.Serialize(new { code = codigo })));
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var accion = () => new OtpClient(cliente, new CorrelacionFija())
             .ConsumirAsync(Guid.CreateVersion7(), Guid.CreateVersion7(),
                 TipoOperacionOTP.ConfirmarDesembolso, "DESEMBOLSO", Guid.CreateVersion7(),
@@ -1208,7 +1227,7 @@ public sealed class ClientesInternosTests
                 .WithStatusCode(422)
                 .WithHeader("Content-Type", "application/problem+json")
                 .WithBody("""{"code":"OTP_INVALIDO"}"""));
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var otp = new OtpClient(cliente, new CorrelacionFija());
         var usuarioId = Guid.CreateVersion7();
         var becaId = Guid.CreateVersion7();
@@ -1246,7 +1265,7 @@ public sealed class ClientesInternosTests
                     detail = "La reserva expiró antes de confirmarse."
                 })));
 
-        using var cliente = CrearCliente(servidor.Url, TimeSpan.FromSeconds(3));
+        using var cliente = CrearCliente(servidor.Url);
         var programas = new ProgramasClient(cliente, new CorrelacionFija());
 
         var accion = () => programas.ConfirmarReservaAsync(programaId, reservaId, ofertaId);
@@ -1256,11 +1275,11 @@ public sealed class ClientesInternosTests
         excepcion.Which.EstadoHttp.Should().Be(409);
     }
 
-    private static HttpClient CrearCliente(string? url, TimeSpan timeout)
+    private static HttpClient CrearCliente(string? url, TimeSpan? timeout = null)
         => new()
         {
             BaseAddress = new Uri(url ?? throw new InvalidOperationException("WireMock no inició.")),
-            Timeout = timeout
+            Timeout = timeout ?? ColeccionWireMock.TiempoEsperaContrato
         };
 
     private sealed class CorrelacionFija : ICorrelacionContexto

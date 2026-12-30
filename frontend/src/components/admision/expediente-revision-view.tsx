@@ -1,5 +1,6 @@
 "use client";
 
+import { referenciaVisible, textoVisible } from "@/lib/presentacion";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
@@ -269,8 +270,8 @@ export function ExpedienteRevisionView({ postulacionId }: ExpedienteRevisionView
   }, [postulacion]);
 
   const nombreDocumentoActivo = docSeleccionado
-    ? (mapaRequisitos.get(docSeleccionado.documentoRequeridoId)?.nombre ??
-      docSeleccionado.nombreArchivoOriginal)
+    ? textoVisible(mapaRequisitos.get(docSeleccionado.documentoRequeridoId)?.nombre ??
+      docSeleccionado.nombreArchivoOriginal, "Documento")
     : "Documento";
 
   const puedeDecidirSobreDocActivo = Boolean(
@@ -304,7 +305,7 @@ export function ExpedienteRevisionView({ postulacionId }: ExpedienteRevisionView
       })
       .map(
         (d) =>
-          mapaRequisitos.get(d.documentoRequeridoId)?.nombre ?? d.nombreArchivoOriginal,
+          textoVisible(mapaRequisitos.get(d.documentoRequeridoId)?.nombre ?? d.nombreArchivoOriginal, "Documento"),
       );
   }, [mapaRequisitos, postulacion]);
 
@@ -424,19 +425,19 @@ export function ExpedienteRevisionView({ postulacionId }: ExpedienteRevisionView
           <div className="min-w-0 space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center rounded-md border border-[#E2E8F0] bg-[#F1F5F9] px-2.5 py-0.5 font-mono text-xs font-semibold text-[#334155]">
-                {postulacion.codigoPostulacion}
+                {textoVisible(postulacion.codigoPostulacion, referenciaVisible(postulacion.id, "Postulación"))}
               </span>
               <Badge variant={estadoMeta.variant}>{estadoMeta.label}</Badge>
             </div>
 
             <h1 className="font-display text-2xl font-bold tracking-tight text-[#0F172A] sm:text-[26px]">
-              {convocatoria?.nombre ?? "Expediente de postulación"}
+              {textoVisible(convocatoria?.nombre, "Expediente de postulación")}
             </h1>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#475569]">
               <span className="inline-flex items-center gap-1.5 font-medium text-[#0F172A]">
                 <UserRound className="h-3.5 w-3.5 text-[#94A3B8]" />
-                {nombrePostulante}
+                {textoVisible(nombrePostulante, "Postulante")}
               </span>
               {postulacion.postulante?.documentoIdentidad && (
                 <span className="inline-flex items-center gap-1.5">
@@ -543,7 +544,7 @@ export function ExpedienteRevisionView({ postulacionId }: ExpedienteRevisionView
           <div className="space-y-2.5">
             {documentosOrdenados.map((doc) => {
               const req = mapaRequisitos.get(doc.documentoRequeridoId);
-              const nombre = req?.nombre ?? doc.nombreArchivoOriginal;
+              const nombre = textoVisible(req?.nombre ?? doc.nombreArchivoOriginal, "Documento");
               const esObligatorio = req?.obligatorio;
               const seleccionado = doc.documentoRequeridoId === docSeleccionado?.documentoRequeridoId;
               const prorrogaActiva = esDocumentoConProrrogaActiva(doc);
@@ -602,7 +603,7 @@ export function ExpedienteRevisionView({ postulacionId }: ExpedienteRevisionView
                     {nombreDocumentoActivo}
                   </h2>
                   <p className="mt-0.5 truncate text-xs text-[#64748B]">
-                    {versionActivaInfo.nombreArchivo} ·{" "}
+                    {textoVisible(versionActivaInfo.nombreArchivo, "Archivo")} ·{" "}
                     {formatearTamanoArchivo(versionActivaInfo.tamanioBytes)} · Versión{" "}
                     {versionActivaInfo.numeroVersion}
                     {versionActivaInfo.esActual ? " (actual)" : " (histórica)"}
@@ -864,7 +865,7 @@ export function ExpedienteRevisionView({ postulacionId }: ExpedienteRevisionView
                               enVista ? "font-semibold text-[#0F172A]" : "text-[#475569]"
                             }`}
                           >
-                            {ver.nombreArchivoOriginal}
+                            {textoVisible(ver.nombreArchivoOriginal, "Archivo")}
                             {enVista ? " (En vista)" : ""}
                           </span>
                         </div>
@@ -1072,7 +1073,7 @@ export function ExpedienteRevisionView({ postulacionId }: ExpedienteRevisionView
             <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-xs text-[#334155]">
               <p className="font-semibold text-[#0F172A]">{nombreDocumentoActivo}</p>
               <p className="mt-0.5 text-[#64748B]">
-                Archivo: {docSeleccionado.nombreArchivoOriginal} ·{" "}
+                Archivo: {textoVisible(docSeleccionado.nombreArchivoOriginal, "Archivo")} ·{" "}
                 {formatearTamanoArchivo(docSeleccionado.tamanioBytes)} · v
                 {docSeleccionado.versionActual}
               </p>
@@ -1136,7 +1137,7 @@ export function ExpedienteRevisionView({ postulacionId }: ExpedienteRevisionView
         open={modalReabrirAbierto}
         onClose={() => setModalReabrirAbierto(false)}
         postulacionId={postulacion.id}
-        codigoPostulacion={postulacion.codigoPostulacion}
+        codigoPostulacion={textoVisible(postulacion.codigoPostulacion, referenciaVisible(postulacion.id, "Postulación"))}
         fechaCierreEvaluacionConvocatoria={convocatoria?.fechaCierreEvaluacion}
         mapaNombresErrores={mapaNombresErrores}
         onSuccess={async () => {
@@ -1151,7 +1152,7 @@ export function ExpedienteRevisionView({ postulacionId }: ExpedienteRevisionView
         open={modalAnularAbierto}
         onClose={() => setModalAnularAbierto(false)}
         postulacionId={postulacion.id}
-        codigoPostulacion={postulacion.codigoPostulacion}
+        codigoPostulacion={textoVisible(postulacion.codigoPostulacion, referenciaVisible(postulacion.id, "Postulación"))}
         versionActual={postulacion.version ?? 1}
         mapaNombresErrores={mapaNombresErrores}
         onSuccess={async () => {

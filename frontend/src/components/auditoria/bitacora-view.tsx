@@ -1,5 +1,6 @@
 "use client";
 
+import { referenciaVisible, textoVisible } from "@/lib/presentacion";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   CheckCircle2,
@@ -202,7 +203,7 @@ export function BitacoraView() {
         humanizarCodigo(r.entidadAfectada),
         r.estadoAnterior ?? "",
         r.estadoNuevo,
-        r.nombreAutor,
+        textoVisible(r.nombreAutor) || referenciaVisible(r.usuarioAutorId, "Responsable"),
         formatearNombreRol(r.rolAutor),
         humanizarCodigo(r.motivoJustificado),
         r.microservicioOrigen,
@@ -490,7 +491,7 @@ export function BitacoraView() {
                         <span className="font-semibold text-[#0F172A]">{humanizarCodigo(r.estadoNuevo)}</span>
                       </td>
                       <td className="px-4 py-3">
-                        <div className="text-xs font-semibold text-[#0F172A]">{r.nombreAutor}</div>
+                        <div className="text-xs font-semibold text-[#0F172A]">{textoVisible(r.nombreAutor) || referenciaVisible(r.usuarioAutorId, "Responsable")}</div>
                         <div className="text-[11px] text-[#64748B]">{formatearNombreRol(r.rolAutor)}</div>
                       </td>
                       <td className="max-w-[260px] px-4 py-3 text-xs text-[#475569]">
@@ -554,7 +555,7 @@ function DetalleRegistro({ registro, nombrePrograma, onFiltrar }: DetalleRegistr
     ["Entidad afectada", humanizarCodigo(registro.entidadAfectada)],
     ["Estado anterior", humanizarCodigo(registro.estadoAnterior)],
     ["Estado nuevo", humanizarCodigo(registro.estadoNuevo)],
-    ["Responsable", registro.nombreAutor],
+    ["Responsable", textoVisible(registro.nombreAutor) || referenciaVisible(registro.usuarioAutorId, "Responsable")],
     ["Rol", formatearNombreRol(registro.rolAutor)],
     ["Microservicio de origen", registro.microservicioOrigen],
     ["Programa", nombrePrograma ?? (registro.programaBecaId ? "Programa registrado" : "—")],
@@ -598,7 +599,7 @@ function DetalleRegistro({ registro, nombrePrograma, onFiltrar }: DetalleRegistr
         <div className="mt-2 flex flex-wrap gap-2">
           <BotonFiltro
             onClick={() =>
-              onFiltrar({ campo: "usuarioAutorId", valor: registro.usuarioAutorId, etiqueta: `Responsable: ${registro.nombreAutor}` })
+              onFiltrar({ campo: "usuarioAutorId", valor: registro.usuarioAutorId, etiqueta: `Responsable: ${textoVisible(registro.nombreAutor) || referenciaVisible(registro.usuarioAutorId, "Responsable")}` })
             }
           >
             Del mismo responsable

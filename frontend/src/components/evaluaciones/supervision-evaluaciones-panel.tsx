@@ -1,5 +1,6 @@
 "use client";
 
+import { referenciaVisible, textoVisible } from "@/lib/presentacion";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   AlertOctagon,
@@ -33,7 +34,7 @@ import type {
   CriterioEvaluacionDto,
   EvaluacionesPostulacionDto,
 } from "@/lib/api/ms-pos/types";
-import { esGuidValido, formatearFechaHora, truncarGuid } from "@/lib/api/ms-prg/formatters";
+import { esGuidValido, formatearFechaHora } from "@/lib/api/ms-prg/formatters";
 
 export interface SupervisionEvaluacionesPanelProps {
   initialPostulacionId?: string;
@@ -75,7 +76,7 @@ export function SupervisionEvaluacionesPanel({
   const resolverEtiquetaPostulacion = useCallback(
     (postulacionId: string): string => {
       const codigo = codigosPorPostulacion[postulacionId.trim().toLowerCase()];
-      return codigo || `Referencia ${truncarGuid(postulacionId)}`;
+      return textoVisible(codigo, referenciaVisible(postulacionId, "Postulación"));
     },
     [codigosPorPostulacion],
   );
@@ -112,7 +113,7 @@ export function SupervisionEvaluacionesPanel({
       const limpio = idBruto.trim();
       if (!esGuidValido(limpio)) {
         setErrorValidacion(
-          "Elige una postulación de la lista o ingresa una referencia válida para consultar sus evaluaciones.",
+          "Elige una postulación de la lista para consultar sus evaluaciones.",
         );
         return;
       }
@@ -282,7 +283,7 @@ export function SupervisionEvaluacionesPanel({
                   }`}
                 >
                   <span className="font-mono">
-                    {item.codigoPostulacion || `Referencia ${truncarGuid(item.postulacionId)}`}
+                    {textoVisible(item.codigoPostulacion, referenciaVisible(item.postulacionId, "Postulación"))}
                   </span>
                   <span className="text-[10px] text-[#94A3B8]">
                     {formatearFechaHora(item.consultadoEn)}
@@ -361,7 +362,7 @@ export function SupervisionEvaluacionesPanel({
                           <span className="font-semibold text-[#0F172A]">{nombreEvaluador}</span>
                         ) : (
                           <code className="font-mono text-[11px]">
-                            Referencia {truncarGuid(ev.evaluadorId)}
+                            {referenciaVisible(ev.evaluadorId, "Evaluador")}
                           </code>
                         )}
                       </span>
@@ -369,7 +370,7 @@ export function SupervisionEvaluacionesPanel({
                         <strong className="text-[#0F172A]">Convocatoria:</strong>{" "}
                         {convocatoria
                           ? `${convocatoria.codigo} — ${convocatoria.nombre}`
-                          : `Referencia ${truncarGuid(ev.convocatoriaId)}`}
+                          : referenciaVisible(ev.convocatoriaId, "Convocatoria")}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#64748B]">
@@ -443,7 +444,7 @@ export function SupervisionEvaluacionesPanel({
                                   </p>
                                 ) : (
                                   <p className="font-mono text-[10px] text-[#94A3B8]">
-                                    Criterio · {truncarGuid(cal.criterioEvaluacionId)}
+                                    {referenciaVisible(cal.criterioEvaluacionId, "Criterio")}
                                   </p>
                                 )}
                               </td>

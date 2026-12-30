@@ -8,4 +8,8 @@ public sealed record SolicitudReservaPresupuesto(
     Guid ReferenciaId,
     Guid PeriodoAcademicoId,
     decimal Monto,
-    int Cupos);
+    int Cupos,
+    Guid? BecaAnteriorId = null,
+    Guid? ReservaAnteriorId = null,
+    decimal? SaldoAnterior = null,
+    Guid? BecaId = null);

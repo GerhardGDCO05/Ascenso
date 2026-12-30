@@ -10,6 +10,9 @@ public interface ISolicitudRenovacionRepository
     Task<SolicitudRenovacion?> ObtenerParaActualizarAsync(
         Guid solicitudId, CancellationToken cancellationToken = default);
 
+    Task<Guid?> ObtenerReservaAprobadaAsync(Guid becaAnteriorId, Guid periodoVigenteId,
+        CancellationToken cancellationToken = default);
+
     Task<bool> ExistePorBecaYPeriodoAsync(
         Guid becaId, Guid periodoSolicitadoId,
         CancellationToken cancellationToken = default);

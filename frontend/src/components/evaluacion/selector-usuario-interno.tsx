@@ -1,7 +1,10 @@
 "use client";
 
+import { CampoReferencia } from "@/components/ui/campo-referencia";
+
+import { referenciaVisible, textoVisible } from "@/lib/presentacion";
 import { useEffect, useId, useMemo, useState } from "react";
-import { Info, Loader2, X } from "lucide-react";
+import { Info, Loader2 } from "lucide-react";
 import {
   formatearNombreUsuarioInterno,
   useDirectorioUsuarios,
@@ -9,7 +12,6 @@ import {
 import { ComboboxBuscable, type OpcionCombobox } from "@/components/ui/combobox-buscable";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { UsuarioInternoResumenDto } from "@/lib/api/ms-plt/types";
-import { truncarGuid } from "@/lib/api/ms-prg/formatters";
 
 export interface UsuarioInternoSeleccionado {
   usuarioId: string | null;
@@ -27,7 +29,6 @@ export interface SelectorUsuarioInternoProps {
   programaId?: string;
   excluirSubjectIds?: readonly string[];
   etiqueta?: string;
-  etiquetaManual?: string;
   obligatorio?: boolean;
   deshabilitado?: boolean;
   placeholder?: string;
@@ -45,7 +46,6 @@ export function SelectorUsuarioInterno({
   programaId,
   excluirSubjectIds,
   etiqueta = "Persona responsable",
-  etiquetaManual = "Identificador de la persona",
   obligatorio = false,
   deshabilitado = false,
   placeholder = "Buscar por nombre, apellido o correo...",
@@ -60,6 +60,7 @@ export function SelectorUsuarioInterno({
     usuarios,
     cargando,
     degradado,
+    recargar,
     parcial,
     resolviendoSubjectId,
     obtenerNombrePorSubjectId,
@@ -73,7 +74,6 @@ export function SelectorUsuarioInterno({
 
   const [usuarioElegidoId, setUsuarioElegidoId] = useState("");
   const [etiquetaElegida, setEtiquetaElegida] = useState("");
-  const [forzarManual, setForzarManual] = useState(false);
   const [avisoResolucion, setAvisoResolucion] = useState<string | null>(null);
 
   useEffect(() => {
@@ -106,15 +106,13 @@ export function SelectorUsuarioInterno({
         return {
           valor: usuario.id,
           etiqueta: nombreCompleto,
-          detalle: usuario.emailLogin,
+          detalle: textoVisible(usuario.emailLogin),
           textoBusqueda: `${usuario.nombres} ${usuario.apellidos} ${usuario.emailLogin}`,
           meta: usuario,
         };
       }),
     [usuarios],
   );
-
-  const usarModoManual = degradado || forzarManual;
 
   async function manejarSeleccion(
     nuevoUsuarioId: string,
@@ -136,9 +134,10 @@ export function SelectorUsuarioInterno({
     const subjectId = await resolverSubjectId(nuevoUsuarioId);
     if (!subjectId) {
       setAvisoResolucion(
-        "No fue posible resolver el identificador de sesión de la persona elegida. Puedes seleccionar otra opción o ingresarlo manualmente.",
+        "No se pudo verificar a la persona elegida. Selecciona otra opción o vuelve a intentarlo.",
       );
-      setForzarManual(true);
+      setUsuarioElegidoId("");
+      setEtiquetaElegida("");
       onCambiar("", null);
       return;
     }
@@ -162,14 +161,14 @@ export function SelectorUsuarioInterno({
   const etiquetaMostrada =
     etiquetaElegida ||
     obtenerNombrePorSubjectId(valorSubjectId) ||
-    (valorSubjectId ? truncarGuid(valorSubjectId) : "");
+    (valorSubjectId ? referenciaVisible(valorSubjectId, "Persona") : "");
 
   return (
     <div className={className}>
       {mostrarEtiqueta && (
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
           <label htmlFor={campoId} className="text-xs font-semibold text-[#0F172A]">
-            {usarModoManual ? etiquetaManual : etiqueta}
+            {etiqueta}
             {obligatorio && <span className="ml-0.5 text-[#EF4444]">*</span>}
           </label>
         </div>
@@ -177,41 +176,41 @@ export function SelectorUsuarioInterno({
 
       {cargando ? (
         <Skeleton className="h-10 w-full rounded-lg" />
-      ) : usarModoManual ? (
+      ) : degradado ? (
         <div className="space-y-2">
           <div className="flex items-start gap-2 rounded-lg border border-[#DBEAFE] bg-[#EFF6FF] px-3 py-2 text-[11px] text-[#1E40AF]">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#2563EB]" />
             <span>
               {avisoResolucion ??
-                "El directorio de usuarios internos no está disponible en este momento. Puedes ingresar el identificador de la persona para continuar."}
+                "El directorio de usuarios internos no está disponible en este momento."}
             </span>
           </div>
 
-          <div className="relative">
-            <input
-              id={campoId}
-              type="text"
-              disabled={deshabilitado}
-              value={valorSubjectId}
-              onChange={(event) => {
-                setAvisoResolucion(null);
-                onCambiar(event.target.value, null);
-              }}
-              placeholder={`Ingresa el ${etiquetaManual.toLowerCase()}`}
-              aria-label={ariaLabel ?? etiquetaManual}
-              className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-2 pr-8 pl-3 font-mono text-xs text-[#0F172A] placeholder:font-sans placeholder:text-[#94A3B8] focus:border-[#F97316] focus:bg-white focus:outline-none disabled:opacity-60"
-            />
-            {!deshabilitado && valorSubjectId.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onCambiar("", null)}
-                aria-label={`Limpiar ${etiquetaManual.toLowerCase()}`}
-                className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-[#94A3B8] hover:bg-[#F1F5F9] hover:text-[#475569]"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+          <CampoReferencia
+            id={campoId}
+            entidad="Persona"
+            valor={valorSubjectId}
+            etiqueta={etiquetaMostrada}
+            deshabilitado={deshabilitado}
+            onCambiar={(id) => {
+              if (id && excluidosSet.has(id)) {
+                setAvisoResolucion("Esta persona no es elegible para esta selección.");
+                return;
+              }
+              setAvisoResolucion(null);
+              setUsuarioElegidoId("");
+              setEtiquetaElegida("");
+              onCambiar(id, null);
+            }}
+          />
+          <button
+            type="button"
+            disabled={deshabilitado}
+            onClick={recargar}
+            className="text-xs font-semibold text-[#EA580C] hover:underline"
+          >
+            Reintentar consulta del directorio
+          </button>
         </div>
       ) : (
         <div className="space-y-1.5">

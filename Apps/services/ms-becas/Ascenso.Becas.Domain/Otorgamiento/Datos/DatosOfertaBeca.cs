@@ -17,4 +17,5 @@ public sealed record class DatosOfertaBeca(
     string TipoMimeCartaPdf,
     long TamanioCartaPdfBytes,
     string ReferenciaJobExpiracionHangfireId,
-    Guid? AutorizacionOtpEmisionId = null);
+    Guid? AutorizacionOtpEmisionId = null,
+    decimal? MontoReservadoInicial = null);

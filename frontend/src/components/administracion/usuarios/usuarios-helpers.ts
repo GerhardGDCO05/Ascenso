@@ -44,10 +44,6 @@ export function construirAsignacionesSolicitud(
   }));
 }
 
-export function acortarGuid(id: string): string {
-  return id.length > 13 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id;
-}
-
 export function obtenerIniciales(nombres: string, apellidos: string): string {
   const primera = nombres.trim()[0] ?? "";
   const segunda = apellidos.trim()[0] ?? "";

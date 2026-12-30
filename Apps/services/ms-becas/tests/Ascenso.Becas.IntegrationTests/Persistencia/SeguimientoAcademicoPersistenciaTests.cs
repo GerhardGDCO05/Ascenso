@@ -50,7 +50,8 @@ public sealed class SeguimientoAcademicoPersistenciaTests
     {
         var beca = DatosPrueba.CrearBecaActiva(DatosPrueba.CrearDatosBeca() with
         {
-            UniversidadAliadaId = Guid.CreateVersion7()
+            UniversidadAliadaId = Guid.CreateVersion7(),
+            CarreraId = Guid.CreateVersion7()
         },
             DatosPrueba.CrearContextoOperacion());
         await using (var escritura = _fixture.CrearContexto())
@@ -98,6 +99,8 @@ public sealed class SeguimientoAcademicoPersistenciaTests
             Arg.Is<Ascenso.Contratos.Auditoria.EventoIntegracion<Ascenso.Contratos.Auditoria.HechoReportable>>(
                 hecho => hecho.Payload.TipoHecho == "RESULTADO_ACADEMICO_REGISTRADO"
                     && hecho.Payload.BecaId == beca.Id
+                    && hecho.Payload.UniversidadAliadaId == beca.UniversidadAliadaId
+                    && hecho.Payload.CarreraId == beca.CarreraId
                     && hecho.Payload.PromedioAcademico == comando.PromedioPeriodo),
             Arg.Any<CancellationToken>());
         Assert.Single(eventos.OfType<ReporteAcademicoEntregadoEvento>());
@@ -105,6 +108,53 @@ public sealed class SeguimientoAcademicoPersistenciaTests
             eventos.OfType<AlertaReporteAcademicoTardioEvento>().Count());
         Assert.True(await contexto.ReportesAcademicos.AnyAsync(
             reporte => reporte.Id == resultado.Id));
+    }
+
+    [Theory]
+    [InlineData(TipoSuspensionBeca.PausaAplazamiento, 0, 'd')]
+    [InlineData(TipoSuspensionBeca.PausaAplazamiento, 1, 'a')]
+    [InlineData(TipoSuspensionBeca.Manual, 1, 'd')]
+    public async Task RechazaEntregaSinEvidenciaNuevaPosteriorAUnaPausa(
+        TipoSuspensionBeca tipo, int minutosTrasSuspender, char caracterHash)
+    {
+        var beca = DatosPrueba.CrearBecaActiva(DatosPrueba.CrearDatosBeca(),
+            DatosPrueba.CrearContextoOperacion());
+        var instantePausa = DatosPrueba.FechaBase.AddDays(1);
+        beca.Suspender(tipo, "Licencia documentada", "Nuevo reporte", new DateOnly(2026, 3, 2),
+            new DateOnly(2026, 3, 10), false,
+            new(Guid.CreateVersion7(), Guid.CreateVersion7(), instantePausa, "Licencia documentada"));
+        var comando = CrearComandoRegistro(beca.Id, beca.PeriodoVigenteActualId, FuenteReporte.Becario);
+        var previo = ReporteAcademico.Registrar(new DatosReporteAcademico(
+            beca.Id, beca.PeriodoVigenteActualId, 17m, 5, 0, 0, 20,
+            EstadoMatricula.Matriculado, comando.UrlComprobanteNotasFirebase, comando.HashComprobanteSha256,
+            1024, "application/pdf", FuenteReporte.Becario, comando.UniversidadAliadaId,
+            new DateOnly(2026, 3, 15)), DatosPrueba.CrearContextoOperacion());
+        await using (var escritura = _fixture.CrearContexto())
+        {
+            escritura.Becas.Add(beca);
+            escritura.ReportesAcademicos.Add(previo);
+            await escritura.SaveChangesAsync();
+        }
+
+        await using var contexto = _fixture.CrearContexto();
+        var calendario = Substitute.For<ICalendarioAcademicoPrograma>();
+        calendario.ObtenerFechaLimiteReporteAsync(beca.ProgramaBecaId, beca.PeriodoVigenteActualId,
+            Arg.Any<CancellationToken>()).Returns(new DateOnly(2026, 3, 15));
+        var autor = Substitute.For<IContextoOperacionActual>();
+        autor.UsuarioId.Returns(Guid.CreateVersion7());
+        autor.CorrelationId.Returns(Guid.CreateVersion7().ToString());
+        var reloj = Substitute.For<IClock>();
+        reloj.UtcNow.Returns(instantePausa.AddMinutes(minutosTrasSuspender));
+        var registrar = new RegistrarReporteAcademicoHandler(
+            new BecaRepository(contexto), new ReporteAcademicoRepository(contexto),
+            calendario, new UnidadDeTrabajo(contexto), Substitute.For<IOutboxBeca>(), autor, reloj);
+
+        await Assert.ThrowsAsync<ConflictoOperacionException>(() => registrar.HandleAsync(comando with
+        {
+            HashComprobanteSha256 = new string(caracterHash, 64)
+        }));
+        Assert.Equal(previo.Id, await contexto.ReportesAcademicos.Where(r => r.BecaId == beca.Id)
+            .Select(r => r.Id).SingleAsync());
     }
 
     [Fact]

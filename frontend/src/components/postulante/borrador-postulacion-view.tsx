@@ -1,5 +1,7 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
+import { referenciaRuta } from "@/lib/referencia-ruta";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -215,7 +217,7 @@ export function BorradorPostulacionView({ borradorId }: BorradorPostulacionViewP
     try {
       const postulacion = await enviarPostulacion(borradorId);
       setModalEnvioAbierto(false);
-      router.push(`/mis-postulaciones/${postulacion.id}`);
+      router.push(`/mis-postulaciones/${referenciaRuta(postulacion.id)}`);
     } catch (error) {
       setModalEnvioAbierto(false);
       setErrorVista(error);
@@ -437,7 +439,7 @@ export function BorradorPostulacionView({ borradorId }: BorradorPostulacionViewP
                     </div>
 
                     {requisito.descripcion && (
-                      <p className="text-xs text-[#64748B]">{requisito.descripcion}</p>
+                      <p className="text-xs text-[#64748B]">{textoVisible(requisito.descripcion, "—")}</p>
                     )}
                     <p className="text-[11px] font-medium text-[#64748B]">
                       Formatos: {formatosTexto} · Máx. {requisito.tamanioMaximoMb} MB
@@ -484,7 +486,7 @@ export function BorradorPostulacionView({ borradorId }: BorradorPostulacionViewP
                 {cargado ? (
                   <div className="mt-3 flex items-center gap-2 rounded-lg bg-[#F0FDF4] px-3 py-2 text-xs text-[#166534]">
                     <FileText className="h-4 w-4 shrink-0" />
-                    <span className="truncate font-medium">{cargado.nombreArchivoOriginal}</span>
+                    <span className="truncate font-medium">{textoVisible(cargado.nombreArchivoOriginal, "Documento adjunto")}</span>
                     <span className="shrink-0 text-[#15803D]">
                       · {formatearTamanoArchivo(cargado.tamanioBytes)}
                     </span>

@@ -51,6 +51,12 @@ internal sealed class ReservaPresupuestariaConfiguracion : IEntityTypeConfigurat
             .ComoDinero("monto")
             .IsRequired();
 
+        builder.Property(reserva => reserva.BecaId).HasColumnName("beca_id");
+        builder.Property(reserva => reserva.BecaAnteriorId).HasColumnName("beca_anterior_id");
+        builder.Property(reserva => reserva.ReservaAnteriorId).HasColumnName("reserva_anterior_id");
+        builder.Property(reserva => reserva.SaldoAnterior).HasColumnName("saldo_anterior").HasPrecision(18, 2);
+        builder.Ignore(reserva => reserva.MontoAdicional);
+
         builder.Property(reserva => reserva.Cupos)
             .HasColumnName("cupos")
             .HasDefaultValue(1)

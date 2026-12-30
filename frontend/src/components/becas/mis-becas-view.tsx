@@ -1,5 +1,7 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
+import { idDeRuta } from "@/lib/referencia-ruta";
 import { codigoVisible, recordarBeca, ultimaBeca } from "@/lib/api/ms-becas/presentacion-beca";
 
 import { enlaceCartaOferta } from "@/lib/api/ms-becas/ofertas.service";
@@ -175,7 +177,7 @@ function formatearTamanoArchivo(bytes: number): string {
 export function MisBecasView() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const becaIdParam = searchParams.get("becaId");
+  const becaIdParam = idDeRuta(searchParams.get("becaId"));
   const { esBecario, cargandoSesion } = usePermisosBeca();
 
   const [becas, setBecas] = useState<BecaResumenDto[]>([]);
@@ -771,13 +773,13 @@ export function MisBecasView() {
                       <div>
                         <dt className="font-semibold">Motivo de la suspensión</dt>
                         <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-                          {detalle.suspensionVigente.motivoSuspension}
+                          {textoVisible(detalle.suspensionVigente.motivoSuspension, "—")}
                         </dd>
                       </div>
                       <div>
                         <dt className="font-semibold">Requisitos para reanudar los desembolsos</dt>
                         <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-                          {detalle.suspensionVigente.requisitosParaReanudar}
+                          {textoVisible(detalle.suspensionVigente.requisitosParaReanudar, "—")}
                         </dd>
                       </div>
                     </dl>
@@ -983,7 +985,7 @@ export function MisBecasView() {
                               ) : archivoPdf ? (
                                 <>
                                   <FileText className="h-4 w-4 shrink-0" />
-                                  <span className="truncate font-semibold">{archivoPdf.name}</span>
+                                  <span className="truncate font-semibold">{textoVisible(archivoPdf.name, "Documento adjunto")}</span>
                                   <span className="shrink-0 opacity-80">
                                     ({formatearTamanoArchivo(archivoPdf.size)})
                                   </span>

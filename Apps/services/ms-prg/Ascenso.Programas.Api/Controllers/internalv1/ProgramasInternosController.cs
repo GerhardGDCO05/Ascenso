@@ -238,6 +238,7 @@ public sealed class ProgramasInternosController : ControllerBase
         Guid programaBecaId,
         Guid periodoSolicitadoId,
         [FromQuery] string? montoSolicitado,
+        [FromQuery] decimal? saldoAnterior = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(montoSolicitado)
@@ -253,7 +254,7 @@ public sealed class ProgramasInternosController : ControllerBase
         }
 
         var resultado = await _obtenerDisponibilidadRenovacionHandler.HandleAsync(
-            new ObtenerDisponibilidadRenovacionInternaQuery(programaBecaId, periodoSolicitadoId, montoDecimal),
+            new ObtenerDisponibilidadRenovacionInternaQuery(programaBecaId, periodoSolicitadoId, montoDecimal, saldoAnterior),
             cancellationToken);
 
         return Ok(resultado);
@@ -331,7 +332,11 @@ public sealed class ProgramasInternosController : ControllerBase
             request.Monto,
             request.Cupos,
             ResolverActorId(),
-            ParsearCorrelacion(correlationId));
+            ParsearCorrelacion(correlationId),
+            request.BecaId,
+            request.BecaAnteriorId,
+            request.ReservaAnteriorId,
+            request.SaldoAnterior);
 
         var resultado = await _reservarHandler.HandleAsync(comando, cancellationToken);
 
@@ -451,7 +456,8 @@ public sealed class ProgramasInternosController : ControllerBase
             request.TipoMovimiento,
             request.Monto,
             ResolverActorId(),
-            correlacionGuid);
+            correlacionGuid,
+            request.ReservaId);
 
         var resultado = await _registrarMovimientoHandler.HandleAsync(comando, cancellationToken);
         return Ok(resultado.Datos);
@@ -505,7 +511,9 @@ public sealed class ProgramasInternosController : ControllerBase
             request.PeriodoAcademicoId,
             request.Motivo,
             ResolverActorId(),
-            correlacionGuid);
+            correlacionGuid,
+            request.ReservaId,
+            request.MontoPendiente);
 
         var resultado = await _liberarCupoHandler.HandleAsync(comando, cancellationToken);
         return Ok(resultado.Datos);
@@ -551,7 +559,11 @@ public sealed record ReservarPresupuestoInternoRequest(
     Guid ReferenciaId,
     Guid PeriodoAcademicoId,
     decimal Monto,
-    int Cupos);
+    int Cupos,
+    Guid? BecaId = null,
+    Guid? BecaAnteriorId = null,
+    Guid? ReservaAnteriorId = null,
+    decimal? SaldoAnterior = null);
 
 public sealed record LiberarReservaInternaRequest(string? Motivo = null);
 
@@ -560,8 +572,11 @@ public sealed record RegistrarMovimientoPresupuestoInternoRequest(
     Guid PeriodoAcademicoId,
     Guid ReferenciaId,
     string TipoMovimiento,
-    decimal Monto);
+    decimal Monto,
+    Guid? ReservaId = null);
 
 public sealed record LiberarCupoOcupadoInternoRequest(
     Guid PeriodoAcademicoId,
-    string Motivo);
+    string Motivo,
+    Guid? ReservaId = null,
+    decimal? MontoPendiente = null);

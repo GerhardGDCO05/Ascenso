@@ -1,5 +1,7 @@
 "use client";
 
+import { codigoVisible } from "@/lib/api/ms-becas/presentacion-beca";
+import { referenciaRuta } from "@/lib/referencia-ruta";
 import { enlaceCartaOferta } from "@/lib/api/ms-becas/ofertas.service";
 import Link from "next/link";
 import {
@@ -98,7 +100,7 @@ export function OfertaDetalleDrawer({
   onSolicitarAnular,
   mostrarEnlaceBeca = false,
 }: OfertaDetalleDrawerProps) {
-  const codigoBeca = resumen?.codigoBeca;
+  const codigoBeca = codigoVisible(resumen?.codigoBeca);
   const estado = oferta?.estado ?? resumen?.estado ?? "";
   const condiciones = oferta?.condicionesSnapshot ?? resumen?.condicionesSnapshot;
   const montoPeriodo = oferta?.montoOfertaPorPeriodo ?? resumen?.montoOfertaPorPeriodo;
@@ -142,7 +144,7 @@ export function OfertaDetalleDrawer({
             )}
             {mostrarEnlaceBeca && becaId && (
               <Link
-                href={`/becas/otorgadas?becaId=${encodeURIComponent(becaId)}`}
+                href={`/becas/otorgadas?becaId=${referenciaRuta(becaId)}`}
                 className={CLASE_BOTON_SECUNDARIO}
               >
                 Ver beca

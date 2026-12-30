@@ -1,5 +1,7 @@
 "use client";
 
+import { textoVisible } from "@/lib/presentacion";
+import { codigoVisible, referenciaBeca } from "@/lib/api/ms-becas/presentacion-beca";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -411,7 +413,7 @@ export function PanelBecasView() {
 
   const resolverNombrePrograma = useCallback(
     (nombrePrograma: string | null | undefined, programaBecaId: string) =>
-      nombrePrograma?.trim() || mapaProgramas[programaBecaId] || "Programa de beca",
+      textoVisible(nombrePrograma) || textoVisible(mapaProgramas[programaBecaId], "Programa de beca"),
     [mapaProgramas],
   );
 
@@ -538,7 +540,7 @@ export function PanelBecasView() {
         prioridad: vencimiento.prioridad,
         etiqueta: vencimiento.etiqueta,
         variante: vencimiento.variante,
-        titulo: `${oferta.codigoBeca} · ${programa}`,
+        titulo: [codigoVisible(oferta.codigoBeca), programa].filter(Boolean).join(" · "),
         detalle: `Oferta enviada · Cédula ${oferta.numeroDocumentoEstudiante} · Sin respuesta`,
         accionTexto: "Revisar oferta",
         href: "/becas/ofertas",
@@ -557,7 +559,7 @@ export function PanelBecasView() {
         prioridad: 2,
         etiqueta: "Compromiso",
         variante: "warning",
-        titulo: `${beca.codigoBeca} · ${programa}`,
+        titulo: [codigoVisible(beca.codigoBeca), programa].filter(Boolean).join(" · "),
         detalle: `Compromiso PDF cargado · Cédula ${beca.numeroDocumentoEstudiante} · Pendiente de validación`,
         accionTexto: "Validar firma",
         href: "/becas/otorgadas",
@@ -577,7 +579,7 @@ export function PanelBecasView() {
           prioridad: 1,
           etiqueta: "Incidencia bancaria",
           variante: "danger",
-          titulo: `${desembolso.codigoBeca} · Cuota ${desembolso.numeroCuota} de ${desembolso.totalCuotasCalendario}`,
+          titulo: `${codigoVisible(desembolso.codigoBeca) || "Desembolso"} · Cuota ${desembolso.numeroCuota} de ${desembolso.totalCuotasCalendario}`,
           detalle: `${formatearMonedaUsd(desembolso.montoProgramado)} · Cédula ${desembolso.numeroDocumentoEstudiante} · Atención bancaria pendiente`,
           accionTexto: "Resolver incidencia",
           href: "/becas/desembolsos",
@@ -589,7 +591,7 @@ export function PanelBecasView() {
           prioridad: 3,
           etiqueta: "Por confirmar",
           variante: "info",
-          titulo: `${desembolso.codigoBeca} · Cuota ${desembolso.numeroCuota} de ${desembolso.totalCuotasCalendario}`,
+          titulo: `${codigoVisible(desembolso.codigoBeca) || "Desembolso"} · Cuota ${desembolso.numeroCuota} de ${desembolso.totalCuotasCalendario}`,
           detalle: `${formatearMonedaUsd(desembolso.montoEjecutado ?? desembolso.montoProgramado)} · Cédula ${desembolso.numeroDocumentoEstudiante} · Pendiente de confirmación`,
           accionTexto: "Confirmar pago",
           href: "/becas/desembolsos",
@@ -609,7 +611,7 @@ export function PanelBecasView() {
         prioridad: 4,
         etiqueta: "Renovación",
         variante: "primary",
-        titulo: `${renovacion.codigoBeca} · ${programa}`,
+        titulo: [codigoVisible(renovacion.codigoBeca), programa].filter(Boolean).join(" · "),
         detalle: `Solicitud en revisión · Cédula ${renovacion.numeroDocumentoEstudiante} · ${formatearMonedaUsd(renovacion.montoSolicitado)}`,
         accionTexto: "Evaluar",
         href: "/becas/renovaciones",
@@ -628,8 +630,8 @@ export function PanelBecasView() {
         prioridad: 5,
         etiqueta: `${etiquetaTipoPausa(pausa.tipoPausa)} solicitada`,
         variante: "info",
-        titulo: `${pausa.codigoBeca} · ${programa}`,
-        detalle: `${pausa.motivo} · Cédula ${pausa.numeroDocumentoEstudiante}`,
+        titulo: [codigoVisible(pausa.codigoBeca), programa].filter(Boolean).join(" · "),
+        detalle: `${textoVisible(pausa.motivo, "—")} · Cédula ${pausa.numeroDocumentoEstudiante}`,
         accionTexto: "Gestionar pausa",
         href: "/becas/pausas",
       });
@@ -1358,7 +1360,7 @@ export function PanelBecasView() {
                         >
                           <div className="min-w-0">
                             <p className="truncate text-xs font-semibold text-[#0F172A]">
-                              {reporte.codigoBeca} · {programa}
+                              {referenciaBeca(reporte)} · {programa}
                             </p>
                             <p className="text-xs text-[#64748B]">
                               Promedio {formatearPromedio(reporte.promedioPeriodo)} / 20

@@ -176,7 +176,8 @@ public static class RegistroClientes
         servicios.AddScoped<IPeriodosAcademicosClient>(proveedor =>
             new PeriodosAcademicosClient(
                 proveedor.GetRequiredKeyedService<HttpClient>(ClientePlataforma),
-                proveedor.GetRequiredService<ICorrelacionContexto>()));
+                proveedor.GetRequiredService<ICorrelacionContexto>(),
+                configuracion.GetValue<bool>("Clientes:Plataforma:PeriodoPorIdContratoConfirmado")));
 
         servicios.AddScoped<IOtpClient>(proveedor =>
             new OtpClient(

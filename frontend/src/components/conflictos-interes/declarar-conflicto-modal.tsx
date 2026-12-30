@@ -1,5 +1,6 @@
 "use client";
 
+import { referenciaVisible, textoVisible } from "@/lib/presentacion";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertTriangle, History, ShieldAlert } from "lucide-react";
 import {
@@ -18,7 +19,7 @@ import { Modal } from "@/components/ui/modal";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import { registrarConflictoInteres } from "@/lib/api/ms-pos/conflictos-interes.service";
 import type { ConflictoInteresDto, RolConflicto } from "@/lib/api/ms-pos/types";
-import { esGuidValido, formatearFechaHora, truncarGuid } from "@/lib/api/ms-prg/formatters";
+import { esGuidValido, formatearFechaHora } from "@/lib/api/ms-prg/formatters";
 
 export interface DeclararConflictoModalProps {
   open: boolean;
@@ -87,7 +88,7 @@ export function DeclararConflictoModal({
       return;
     }
     if (!esGuidValido(postulacionLimpia)) {
-      setErrorValidacion("La referencia de la postulación ingresada no tiene un formato válido.");
+      setErrorValidacion("Vuelve a seleccionar la postulación.");
       return;
     }
 
@@ -198,7 +199,7 @@ export function DeclararConflictoModal({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[#64748B]">Referencia de la postulación</span>
               <code className="rounded bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0F172A]">
-                {truncarGuid(postulacionId)}
+                {referenciaVisible(postulacionId, "Postulación")}
               </code>
             </div>
             {etiquetaConvocatoria && etiquetaConvocatoria !== "—" && (
@@ -252,7 +253,7 @@ export function DeclararConflictoModal({
                         }`}
                       >
                         <span className="font-mono">
-                          {item.codigoPostulacion || `Referencia ${truncarGuid(item.postulacionId)}`}
+                          {textoVisible(item.codigoPostulacion, referenciaVisible(item.postulacionId, "Postulación"))}
                         </span>
                         <span className="text-[10px] text-[#94A3B8]">
                           {formatearFechaHora(item.consultadoEn)}

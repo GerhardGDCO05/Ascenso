@@ -31,6 +31,7 @@ public sealed class OfertaBeca : EntidadAuditable
         PostulacionId = datos.PostulacionId;
         ReservaPresupuestoId = datos.ReservaPresupuestoId;
         MontoOfertaPorPeriodo = datos.MontoOfertaPorPeriodo;
+        MontoReservadoInicial = datos.MontoReservadoInicial;
         MontoTotalEstimadoDuracion = datos.MontoTotalEstimadoDuracion;
         DuracionPeriodos = datos.DuracionPeriodos;
         CondicionesSnapshot = datos.CondicionesSnapshot;
@@ -53,6 +54,9 @@ public sealed class OfertaBeca : EntidadAuditable
     public Guid ReservaPresupuestoId { get; private set; }
 
     public decimal MontoOfertaPorPeriodo { get; private set; }
+
+    /// <summary>Importe confirmado por MS-PRG. Las ofertas históricas reservaban toda la duración.</summary>
+    public decimal? MontoReservadoInicial { get; private set; }
 
     public decimal MontoTotalEstimadoDuracion { get; private set; }
 
@@ -120,6 +124,11 @@ public sealed class OfertaBeca : EntidadAuditable
 
         ValidarMonto(datos.MontoOfertaPorPeriodo, "MontoOfertaPorPeriodo");
         ValidarMonto(datos.MontoTotalEstimadoDuracion, "MontoTotalEstimadoDuracion");
+
+        if (datos.MontoReservadoInicial is decimal reservado && reservado != datos.MontoOfertaPorPeriodo)
+        {
+            throw new ArgumentException("La reserva inicial debe corresponder al periodo de la oferta.", nameof(datos));
+        }
 
         var totalEsperado = CalculadoraMontoOferta.CalcularMontoTotalEstimado(
             datos.MontoOfertaPorPeriodo,

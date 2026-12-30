@@ -1,3 +1,4 @@
+import { textoVisible } from "@/lib/presentacion";
 import type { BadgeVariant } from "@/components/ui/badge";
 import type {
   CondicionAcademicaCodigo,
@@ -318,7 +319,7 @@ export function sanitizarTextoSinUuids(
   mapaNombres?: ReadonlyMap<string, string>,
 ): string {
   if (!texto) return "";
-  return texto
+  const descripcion = texto
     .replace(OTORGAMIENTO_INTERNO_PATTERN, "Otorgamiento de beca confirmado.")
     .replace(REF_INTERNA_PATTERN, "")
     .replace(UUID_PATTERN, (match) => {
@@ -332,6 +333,7 @@ export function sanitizarTextoSinUuids(
       return "el registro correspondiente";
     })
     .trim();
+  return textoVisible(descripcion);
 }
 
 export function humanizarValorReglaElegibilidad(

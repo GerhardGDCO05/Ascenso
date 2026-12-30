@@ -4,6 +4,6 @@ namespace Ascenso.Becas.Application.Renovacion.Puertos;
 public interface IPresupuestoRenovacionPrograma
 {
     Task<bool?> TieneDisponibilidadAsync(
-        Guid programaBecaId, Guid periodoSolicitadoId, decimal montoSolicitado,
+        Guid programaBecaId, Guid periodoSolicitadoId, decimal montoSolicitado, decimal? saldoAnterior = null,
         CancellationToken cancellationToken = default);
 }

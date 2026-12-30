@@ -13,4 +13,5 @@ public sealed record DatosCartaOferta(
     string PeriodoCodigo,
     PoliticaCobertura Cobertura,
     decimal MontoOfertaPorPeriodo,
-    DateOnly FechaVencimientoAceptacion);
+    DateOnly FechaVencimientoAceptacion,
+    string? CodigoBeca = null);

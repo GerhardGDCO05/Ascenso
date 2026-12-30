@@ -157,13 +157,7 @@ public sealed class FinalizadorAceptacionOferta
                     nombrePorDefecto: "Postulante"),
                 token);
             await _outbox.EncolarMensajeAsync(
-                FabricaEventosAuditoria.CrearBecaActivada(
-                    becaId: beca.Id,
-                    programaBecaId: beca.ProgramaBecaId,
-                    periodoAcademicoId: beca.PeriodoVigenteActualId,
-                    postulanteEstudianteId: beca.PostulanteEstudianteId,
-                    contexto: intencion.Contexto,
-                    aggregateVersion: beca.Version),
+                FabricaEventosAuditoria.CrearBecaActivada(beca, intencion.Contexto),
                 token);
             if (calendario is not null)
             {

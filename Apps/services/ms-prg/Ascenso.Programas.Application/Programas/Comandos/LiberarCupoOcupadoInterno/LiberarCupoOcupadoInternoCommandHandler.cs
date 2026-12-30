@@ -1,3 +1,4 @@
+using System.Globalization;
 using Ascenso.Contratos.Auditoria;
 using Ascenso.Programas.Application.Convocatorias.Abstracciones;
 using Ascenso.Programas.Application.Donantes.Abstracciones;
@@ -50,12 +51,20 @@ public sealed class LiberarCupoOcupadoInternoCommandHandler
         var motivoNormalizado = command.Motivo.Trim();
         var periodoTexto = command.PeriodoAcademicoId.ToString("D");
 
-        var huella = HuellaIdempotencia.Calcular(
+        var partes = new List<string>
+        {
             OperacionIdempotencia,
             command.ProgramaBecaId.ToString("D"),
             command.BecaId.ToString("D"),
             periodoTexto,
-            motivoNormalizado);
+            motivoNormalizado
+        };
+        if (command.ReservaId.HasValue || command.MontoPendiente.HasValue)
+        {
+            partes.Add(command.ReservaId?.ToString("D") ?? string.Empty);
+            partes.Add(command.MontoPendiente?.ToString("F2", CultureInfo.InvariantCulture) ?? string.Empty);
+        }
+        var huella = HuellaIdempotencia.Calcular(partes.ToArray());
 
         var resultado = await _idempotenciaStore.EjecutarAsync(
             claveNormalizada,
@@ -79,7 +88,9 @@ public sealed class LiberarCupoOcupadoInternoCommandHandler
                     yaLiquidada,
                     command.UsuarioAutorId,
                     _reloj.Ahora,
-                    command.CorrelacionId);
+                    command.CorrelacionId,
+                    command.ReservaId,
+                    command.MontoPendiente);
 
                 if (_eventPublisher is not null)
                 {
@@ -91,7 +102,7 @@ public sealed class LiberarCupoOcupadoInternoCommandHandler
                             movimiento.Monto,
                             movimiento.Id,
                             becaId: command.BecaId,
-                            reservaId: null,
+                            reservaId: command.ReservaId,
                             tipoCierre: null,
                             movimiento.CorrelacionId,
                             movimiento.FechaMovimiento),
@@ -106,7 +117,9 @@ public sealed class LiberarCupoOcupadoInternoCommandHandler
                     command.BecaId,
                     command.PeriodoAcademicoId,
                     claveNormalizada,
-                    EstadoLiberado);
+                    EstadoLiberado,
+                    command.ReservaId,
+                    command.MontoPendiente);
             },
             cancellationToken);
 

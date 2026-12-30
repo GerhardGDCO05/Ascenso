@@ -9,4 +9,5 @@ public sealed record RegistrarMovimientoPresupuestoInternoCommand(
     string TipoMovimiento,
     decimal Monto,
     Guid UsuarioAutorId,
-    Guid? CorrelacionId = null);
+    Guid? CorrelacionId = null,
+    Guid? ReservaId = null);

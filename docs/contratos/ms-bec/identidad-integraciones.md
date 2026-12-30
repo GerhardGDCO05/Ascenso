@@ -372,7 +372,8 @@ Solicitud:
   "referenciaId": "uuid-oferta",
   "periodoAcademicoId": "uuid-periodo",
   "monto": 2000.00,
-  "cupos": 1
+  "cupos": 1,
+  "becaId": "uuid-beca"
 }
 ```
 
@@ -388,7 +389,7 @@ Respuesta `201` esperada:
 }
 ```
 
-La misma oferta reutiliza la misma clave de idempotencia. Errores reconocidos:
+El monto corresponde al periodo. Para renovación y cierre rige el [ciclo financiero](ciclo-financiero.md). La misma oferta reutiliza la misma clave de idempotencia. Errores reconocidos:
 
 | Estado | `codigo`/`code` | Tratamiento |
 | :--- | :--- | :--- |

@@ -38,6 +38,11 @@ public sealed class ObtenerDisponibilidadRenovacionInternaQueryHandler
                 nameof(query));
         }
 
+        if (query.SaldoAnterior is decimal saldo && (saldo < 0m || decimal.Round(saldo, 2) != saldo))
+        {
+            throw new ArgumentException("El saldo anterior debe ser no negativo y tener como máximo dos decimales.", nameof(query));
+        }
+
         var programa = await _programaInternoReader.ObtenerProgramaPorIdAsync(
             query.ProgramaBecaId,
             cancellationToken)
@@ -52,6 +57,6 @@ public sealed class ObtenerDisponibilidadRenovacionInternaQueryHandler
             programa.Id,
             query.PeriodoSolicitadoId,
             query.MontoSolicitado,
-            programa.PresupuestoDisponible >= query.MontoSolicitado);
+            programa.PresupuestoDisponible >= query.MontoSolicitado - (query.SaldoAnterior ?? 0m));
     }
 }

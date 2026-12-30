@@ -23,6 +23,19 @@ public sealed class IntencionAceptacionOfertaStore : IIntencionAceptacionOfertaS
             ?? throw new InvalidOperationException("Falta la conexión de MS-BECA.");
     }
 
+    public async Task<bool> TieneMovimientoPendienteAsync(Guid becaId,
+        CancellationToken cancellationToken = default)
+    {
+        // La intención sobrevive al rollback de la petición que perdió el acuse.
+        await using var conexion = new NpgsqlConnection(_cadenaConexion);
+        await conexion.OpenAsync(cancellationToken);
+        await using var comando = new NpgsqlCommand("""
+            SELECT EXISTS (SELECT 1 FROM becas.intencion_movimiento_financiero WHERE beca_id = @beca)
+            """, conexion);
+        comando.Parameters.AddWithValue("beca", becaId);
+        return await comando.ExecuteScalarAsync(cancellationToken) is true;
+    }
+
     public async Task GuardarAsync(IntencionAceptacionOferta intencion,
         CancellationToken cancellationToken = default)
     {

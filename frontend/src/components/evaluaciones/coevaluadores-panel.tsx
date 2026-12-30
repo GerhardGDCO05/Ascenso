@@ -1,5 +1,6 @@
 "use client";
 
+import { referenciaVisible } from "@/lib/presentacion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Clock, EyeOff, RefreshCw, ShieldCheck, Users } from "lucide-react";
 import {
@@ -21,7 +22,7 @@ import type {
   CriterioEvaluacionDto,
   EvaluacionesCoevaluadoresPostulacionDto,
 } from "@/lib/api/ms-pos/types";
-import { formatearFechaHora, truncarGuid } from "@/lib/api/ms-prg/formatters";
+import { formatearFechaHora } from "@/lib/api/ms-prg/formatters";
 
 export interface CoevaluadoresPanelProps {
   open: boolean;
@@ -114,7 +115,7 @@ export function CoevaluadoresPanel({
       title="Evaluaciones de Coevaluadores"
       subtitle={
         postulacionId
-          ? `Referencia de la postulación: ${truncarGuid(postulacionId)}${
+          ? `${referenciaVisible(postulacionId, "Postulación")}${
               etiquetaConvocatoria ? ` · ${etiquetaConvocatoria}` : ""
             }`
           : undefined
@@ -291,7 +292,7 @@ export function CoevaluadoresPanel({
                                       </p>
                                     ) : (
                                       <p className="font-mono text-[10px] text-[#94A3B8]">
-                                        Criterio · {truncarGuid(cal.criterioEvaluacionId)}
+                                        {referenciaVisible(cal.criterioEvaluacionId, "Criterio")}
                                       </p>
                                     )}
                                   </td>

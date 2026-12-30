@@ -82,7 +82,7 @@ export function CrearComiteModal({
       setErrorValidacion(
         programas.length > 0
           ? "Selecciona un Programa de Beca de la lista."
-          : "Ingresa una referencia válida para el Programa de Beca.",
+          : "Selecciona el Programa de Beca.",
       );
       return;
     }
@@ -90,7 +90,7 @@ export function CrearComiteModal({
       setErrorValidacion(
         convocatorias.length > 0
           ? "Selecciona una Convocatoria de la lista."
-          : "Ingresa una referencia válida para la Convocatoria.",
+          : "Selecciona la Convocatoria.",
       );
       return;
     }

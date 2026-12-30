@@ -1,5 +1,7 @@
 "use client";
 
+import { CampoReferencia } from "@/components/ui/campo-referencia";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import {
@@ -8,10 +10,11 @@ import {
   Download,
   Lock,
   RefreshCw,
-  Search,
   Shield,
   Wallet,
 } from "lucide-react";
+import { nombrePeriodo, usePeriodosPrograma } from "@/components/programas/periodos-programa";
+import { referenciaVisible, textoVisible } from "@/lib/presentacion";
 import { CierrePeriodoModal } from "@/components/presupuesto/cierre-periodo-modal";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -27,7 +30,6 @@ import {
   formatearFechaHora,
   formatearMonedaUsd,
   formatearPorcentaje,
-  truncarGuid,
 } from "@/lib/api/ms-prg/formatters";
 import {
   consultarMovimientosPresupuestarios,
@@ -101,13 +103,11 @@ export function PresupuestoView() {
   const [totalRegistros, setTotalRegistros] = useState(0);
   const [tipoFiltro, setTipoFiltro] = useState("");
   const [periodoFiltro, setPeriodoFiltro] = useState("");
-  const [referenciaInput, setReferenciaInput] = useState("");
-  const [errorGuid, setErrorGuid] = useState<string | null>(null);
+  const [referenciaFiltro, setReferenciaFiltro] = useState("");
   const [cargandoMov, setCargandoMov] = useState(false);
   const [errorMov, setErrorMov] = useState<unknown>(null);
 
   const [modalCierreAbierto, setModalCierreAbierto] = useState(false);
-  const [copiadoId, setCopiadoId] = useState<string | null>(null);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
 
   const cargarProgramas = useCallback(async () => {
@@ -143,12 +143,6 @@ export function PresupuestoView() {
 
   const cargarMovimientos = useCallback(
     async (id: string) => {
-      const refLimpia = referenciaInput.trim();
-      if (refLimpia && !esGuidValido(refLimpia)) {
-        setErrorGuid("La referencia externa debe ser un GUID válido.");
-        return;
-      }
-      setErrorGuid(null);
       setCargandoMov(true);
       setErrorMov(null);
       try {
@@ -157,7 +151,7 @@ export function PresupuestoView() {
           tamanoPagina: TAMANO_PAGINA,
           tipoMovimiento: tipoFiltro || undefined,
           periodoAcademicoId: periodoFiltro.trim() || undefined,
-          referenciaExternaId: refLimpia || undefined,
+          referenciaExternaId: referenciaFiltro || undefined,
         });
         setMovimientos(resp.items);
         setTotalRegistros(resp.totalRegistros);
@@ -167,7 +161,7 @@ export function PresupuestoView() {
         setCargandoMov(false);
       }
     },
-    [pagina, tipoFiltro, periodoFiltro, referenciaInput],
+    [pagina, tipoFiltro, periodoFiltro, referenciaFiltro],
   );
 
   useEffect(() => {
@@ -190,14 +184,21 @@ export function PresupuestoView() {
 
   const programaActual = programas.find((p) => p.id === programaId) ?? null;
 
-  async function copiarTexto(texto: string, key: string) {
-    try {
-      await navigator.clipboard.writeText(texto);
-      setCopiadoId(key);
-      setTimeout(() => setCopiadoId(null), 1500);
-    } catch {
-      // Silencioso si clipboard no está disponible.
-    }
+  const periodos = usePeriodosPrograma([
+    programaActual?.periodoInicialId,
+    ...movimientos.map((m) => m.periodoAcademicoId),
+  ]);
+
+  function autorMovimiento(id: string) {
+    return session?.user?.id === id
+      ? textoVisible(session.user.name, "Mi usuario")
+      : referenciaVisible(id, "Usuario");
+  }
+
+  function filtrarReferencia(id: string) {
+    if (id && !esGuidValido(id)) return;
+    setPagina(1);
+    setReferenciaFiltro(id);
   }
 
   function exportarCsv() {
@@ -205,24 +206,24 @@ export function PresupuestoView() {
     descargarCsv(
       `movimientos-${balance.codigo}-p${pagina}`,
       [
-        "ID",
+        "Movimiento",
         "Fecha",
         "Tipo Movimiento",
         "Período",
-        "Referencia Externa (GUID)",
+        "Referencia externa",
         "Descripción",
         "Monto (USD)",
-        "Usuario Autor (GUID)",
+        "Autor",
       ],
       movimientos.map((m) => [
-        m.id,
+        referenciaVisible(m.id, "Movimiento"),
         m.fechaMovimiento,
-        m.tipoMovimiento,
-        m.periodoAcademicoId,
-        m.referenciaExternaId ?? "",
-        m.descripcion,
+        etiquetaTipoMovimiento(m.tipoMovimiento),
+        nombrePeriodo(periodos, m.periodoAcademicoId),
+        m.referenciaExternaId ? referenciaVisible(m.referenciaExternaId, "Externa") : "",
+        textoVisible(m.descripcion, etiquetaTipoMovimiento(m.tipoMovimiento)),
         m.monto.toFixed(2),
-        m.usuarioAutorId,
+        autorMovimiento(m.usuarioAutorId),
       ]),
     );
   }
@@ -245,6 +246,7 @@ export function PresupuestoView() {
               disabled={cargandoProgramas || programas.length === 0}
               onChange={(e) => {
                 setPagina(1);
+                setReferenciaFiltro("");
                 setProgramaId(e.target.value);
               }}
               aria-label="Seleccionar programa"
@@ -540,25 +542,17 @@ export function PresupuestoView() {
                   placeholder="Período (ej. 2026-2)"
                   className="h-9 w-44 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs focus:border-[#F97316] focus:bg-white focus:outline-none"
                 />
-                <div className="flex flex-col gap-1">
-                  <div className="relative w-full sm:w-72">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
-                    <input
-                      id="presupuesto-filtro-referencia"
-                      name="presupuesto-filtro-referencia"
-                      type="text"
-                      aria-label="Filtrar movimientos por identificador de referencia externa"
-                      value={referenciaInput}
-                      onChange={(e) => {
-                        setPagina(1);
-                        setReferenciaInput(e.target.value);
-                      }}
-                      placeholder="Filtrar por GUID de referencia externa..."
-                      className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] pl-9 pr-3 font-mono text-xs focus:border-[#F97316] focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                  {errorGuid && <span className="text-[11px] text-[#DC2626]">{errorGuid}</span>}
-                </div>
+                {!referenciaFiltro ? (
+                  <CampoReferencia entidad="Movimiento" valor="" onCambiar={filtrarReferencia} />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => filtrarReferencia("")}
+                    className="h-9 rounded-lg border border-[#FED7AA] bg-[#FFF7ED] px-3 text-xs font-semibold text-[#C2410C]"
+                  >
+                    Quitar filtro de referencia · {referenciaVisible(referenciaFiltro, "Externa")}
+                  </button>
+                )}
               </div>
             </div>
 
@@ -589,7 +583,7 @@ export function PresupuestoView() {
                         <th className="px-4 py-3 whitespace-nowrap">Referencia Externa</th>
                         <th className="px-4 py-3">Descripción</th>
                         <th className="px-4 py-3 text-right whitespace-nowrap">Monto (USD)</th>
-                        <th className="px-4 py-3 text-right whitespace-nowrap">Autor (GUID)</th>
+                        <th className="px-4 py-3 text-right whitespace-nowrap">Autor</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#F1F5F9]">
@@ -604,46 +598,34 @@ export function PresupuestoView() {
                             </Badge>
                           </td>
                           <td className="px-4 py-3 font-medium text-[#475569]">
-                            {m.periodoAcademicoId}
+                            {nombrePeriodo(periodos, m.periodoAcademicoId)}
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
                             {m.referenciaExternaId ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void copiarTexto(m.referenciaExternaId ?? "", `ref-${m.id}`)
-                                }
-                                className="inline-flex items-center gap-1 font-mono text-[#2563EB] hover:underline"
-                                title={m.referenciaExternaId}
-                              >
-                                <span>
-                                  {copiadoId === `ref-${m.id}`
-                                    ? "Copiado"
-                                    : truncarGuid(m.referenciaExternaId)}
-                                </span>
-                                <Copy className="h-3 w-3 text-[#94A3B8]" />
-                              </button>
+                              <span className="inline-flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => filtrarReferencia(m.referenciaExternaId ?? "")}
+                                  className="text-[#2563EB] hover:underline"
+                                  title="Filtrar movimientos con esta referencia"
+                                >
+                                  {referenciaVisible(m.referenciaExternaId, "Externa")}
+                                </button>
+                                <CopiarReferencia valor={m.referenciaExternaId} entidad="movimiento" />
+                              </span>
                             ) : (
                               <span className="text-[#94A3B8]">—</span>
                             )}
                           </td>
                           <td className="max-w-xs truncate px-4 py-3 text-[#0F172A]">
-                            {m.descripcion}
+                            {textoVisible(m.descripcion, etiquetaTipoMovimiento(m.tipoMovimiento))}
                           </td>
                           <td className="px-4 py-3 text-right font-mono font-bold text-[#0F172A] tabular-nums whitespace-nowrap">
                             {formatearMonedaUsd(m.monto)}
                           </td>
                           <td className="px-4 py-3 text-right whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => void copiarTexto(m.usuarioAutorId, `aut-${m.id}`)}
-                              className="inline-flex items-center gap-1 rounded bg-[#F1F5F9] px-2 py-0.5 font-mono text-[#475569] hover:text-[#0F172A]"
-                              title={m.usuarioAutorId}
-                            >
-                              {copiadoId === `aut-${m.id}`
-                                ? "Copiado"
-                                : truncarGuid(m.usuarioAutorId)}
-                            </button>
+                            {autorMovimiento(m.usuarioAutorId)}{" "}
+                            <CopiarReferencia valor={m.usuarioAutorId} entidad="autor" />
                           </td>
                         </tr>
                       ))}
@@ -670,7 +652,7 @@ export function PresupuestoView() {
             onSuccess={(resp) => {
               setBalance(resp.balanceResultante);
               setMensajeExito(
-                `Período ${resp.periodoAcademicoId} cerrado. Saldo no ejecutado consolidado: ${formatearMonedaUsd(resp.saldoNoEjecutadoConsolidado)}. Estado: ${resp.estadoProgramaResultante}.`,
+                `Período ${nombrePeriodo(periodos, resp.periodoAcademicoId)} cerrado. Saldo no ejecutado consolidado: ${formatearMonedaUsd(resp.saldoNoEjecutadoConsolidado)}. Estado: ${resp.estadoProgramaResultante}.`,
               );
               void cargarProgramas();
               void cargarMovimientos(balance.programaBecaId);
@@ -679,5 +661,24 @@ export function PresupuestoView() {
         </>
       )}
     </div>
+  );
+}
+
+function CopiarReferencia({ valor, entidad }: { valor: string; entidad: string }) {
+  const [resultado, setResultado] = useState("");
+  return (
+    <button type="button" aria-label={`Copiar referencia del ${entidad}`}
+      className="inline-flex items-center gap-1 text-xs text-[#475569]"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(valor);
+          setResultado("Copiada");
+        } catch {
+          setResultado("No se pudo copiar");
+        }
+      }}>
+      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+      <span aria-live="polite">{resultado}</span>
+    </button>
   );
 }

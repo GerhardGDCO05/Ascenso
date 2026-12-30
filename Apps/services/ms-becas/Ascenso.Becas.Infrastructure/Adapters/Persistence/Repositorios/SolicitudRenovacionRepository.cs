@@ -29,6 +29,15 @@ public sealed class SolicitudRenovacionRepository : ISolicitudRenovacionReposito
         return await ObtenerPorIdAsync(solicitudId, cancellationToken);
     }
 
+    public Task<Guid?> ObtenerReservaAprobadaAsync(Guid becaAnteriorId, Guid periodoVigenteId,
+        CancellationToken cancellationToken = default)
+        => _contexto.SolicitudesRenovacion.AsNoTracking()
+            .Where(s => s.BecaId == becaAnteriorId
+                && s.PeriodoSolicitadoId == periodoVigenteId
+                && s.Estado == EstadoRenovacion.Aprobada)
+            .Select(s => s.ReservaPresupuestoId)
+            .SingleOrDefaultAsync(cancellationToken);
+
     public Task<bool> ExistePorBecaYPeriodoAsync(
         Guid becaId, Guid periodoSolicitadoId,
         CancellationToken cancellationToken = default)

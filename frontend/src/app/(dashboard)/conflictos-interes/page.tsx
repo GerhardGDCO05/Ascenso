@@ -1,3 +1,4 @@
+import { idDeRuta } from "@/lib/referencia-ruta";
 import { ConflictosInteresView } from "@/components/conflictos-interes/conflictos-interes-view";
 
 interface ConflictosInteresPageProps {
@@ -10,5 +11,5 @@ export default async function ConflictosInteresPage({ searchParams }: Conflictos
   const estadoSeguimiento = Array.isArray(params.estadoSeguimiento)
     ? params.estadoSeguimiento[0]
     : params.estadoSeguimiento;
-  return <ConflictosInteresView initialConvocatoriaId={convocatoriaId} initialEstadoSeguimiento={estadoSeguimiento} />;
+  return <ConflictosInteresView initialConvocatoriaId={idDeRuta(convocatoriaId)} initialEstadoSeguimiento={estadoSeguimiento} />;
 }

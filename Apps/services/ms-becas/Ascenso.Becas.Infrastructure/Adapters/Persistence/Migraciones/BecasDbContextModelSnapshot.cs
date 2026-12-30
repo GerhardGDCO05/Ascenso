@@ -449,6 +449,10 @@ namespace Ascenso.Becas.Infrastructure.Adapters.Persistence.Migraciones
                         .HasColumnType("uuid")
                         .HasColumnName("cadena_beca_id");
 
+                    b.Property<Guid?>("CarreraId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("carrera_id");
+
                     b.Property<string>("CodigoBeca")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -896,6 +900,11 @@ namespace Ascenso.Becas.Infrastructure.Adapters.Persistence.Migraciones
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("monto_oferta_por_periodo");
+
+                    b.Property<decimal?>("MontoReservadoInicial")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("monto_reservado_inicial");
 
                     b.Property<decimal>("MontoTotalEstimadoDuracion")
                         .HasPrecision(18, 2)

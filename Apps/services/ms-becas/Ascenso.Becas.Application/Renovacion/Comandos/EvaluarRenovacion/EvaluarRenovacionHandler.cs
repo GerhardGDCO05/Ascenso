@@ -7,6 +7,7 @@ using Ascenso.Becas.Application.Otorgamiento.Puertos;
 using Ascenso.Becas.Application.Renovacion.Dtos;
 using Ascenso.Becas.Application.Renovacion.Puertos;
 using Ascenso.Becas.Application.Renovacion.Servicios;
+using Ascenso.Becas.Domain.Comun;
 using Ascenso.Becas.Domain.Desembolsos.Agregados;
 using Ascenso.Becas.Domain.Desembolsos.Eventos;
 using Ascenso.Becas.Domain.Enums;
@@ -36,6 +37,7 @@ public sealed class EvaluarRenovacionHandler
     private readonly IClock _reloj;
     private readonly IOutboxBeca _outbox;
     private readonly IIntencionAprobacionRenovacionStore _intenciones;
+    private readonly IIntencionMovimientoFinancieroStore _movimientos;
 
     public EvaluarRenovacionHandler(ISolicitudRenovacionRepository solicitudes,
         IBecaRepository becas, IReporteAcademicoRepository reportes,
@@ -45,7 +47,8 @@ public sealed class EvaluarRenovacionHandler
         IProgramasClient programas,
         IUnitOfWork unidad, IContextoOperacionActual contextoActual,
         IClock reloj, IOutboxBeca outbox,
-        IIntencionAprobacionRenovacionStore intenciones)
+        IIntencionAprobacionRenovacionStore intenciones,
+        IIntencionMovimientoFinancieroStore movimientos)
     {
         _solicitudes = solicitudes ?? throw new ArgumentNullException(nameof(solicitudes));
         _becas = becas ?? throw new ArgumentNullException(nameof(becas));
@@ -60,6 +63,7 @@ public sealed class EvaluarRenovacionHandler
         _reloj = reloj ?? throw new ArgumentNullException(nameof(reloj));
         _outbox = outbox ?? throw new ArgumentNullException(nameof(outbox));
         _intenciones = intenciones ?? throw new ArgumentNullException(nameof(intenciones));
+        _movimientos = movimientos ?? throw new ArgumentNullException(nameof(movimientos));
     }
 
     public async Task<SolicitudRenovacionDto> HandleAsync(
@@ -79,15 +83,19 @@ public sealed class EvaluarRenovacionHandler
             await PrepararIntencionAsync(command, cancellationToken);
         if (command.Aprobar)
         {
-            var pendiente = await _intenciones.ObtenerAsync(
-                command.SolicitudRenovacionId, cancellationToken);
-            if (pendiente is not null)
+            // Serializa reintentos del job y de la API. Solo se descarta un rechazo
+            // concluyente de la creación, nunca un fallo tras recibir una reserva.
+            await _unidad.EjecutarEnTransaccionAsync(async token =>
             {
+                await _solicitudes.ObtenerParaActualizarAsync(command.SolicitudRenovacionId, token);
+                var pendiente = await _intenciones.ObtenerAsync(command.SolicitudRenovacionId, token);
+                if (pendiente is null)
+                    return;
                 if (pendiente.MotivoDecision != command.MotivoDecision.Trim())
                     throw new ConflictoOperacionException(
                         "La renovación tiene otra decisión pendiente de reconciliación.");
-                await CoordinarReservaAsync(pendiente, cancellationToken);
-            }
+                await CoordinarReservaAsync(pendiente, token);
+            }, cancellationToken);
         }
 
         SolicitudRenovacionDto? resultado = null;
@@ -160,9 +168,9 @@ public sealed class EvaluarRenovacionHandler
                     solicitud.PeriodoSolicitadoId, plan!.CostoMatriculaReferenciaId,
                     solicitud.MontoSolicitado, reservaId, plan.Cobertura, plan.Condiciones,
                     plan.RequiereCompromisoFirmado, plan.RequiereNuevaFirma,
-                    string.Concat("B", solicitud.Id.ToString("N"))[..20],
+                    FolioBeca.Crear(intencion.BecaSucesoraId ?? solicitud.Id),
                     plan.UrlPlantillaCompromiso,
-                    plan.NombrePrograma, plan.PermiteAcumulacion), contexto);
+                    plan.NombrePrograma, plan.PermiteAcumulacion, intencion.BecaSucesoraId), contexto);
                 var calendario = CalendarioDesembolso.Programar(sucesora.Id,
                     solicitud.PeriodoSolicitadoId, plan.Frecuencia, plan.Destinatario,
                     solicitud.MontoSolicitado, plan.FechaInicio, plan.FechaFin,
@@ -219,12 +227,28 @@ public sealed class EvaluarRenovacionHandler
         var reservaId = intencion.ReservaId;
         if (reservaId is null)
         {
-            var reserva = await _programas.ReservarAsync(intencion.ProgramaBecaId,
-                new SolicitudReservaPresupuesto("RENOVACION", intencion.SolicitudId,
-                    intencion.Plan.PeriodoAcademicoId, intencion.MontoSolicitado, 1),
-                cancellationToken);
-            if (reserva.ReservaId == Guid.Empty
-                || reserva.Monto != intencion.MontoSolicitado || reserva.Cupos != 1
+            if (intencion.ReservaAnteriorId is null || intencion.SaldoAnterior is null)
+                throw new ConflictoOperacionException(
+                    "La aprobación anterior requiere conciliar su reserva antes de continuar.");
+            ResultadoReservaPresupuesto reserva;
+            try
+            {
+                reserva = await _programas.ReservarAsync(intencion.ProgramaBecaId,
+                    new SolicitudReservaPresupuesto("RENOVACION", intencion.SolicitudId,
+                        intencion.Plan.PeriodoAcademicoId, intencion.MontoSolicitado, 0,
+                        intencion.BecaId, intencion.ReservaAnteriorId, intencion.SaldoAnterior,
+                        intencion.BecaSucesoraId),
+                    cancellationToken);
+            }
+            catch (ReservaPresupuestoRechazadaException error) when (error.Codigo is
+                ReservaPresupuestoRechazadaException.CodigoSinCupoOPresupuesto or
+                ReservaPresupuestoRechazadaException.CodigoConvenioVencido)
+            {
+                await _intenciones.DescartarReservaRechazadaAsync(intencion.SolicitudId, cancellationToken);
+                throw;
+            }
+            if (reserva is null || reserva.ReservaId == Guid.Empty
+                || reserva.Monto != intencion.MontoSolicitado || reserva.Cupos != 0
                 || reserva.Estado is not ("PENDIENTE" or "CONFIRMADA")
                 || reserva.ExpiraEn <= _reloj.UtcNow)
                 throw new ConflictoOperacionException(
@@ -291,13 +315,19 @@ public sealed class EvaluarRenovacionHandler
                 throw new ConflictoOperacionException(
                     "La evaluación académica vigente no habilita la renovación.");
 
+            if (beca.EsUltimoPeriodo()
+                || (await _movimientos.ObtenerPorBecaAsync(beca.Id, token)).Count != 0)
+                throw new ConflictoOperacionException(
+                    "La beca agotó su duración o tiene movimientos pendientes de conciliación.");
             var contexto = ContextoAplicacion.Crear(_contextoActual, _reloj,
                 command.MotivoDecision);
             await _intenciones.GuardarAsync(new IntencionAprobacionRenovacion(
                 solicitud.Id, beca.Id, beca.ProgramaBecaId,
                 solicitud.MontoSolicitado, command.MotivoDecision.Trim(),
                 plan!, contexto, RolAutor: _contextoActual.RolAutor,
-                NombreAutor: _contextoActual.NombreAutor), token);
+                NombreAutor: _contextoActual.NombreAutor,
+                ReservaAnteriorId: await ReservaVigente.ObtenerIdAsync(beca, _solicitudes, token),
+                SaldoAnterior: beca.ObtenerSaldoReservaVigente(), BecaSucesoraId: UuidV7.Nuevo()), token);
         }, NivelAislamientoTransaccion.Serializable, cancellationToken);
     }
 

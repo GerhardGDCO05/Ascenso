@@ -479,18 +479,16 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
             throw new ArgumentException("El identificador de la beca es obligatorio.", nameof(becaId));
         }
 
-        var ultimoTipo = await _contexto.MovimientosPresupuestarios
+        var suspensionesAbiertas = await _contexto.MovimientosPresupuestarios
             .AsNoTracking()
             .Where(movimiento => movimiento.ProgramaBecaId == programaId
                 && movimiento.BecaId == becaId
                 && (movimiento.TipoMovimiento == TipoMovimientoPresupuestario.SuspensionBeca
                     || movimiento.TipoMovimiento == TipoMovimientoPresupuestario.ReanudacionBeca))
-            .OrderByDescending(movimiento => movimiento.FechaMovimiento)
-            .ThenByDescending(movimiento => movimiento.Id)
-            .Select(movimiento => (TipoMovimientoPresupuestario?)movimiento.TipoMovimiento)
-            .FirstOrDefaultAsync(cancellationToken);
+            .SumAsync(movimiento => movimiento.TipoMovimiento == TipoMovimientoPresupuestario.SuspensionBeca ? 1 : -1,
+                cancellationToken);
 
-        return ultimoTipo == TipoMovimientoPresupuestario.SuspensionBeca;
+        return suspensionesAbiertas > 0;
     }
 
     public Task<bool> BecaTieneCierreTerminalEnProgramaAsync(
@@ -610,6 +608,7 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
             .Select(reserva => new
             {
                 reserva.TipoReserva,
+                reserva.SaldoAnterior,
                 reserva.Monto,
                 reserva.Cupos,
                 reserva.ReferenciaExternaId,
@@ -652,14 +651,15 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
         }
 
         var esRenovacion = snapshot.TipoReserva == TipoReservaPresupuestaria.Renovacion;
+        var montoAdicional = Math.Max(0m, snapshot.Monto - (snapshot.SaldoAnterior ?? 0m));
         var filasPrograma = esRenovacion
             ? await _contexto.ProgramasBeca
                 .Where(programa => programa.Id == programaId
-                    && programa.ReservasRenovacionEnCurso >= snapshot.Monto
+                    && programa.ReservasRenovacionEnCurso >= montoAdicional
                     && programa.CuposReservados >= snapshot.Cupos)
                 .ExecuteUpdateAsync(
                     setters => setters
-                        .SetProperty(programa => programa.ReservasRenovacionEnCurso, programa => programa.ReservasRenovacionEnCurso - snapshot.Monto)
+                        .SetProperty(programa => programa.ReservasRenovacionEnCurso, programa => programa.ReservasRenovacionEnCurso - montoAdicional)
                         .SetProperty(programa => programa.CuposReservados, programa => programa.CuposReservados - snapshot.Cupos)
                         .SetProperty(programa => programa.FechaUltimaModificacion, corteUtc)
                         .SetProperty(programa => programa.UsuarioModificacionId, usuarioSistemaId)

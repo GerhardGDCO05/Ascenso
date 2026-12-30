@@ -129,7 +129,7 @@ public sealed class AplicarConsecuenciaPermanenciaHandler
                         beca.Id, esRevocacion
                             ? TipoMovimientoPresupuestoPrograma.Revocacion
                             : TipoMovimientoPresupuestoPrograma.Suspension,
-                        beca.MontoComprometidoPeriodoActual,
+                        beca.ObtenerSaldoReservaVigente(),
                         $"{(esRevocacion ? "revocacion" : "suspension")}-academica-{beca.Id:N}-{reporte.Evaluacion.Id:N}");
                     if ((await _intenciones.ObtenerPorBecaAsync(beca.Id, token))
                         .Any(pendiente => pendiente.Movimiento.ClaveIdempotencia != movimiento.ClaveIdempotencia))
