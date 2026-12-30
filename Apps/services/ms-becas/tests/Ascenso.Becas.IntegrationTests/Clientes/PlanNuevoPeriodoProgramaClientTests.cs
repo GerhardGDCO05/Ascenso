@@ -11,6 +11,7 @@ using WireMock.Server;
 
 namespace Ascenso.Becas.IntegrationTests.Clientes;
 
+[Collection(nameof(ColeccionWireMock))]
 public sealed class PlanNuevoPeriodoProgramaClientTests
 {
     private readonly Guid _programaId = Guid.CreateVersion7();
@@ -291,7 +292,7 @@ public sealed class PlanNuevoPeriodoProgramaClientTests
         return new HttpClient
         {
             BaseAddress = new Uri(url.TrimEnd('/') + "/"),
-            Timeout = TimeSpan.FromSeconds(3)
+            Timeout = ColeccionWireMock.TiempoEsperaContrato
         };
     }
 

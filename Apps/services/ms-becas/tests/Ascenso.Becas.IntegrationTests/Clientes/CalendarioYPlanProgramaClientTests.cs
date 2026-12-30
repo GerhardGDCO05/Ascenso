@@ -9,6 +9,7 @@ using WireMock.Server;
 
 namespace Ascenso.Becas.IntegrationTests.Clientes;
 
+[Collection(nameof(ColeccionWireMock))]
 public sealed class CalendarioYPlanProgramaClientTests
 {
     private readonly Guid _programaId = Guid.CreateVersion7();
@@ -354,8 +355,7 @@ public sealed class CalendarioYPlanProgramaClientTests
         return new HttpClient
         {
             BaseAddress = new Uri(url.TrimEnd('/') + "/"),
-            // Margen para WireMock bajo carga de CI. Estas pruebas verifican el contrato HTTP, no la latencia.
-            Timeout = TimeSpan.FromSeconds(15)
+            Timeout = ColeccionWireMock.TiempoEsperaContrato
         };
     }
 

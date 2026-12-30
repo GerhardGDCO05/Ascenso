@@ -10,6 +10,7 @@ using WireMock.Server;
 
 namespace Ascenso.Becas.IntegrationTests.Clientes;
 
+[Collection(nameof(ColeccionWireMock))]
 public sealed class MovimientosPresupuestoProgramaClientTests
 {
     private static readonly string[] _camposMovimiento =
@@ -338,7 +339,7 @@ public sealed class MovimientosPresupuestoProgramaClientTests
         return new HttpClient
         {
             BaseAddress = new Uri(url.TrimEnd('/') + "/"),
-            Timeout = TimeSpan.FromSeconds(3)
+            Timeout = ColeccionWireMock.TiempoEsperaContrato
         };
     }
 
