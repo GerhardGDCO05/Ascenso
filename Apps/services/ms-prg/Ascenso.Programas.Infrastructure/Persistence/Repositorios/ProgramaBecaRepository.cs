@@ -747,7 +747,7 @@ public sealed class ProgramaBecaRepository : IProgramaBecaRepository
             TipoMovimientoPresupuestario.ExpiracionReserva,
             snapshot.Monto,
             snapshot.PeriodoAcademicoId,
-            $"Expiración automática por TTL de reserva '{reservaId}' (referencia '{snapshot.ReferenciaExternaId}').",
+            "Expiración automática por vencimiento de reserva.",
             usuarioSistemaId,
             snapshot.ReferenciaExternaId,
             corteUtc,

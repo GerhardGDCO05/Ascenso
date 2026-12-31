@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Ascenso.Programas.Domain.Enums;
 using Ascenso.Programas.Domain.Excepciones;
 using Ascenso.Programas.Domain.Programas.Agregados;
@@ -453,5 +454,93 @@ public sealed class MovimientosYExpiracionDomainTests
         programa.ConfirmarReservaInterna(reserva.Id, _actorId, _fechaBase);
         programa.ActivarReservaInterna(reserva.Id, _actorId, _fechaBase);
         return programa;
+    }
+
+    [Fact]
+    public void Debe_GenerarDescripcionesDeMovimientosSinIdentificadoresUuid()
+    {
+        var patronUuid = new Regex(
+            "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+            RegexOptions.IgnoreCase);
+
+        var programa = CrearProgramaConfigurado(cupoTotal: 5, presupuestoTotal: 10000.00m);
+
+        var asignacion = programa.AsignarFondoDonante(
+            Guid.Parse("01966000-0000-7000-8000-000000000200"),
+            _periodoId.ToString("D"),
+            2000.00m,
+            _actorId,
+            _fechaBase);
+        programa.ReajustarAsignacionFondo(asignacion.Id, 1500.00m, _actorId, _fechaBase.AddMinutes(1));
+        programa.Activar(_actorId, _fechaBase.AddMinutes(1));
+
+        var (reservaActiva, _, _) = programa.ReservarPresupuesto(
+            _referenciaId,
+            _periodoId.ToString("D"),
+            2000.00m,
+            "Reserva presupuestaria para oferta de beca.",
+            _actorId,
+            _fechaBase.AddMinutes(2));
+        programa.ConfirmarReservaInterna(reservaActiva.Id, _actorId, _fechaBase.AddMinutes(3));
+        programa.ActivarReservaInterna(reservaActiva.Id, _actorId, _fechaBase.AddMinutes(4));
+
+        var movDesembolso = programa.RegistrarDesembolsoConfirmado(
+            _becaId,
+            Guid.Parse("01966000-0000-7000-8000-000000000201"),
+            _periodoId.ToString("D"),
+            500.00m,
+            _actorId,
+            _fechaBase.AddMinutes(5));
+        movDesembolso.Descripcion.Should().Be("Desembolso confirmado de beca.");
+
+        programa.RegistrarSuspensionBeca(
+            _becaId,
+            Guid.Parse("01966000-0000-7000-8000-000000000202"),
+            _periodoId.ToString("D"),
+            1500.00m,
+            _actorId,
+            _fechaBase.AddMinutes(6));
+        programa.RegistrarReanudacionBeca(
+            _becaId,
+            Guid.Parse("01966000-0000-7000-8000-000000000203"),
+            _periodoId.ToString("D"),
+            1500.00m,
+            _actorId,
+            _fechaBase.AddMinutes(7));
+        programa.RegistrarRevocacionBeca(
+            _becaId,
+            Guid.Parse("01966000-0000-7000-8000-000000000204"),
+            _periodoId.ToString("D"),
+            1500.00m,
+            false,
+            _actorId,
+            _fechaBase.AddMinutes(8));
+
+        var (reservaLiberada, _, _) = programa.ReservarPresupuesto(
+            Guid.Parse("01966000-0000-7000-8000-000000000205"),
+            _periodoId.ToString("D"),
+            1000.00m,
+            "Reserva presupuestaria para oferta de beca.",
+            _actorId,
+            _fechaBase.AddMinutes(9));
+        programa.LiberarReservaInterna(reservaLiberada.Id, "Oferta declinada", _actorId, _fechaBase.AddMinutes(10));
+
+        var (reservaExpirada, _, _) = programa.ReservarPresupuesto(
+            Guid.Parse("01966000-0000-7000-8000-000000000206"),
+            _periodoId.ToString("D"),
+            1000.00m,
+            "Reserva presupuestaria para oferta de beca.",
+            _actorId,
+            _fechaBase.AddMinutes(11));
+        programa.ExpirarReservaPendiente(reservaExpirada.Id, _actorId, _fechaBase.AddMinutes(20));
+
+        programa.MovimientosPresupuestarios.Should().NotBeEmpty();
+        foreach (var movimiento in programa.MovimientosPresupuestarios)
+        {
+            patronUuid.IsMatch(movimiento.Descripcion).Should().BeFalse(
+                "la descripción '{0}' del movimiento {1} no debe incluir UUIDs crudos",
+                movimiento.Descripcion,
+                movimiento.TipoMovimiento);
+        }
     }
 }
