@@ -250,3 +250,11 @@ export function evaluarAccesoRutaInternaPorRol(
 
   return null;
 }
+
+export function puedeVerReporteFinanciero(
+  roles: readonly string[] | undefined,
+  permisos: readonly string[] | undefined,
+): boolean {
+  return !!permisos?.includes("programas:leer") &&
+    tieneAlgunRolNormalizado(roles, ["DIRECCION", "ADMIN_FINANCIERO", "COORDINADOR_PROGRAMA"]);
+}

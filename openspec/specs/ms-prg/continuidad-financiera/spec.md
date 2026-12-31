@@ -1,4 +1,9 @@
-## ADDED Requirements
+# continuidad-financiera Specification
+
+## Purpose
+Definir cómo se liquidan las reservas vinculadas a ofertas y renovaciones sin duplicar cupos ni liberar fondos ejecutados.
+
+## Requirements
 
 ### Requirement: Liquidación de reservas vinculadas
 

@@ -1,4 +1,9 @@
-## ADDED Requirements
+# ciclo-financiero Specification
+
+## Purpose
+Preservar la reserva, el cupo y la trazabilidad de una beca durante su revocación, renovación, retorno y conclusión.
+
+## Requirements
 
 ### Requirement: Alcance de la reserva y revocación
 

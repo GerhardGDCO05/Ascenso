@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CampoPeriodoPrograma, usePeriodosPrograma } from "@/components/programas/periodos-programa";
 import { AlertTriangle, CheckCircle2, Info } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
+import { textoVisible } from "@/lib/presentacion";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import { formatearMonedaUsd } from "@/lib/api/ms-prg/formatters";
 import { cerrarPeriodoPrograma } from "@/lib/api/ms-prg/presupuesto.service";
@@ -77,7 +78,7 @@ export function CierrePeriodoModal({
       onClose={onClose}
       eyebrow="Conciliación contable"
       title="Ejecutar Cierre Contable de Período"
-      subtitle={`${balance.codigo} · ${balance.nombre}`}
+      subtitle={[textoVisible(balance.codigo), textoVisible(balance.nombre)].filter(Boolean).join(" · ") || "Programa seleccionado"}
       maxWidthClass="max-w-lg"
       footer={
         <>
@@ -102,7 +103,7 @@ export function CierrePeriodoModal({
       }
     >
       <form id="form-cierre-periodo" onSubmit={manejarSubmit} className="space-y-4">
-        <ProblemAlert error={error} onDismiss={() => setError(null)} />
+        <ProblemAlert error={error} ocultarMetadatosTecnicos onDismiss={() => setError(null)} />
 
         {tieneReservasPendientes ? (
           <div className="flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-xs text-[#991B1B]">

@@ -15,4 +15,4 @@
 - [x] 4.1 Verificar acceso al reporte de retorno y restricciones del portal.
 - [x] 4.2 Ejecutar comprobaciones de calidad y registrar evidencia y limitaciones.
 
-[Evidencia de pruebas, conservación y límites](../../../docs/contratos/ms-bec/ciclo-financiero.md)
+[Evidencia de pruebas, conservación y límites](../../../../docs/contratos/ms-bec/ciclo-financiero.md)

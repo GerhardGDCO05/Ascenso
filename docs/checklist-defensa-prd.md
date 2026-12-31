@@ -1,23 +1,23 @@
 # Checklist Maestro de Defensa y Pruebas Manuales — PRD Ascenso (`RF-01` a `RF-40`)
 
 > **Fuente de verdad:** `docs/Enunciado/PRD Desarrollo.md` cruzado con `openspec/roadmaps/por_integrante.md`, `openspec/roadmaps/por_microservicio.md`, `openspec/specs/`, `frontend/src/app/` y `Apps/services/`.
-> **Última verificación contra repositorio:** 2026-12-23.
+> **Corte general:** 2026-12-23. Revisión de RF-19 a RF-26 el 2026-12-31.
 > **Nota transversal de seguridad (PRD):** Los 6 roles internos (`DIRECCION`, `COORDINADOR_PROGRAMA`, `MIEMBRO_COMITE`, `ADMIN_FINANCIERO`, `AUDITOR_INTERNO`, `AUDITOR_EXTERNO`) exigen **2FA (TOTP en Keycloak, marca `EXIGE_2FA`)**. Los roles externos (`POSTULANTE`, `BECARIO`, `ENLACE_UNIVERSIDAD`) no exigen 2FA. Las operaciones financieras/legales críticas (`RF-20`, `RF-22` y cambios de datos de pago) exigen **OTP transaccional**.
 
 ---
 
 ## A. Resumen ejecutivo por responsable
 
-> El resumen conserva el corte del 23 de diciembre. La actualización de RF-23 del 28 de diciembre figura en [su verificación conjunta](contratos/ms-aud/evidencia-rf23.md).
+> Los totales suman las filas por integrante. Para el integrante 4, los checks indican implementación respaldada por las evidencias de [RF-19 a RF-22](contratos/ms-bec/evidencia-rf.md), [RF-23](contratos/ms-aud/evidencia-rf23.md), [RF-24](contratos/ms-bec/evidencia-rf24.md), [RF-25](contratos/ms-bec/evidencia-rf25.md) y [RF-26](contratos/ms-bec/evidencia-rf26.md). Las demás filas conservan su corte anterior.
 
 | Integrante | Módulo asignado | RFs asignados | Completados | Pendientes / Parciales | Cobertura UI vs. Solo API |
 | :--- | :--- | :--- | :---: | :---: | :--- |
 | **Integrante 1** | Admisión, Registro, Convocatorias y Plataforma base (`MS-POS`, `MS-PRG`, `MS-PLT`) | `RF-01`, `RF-02`, `RF-03`, `RF-04`, `RF-05`, `RF-32`, `RF-37`, `RF-38` (8) | **8** | **0** | 2 con UI completa (`RF-37`, `RF-38`), 2 mixtos UI/Solo API (`RF-02`, `RF-03`), 4 Solo API (`RF-01`, `RF-04`, `RF-05`, `RF-32`) |
 | **Integrante 2** | Evaluación, Comités, Selección de Mérito e Indicadores (`MS-POS`, `MS-PLT`, `MS-AUD`) | `RF-06`, `RF-07`, `RF-08`, `RF-09`, `RF-10`, `RF-31`, `RF-39`, `RF-40` (8) | **7** | **1** (`RF-40` Pendiente) | 2 con UI (`RF-06`, `RF-07`), 5 Solo API (`RF-08`, `RF-09`, `RF-10`, `RF-31`, `RF-39`), 1 sin implementar (`RF-40`) |
 | **Integrante 3** | Programas, Fondos, Donantes, Convenios y Otorgamiento (`MS-PRG`, `MS-BEC`, `MS-AUD`) | `RF-11`, `RF-12`, `RF-13`, `RF-14`, `RF-15`, `RF-16`, `RF-17`, `RF-18` (8) | **8** | **0** | **8 con UI** (`/programas`, `/presupuesto`, `/donantes`, `/universidades`, `/becas/otorgamiento`, `/becas/ofertas`, `/becas/otorgadas`, `/becas/historial`) |
-| **Integrante 4** | Desembolsos, Pagos y Seguimiento Académico (`MS-BEC`, `MS-PRG`, `MS-AUD`) | `RF-19`, `RF-20`, `RF-21`, `RF-22`, `RF-23`, `RF-24`, `RF-25`, `RF-26` (8) | **0** | **8** (7 con base API/UI en `MS-BEC` pendientes de integración; `RF-23` sin implementar en `MS-AUD`) | 7 con UI base en `/becas/*` (`RF-19`–`RF-22`, `RF-24`–`RF-26`), 1 sin UI/API dedicada (`RF-23`) |
+| **Integrante 4** | Desembolsos, Pagos y Seguimiento Académico (`MS-BEC`, `MS-PRG`, `MS-AUD`) | `RF-19`, `RF-20`, `RF-21`, `RF-22`, `RF-23`, `RF-24`, `RF-25`, `RF-26` (8) | **8** | **0** | 8 con UI en `/becas/*`, `/mis-becas` y `/presupuesto` (Reporte financiero) |
 | **Integrante 5** | Pausas, Auditoría, Reportería y Comunicaciones (`MS-BEC`, `MS-AUD`, `MS-PLT`) | `RF-27`, `RF-28`, `RF-29`, `RF-30`, `RF-33`, `RF-34`, `RF-35`, `RF-36` (8) | **8** | **0** | 8 con UI (`RF-27` en `/becas/pausas`, `RF-28` en `/becas/historial`, `RF-29` en `/notificaciones`, `RF-30` en `/administracion/recordatorios`, `RF-33` en `/auditoria/impacto-donantes` + `/mis-becas/consentimientos`, `RF-34` en `/becas/reportes` pestaña institucional, `RF-35` en `/auditoria`, `RF-36` en `/auditoria/externa`) |
-| **TOTAL** | **5 microservicios + Portal Next.js** | **40 RFs (`RF-01` a `RF-40`)** | **28** | **12** (1 Parcial + 11 Pendientes) | **23 con UI** (incl. 2 mixtos y 7 base pendiente) · **17 Solo API / Pendientes sin UI** |
+| **TOTAL** | **5 microservicios + Portal Next.js** | **40 RFs (`RF-01` a `RF-40`)** | **39** | **1** | **28 con UI** (incluye 2 mixtos) · **12 Solo API / pendientes sin UI** |
 
 ---
 
@@ -335,15 +335,15 @@
 
 ---
 
-### RF-19: Programación de desembolsos por becario · **Responsable:** Integrante 4 · **Microservicio(s):** `MS-BEC` · **Estado en roadmap:** `Pendiente` *(API y UI base existentes; integración de plan oficial con `MS-PRG` pendiente)*
+### RF-19: Programación de desembolsos por becario · **Responsable:** Integrante 4 · **Microservicio(s):** `MS-BEC` · **Estado en roadmap:** `Completado`
 
-- [ ] **HU 19.1 / Programación del calendario de cuotas por becario activo**
+- [x] **HU 19.1 / Programación del calendario de cuotas por becario activo**
   - **Responsable:** Integrante 4
   - **Dónde probar:** UI `/becas/desembolsos` · API `POST /api/v1/becas/{becaId}/calendarios-desembolso`, `GET /api/v1/becas/{becaId}/calendarios-desembolso`, `GET /api/v1/becas/calendarios-desembolso/{calendarioId}/cuotas` (`MS-BEC`)
   - **Rol / Precondición:** `ADMIN_FINANCIERO` o `COORDINADOR_PROGRAMA` (2FA). Beca `ACTIVA` y compromiso `APROBADO` si el programa lo exige.
   - **Qué verificar (criterio de paso):** Crea calendario con frecuencia (mensual/semestral/directo a universidad) y destinatario; la suma de cuotas no supera el monto aprobado en la oferta (`RN-BEC-03`).
 
-- [ ] **HU 19.2 / Actualización de datos bancarios/de pago del becario con OTP**
+- [x] **HU 19.2 / Actualización de datos bancarios/de pago del becario con OTP**
   - **Responsable:** Integrante 4
   - **Dónde probar:** UI `/becas/desembolsos` · API `POST /api/v1/becas/{becaId}/datos-pago` (`MS-BEC`)
   - **Rol / Precondición:** `ADMIN_FINANCIERO` o `COORDINADOR_PROGRAMA` (2FA + **OTP transaccional**).
@@ -351,21 +351,21 @@
 
 ---
 
-### RF-20: Registro y confirmación de desembolsos realizados · **Responsable:** Integrante 4 · **Microservicio(s):** `MS-BEC` (integra `MS-PRG`, `MS-PLT`) · **Estado en roadmap:** `Pendiente` *(API y UI base existentes; integración de movimiento contable `MS-PRG` y OTP `MS-PLT` pendiente)*
+### RF-20: Registro y confirmación de desembolsos realizados · **Responsable:** Integrante 4 · **Microservicio(s):** `MS-BEC` (integra `MS-PRG`, `MS-PLT`) · **Estado en roadmap:** `Completado`
 
-- [ ] **HU 20.1 / Registro de ejecución de desembolso (becario o universidad)**
+- [x] **HU 20.1 / Registro de ejecución de desembolso (becario o universidad)**
   - **Responsable:** Integrante 4
   - **Dónde probar:** UI `/becas/desembolsos` · API `POST /api/v1/becas/calendarios-desembolso/{calendarioId}/cuotas/{numeroCuota}/ejecucion` (`MS-BEC`)
   - **Rol / Precondición:** `ADMIN_FINANCIERO` (2FA). Cuota programada vigente.
   - **Qué verificar (criterio de paso):** Pasa la cuota a `EN_PROCESO` registrando fecha, monto, método y destinatario (`BECARIO` o `UNIVERSIDAD`).
 
-- [ ] **HU 20.2 / Gestión de desembolso fallido o devuelto y reintento**
+- [x] **HU 20.2 / Gestión de desembolso fallido o devuelto y reintento**
   - **Responsable:** Integrante 4
   - **Dónde probar:** UI `/becas/desembolsos` · API `POST .../cuotas/{numeroCuota}/incidencias`, `POST .../incidencias/{incidenciaId}/resolver`, `POST .../reintentar` (`MS-BEC`)
   - **Rol / Precondición:** `ADMIN_FINANCIERO` (2FA). Cuota en proceso con falla bancaria.
   - **Qué verificar (criterio de paso):** Marca incidencia con observación bancaria sin contar el monto como pagado; exige resolver la incidencia antes de habilitar el reintento enlazado.
 
-- [ ] **HU 20.3 / Confirmación definitiva de pago con OTP y asiento contable**
+- [x] **HU 20.3 / Confirmación definitiva de pago con OTP y asiento contable**
   - **Responsable:** Integrante 4
   - **Dónde probar:** UI `/becas/desembolsos` · API `POST /api/v1/becas/calendarios-desembolso/{calendarioId}/cuotas/{numeroCuota}/confirmar` (`MS-BEC`)
   - **Rol / Precondición:** `ADMIN_FINANCIERO` (2FA + **OTP transaccional**). Requiere contrato financiero activo con `MS-PRG` y consumo OTP en `MS-PLT`.
@@ -373,15 +373,15 @@
 
 ---
 
-### RF-21: Suspensión temporal de desembolsos · **Responsable:** Integrante 4 · **Microservicio(s):** `MS-BEC` (integra `MS-PRG`, `MS-PLT`) · **Estado en roadmap:** `Pendiente` *(API y UI base existentes; integración financiera y notificación pendiente)*
+### RF-21: Suspensión temporal de desembolsos · **Responsable:** Integrante 4 · **Microservicio(s):** `MS-BEC` (integra `MS-PRG`, `MS-PLT`) · **Estado en roadmap:** `Completado`
 
-- [ ] **HU 21.1 / Suspensión temporal de beca y cuotas futuras con motivo y fecha de revisión**
+- [x] **HU 21.1 / Suspensión temporal de beca y cuotas futuras con motivo y fecha de revisión**
   - **Responsable:** Integrante 4
   - **Dónde probar:** UI `/becas/otorgadas` (acción *Suspender*) · API `POST /api/v1/becas/{becaId}/suspender` (`MS-BEC`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` o `DIRECCION` (2FA). Beca en estado `ACTIVA`.
   - **Qué verificar (criterio de paso):** Pasa beca a `SUSPENDIDA` y cuotas futuras a `SUSPENDIDO` exigiendo motivo, requisitos de resolución y fecha de revisión (o marca indefinida), transfiriendo saldo a bolsa suspendida en `MS-PRG`.
 
-- [ ] **HU 21.2 / Reanudación de beca suspendida y restauración de cuotas**
+- [x] **HU 21.2 / Reanudación de beca suspendida y restauración de cuotas**
   - **Responsable:** Integrante 4
   - **Dónde probar:** UI `/becas/otorgadas` (acción *Reanudar*) · API `POST /api/v1/becas/{becaId}/reanudar` (`MS-BEC`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` o `DIRECCION` (2FA). Beca en estado `SUSPENDIDA`.
@@ -389,9 +389,9 @@
 
 ---
 
-### RF-22: Revocación de una beca · **Responsable:** Integrante 4 · **Microservicio(s):** `MS-BEC` (integra `MS-PRG`, `MS-PLT`, `MS-AUD`) · **Estado en roadmap:** `Pendiente` *(API y UI base existentes; integración financiera y OTP pendiente)*
+### RF-22: Revocación de una beca · **Responsable:** Integrante 4 · **Microservicio(s):** `MS-BEC` (integra `MS-PRG`, `MS-PLT`, `MS-AUD`) · **Estado en roadmap:** `Completado`
 
-- [ ] **HU 22.1 / Revocación definitiva con justificación y OTP**
+- [x] **HU 22.1 / Revocación definitiva con justificación y OTP**
   - **Responsable:** Integrante 4
   - **Dónde probar:** UI `/becas/otorgadas` (acción *Revocar*) · API `POST /api/v1/becas/{becaId}/revocar` (`MS-BEC`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` o `DIRECCION` (2FA + **OTP transaccional**). Beca en estado `ACTIVA` o `SUSPENDIDA`.
@@ -402,31 +402,31 @@
 ### RF-23: Reporte de estado financiero por programa · **Responsable:** Integrante 4 · **Microservicios:** `MS-PRG`, `MS-AUD` · **Estado en roadmap:** `Completado`
 
 - [x] **HU 23.1 / Vista y exportación del reporte financiero por programa**
-  - **Dónde probar:** En MS-AUD, `GET /api/v1/reportes/programas/{programaId}/financiero` y la misma ruta con `/exportacion` para el XLSX.
+  - **Dónde probar:** UI `/presupuesto` → **Reporte financiero** → seleccionar programa → **Exportar Excel**. En MS-AUD, `GET /api/v1/reportes/programas/{programaId}/financiero` y la misma ruta con `/exportacion` para el XLSX.
   - **Rol / Precondición:** `ADMIN_FINANCIERO`, `COORDINADOR_PROGRAMA` del programa o `DIRECCION`, con 2FA y `programas:leer`. La cola debe haber recibido los movimientos.
-  - **Qué verificar:** Comparar los compromisos, el desembolso, el disponible y los cupos con `GET /api/v1/programas/{programaId}/balance` en MS-PRG. Revisar el XLSX y distinguir ofertas cerradas de revocaciones. [Evidencia del 28 de diciembre](contratos/ms-aud/evidencia-rf23.md).
+  - **Qué verificar:** Verificar fecha, período y moneda del último corte. Comparar los compromisos, el desembolso, el disponible y los cupos con `GET /api/v1/programas/{programaId}/balance` en MS-PRG. Revisar el XLSX y distinguir ofertas cerradas de revocaciones. [Evidencia del 28 de diciembre](contratos/ms-aud/evidencia-rf23.md).
 
 ---
 
-### RF-24: Registro de reportes académicos periódicos · **Responsable:** Integrante 4 · **Microservicio(s):** `MS-BEC` · **Estado en roadmap:** `Pendiente` *(API y UI base existentes; integración de fechas límite oficiales pendiente)*
+### RF-24: Registro de reportes académicos periódicos · **Responsable:** Integrante 4 · **Microservicio(s):** `MS-BEC` · **Estado en roadmap:** `Completado`
 
-- [ ] **HU 24.1 / Entrega de reporte académico por becario o enlace universitario con detección de entrega tardía**
+- [x] **HU 24.1 / Entrega de reporte académico por becario o enlace universitario con detección de entrega tardía**
   - **Responsable:** Integrante 4
-  - **Dónde probar:** UI `/becas/reportes` · API `POST /api/v1/becas/{becaId}/reportes-academicos`, `GET /api/v1/becas/{becaId}/reportes-academicos/{reporteId}` (`MS-BEC`)
+  - **Dónde probar:** UI `/mis-becas` (becario) o `/becas/reportes` (enlace) · API `POST /api/v1/becas/{becaId}/reportes-academicos`, `GET /api/v1/becas/{becaId}/reportes-academicos/{reporteId}` (`MS-BEC`)
   - **Rol / Precondición:** `BECARIO` o `ENLACE_UNIVERSIDAD` (sin 2FA). Beca `ACTIVA` y comprobante de notas.
   - **Qué verificar (criterio de paso):** Registra promedio, materias aprobadas/reprobadas y matrícula; si supera la fecha límite del periodo marca `entregaTardia = true` y publica alerta al coordinador.
 
 ---
 
-### RF-25: Evaluación de cumplimiento de condiciones de permanencia · **Responsable:** Integrante 4 · **Microservicio(s):** `MS-BEC` · **Estado en roadmap:** `Pendiente` *(API y UI base existentes; integración de consecuencias con `MS-PRG` pendiente)*
+### RF-25: Evaluación de cumplimiento de condiciones de permanencia · **Responsable:** Integrante 4 · **Microservicio(s):** `MS-BEC` · **Estado en roadmap:** `Completado`
 
-- [ ] **HU 25.1 / Evaluación del reporte académico contra condiciones fotografiadas**
+- [x] **HU 25.1 / Evaluación del reporte académico contra condiciones fotografiadas**
   - **Responsable:** Integrante 4
   - **Dónde probar:** UI `/becas/reportes` · API `POST /api/v1/becas/{becaId}/reportes-academicos/{reporteId}/evaluaciones`, `GET .../evaluacion` (`MS-BEC`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` (2FA). Reporte académico registrado en RF-24.
   - **Qué verificar (criterio de paso):** Evalúa cada condición (promedio mínimo, avance) y genera recomendación (`LLAMADO_ATENCION`, `SUSPENSION` o `REVOCACION`) con detalle claro visible para el becario.
 
-- [ ] **HU 25.2 / Aplicación y confirmación de consecuencia de permanencia**
+- [x] **HU 25.2 / Aplicación y confirmación de consecuencia de permanencia**
   - **Responsable:** Integrante 4
   - **Dónde probar:** UI `/becas/reportes` · API `POST .../reportes-academicos/{reporteId}/consecuencia`, `POST .../evaluaciones/confirmacion` (`MS-BEC`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` (2FA; **OTP** si la consecuencia es revocación).
@@ -434,15 +434,15 @@
 
 ---
 
-### RF-26: Solicitud y evaluación de renovación · **Responsable:** Integrante 4 · **Microservicio(s):** `MS-BEC` (integra `MS-PRG`, `MS-PLT`) · **Estado en roadmap:** `Pendiente` *(API y UI base existentes; integración de ventana/reserva pendiente)*
+### RF-26: Solicitud y evaluación de renovación · **Responsable:** Integrante 4 · **Microservicio(s):** `MS-BEC` (integra `MS-PRG`, `MS-PLT`) · **Estado en roadmap:** `Completado`
 
-- [ ] **HU 26.1 / Solicitud de renovación por becario dentro de la ventana oficial**
+- [x] **HU 26.1 / Solicitud de renovación por becario dentro de la ventana oficial**
   - **Responsable:** Integrante 4
-  - **Dónde probar:** UI `/becas/renovaciones` · API `POST /api/v1/becas/{becaId}/renovaciones`, `GET /api/v1/becas/{becaId}/renovaciones` (`MS-BEC`)
+  - **Dónde probar:** UI `/mis-becas` · API `POST /api/v1/becas/{becaId}/renovaciones`, `GET /api/v1/becas/{becaId}/renovaciones` (`MS-BEC`)
   - **Rol / Precondición:** `BECARIO` propietario (sin 2FA). Beca `ACTIVA`, cumplimiento académico favorable (RF-25) y dentro de la ventana de renovación.
   - **Qué verificar (criterio de paso):** Registra `SolicitudRenovacion` sin crear aún la beca sucesora; rechaza fuera de ventana salvo excepción de renovación tardía.
 
-- [ ] **HU 26.2 / Evaluación de renovación y creación de beca sucesora en cadena (o conclusión por no renovación)**
+- [x] **HU 26.2 / Evaluación de renovación y creación de beca sucesora en cadena (o conclusión por no renovación)**
   - **Responsable:** Integrante 4
   - **Dónde probar:** UI `/becas/renovaciones` · API `POST /api/v1/renovaciones/{solicitudId}/evaluacion`, `GET /api/v1/renovaciones/{solicitudId}` (`MS-BEC`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` (2FA). Presupuesto/cupo disponible en `MS-PRG`.
@@ -677,8 +677,9 @@
    - `/becas/ofertas` (`RF-16`) → Cambiar a usuario `POSTULANTE` y **Aceptar oferta** → verificar beca `ACTIVA` y reserva activada en `/presupuesto`. *(Opcional: probar rechazo en segunda oferta).*
    - `/becas/otorgadas` (`RF-17`) → Como `BECARIO`, subir PDF de compromiso firmado; volver como `COORDINADOR_PROGRAMA` y aprobar compromiso → verificar habilitación para desembolso.
 
-5. **Desembolsos, Seguimiento y Pausas (`MS-BEC` — Integrantes 4 y 5 · *Base API/UI en progreso*)**
-   - `/becas/desembolsos` (`RF-19`, `RF-20`), `/becas/otorgadas` (`RF-21`, `RF-22`), `/becas/reportes` (`RF-24`, `RF-25`), `/becas/renovaciones` (`RF-26`), `/becas/pausas` (`RF-27`) → Demostrar vistas/contratos disponibles aclarando el estado pendiente de cierre de integraciones `MS-PRG`/`MS-PLT` (OTP).
+5. **Desembolsos, Seguimiento y Pausas (`MS-BEC` — Integrantes 4 y 5)**
+   - `/becas/desembolsos` (`RF-19`, `RF-20`), `/becas/otorgadas` (`RF-21`, `RF-22`), `/becas/reportes` (`RF-24`, `RF-25`), `/becas/renovaciones` (`RF-26`), `/becas/pausas` (`RF-27`) → Confirmar un pago con OTP y revisar la permanencia. Solicitar la renovación desde `/mis-becas` y verificar la continuidad tras su aprobación. Usar becas distintas para suspensión, revocación y pausa.
+   - `/presupuesto` → **Reporte financiero** (`RF-23`) → Comparar los importes y cupos del mismo corte con el balance y descargar el Excel.
 
 6. **⭐ INTEGRANTE 3 + Integrante 5 — Historial E2E, Reportería y Auditoría (`MS-AUD`)**
    - **`⭐ INTEGRANTE 3` (`RF-18`) + Integrante 5 (`RF-28`)** → `/becas/historial` → Verificar que los eventos de `RF-15`, `RF-16` y `RF-17` llegaron por RabbitMQ a `MS-AUD`, consultar la ficha por persona/programa/periodo y comprobar vista personal (`BECARIO`).

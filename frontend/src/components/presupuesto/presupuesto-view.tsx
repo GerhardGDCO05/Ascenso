@@ -7,6 +7,7 @@ import { useSession } from "next-auth/react";
 import {
   CheckCircle2,
   Copy,
+  FileSpreadsheet,
   Download,
   Lock,
   RefreshCw,
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 import { nombrePeriodo, usePeriodosPrograma } from "@/components/programas/periodos-programa";
 import { referenciaVisible, textoVisible } from "@/lib/presentacion";
+import { ReporteFinanciero } from "./reporte-financiero";
 import { CierrePeriodoModal } from "@/components/presupuesto/cierre-periodo-modal";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -22,7 +24,7 @@ import { KpiCard } from "@/components/ui/kpi-card";
 import { Pagination } from "@/components/ui/pagination";
 import { ProblemAlert } from "@/components/ui/problem-alert";
 import { Skeleton } from "@/components/ui/skeleton";
-import { puedeCerrarPeriodoPresupuesto } from "@/lib/auth/roles-portal";
+import { puedeCerrarPeriodoPresupuesto, puedeVerReporteFinanciero } from "@/lib/auth/roles-portal";
 import { obtenerRolesFuncionales } from "@/lib/auth/token";
 import { descargarCsv } from "@/lib/api/ms-prg/csv";
 import {
@@ -89,6 +91,9 @@ export function PresupuestoView() {
     () => puedeCerrarPeriodoPresupuesto(obtenerRolesFuncionales(session?.user?.roles ?? [])),
     [session?.user?.roles],
   );
+  const [mostrarReporte, setMostrarReporte] = useState(false);
+  const puedeConsultar = puedeVerReporteFinanciero(session?.user?.roles, session?.user?.permissions);
+  const enReporte = puedeConsultar && mostrarReporte;
   const [programas, setProgramas] = useState<ProgramaBecaResumenDto[]>([]);
   const [programaId, setProgramaId] = useState("");
   const [cargandoProgramas, setCargandoProgramas] = useState(true);
@@ -114,11 +119,16 @@ export function PresupuestoView() {
     setCargandoProgramas(true);
     setErrorProgramas(null);
     try {
-      const resp = await consultarProgramas({ pagina: 1, tamanoPagina: 100 });
-      setProgramas(resp.items);
+      const opciones: ProgramaBecaResumenDto[] = [];
+      for (let pagina = 1; ; pagina++) {
+        const resp = await consultarProgramas({ pagina, tamanoPagina: 100 });
+        opciones.push(...resp.items);
+        if (!resp.items.length || !resp.totalRegistros || opciones.length >= resp.totalRegistros) break;
+      }
+      setProgramas(opciones);
       setProgramaId((prev) => {
-        if (prev && resp.items.some((p) => p.id === prev)) return prev;
-        return resp.items[0]?.id ?? "";
+        if (prev && opciones.some((p) => p.id === prev)) return prev;
+        return opciones[0]?.id ?? "";
       });
     } catch (err) {
       setErrorProgramas(err);
@@ -169,18 +179,18 @@ export function PresupuestoView() {
   }, [cargarProgramas]);
 
   useEffect(() => {
-    if (!programaId) {
+    if (enReporte || !programaId) {
       setBalance(null);
       setMovimientos([]);
       return;
     }
     void cargarBalance(programaId);
-  }, [programaId, cargarBalance]);
+  }, [programaId, cargarBalance, enReporte]);
 
   useEffect(() => {
-    if (!programaId) return;
+    if (enReporte || !programaId) return;
     void cargarMovimientos(programaId);
-  }, [programaId, cargarMovimientos]);
+  }, [programaId, cargarMovimientos, enReporte]);
 
   const programaActual = programas.find((p) => p.id === programaId) ?? null;
 
@@ -204,7 +214,7 @@ export function PresupuestoView() {
   function exportarCsv() {
     if (!balance) return;
     descargarCsv(
-      `movimientos-${balance.codigo}-p${pagina}`,
+      `movimientos-${textoVisible(balance.codigo, "programa")}-p${pagina}`,
       [
         "Movimiento",
         "Fecha",
@@ -250,19 +260,19 @@ export function PresupuestoView() {
                 setProgramaId(e.target.value);
               }}
               aria-label="Seleccionar programa"
-              className="h-9 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm font-semibold text-[#0F172A] focus:border-[#F97316] focus:outline-none"
+              className="h-9 min-w-0 max-w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm font-semibold text-[#0F172A] focus:border-[#F97316] focus:outline-none"
             >
               {programas.length === 0 ? (
                 <option value="">Sin programas disponibles</option>
               ) : (
                 programas.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.codigo} · {p.nombre}
+                    {[textoVisible(p.codigo), textoVisible(p.nombre)].filter(Boolean).join(" · ") || referenciaVisible(p.id, "Programa")}
                   </option>
                 ))
               )}
             </select>
-            {balance && (
+            {!enReporte && balance && (
               <Badge
                 variant={
                   balance.estado === "ACTIVO"
@@ -278,12 +288,13 @@ export function PresupuestoView() {
             )}
           </div>
           <p className="text-sm text-[#475569]">
-            Balance financiero en tiempo real, control de cupos y bitácora inmutable de movimientos
-            presupuestarios.
+            {enReporte
+              ? "Consulta el último corte registrado o descarga el reporte para compartirlo con un donante."
+              : "Balance financiero en tiempo real, control de cupos y bitácora inmutable de movimientos presupuestarios."}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div hidden={enReporte} className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
             disabled={!programaId}
@@ -319,7 +330,22 @@ export function PresupuestoView() {
         </div>
       </div>
 
-      {mensajeExito && (
+      {puedeConsultar && (
+        <div role="group" aria-label="Vistas del presupuesto" className="flex flex-wrap gap-1 rounded-xl border border-[#E2E8F0] bg-white p-1.5 shadow-xs">
+          {[
+            { reporte: false, titulo: "Balance y movimientos", Icono: Wallet },
+            { reporte: true, titulo: "Reporte financiero", Icono: FileSpreadsheet },
+          ].map(({ reporte, titulo, Icono }) => (
+            <button key={titulo} type="button" aria-pressed={enReporte === reporte}
+              onClick={() => setMostrarReporte(reporte)}
+              className="inline-flex items-center gap-2 rounded-lg border border-transparent px-3 py-2 text-sm font-semibold text-[#475569] hover:bg-[#F8FAFC] aria-pressed:border-[#FED7AA] aria-pressed:bg-[#FFF7ED] aria-pressed:text-[#C2410C]">
+              <Icono className="h-4 w-4" /> {titulo}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!enReporte && mensajeExito && (
         <div className="flex items-center justify-between gap-2 rounded-lg border border-[#BBF7D0] bg-[#DCFCE7] px-4 py-2.5 text-xs font-medium text-[#166534]">
           <span className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -335,10 +361,19 @@ export function PresupuestoView() {
         </div>
       )}
 
-      <ProblemAlert error={errorProgramas} />
-      <ProblemAlert error={errorBalance} />
+      <ProblemAlert error={errorProgramas} ocultarMetadatosTecnicos />
+      {!enReporte && <ProblemAlert error={errorBalance} ocultarMetadatosTecnicos />}
 
-      {cargandoBalance ? (
+      {enReporte ? (
+        programaId ? (
+          <ReporteFinanciero key={programaId} programaId={programaId} />
+        ) : cargandoProgramas ? (
+          <Skeleton className="h-32 w-full" />
+        ) : (
+          <EmptyState title="Sin programas disponibles" description="Se necesita un programa para consultar el reporte."
+            action={<button type="button" className="font-semibold text-[#C2410C]" onClick={() => void cargarProgramas()}>Actualizar</button>} />
+        )
+      ) : cargandoBalance ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Skeleton className="h-32 w-full" />
           <Skeleton className="h-32 w-full" />
@@ -556,7 +591,7 @@ export function PresupuestoView() {
               </div>
             </div>
 
-            <ProblemAlert error={errorMov} className="m-4" />
+            <ProblemAlert error={errorMov} className="m-4" ocultarMetadatosTecnicos />
 
             {cargandoMov ? (
               <div className="space-y-2 p-6">

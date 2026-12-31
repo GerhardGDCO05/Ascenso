@@ -5,6 +5,7 @@ import {
   evaluarAccesoRutaInternaPorRol,
   puedeCerrarPeriodoPresupuesto,
   puedeGenerarReporteBecas,
+  puedeVerReporteFinanciero,
   puedeGestionarDonantes,
   puedeGestionarUniversidades,
   puedeVerModulosPrgInternos,
@@ -182,4 +183,15 @@ test("evaluarAccesoRutaInternaPorRol bloquea URLs no autorizadas por rol interno
     evaluarAccesoRutaInternaPorRol("/mis-becas", ["COORDINADOR_PROGRAMA"], ["programas:editar"], "/convocatorias"),
     "/convocatorias",
   );
+});
+
+test("RF-23 exige un perfil habilitado y lectura de programas", () => {
+  for (const rol of ["DIRECCION", "ADMIN_FINANCIERO", "COORDINADOR_PROGRAMA"]) {
+    assert.equal(puedeVerReporteFinanciero([rol], ["programas:leer"]), true);
+    assert.equal(puedeVerReporteFinanciero([rol], ["auditoria:leer"]), false);
+  }
+  for (const rol of ["BECARIO", "POSTULANTE", "AUDITOR_INTERNO", "AUDITOR_EXTERNO", "MIEMBRO_COMITE"]) {
+    assert.equal(puedeVerReporteFinanciero([rol], ["programas:leer"]), false);
+  }
+  assert.equal(puedeVerReporteFinanciero(undefined, undefined), false);
 });

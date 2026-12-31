@@ -282,17 +282,24 @@ de la cuota. Resultado a las 03:56 UTC del 28 de diciembre de 2026:
   La reserva conserva el estado ACTIVADA tras la liquidación por movimiento
   terminal. No se solicita otra liberación.
 
-**Reproducción.** Las dos páginas auxiliares están en `frontend/tests/rf19`.
-Con Next en desarrollo, copiar temporalmente esa carpeta como
-`frontend/src/app/prueba-rf19-local`. Usar dos becas de prueba nuevas y activas
-del programa autorizado, cada una con oferta y reserva activada de 1000 USD,
-cuenta ficticia activa y una cuota de 1000 generada por el job. Sustituir los
-identificadores y códigos de las pruebas por los nuevos en ambas páginas.
-En localhost:3000 iniciar sesión con TOTP, ejecutar `/prueba-rf19-local`,
-confirmar en Desembolsos con el OTP del último intento y ejecutar
-`/prueba-rf19-local/concurrencia` con un OTP por operación. Verificar por
-ID de beca e intento los recibos, movimientos y saldos anteriores. Retirar
-las copias al terminar. No reutilizar las becas ya procesadas ni almacenar códigos.
+**Reproducción sin páginas auxiliares.** Usar dos becas nuevas y activas de un
+programa de prueba autorizado, cada una con reserva activada, cuenta ficticia y
+una cuota de 1000 USD. Iniciar sesión como coordinador con segundo factor.
+
+1. En `/becas/desembolsos`, seleccionar la primera beca. Comprobar que se rechaza
+   un monto superior a la oferta. Registrar una ejecución fallida, resolver la
+   incidencia y reintentar. Registrar una devolución, resolverla y confirmar
+   el tercer intento de 1000 USD con su OTP. Verificar un único pago y recibo.
+2. Para la segunda beca, preparar una ejecución pendiente de confirmación.
+   Con el [contrato de desembolsos](desembolsos-api.md) y la [API de becas](openapi.json),
+   solicitar un OTP por operación y enviar concurrentemente la revocación y
+   la confirmación de cuota desde dos clientes autenticados de prueba. Usar
+   las referencias actuales y claves de idempotencia distintas. Cuando la
+   revocación obtiene primero el bloqueo, comprobar el rechazo del pago con
+   409, un solo movimiento de revocación y ningún recibo de pago.
+3. Comparar los movimientos y saldos con las evidencias anteriores. No reutilizar
+   becas procesadas ni guardar códigos. La prueba automatizada siguiente permite
+   reproducir el orden del bloqueo de forma determinista.
 
 Control local con PostgreSQL y dobles externos, 3/3 pruebas correctas desde
 `Apps/services/ms-becas`:

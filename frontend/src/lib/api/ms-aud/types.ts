@@ -300,3 +300,37 @@ export interface PaqueteAuditoriaDto {
   generadoPorUsuarioId: string;
   fechaGeneracion: string;
 }
+
+/** Último corte financiero publicado para el programa (RF-23). */
+export interface ReporteFinancieroPrograma {
+  liberadoRevocadas: number;
+  corte: {
+    eventoId: string;
+    programaBecaId: string;
+    version: number;
+    fechaCorte: string;
+    periodoAcademicoId: string;
+    moneda: string;
+    tipoOperacion: string;
+    tipoCierre: string | null;
+    monto: number;
+    presupuestoTotalAsignado: number;
+    montoDesembolsadoEjecutado: number;
+    comprometidoOfertasPendientes: number;
+    comprometidoBecasActivas: number;
+    comprometidoBecasSuspendidas: number;
+    reservasRenovacionEnCurso: number;
+    presupuestoDisponible: number;
+    presupuestoReservado: number;
+    comprometido: number;
+    ofertasPendientes: number;
+    becasActivas: number;
+    becasSuspendidas: number;
+    reservasRenovacion: number;
+    cupoTotal: number;
+    cuposOcupadosActivos: number;
+    cuposSuspendidos: number;
+    cuposRetenidosEnOfertas: number;
+    cuposDisponibles: number;
+  };
+}
