@@ -56,7 +56,7 @@ Las plantillas no SHALL borrarse: PostgreSQL SHALL rechazar `DELETE` y `TRUNCATE
 
 ### Requirement: Paquete descargable según la plantilla
 
-Un usuario con `auditoria:exportar_externa` y segundo factor SHALL generar, a partir de una plantilla activa, un ZIP con el resumen en el formato preferido (PDF o Excel protegido, con sello institucional, código de verificación y fecha de corte) y `manifiesto.json` con el alcance, los totales y la huella SHA-256 de cada archivo. Según la plantilla SHALL incluir además `desembolsos.csv`, `nomina_becarios.csv` y `respaldos_contables.csv`.
+Un usuario con `auditoria:exportar_externa` y segundo factor SHALL generar, a partir de una plantilla activa, un ZIP con el resumen en el formato preferido (PDF o Excel protegido, con sello institucional, código de verificación y fecha de corte) y `manifiesto.json` con el alcance, los totales y la huella SHA-256 de cada archivo. Según la plantilla SHALL incluir además `desembolsos.csv`, `nomina_becarios.csv` y `respaldos_contables.csv`. El código SHALL mostrarse con el formato legible `VER-XXXXXX-XXXXX-XXXXX-XXXXX-XXXXX` (base 32 sin I, L, O ni U), que se convierte sin pérdida al identificador interno; la consulta SHALL aceptar también el UUID de las constancias anteriores. Los documentos SHALL identificar becas, donantes, programas, universidades, carreras y periodos con folios (`BECA-`, `DON-`, `PRG-`, `UNI-`, `CAR-`, `PER-`) y nunca con UUID; el folio de beca SHALL coincidir con el que imprime `MS-BEC`. Los CSV y el manifiesto conservan los UUID porque son datos para cruzar con los sistemas de origen; el manifiesto añade `codigoVerificacionLegible`.
 
 #### Scenario: Contenido según la plantilla
 

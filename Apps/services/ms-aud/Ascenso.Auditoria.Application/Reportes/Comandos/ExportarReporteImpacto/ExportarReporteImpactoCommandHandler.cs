@@ -95,7 +95,7 @@ public sealed class ExportarReporteImpactoCommandHandler
 
         var nombre = string.Create(
             CultureInfo.InvariantCulture,
-            $"impacto-donante-{command.DonanteId:N}-{reporte.FechaCorte:yyyyMMdd}.{command.Formato.Extension()}");
+            $"impacto-{ReferenciaPublica.Donante(command.DonanteId).ToLowerInvariant()}-{reporte.FechaCorte:yyyyMMdd}.{command.Formato.Extension()}");
 
         return new ArchivoExportado(exportacionId, nombre, command.Formato.TipoMime(), hash, reporte.FechaCorte, contenido);
     }

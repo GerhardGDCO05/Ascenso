@@ -1,5 +1,6 @@
 using System.Globalization;
 using Ascenso.Auditoria.Application.Reportes.Puertos;
+using Ascenso.Auditoria.Domain.Comun;
 using Ascenso.Auditoria.Domain.Reportes.Enums;
 using Ascenso.Auditoria.Domain.Reportes.ObjetosValor;
 using ClosedXML.Excel;
@@ -37,12 +38,12 @@ public sealed class GeneradorDocumentoImpacto : IGeneradorDocumentoImpacto
     internal static IReadOnlyList<(string Etiqueta, string Valor)> Cabecera(ReporteImpactoDonante reporte, SelloInstitucional sello)
         =>
         [
-            ("Donante", reporte.DonanteId.ToString()),
-            ("Periodo académico", sello.PeriodoAcademicoId?.ToString() ?? "Todos"),
-            ("Programa", sello.ProgramaBecaId?.ToString() ?? "Todos los que financia"),
+            ("Donante", ReferenciaPublica.Donante(reporte.DonanteId)),
+            ("Periodo académico", sello.PeriodoAcademicoId is { } periodo ? ReferenciaPublica.Periodo(periodo) : "Todos"),
+            ("Programa", sello.ProgramaBecaId is { } programa ? ReferenciaPublica.Programa(programa) : "Todos los que financia"),
             ("Fecha de corte de los datos", Fecha(reporte.FechaCorte)),
             ("Fecha de generación", Fecha(sello.FechaGeneracion)),
-            ("Código de verificación", sello.CodigoVerificacion.ToString()),
+            ("Código de verificación", ReferenciaPublica.CodigoVerificacion(sello.CodigoVerificacion)),
         ];
 
     internal static IReadOnlyList<(string Indicador, string Valor)> Indicadores(ReporteImpactoDonante reporte)
@@ -70,7 +71,7 @@ public sealed class GeneradorDocumentoImpacto : IGeneradorDocumentoImpacto
         using var documento = new PdfDocument();
         documento.Info.Title = Titulo;
         documento.Info.Author = Fundacion;
-        documento.Info.Subject = $"Impacto del donante {reporte.DonanteId}";
+        documento.Info.Subject = $"Impacto del donante {ReferenciaPublica.Donante(reporte.DonanteId)}";
         documento.Info.Creator = "MS-AUD";
         documento.Info.CreationDate = sello.FechaGeneracion.UtcDateTime;
 
@@ -100,9 +101,9 @@ public sealed class GeneradorDocumentoImpacto : IGeneradorDocumentoImpacto
             lienzo.Linea($"{e.Moneda}: aportado {Monto(e.TotalAportado)} · desembolsado {Monto(e.TotalDesembolsado)} · ejecución {e.PorcentajeEjecucion.ToString("0.00", _cultura)} %");
         }
 
-        Distribucion(lienzo, "Perfil general por carrera", reporte.DistribucionPorCarrera);
-        Distribucion(lienzo, "Perfil general por universidad aliada", reporte.DistribucionPorUniversidad);
-        Distribucion(lienzo, "Perfil general por rango de ingreso familiar", reporte.DistribucionPorRangoIngreso);
+        Distribucion(lienzo, "Perfil general por carrera", reporte.DistribucionPorCarrera, ReferenciaPublica.Carrera);
+        Distribucion(lienzo, "Perfil general por universidad aliada", reporte.DistribucionPorUniversidad, ReferenciaPublica.Universidad);
+        Distribucion(lienzo, "Perfil general por rango de ingreso familiar", reporte.DistribucionPorRangoIngreso, null);
 
         lienzo.Seccion("Casos individuales con consentimiento");
         if (reporte.CasosIndividuales.Count == 0)
@@ -112,7 +113,7 @@ public sealed class GeneradorDocumentoImpacto : IGeneradorDocumentoImpacto
 
         foreach (var c in reporte.CasosIndividuales)
         {
-            lienzo.Linea($"Beca {c.BecaId} · carrera {c.CarreraId?.ToString() ?? "—"} · rango {c.RangoIngresoFamiliar ?? "—"} · promedio {c.UltimoPromedioAcademico?.ToString("0.00", _cultura) ?? "—"} · {(c.Activa ? "activa" : "finalizada")}");
+            lienzo.Linea($"Beca {ReferenciaPublica.Beca(c.BecaId)} · carrera {(c.CarreraId is { } carrera ? ReferenciaPublica.Carrera(carrera) : "—")} · rango {c.RangoIngresoFamiliar ?? "—"} · promedio {c.UltimoPromedioAcademico?.ToString("0.00", _cultura) ?? "—"} · {(c.Activa ? "activa" : "finalizada")}");
         }
 
         lienzo.Espacio(8);
@@ -120,7 +121,7 @@ public sealed class GeneradorDocumentoImpacto : IGeneradorDocumentoImpacto
         lienzo.Sello(
         [
             $"{TextoSello} · {Fundacion}",
-            $"Código de verificación: {sello.CodigoVerificacion}",
+            $"Código de verificación: {ReferenciaPublica.CodigoVerificacion(sello.CodigoVerificacion)}",
             $"Fecha de corte: {Fecha(reporte.FechaCorte)} · Generado: {Fecha(sello.FechaGeneracion)}",
         ]);
         lienzo.Cerrar();
@@ -130,7 +131,7 @@ public sealed class GeneradorDocumentoImpacto : IGeneradorDocumentoImpacto
         return memoria.ToArray();
     }
 
-    private static void Distribucion(LienzoPdf lienzo, string titulo, IReadOnlyList<CeldaAgregada> celdas)
+    private static void Distribucion(LienzoPdf lienzo, string titulo, IReadOnlyList<CeldaAgregada> celdas, Func<Guid, string>? folio)
     {
         lienzo.Seccion(titulo);
         if (celdas.Count == 0)
@@ -140,7 +141,7 @@ public sealed class GeneradorDocumentoImpacto : IGeneradorDocumentoImpacto
 
         foreach (var celda in celdas)
         {
-            lienzo.Linea($"{celda.Categoria}: {celda.Becarios.ToString(_cultura)} becario(s)");
+            lienzo.Linea($"{Categoria(celda.Categoria, folio)}: {celda.Becarios.ToString(_cultura)} becario(s)");
         }
     }
 
@@ -150,7 +151,7 @@ public sealed class GeneradorDocumentoImpacto : IGeneradorDocumentoImpacto
         libro.Properties.Title = Titulo;
         libro.Properties.Author = Fundacion;
         libro.Properties.Company = Fundacion;
-        libro.Properties.Subject = $"Impacto del donante {reporte.DonanteId}";
+        libro.Properties.Subject = $"Impacto del donante {ReferenciaPublica.Donante(reporte.DonanteId)}";
 
         var resumen = libro.Worksheets.Add("Resumen");
         var fila = 1;
@@ -158,7 +159,7 @@ public sealed class GeneradorDocumentoImpacto : IGeneradorDocumentoImpacto
         resumen.Cell(fila++, 1).Style.Font.SetBold().Font.SetFontSize(16);
         resumen.Cell(fila, 1).Value = Titulo;
         resumen.Cell(fila++, 1).Style.Font.SetBold().Font.SetFontSize(13);
-        resumen.Cell(fila, 1).Value = $"{TextoSello} · Código de verificación {sello.CodigoVerificacion}";
+        resumen.Cell(fila, 1).Value = $"{TextoSello} · Código de verificación {ReferenciaPublica.CodigoVerificacion(sello.CodigoVerificacion)}";
         resumen.Range(fila, 1, fila, 4).Style.Fill.SetBackgroundColor(XLColor.FromHtml("#1F4E79")).Font.SetFontColor(XLColor.White).Font.SetBold();
         fila += 2;
 
@@ -190,9 +191,9 @@ public sealed class GeneradorDocumentoImpacto : IGeneradorDocumentoImpacto
 
         var perfil = libro.Worksheets.Add("Perfil general");
         var filaPerfil = 1;
-        filaPerfil = TablaDistribucion(perfil, filaPerfil, "Carrera", reporte.DistribucionPorCarrera);
-        filaPerfil = TablaDistribucion(perfil, filaPerfil + 1, "Universidad aliada", reporte.DistribucionPorUniversidad);
-        TablaDistribucion(perfil, filaPerfil + 1, "Rango de ingreso familiar", reporte.DistribucionPorRangoIngreso);
+        filaPerfil = TablaDistribucion(perfil, filaPerfil, "Carrera", reporte.DistribucionPorCarrera, ReferenciaPublica.Carrera);
+        filaPerfil = TablaDistribucion(perfil, filaPerfil + 1, "Universidad aliada", reporte.DistribucionPorUniversidad, ReferenciaPublica.Universidad);
+        TablaDistribucion(perfil, filaPerfil + 1, "Rango de ingreso familiar", reporte.DistribucionPorRangoIngreso, null);
         perfil.Column(1).Width = 40;
         perfil.Column(2).Width = 12;
 
@@ -200,10 +201,10 @@ public sealed class GeneradorDocumentoImpacto : IGeneradorDocumentoImpacto
         var filaCasos = Encabezado(casos, 1, "Beca", "Programa", "Universidad", "Carrera", "Rango de ingreso", "Último promedio", "Estado");
         foreach (var c in reporte.CasosIndividuales)
         {
-            casos.Cell(filaCasos, 1).Value = c.BecaId.ToString();
-            casos.Cell(filaCasos, 2).Value = c.ProgramaBecaId.ToString();
-            casos.Cell(filaCasos, 3).Value = c.UniversidadAliadaId?.ToString() ?? "—";
-            casos.Cell(filaCasos, 4).Value = c.CarreraId?.ToString() ?? "—";
+            casos.Cell(filaCasos, 1).Value = ReferenciaPublica.Beca(c.BecaId);
+            casos.Cell(filaCasos, 2).Value = ReferenciaPublica.Programa(c.ProgramaBecaId);
+            casos.Cell(filaCasos, 3).Value = c.UniversidadAliadaId is { } universidad ? ReferenciaPublica.Universidad(universidad) : "—";
+            casos.Cell(filaCasos, 4).Value = c.CarreraId is { } carreraCaso ? ReferenciaPublica.Carrera(carreraCaso) : "—";
             casos.Cell(filaCasos, 5).Value = c.RangoIngresoFamiliar ?? "—";
             casos.Cell(filaCasos, 6).Value = c.UltimoPromedioAcademico is { } promedio ? promedio : "—";
             casos.Cell(filaCasos, 7).Value = c.Activa ? "ACTIVA" : "FINALIZADA";
@@ -247,16 +248,20 @@ public sealed class GeneradorDocumentoImpacto : IGeneradorDocumentoImpacto
         return fila + 1;
     }
 
-    private static int TablaDistribucion(IXLWorksheet hoja, int fila, string dimension, IReadOnlyList<CeldaAgregada> celdas)
+    private static int TablaDistribucion(IXLWorksheet hoja, int fila, string dimension, IReadOnlyList<CeldaAgregada> celdas, Func<Guid, string>? folio)
     {
         fila = Encabezado(hoja, fila, dimension, "Becarios");
         foreach (var celda in celdas)
         {
-            hoja.Cell(fila, 1).Value = celda.Categoria;
+            hoja.Cell(fila, 1).Value = Categoria(celda.Categoria, folio);
             hoja.Cell(fila, 2).Value = celda.Becarios;
             fila++;
         }
 
         return fila;
     }
+
+    /// <summary>Las categorías por carrera o universidad llegan como UUID; las demás (OTROS, rangos) se muestran tal cual.</summary>
+    internal static string Categoria(string categoria, Func<Guid, string>? folio)
+        => folio is not null && Guid.TryParse(categoria, out var id) ? folio(id) : categoria;
 }

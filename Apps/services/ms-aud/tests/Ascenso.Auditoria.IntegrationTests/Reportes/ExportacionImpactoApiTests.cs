@@ -78,6 +78,10 @@ public sealed class ExportacionImpactoApiTests : IClassFixture<PostgreSqlAuditor
 
         Assert.Equal(hash, constancia!.HashSha256);
         Assert.Equal("XLSX", constancia.Formato);
+        Assert.StartsWith("VER-", codigo, StringComparison.Ordinal);
+        var anterior = await cliente.GetFromJsonAsync<ExportacionDto>(Ruta($"/api/v1/reportes/exportaciones/{constancia.CodigoVerificacion}"));
+        Assert.Equal(hash, anterior!.HashSha256);
+        Assert.Equal(HttpStatusCode.NotFound, (await cliente.GetAsync(Ruta("/api/v1/reportes/exportaciones/no-es-un-codigo"))).StatusCode);
         Assert.Equal(_donante, constancia.DonanteId);
         Assert.Equal(contenido.LongLength, constancia.TamanioBytes);
     }

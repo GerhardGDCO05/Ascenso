@@ -93,7 +93,7 @@ public sealed class GenerarPaqueteAuditoriaCommandHandler
 
         await _unitOfWork.EjecutarEnTransaccionAsync(token => _exportaciones.AgregarAsync(exportacion, token), cancellationToken);
 
-        var nombre = string.Create(CultureInfo.InvariantCulture, $"paquete-auditoria-{ahora:yyyyMMdd}-{codigo:N}.zip");
+        var nombre = string.Create(CultureInfo.InvariantCulture, $"paquete-auditoria-{ahora:yyyyMMdd}-{ReferenciaPublica.CodigoVerificacion(codigo).ToLowerInvariant()}.zip");
         return new PaqueteAuditoriaDescargable(codigo, nombre, hash, exportacion.NetoDesembolsadoPorMoneda, paquete.Zip);
     }
 }

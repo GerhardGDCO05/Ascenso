@@ -3,6 +3,7 @@ using Ascenso.Auditoria.Application.Reportes.Comandos.ExportarReporteImpacto;
 using Ascenso.Auditoria.Application.Reportes.Consultas.ObtenerExportacion;
 using Ascenso.Auditoria.Application.Reportes.Consultas.ObtenerPanelInstitucional;
 using Ascenso.Auditoria.Application.Reportes.Consultas.ObtenerReporteImpactoDonante;
+using Ascenso.Auditoria.Domain.Comun;
 using Ascenso.Auditoria.Domain.Reportes.Enums;
 using Ascenso.Auditoria.Domain.Reportes.ObjetosValor;
 using Microsoft.AspNetCore.Authorization;
@@ -70,7 +71,7 @@ public sealed class ReportesController : ControllerBase
             new ExportarReporteImpactoCommand(donanteId, formatoExportacion, usuarioId, periodoId, programaId),
             cancellationToken);
 
-        Response.Headers["X-Codigo-Verificacion"] = archivo.ExportacionId.ToString();
+        Response.Headers["X-Codigo-Verificacion"] = ReferenciaPublica.CodigoVerificacion(archivo.ExportacionId);
         Response.Headers["X-Hash-Sha256"] = archivo.HashSha256;
         return File(archivo.Contenido, archivo.TipoMime, archivo.NombreArchivo);
     }
@@ -79,16 +80,30 @@ public sealed class ReportesController : ControllerBase
     /// HU-33B: constancia de un reporte exportado, para comprobar con su huella que el
     /// archivo recibido es auténtico.
     /// </summary>
-    [HttpGet("exportaciones/{codigoVerificacion:guid}")]
+    [HttpGet("exportaciones/{codigoVerificacion}")]
     [Authorize(Policy = PermisosReportes.LeerImpactoDonante)]
     [ProducesResponseType(typeof(ExportacionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ExportacionDto>> ObtenerExportacion(
-        Guid codigoVerificacion,
+        string codigoVerificacion,
         CancellationToken cancellationToken = default)
-        => Ok(await _obtenerExportacion.HandleAsync(new ObtenerExportacionQuery(codigoVerificacion), cancellationToken));
+    {
+        if (!ReferenciaPublica.IntentarLeerCodigoVerificacion(codigoVerificacion, out var exportacionId))
+        {
+            return CodigoNoReconocido();
+        }
+
+        return Ok(await _obtenerExportacion.HandleAsync(new ObtenerExportacionQuery(exportacionId), cancellationToken));
+    }
+
+    private NotFoundObjectResult CodigoNoReconocido() => NotFound(new ProblemDetails
+    {
+        Status = StatusCodes.Status404NotFound,
+        Title = "Código de verificación no reconocido",
+        Detail = "Revisa el código impreso en el documento (VER-…).",
+    });
 
     private const string FormatoInvalido = "FORMATO_EXPORTACION_INVALIDO";
 

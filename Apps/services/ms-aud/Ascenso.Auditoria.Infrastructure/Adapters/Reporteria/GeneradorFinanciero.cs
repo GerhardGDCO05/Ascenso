@@ -1,4 +1,5 @@
 using Ascenso.Auditoria.Application.Reportes.Financiero;
+using Ascenso.Auditoria.Domain.Comun;
 using ClosedXML.Excel;
 
 namespace Ascenso.Auditoria.Infrastructure.Adapters.Reporteria;
@@ -16,9 +17,9 @@ public sealed class GeneradorFinanciero : IGeneradorFinanciero
         hoja.Cell(1, 1).Value = "ASCENSO · Estado financiero por programa";
         hoja.Range("A1:B1").Merge();
         hoja.Cell(2, 1).Value = "Programa";
-        hoja.Cell(2, 2).Value = c.ProgramaBecaId.ToString("D");
+        hoja.Cell(2, 2).Value = ReferenciaPublica.Programa(c.ProgramaBecaId);
         hoja.Cell(3, 1).Value = "Periodo";
-        hoja.Cell(3, 2).Value = c.PeriodoAcademicoId;
+        hoja.Cell(3, 2).Value = Guid.TryParse(c.PeriodoAcademicoId, out var periodo) ? ReferenciaPublica.Periodo(periodo) : c.PeriodoAcademicoId;
         hoja.Cell(4, 1).Value = "Corte UTC";
         hoja.Cell(4, 2).Value = c.FechaCorte.UtcDateTime;
         hoja.Cell(4, 2).Style.DateFormat.Format = "yyyy-mm-dd hh:mm:ss";

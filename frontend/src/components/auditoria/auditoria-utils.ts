@@ -89,4 +89,7 @@ export function formatearMonto(monto: number, moneda: string): string {
   }
 }
 
-export const PATRON_CODIGO_VERIFICACION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Código impreso en los documentos (VER- y 26 caracteres en base 32, con o sin guiones).
+// Se sigue aceptando el UUID de las constancias generadas antes del cambio.
+export const PATRON_CODIGO_VERIFICACION =
+  /^(?:VER(?:[-\s]*[0-9A-Z]){26}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;

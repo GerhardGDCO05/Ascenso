@@ -1,5 +1,6 @@
 using Ascenso.Auditoria.Api.Seguridad;
 using Ascenso.Auditoria.Application.Reportes.Financiero;
+using Ascenso.Auditoria.Domain.Comun;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -41,7 +42,7 @@ public sealed class ReporteFinancieroController(ReporteFinancieroHandler handler
         }
 
         var archivo = await handler.ExportarAsync(programaId, autor, cancelacion);
-        return archivo is null ? NotFound() : File(archivo, Excel, $"estado-financiero-{programaId:D}.xlsx");
+        return archivo is null ? NotFound() : File(archivo, Excel, $"estado-financiero-{ReferenciaPublica.Programa(programaId).ToLowerInvariant()}.xlsx");
     }
 
     private bool PuedeConsultar(Guid programaId) =>
