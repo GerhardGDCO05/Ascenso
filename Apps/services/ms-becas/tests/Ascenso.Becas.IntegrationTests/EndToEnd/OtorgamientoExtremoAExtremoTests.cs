@@ -323,8 +323,9 @@ public sealed class OtorgamientoExtremoAExtremoTests
     }
 
     internal void ConfigurarStubs(EscenarioE2E escenario,
-        bool requiereCompromisoFirmado = false)
+        bool requiereCompromisoFirmado = false, DateTimeOffset? ahora = null)
     {
+        var fecha = ahora ?? DateTimeOffset.UtcNow;
         var reservaId = Guid.Parse("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
 
         _fixture.WireMock
@@ -420,7 +421,7 @@ public sealed class OtorgamientoExtremoAExtremoTests
                         montoReferenciaMatricula = 1500m,
                         moneda = "USD",
                         numeroVersion = 1,
-                        fechaVigenciaDesde = DateOnly.FromDateTime(DateTime.UtcNow)
+                        fechaVigenciaDesde = DateOnly.FromDateTime(fecha.UtcDateTime)
                             .AddMonths(-1),
                         fechaVigenciaHasta = (DateOnly?)null,
                         estado = "VIGENTE"
@@ -430,7 +431,7 @@ public sealed class OtorgamientoExtremoAExtremoTests
                         universidadAliadaId = escenario.UniversidadId,
                         convenioId = Guid.CreateVersion7(),
                         estado = "VIGENTE",
-                        fechaFin = DateOnly.FromDateTime(DateTime.UtcNow).AddYears(1)
+                        fechaFin = DateOnly.FromDateTime(fecha.UtcDateTime).AddYears(1)
                     }
                 })));
 
@@ -448,7 +449,7 @@ public sealed class OtorgamientoExtremoAExtremoTests
                     estado = "PENDIENTE",
                     monto = 1500m,
                     cupos = 1,
-                    expiraEn = DateTimeOffset.UtcNow.AddMinutes(30)
+                    expiraEn = fecha.AddMinutes(30)
                 })));
 
         _fixture.WireMock
@@ -465,7 +466,7 @@ public sealed class OtorgamientoExtremoAExtremoTests
                     estado = "CONFIRMADA",
                     monto = 1500m,
                     cupos = 1,
-                    expiraEn = DateTimeOffset.UtcNow.AddMinutes(30)
+                    expiraEn = fecha.AddMinutes(30)
                 })));
 
         _fixture.WireMock
@@ -482,7 +483,7 @@ public sealed class OtorgamientoExtremoAExtremoTests
                     estado = "ACTIVADA",
                     monto = 1500m,
                     cupos = 1,
-                    expiraEn = DateTimeOffset.UtcNow.AddMinutes(30)
+                    expiraEn = fecha.AddMinutes(30)
                 })));
 
         _fixture.WireMock
@@ -499,7 +500,7 @@ public sealed class OtorgamientoExtremoAExtremoTests
                     estado = "LIBERADA",
                     monto = 1500m,
                     cupos = 1,
-                    expiraEn = DateTimeOffset.UtcNow.AddMinutes(30)
+                    expiraEn = fecha.AddMinutes(30)
                 })));
     }
 
