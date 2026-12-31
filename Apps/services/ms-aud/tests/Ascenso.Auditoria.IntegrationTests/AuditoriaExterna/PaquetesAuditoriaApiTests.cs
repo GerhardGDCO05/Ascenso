@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Ascenso.Auditoria.Api.Controllers.v1;
 using Ascenso.Auditoria.Application.AuditoriaExterna.Consultas;
+using Ascenso.Auditoria.Domain.Comun;
 using Ascenso.Auditoria.Domain.Reportes.Agregados;
 using Ascenso.Auditoria.Domain.Reportes.Enums;
 using Ascenso.Auditoria.IntegrationTests.Api;
@@ -123,7 +124,7 @@ public sealed class PaquetesAuditoriaApiTests : IClassFixture<PostgreSqlAuditori
         using var cliente = Cliente(Permiso);
         var plantilla = await CrearPlantillaAsync(cliente, programas: [], universidades: []);
         var respuesta = await cliente.PostAsync(Uri($"/api/v1/auditoria-externa/plantillas/{plantilla.Id}/paquetes"), null);
-        var codigo = Guid.Parse(Assert.Single(respuesta.Headers.GetValues(PaquetesAuditoriaController.CabeceraCodigo)));
+        Assert.True(ReferenciaPublica.IntentarLeerCodigoVerificacion(Assert.Single(respuesta.Headers.GetValues(PaquetesAuditoriaController.CabeceraCodigo)), out var codigo));
         await using var dbContext = _fixture.CrearDbContext();
 
         var excepcion = await Assert.ThrowsAsync<PostgresException>(() => dbContext.Database.ExecuteSqlInterpolatedAsync(

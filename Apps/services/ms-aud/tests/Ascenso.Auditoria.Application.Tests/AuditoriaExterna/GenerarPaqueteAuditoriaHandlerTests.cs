@@ -4,6 +4,7 @@ using Ascenso.Auditoria.Application.AuditoriaExterna.Consultas;
 using Ascenso.Auditoria.Application.AuditoriaExterna.Puertos;
 using Ascenso.Auditoria.Domain.AuditoriaExterna.Agregados;
 using Ascenso.Auditoria.Domain.AuditoriaExterna.ObjetosValor;
+using Ascenso.Auditoria.Domain.Comun;
 using Ascenso.Auditoria.Domain.Excepciones;
 using Ascenso.Auditoria.Domain.Interfaces;
 using Ascenso.Auditoria.Domain.Reportes.Enums;
@@ -48,7 +49,7 @@ public sealed class GenerarPaqueteAuditoriaHandlerTests
 
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(_zip)), paquete.HashSha256);
         Assert.Equal("USD=250.00", paquete.NetoDesembolsadoPorMoneda);
-        Assert.Equal($"paquete-auditoria-20261221-{paquete.CodigoVerificacion:N}.zip", paquete.NombreArchivo);
+        Assert.Equal($"paquete-auditoria-20261221-{ReferenciaPublica.CodigoVerificacion(paquete.CodigoVerificacion).ToLowerInvariant()}.zip", paquete.NombreArchivo);
         await _exportaciones.Received(1).AgregarAsync(
             Arg.Is<ExportacionAuditoriaExterna>(e => e.Id == paquete.CodigoVerificacion && e.UsuarioAutorId == usuario && e.NumeroBecarios == 1 && e.TamanioBytes == 4),
             Arg.Any<CancellationToken>());

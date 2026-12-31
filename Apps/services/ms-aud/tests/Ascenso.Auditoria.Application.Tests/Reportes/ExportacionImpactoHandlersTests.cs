@@ -3,6 +3,7 @@ using Ascenso.Auditoria.Application.Reportes.Comandos.ExportarReporteImpacto;
 using Ascenso.Auditoria.Application.Reportes.Consultas.ObtenerExportacion;
 using Ascenso.Auditoria.Application.Reportes.Consultas.ObtenerReporteImpactoDonante;
 using Ascenso.Auditoria.Application.Reportes.Puertos;
+using Ascenso.Auditoria.Domain.Comun;
 using Ascenso.Auditoria.Domain.Excepciones;
 using Ascenso.Auditoria.Domain.Interfaces;
 using Ascenso.Auditoria.Domain.Reportes.Agregados;
@@ -46,7 +47,7 @@ public sealed class ExportacionImpactoHandlersTests
         var hash = Convert.ToHexStringLower(SHA256.HashData(_archivo));
         Assert.Equal(hash, archivo.HashSha256);
         Assert.Equal("application/pdf", archivo.TipoMime);
-        Assert.Equal($"impacto-donante-{_donante:N}-20261221.pdf", archivo.NombreArchivo);
+        Assert.Equal($"impacto-{ReferenciaPublica.Donante(_donante).ToLowerInvariant()}-20261221.pdf", archivo.NombreArchivo);
         _generador.Received(1).Generar(
             Arg.Is<ReporteImpactoDonante>(r => r.FechaCorte == _ahora && r.NumeroBecariosFinanciados == 1),
             Arg.Is<SelloInstitucional>(s => s.CodigoVerificacion == archivo.ExportacionId && s.PeriodoAcademicoId == periodo),

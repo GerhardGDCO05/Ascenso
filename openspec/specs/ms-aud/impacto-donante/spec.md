@@ -102,7 +102,7 @@ Un usuario con el permiso `reportes:exportar_impacto_donante` SHALL descargar el
 
 ### Requirement: Constancia verificable de cada exportación
 
-`MS-AUD` SHALL registrar cada exportación con su código de verificación, la huella SHA-256 del archivo, el formato, los filtros, la fecha de corte y el usuario que la generó. La respuesta SHALL incluir el código y la huella en las cabeceras `X-Codigo-Verificacion` y `X-Hash-Sha256`, y la constancia SHALL poder consultarse por su código. La constancia no SHALL poder modificarse.
+`MS-AUD` SHALL registrar cada exportación con su código de verificación, la huella SHA-256 del archivo, el formato, los filtros, la fecha de corte y el usuario que la generó. La respuesta SHALL incluir el código y la huella en las cabeceras `X-Codigo-Verificacion` y `X-Hash-Sha256`, y la constancia SHALL poder consultarse por su código. La constancia no SHALL poder modificarse. El código SHALL mostrarse con el formato legible `VER-XXXXXX-XXXXX-XXXXX-XXXXX-XXXXX` (base 32 sin I, L, O ni U), que se convierte sin pérdida al identificador interno; la consulta SHALL aceptar también el UUID de las constancias anteriores. Los documentos SHALL identificar becas, donantes, programas, universidades, carreras y periodos con folios (`BECA-`, `DON-`, `PRG-`, `UNI-`, `CAR-`, `PER-`) y nunca con UUID; el folio de beca SHALL coincidir con el que imprime `MS-BEC`.
 
 #### Scenario: Verificación de un archivo
 

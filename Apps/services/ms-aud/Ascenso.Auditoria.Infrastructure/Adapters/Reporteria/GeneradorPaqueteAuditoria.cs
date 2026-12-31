@@ -6,6 +6,7 @@ using System.Text.Json;
 using Ascenso.Auditoria.Application.AuditoriaExterna.Puertos;
 using Ascenso.Auditoria.Domain.AuditoriaExterna.Agregados;
 using Ascenso.Auditoria.Domain.AuditoriaExterna.ObjetosValor;
+using Ascenso.Auditoria.Domain.Comun;
 using Ascenso.Auditoria.Domain.Reportes.Enums;
 using ClosedXML.Excel;
 using PdfSharp.Pdf;
@@ -84,7 +85,7 @@ public sealed class GeneradorPaqueteAuditoria : IGeneradorPaqueteAuditoria
     internal static IReadOnlyList<string> LineasSello(SelloPaquete sello, ResumenPaqueteAuditoria resumen) =>
     [
         $"{GeneradorDocumentoImpacto.TextoSello} · {GeneradorDocumentoImpacto.Fundacion}",
-        $"Código de verificación: {sello.CodigoVerificacion}",
+        $"Código de verificación: {ReferenciaPublica.CodigoVerificacion(sello.CodigoVerificacion)}",
         $"Fecha de corte: {Fecha(resumen.FechaCorte)} · Generado: {Fecha(sello.FechaGeneracion)}",
     ];
 
@@ -277,12 +278,12 @@ public sealed class GeneradorPaqueteAuditoria : IGeneradorPaqueteAuditoria
     private static IReadOnlyList<(string Etiqueta, string Valor)> Cabecera(PlantillaExportacionAuditoria p, ResumenPaqueteAuditoria resumen, SelloPaquete sello) =>
     [
         ("Plantilla", p.NombrePlantilla),
-        ("Periodos académicos", string.Join(", ", p.PeriodosAcademicosIds)),
-        ("Programas", Lista(p.ProgramasIds)),
-        ("Donantes", Lista(p.DonantesIds)),
-        ("Universidades", Lista(p.UniversidadesIds)),
+        ("Periodos académicos", Lista(p.PeriodosAcademicosIds, ReferenciaPublica.Periodo)),
+        ("Programas", Lista(p.ProgramasIds, ReferenciaPublica.Programa)),
+        ("Donantes", Lista(p.DonantesIds, ReferenciaPublica.Donante)),
+        ("Universidades", Lista(p.UniversidadesIds, ReferenciaPublica.Universidad)),
         ("Fecha de corte de los datos", Fecha(resumen.FechaCorte)),
-        ("Código de verificación", sello.CodigoVerificacion.ToString()),
+        ("Código de verificación", ReferenciaPublica.CodigoVerificacion(sello.CodigoVerificacion)),
     ];
 
     private static byte[] Manifiesto(
@@ -294,6 +295,7 @@ public sealed class GeneradorPaqueteAuditoria : IGeneradorPaqueteAuditoria
         var manifiesto = new
         {
             codigoVerificacion = sello.CodigoVerificacion,
+            codigoVerificacionLegible = ReferenciaPublica.CodigoVerificacion(sello.CodigoVerificacion),
             fundacion = GeneradorDocumentoImpacto.Fundacion,
             plantillaId = plantilla.Id,
             plantilla = plantilla.NombrePlantilla,
@@ -370,5 +372,6 @@ public sealed class GeneradorPaqueteAuditoria : IGeneradorPaqueteAuditoria
 
     private static string Fecha(DateTimeOffset fecha) => fecha.UtcDateTime.ToString("dd/MM/yyyy HH:mm 'UTC'", _cultura);
 
-    private static string Lista(Guid[] ids) => ids.Length == 0 ? "Todos" : string.Join(", ", ids);
+    private static string Lista(Guid[] ids, Func<Guid, string> folio)
+        => ids.Length == 0 ? "Todos" : string.Join(", ", ids.Select(folio));
 }

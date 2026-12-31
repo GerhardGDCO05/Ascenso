@@ -758,7 +758,7 @@ function VerificarPaquete({
         <input
           value={codigo}
           onChange={(e) => setCodigo(e.target.value)}
-          placeholder="Ej.: 3f2a9c1e-7b4d-4e8a-9c2f-1a2b3c4d5e6f"
+          placeholder="Ej.: VER-01JH2K-8M4QX-7RT9V-C2NPB-6WZ3D"
           aria-label="Código de verificación del paquete"
           className="h-10 flex-1 rounded-lg border border-[#E2E8F0] px-3 font-mono text-xs text-[#0F172A] focus:border-[#F97316] focus:outline-none"
         />
@@ -772,7 +772,7 @@ function VerificarPaquete({
         </button>
       </form>
       {codigo.trim() && !codigoValido && (
-        <p className="mt-1.5 text-[11px] text-[#B91C1C]">El código tiene el formato de 36 caracteres con guiones.</p>
+        <p className="mt-1.5 text-[11px] text-[#B91C1C]">Escribe el código tal como aparece en el documento (empieza por VER-).</p>
       )}
       <ProblemAlert error={error} className="mt-3" />
       {constancia && (

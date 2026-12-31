@@ -1,5 +1,7 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Ascenso.Auditoria.Application.Reportes.Puertos;
+using Ascenso.Auditoria.Domain.Comun;
 using Ascenso.Auditoria.Domain.Reportes.Enums;
 using Ascenso.Auditoria.Domain.Reportes.ObjetosValor;
 using Ascenso.Auditoria.Domain.Reportes.Servicios;
@@ -12,7 +14,7 @@ namespace Ascenso.Auditoria.IntegrationTests.Reportes;
 /// <summary>
 /// Genera PDF y Excel reales del reporte de impacto y verifica su contenido (HU-33B).
 /// </summary>
-public sealed class GeneradorDocumentoImpactoTests
+public sealed partial class GeneradorDocumentoImpactoTests
 {
     private static readonly DateTimeOffset _corte = new(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
     private static readonly Guid _donante = Guid.NewGuid();
@@ -51,11 +53,13 @@ public sealed class GeneradorDocumentoImpactoTests
         using var libro = new XLWorkbook(new MemoryStream(xlsx));
         var resumen = libro.Worksheet("Resumen");
         var textos = resumen.CellsUsed().Select(c => c.GetString()).ToList();
-        Assert.Contains(textos, t => t.Contains(GeneradorDocumentoImpacto.TextoSello, StringComparison.Ordinal) && t.Contains(_sello.CodigoVerificacion.ToString(), StringComparison.Ordinal));
+        Assert.Contains(textos, t => t.Contains(GeneradorDocumentoImpacto.TextoSello, StringComparison.Ordinal) && t.Contains(ReferenciaPublica.CodigoVerificacion(_sello.CodigoVerificacion), StringComparison.Ordinal));
         Assert.Contains("21/12/2026 12:00 UTC", textos);
         Assert.Contains(textos, t => t == "USD");
         var perfil = libro.Worksheet("Perfil general").CellsUsed().Select(c => c.GetString()).ToList();
-        Assert.Contains(_carrera.ToString(), perfil);
+        Assert.Contains(ReferenciaPublica.Carrera(_carrera), perfil);
+        var todos = libro.Worksheets.SelectMany(h => h.CellsUsed()).Select(c => c.GetString()).ToList();
+        Assert.DoesNotContain(todos, t => PatronUuid().IsMatch(t));
         Assert.Contains(GeneradorReporteImpacto.CategoriaOtros, perfil);
         Assert.Equal(2, libro.Worksheet("Casos con consentimiento").RowsUsed().Count());
         Assert.All(libro.Worksheets, hoja => Assert.True(hoja.IsProtected));
@@ -69,4 +73,7 @@ public sealed class GeneradorDocumentoImpactoTests
         var datos = new DatosImpactoDonante(_donante, [Guid.NewGuid()], [new MontoPorMoneda("USD", 10_000m)], [new MontoPorMoneda("USD", 2_500m)], becas);
         return GeneradorReporteImpacto.Generar(datos, becas.Take(consentidos).Select(b => b.BecaId).ToHashSet(), _corte);
     }
+
+    [GeneratedRegex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", RegexOptions.IgnoreCase)]
+    private static partial Regex PatronUuid();
 }

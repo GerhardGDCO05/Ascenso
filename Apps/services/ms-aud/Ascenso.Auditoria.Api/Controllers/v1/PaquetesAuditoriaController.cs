@@ -1,6 +1,7 @@
 using Ascenso.Auditoria.Api.Seguridad;
 using Ascenso.Auditoria.Application.AuditoriaExterna.Comandos;
 using Ascenso.Auditoria.Application.AuditoriaExterna.Consultas;
+using Ascenso.Auditoria.Domain.Comun;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -50,16 +51,28 @@ public sealed class PaquetesAuditoriaController : ControllerBase
             new GenerarPaqueteAuditoriaCommand(plantillaId, usuarioId, Requiere2FAHandler.TieneSegundoFactor(User)),
             cancellationToken);
 
-        Response.Headers[CabeceraCodigo] = paquete.CodigoVerificacion.ToString();
+        Response.Headers[CabeceraCodigo] = ReferenciaPublica.CodigoVerificacion(paquete.CodigoVerificacion);
         Response.Headers[CabeceraHash] = paquete.HashSha256;
         Response.Headers[CabeceraNeto] = paquete.NetoDesembolsadoPorMoneda;
         return File(paquete.Contenido, "application/zip", paquete.NombreArchivo);
     }
 
     /// <summary>Constancia de un paquete por su código de verificación.</summary>
-    [HttpGet("paquetes/{codigoVerificacion:guid}")]
+    [HttpGet("paquetes/{codigoVerificacion}")]
     [ProducesResponseType(typeof(PaqueteAuditoriaDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<PaqueteAuditoriaDto>> Obtener(Guid codigoVerificacion, CancellationToken cancellationToken = default)
-        => Ok(await _obtener.HandleAsync(new ObtenerPaqueteAuditoriaQuery(codigoVerificacion), cancellationToken));
+    public async Task<ActionResult<PaqueteAuditoriaDto>> Obtener(string codigoVerificacion, CancellationToken cancellationToken = default)
+    {
+        if (!ReferenciaPublica.IntentarLeerCodigoVerificacion(codigoVerificacion, out var codigo))
+        {
+            return NotFound(new ProblemDetails
+            {
+                Status = StatusCodes.Status404NotFound,
+                Title = "Código de verificación no reconocido",
+                Detail = "Revisa el código impreso en el paquete (VER-…).",
+            });
+        }
+
+        return Ok(await _obtener.HandleAsync(new ObtenerPaqueteAuditoriaQuery(codigo), cancellationToken));
+    }
 }
