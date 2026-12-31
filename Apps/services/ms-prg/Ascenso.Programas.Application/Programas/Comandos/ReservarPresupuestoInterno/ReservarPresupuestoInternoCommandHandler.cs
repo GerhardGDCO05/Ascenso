@@ -87,7 +87,9 @@ public sealed class ReservarPresupuestoInternoCommandHandler
             {
                 var fechaReserva = _reloj.Ahora.ToUniversalTime();
                 var expiraEn = fechaReserva.AddMinutes(ReservaPresupuestaria.DuracionTtlMinutos);
-                var descripcion = $"Reserva interna {tipoNormalizado} para referencia '{command.ReferenciaId}'.";
+                var descripcion = tipoReserva == TipoReservaPresupuestaria.Renovacion
+                    ? "Reserva presupuestaria para renovación de beca."
+                    : "Reserva presupuestaria para oferta de beca.";
 
                 ProgramaBeca programa;
                 ReservaPresupuestaria reserva;
