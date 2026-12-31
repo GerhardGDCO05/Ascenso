@@ -7,7 +7,7 @@ Especificar la capa HTTP tipada del portal web con proxy BFF multi-microservicio
 ## Requirements
 
 ### Requirement: Cliente HTTP Tipado Multi-Microservicio Configurable por Entorno
-El sistema SHALL proveer un cliente HTTP tipado en `frontend/src/lib/api/` que resuelva las URLs base de backend desde variables de entorno documentadas en `frontend/.env.example` (incluyendo `MS_AUD_API_URL=http://127.0.0.1:8084` alineado con `compose.yaml`), soportando `prg`, `becas`, `postulaciones`, `plt` y `aud`, adjuntando automáticamente el token Bearer de la sesión activa sin exponerlo al código cliente.
+El sistema SHALL proveer un cliente HTTP tipado en `frontend/src/lib/api/` que resuelva las URLs base de backend desde variables de entorno documentadas en `frontend/.env.example` (incluyendo `MS_AUD_API_URL=http://127.0.0.1:8085` alineado con `compose.yaml`), soportando `prg`, `becas`, `postulaciones`, `plt` y `aud`, adjuntando automáticamente el token Bearer de la sesión activa sin exponerlo al código cliente.
 
 #### Scenario: Envío de solicitud autenticada hacia `ms-prg` mediante proxy BFF
 - **GIVEN** un usuario autenticado y la variable `MS_PRG_API_URL` configurada en el entorno
@@ -19,7 +19,7 @@ El sistema SHALL proveer un cliente HTTP tipado en `frontend/src/lib/api/` que r
 - **GIVEN** el archivo `frontend/.env.example` y la tabla de servicios de `frontend/src/lib/api/config.ts`
 - **WHEN** se consulta la configuración del servicio `aud`
 - **THEN** la clave `"aud"` resuelve la variable `MS_AUD_API_URL`
-- **AND** `frontend/.env.example` documenta `MS_AUD_API_URL=http://127.0.0.1:8084` en correspondencia con el puerto publicado por `compose.yaml`.
+- **AND** `frontend/.env.example` documenta `MS_AUD_API_URL=http://127.0.0.1:8085` en correspondencia con el puerto publicado por `compose.yaml`.
 
 #### Scenario: Extensibilidad hacia otros microservicios y rechazo de servicios desconocidos
 - **GIVEN** el mapa de servicios permitidos (`prg`, `becas`, `postulaciones`, `plt`, `aud`) configurado por variables de entorno
