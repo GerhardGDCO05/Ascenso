@@ -53,9 +53,13 @@ public sealed class CicloBecaCompletoLocalTests
     [Fact]
     public async Task OtorgamientoPagoSuspensionReporteRenovacionYPausaConservanLaCadena()
     {
+        // Todo el ciclo usa el mismo calendario, incluso si el runner cambia de día en UTC.
+        var fechaOperacion = new DateTimeOffset(2026, 12, 29, 12, 0, 0, TimeSpan.Zero);
+        var reloj = Substitute.For<IClock>();
+        reloj.UtcNow.Returns(_ => fechaOperacion);
         var inicio = OtorgamientoExtremoAExtremoTests.NuevoEscenario();
         new OtorgamientoExtremoAExtremoTests(_fixture)
-            .ConfigurarStubs(inicio, requiereCompromisoFirmado: true);
+            .ConfigurarStubs(inicio, requiereCompromisoFirmado: true, ahora: fechaOperacion);
         var movimientos = Substitute.For<IMovimientoPresupuestoPrograma>();
         var otp = Substitute.For<IOtpClient>();
         otp.ConsumirAsync(Arg.Any<Guid>(), Arg.Any<Guid>(),
@@ -72,7 +76,7 @@ public sealed class CicloBecaCompletoLocalTests
                 return new ResultadoConsumoOtp(true, null, Guid.CreateVersion7(), autorizacion,
                     $"otp-{autorizacion:N}", CalculadorHuellaVinculacionOtp.Calcular(
                         autorizacion, usuario, operacion, recursoTipo, recurso, payload),
-                    DateTimeOffset.UtcNow);
+                    fechaOperacion);
             });
         var calendarioAcademico = Substitute.For<ICalendarioAcademicoPrograma>();
         calendarioAcademico.ObtenerFechaLimiteReporteAsync(inicio.ProgramaId,
@@ -84,6 +88,7 @@ public sealed class CicloBecaCompletoLocalTests
             builder.ConfigureTestServices(servicios =>
             {
                 Sustituir(servicios, movimientos, otp, calendarioAcademico);
+                Reemplazar(servicios, reloj);
                 servicios.RemoveAll<IAlmacenamientoArchivos>();
                 servicios.AddSingleton<IAlmacenamientoArchivos, AlmacenHonesto>();
             }));
@@ -135,7 +140,7 @@ public sealed class CicloBecaCompletoLocalTests
         {
             await ExigirAsync(respuesta, HttpStatusCode.Created);
             var datosPagoId = await respuesta.Content.ReadFromJsonAsync<Guid>();
-            var fecha = DateOnly.FromDateTime(DateTime.UtcNow);
+            var fecha = DateOnly.FromDateTime(fechaOperacion.UtcDateTime);
             await ExigirAsync(await PostAsync(financiero,
                 $"/api/v1/becas/calendarios-desembolso/{calendarioId}/cuotas/1/ejecucion",
                 new
@@ -159,7 +164,7 @@ public sealed class CicloBecaCompletoLocalTests
             {
                 motivo = "Revisión temporal de la continuidad académica",
                 requisitosParaReanudar = "Presentar documentación actualizada",
-                fechaInicio = DateOnly.FromDateTime(DateTime.UtcNow),
+                fechaInicio = DateOnly.FromDateTime(fechaOperacion.UtcDateTime),
                 fechaRevision = (DateOnly?)null,
                 esIndefinida = true,
                 justificacion = "Revisión temporal solicitada por coordinación"
@@ -198,8 +203,6 @@ public sealed class CicloBecaCompletoLocalTests
             var autor = Substitute.For<IContextoOperacionActual>();
             autor.UsuarioId.Returns(Guid.CreateVersion7());
             autor.CorrelationId.Returns(Guid.CreateVersion7().ToString());
-            var reloj = Substitute.For<IClock>();
-            reloj.UtcNow.Returns(DateTimeOffset.UtcNow);
             var confirmacion = new ConfirmarEvaluacionPermanenciaHandler(
                 new ReporteAcademicoRepository(escritura),
                 new UnidadDeTrabajo(escritura), autor, reloj);
@@ -251,10 +254,8 @@ public sealed class CicloBecaCompletoLocalTests
         var politicaPausa = Substitute.For<IConfiguracionPausaPrograma>();
         politicaPausa.ObtenerAsync(inicio.ProgramaId, periodoNuevo,
                 Arg.Any<CancellationToken>()).Returns(new ConfiguracionPausaPrograma(2));
-        var fechaOperacion = new DateTimeOffset(2026, 12, 30, 12, 0, 0,
+        fechaOperacion = new DateTimeOffset(2026, 12, 30, 12, 0, 0,
             TimeSpan.Zero);
-        var relojSegundo = Substitute.For<IClock>();
-        relojSegundo.UtcNow.Returns(_ => fechaOperacion);
         using var servidor = WireMockServer.Start();
         using var http = servidor.CreateClient();
         var correlacion = Substitute.For<ICorrelacionContexto>();
@@ -272,7 +273,7 @@ public sealed class CicloBecaCompletoLocalTests
                 Reemplazar(servicios, politicaPausa);
                 Reemplazar<IMovimientoPresupuestoPrograma>(servicios,
                     new MovimientosPresupuestoProgramaClient(http, correlacion, true));
-                Reemplazar(servicios, relojSegundo);
+                Reemplazar(servicios, reloj);
                 servicios.RemoveAll<IAlmacenamientoArchivos>();
                 servicios.AddSingleton<IAlmacenamientoArchivos, AlmacenHonesto>();
             }));
@@ -311,6 +312,8 @@ public sealed class CicloBecaCompletoLocalTests
             var anterior = await lectura.Becas.SingleAsync(item => item.Id == oferta.BecaId);
             var sucesora = await lectura.Becas.SingleAsync(item => item.BecaAnteriorId == anterior.Id);
             Assert.Equal(EstadoBeca.Renovada, anterior.Estado);
+            Assert.Equal(new DateOnly(2026, 12, 29), anterior.FechaOtorgamiento);
+            Assert.Equal(new DateOnly(2026, 12, 30), anterior.FechaConclusionORevocacion);
             Assert.Equal(EstadoBeca.Activa, sucesora.Estado);
             Assert.Equal(anterior.CadenaBecaId, sucesora.CadenaBecaId);
             Assert.Equal(inicio.CarreraId, sucesora.CarreraId);
@@ -386,8 +389,6 @@ public sealed class CicloBecaCompletoLocalTests
             var autor = Substitute.For<IContextoOperacionActual>();
             autor.UsuarioId.Returns(Guid.CreateVersion7());
             autor.CorrelationId.Returns(Guid.CreateVersion7().ToString());
-            var reloj = Substitute.For<IClock>();
-            reloj.UtcNow.Returns(fechaOperacion);
             var confirmacion = new ConfirmarEvaluacionPermanenciaHandler(
                 new ReporteAcademicoRepository(escritura),
                 new UnidadDeTrabajo(escritura), autor, reloj);
