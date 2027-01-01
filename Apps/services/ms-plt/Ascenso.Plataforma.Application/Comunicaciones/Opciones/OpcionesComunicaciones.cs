@@ -9,7 +9,7 @@ public sealed class OpcionesComunicaciones
 
     public string UrlBaseFrontend { get; set; } = "https://plataforma.ascenso.edu";
 
-    public string RutaRubrica { get; set; } = "/evaluaciones/convocatorias/{convocatoriaId}/rubrica";
+    public string RutaRubrica { get; set; } = "/rubricas";
 
-    public string RutaFormularioCalificacion { get; set; } = "/evaluaciones/convocatorias/{convocatoriaId}";
+    public string RutaFormularioCalificacion { get; set; } = "/evaluaciones";
 }

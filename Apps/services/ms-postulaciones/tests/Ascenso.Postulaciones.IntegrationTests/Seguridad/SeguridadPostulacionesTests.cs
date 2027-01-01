@@ -5,6 +5,7 @@ using Ascenso.Postulaciones.IntegrationTests.Compartido;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -152,6 +153,56 @@ public sealed class SeguridadPostulacionesTests
 
         // Assert
         resultado.Succeeded.Should().Be(esperado);
+    }
+
+    // Fail-fast JWT: fuera de Development/Testing, arrancar MS-POS sin Keycloak:Authority lanza InvalidOperationException.
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public void ArranqueJwt_FueraDeDevelopmentYTestingSinAuthority_LanzaInvalidOperationException(string entorno)
+    {
+        // Arrange
+        using var fabricaBase = PostulacionesWebApplicationFactory.Crear();
+        using var fabrica = fabricaBase.WithWebHostBuilder(constructor =>
+        {
+            constructor.UseEnvironment(entorno);
+            constructor.UseSetting("Keycloak:Authority", string.Empty);
+        });
+
+        // Act
+        var accion = () => fabrica.CreateClient();
+
+        // Assert
+        accion.Should().Throw<InvalidOperationException>();
+    }
+
+    // Fail-fast JWT: en Development y Testing permite arrancar sin Authority; en Production arranca cuando Authority está configurada.
+    [Theory]
+    [InlineData("Development", "")]
+    [InlineData("Testing", "")]
+    [InlineData("Production", AuthorityDocker)]
+    public void ArranqueJwt_ConAuthorityOEntornoPermitido_ArrancaCorrectamente(
+        string entorno,
+        string authority)
+    {
+        // Arrange
+        using var fabricaBase = PostulacionesWebApplicationFactory.Crear();
+        using var fabrica = fabricaBase.WithWebHostBuilder(constructor =>
+        {
+            constructor.UseEnvironment(entorno);
+            constructor.UseSetting("Keycloak:Authority", authority);
+            constructor.UseSetting("Keycloak:RequireHttpsMetadata", "false");
+        });
+
+        // Act
+        var accion = () =>
+        {
+            using var cliente = fabrica.CreateClient();
+            return cliente.BaseAddress;
+        };
+
+        // Assert
+        accion.Should().NotThrow().Subject.Should().NotBeNull();
     }
 
     private static ClaimsPrincipal CrearPrincipalConClaimPermissions(string valorClaimPermissions)

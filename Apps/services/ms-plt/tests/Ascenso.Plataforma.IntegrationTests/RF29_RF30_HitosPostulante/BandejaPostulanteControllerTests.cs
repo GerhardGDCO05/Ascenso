@@ -69,4 +69,35 @@ public sealed class BandejaPostulanteControllerTests
         respuesta.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await respuesta.Content.ReadAsStringAsync()).Should().Contain("SEGUNDO_FACTOR_REQUERIDO");
     }
+
+    // RN-PLT-01: Un rol dinámico marcado con EXIGE_2FA exige TOTP en /api/v1/notificaciones/mias (401 sin amr:totp y 200 con amr:totp).
+    [Fact]
+    public async Task ListarMias_RolDinamicoConMarcaExige2Fa_Rechaza401SinTotpYAcepta200ConTotp()
+    {
+        // Arrange
+        var usuarioId = Guid.NewGuid();
+        var (fabrica, repositorio) = CrearFabrica();
+        await using var _ = fabrica;
+        repositorio.ListarPorUsuarioAsync(usuarioId, false, 1, 20, Arg.Any<CancellationToken>())
+            .Returns(((IReadOnlyList<Notificacion>)[], 0));
+
+        using var clienteSin2Fa = PlataformaWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            usuarioId,
+            roles: ["SUPERVISOR_BECAS", "EXIGE_2FA"]);
+        using var clienteCon2Fa = PlataformaWebApplicationFactory.CrearClienteConClaims(
+            fabrica,
+            usuarioId,
+            roles: ["SUPERVISOR_BECAS", "EXIGE_2FA"],
+            claimsAdicionales: [new KeyValuePair<string, string>("amr", "totp")]);
+
+        // Act
+        var respSin2Fa = await clienteSin2Fa.GetAsync("/api/v1/notificaciones/mias");
+        var respCon2Fa = await clienteCon2Fa.GetAsync("/api/v1/notificaciones/mias");
+
+        // Assert
+        respSin2Fa.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await respSin2Fa.Content.ReadAsStringAsync()).Should().Contain("SEGUNDO_FACTOR_REQUERIDO");
+        respCon2Fa.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
 }

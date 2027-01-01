@@ -46,7 +46,7 @@ public sealed class ConstructorMensajeComite
             .ToArray();
 
         var programaLimpio = nombrePrograma.Trim();
-        var urlRubrica = ConstruirUrl(_opciones.RutaRubrica, programaBecaId, convocatoriaId);
+        var urlRubrica = ConstruirUrl(_opciones.RutaRubrica, "/rubricas");
         var fechaTexto = fechaLimite.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var esReasignacion = string.Equals(
             motivo,
@@ -84,7 +84,7 @@ public sealed class ConstructorMensajeComite
         int diasRestantes)
     {
         var programaLimpio = nombrePrograma.Trim();
-        var urlFormulario = ConstruirUrl(_opciones.RutaFormularioCalificacion, programaBecaId, convocatoriaId);
+        var urlFormulario = ConstruirUrl(_opciones.RutaFormularioCalificacion, "/evaluaciones");
         var fechaTexto = fechaLimite.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var sufijoDias = diasRestantes == 1 ? "1 día" : $"{diasRestantes} días";
 
@@ -153,13 +153,18 @@ public sealed class ConstructorMensajeComite
         return constructor.ToString();
     }
 
-    private string ConstruirUrl(string plantillaRuta, Guid programaBecaId, Guid convocatoriaId)
+    private string ConstruirUrl(string? plantillaRuta, string rutaPorDefecto)
     {
         var baseUrl = (_opciones.UrlBaseFrontend ?? string.Empty).Trim().TrimEnd('/');
-        var ruta = (plantillaRuta ?? string.Empty)
-            .Trim()
-            .Replace("{programaBecaId}", programaBecaId.ToString("D"), StringComparison.OrdinalIgnoreCase)
-            .Replace("{convocatoriaId}", convocatoriaId.ToString("D"), StringComparison.OrdinalIgnoreCase);
+        var ruta = (plantillaRuta ?? string.Empty).Trim();
+
+        if (string.IsNullOrWhiteSpace(ruta)
+            || ruta.Contains('{', StringComparison.Ordinal)
+            || ruta.Contains("/evaluaciones/convocatorias/", StringComparison.OrdinalIgnoreCase)
+            || ruta.StartsWith("evaluaciones/convocatorias/", StringComparison.OrdinalIgnoreCase))
+        {
+            ruta = rutaPorDefecto;
+        }
 
         if (!ruta.StartsWith('/'))
         {

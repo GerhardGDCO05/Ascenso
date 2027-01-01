@@ -217,6 +217,7 @@ public sealed class ConsultasHub : Hub
 
     private static bool TienePermisoAtencionMensajeria(ClaimsPrincipal? usuario)
         => usuario is not null
+            && PoliticasPermisosPlataforma.TieneRolAdministrativo(usuario)
             && (PoliticasPermisosPlataforma.TienePermiso(
                     usuario,
                     CatalogoRbacSistema.PermisoMensajeriaAtenderPostulaciones)

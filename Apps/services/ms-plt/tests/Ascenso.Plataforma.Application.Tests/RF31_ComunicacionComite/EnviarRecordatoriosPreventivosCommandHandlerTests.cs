@@ -92,7 +92,10 @@ public sealed class EnviarRecordatoriosPreventivosCommandHandlerTests
         notificaciones.Should().ContainSingle();
         notificaciones[0].Prioridad.Should().Be(PrioridadNotificacion.Normal);
         notificaciones[0].Mensaje.Should().Contain("2 postulación(es) pendiente(s)");
-        notificaciones[0].UrlAccion.Should().EndWith($"/evaluaciones/convocatorias/{ComunicacionAplicacionMother.ConvocatoriaId}");
+        notificaciones[0].UrlAccion.Should().EndWith("/evaluaciones");
+        notificaciones[0].UrlAccion.Should().NotContain("/evaluaciones/convocatorias/");
+        notificaciones[0].Mensaje.Should().NotMatchRegex(@"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+        notificaciones[0].Mensaje.Should().NotMatchRegex(@"(?<![0-9a-fA-F])[0-9a-fA-F]{32}(?![0-9a-fA-F])");
         registros.Should().ContainSingle(r => r.DiasAnticipacion == 5 && r.NotificacionId == notificaciones[0].Id);
         correoEspia.Enviados.Should().ContainSingle(c => c.Destinatario == "eval@ascenso.edu");
     }

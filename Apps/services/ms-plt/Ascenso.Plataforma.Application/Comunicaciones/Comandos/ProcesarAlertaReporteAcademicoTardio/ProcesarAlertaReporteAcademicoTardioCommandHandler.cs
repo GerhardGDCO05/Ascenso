@@ -108,11 +108,20 @@ public sealed class ProcesarAlertaReporteAcademicoTardioCommandHandler
                 await _eventosProcesadosRepository.AgregarAsync(eventoProcesado, token);
 
                 var fechaLimiteTexto = command.FechaLimitePeriodo.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                var refReporte = FormateadorReferenciaCorreo.Formatear(
+                    FormateadorReferenciaCorreo.PrefijoReporte,
+                    command.ReporteAcademicoId);
+                var refBeca = FormateadorReferenciaCorreo.Formatear(
+                    FormateadorReferenciaCorreo.PrefijoBeca,
+                    command.BecaId);
+                var refPeriodo = FormateadorReferenciaCorreo.Formatear(
+                    FormateadorReferenciaCorreo.PrefijoPeriodo,
+                    command.PeriodoAcademicoId);
                 var titulo = "Alerta: entrega tardía de reporte académico";
                 var mensaje =
-                    $"Se registró una entrega tardía para el reporte académico {command.ReporteAcademicoId:D} "
-                    + $"de la beca {command.BecaId:D} en el periodo académico {command.PeriodoAcademicoId:D} "
-                    + $"(fecha límite {fechaLimiteTexto}).";
+                    $"Se registró una entrega tardía del reporte académico {refReporte} "
+                    + $"para la beca {refBeca} en el periodo académico {refPeriodo} "
+                    + $"(fecha límite {fechaLimiteTexto}). Revisa el seguimiento en la sección «Reportes académicos» del portal.";
 
                 foreach (var coordinador in coordinadores)
                 {

@@ -125,11 +125,21 @@ public sealed class ProcesarEvaluacionPermanenciaRegistradaCommandHandler
                         ? "SIN_DEFINIR"
                         : command.ConsecuenciaRecomendada.Trim().ToUpperInvariant();
 
+                    var refEvaluacion = FormateadorReferenciaCorreo.Formatear(
+                        FormateadorReferenciaCorreo.PrefijoEvaluacion,
+                        command.EvaluacionPermanenciaId);
+                    var refReporte = FormateadorReferenciaCorreo.Formatear(
+                        FormateadorReferenciaCorreo.PrefijoReporte,
+                        command.ReporteAcademicoId);
+                    var refBeca = FormateadorReferenciaCorreo.Formatear(
+                        FormateadorReferenciaCorreo.PrefijoBeca,
+                        command.BecaId);
+
                     var titulo = "Alerta: incumplimiento en evaluación de permanencia";
                     var mensaje =
-                        $"La evaluación de permanencia {command.EvaluacionPermanenciaId:D} del reporte académico "
-                        + $"{command.ReporteAcademicoId:D} para la beca {command.BecaId:D} registró incumplimiento de condiciones. "
-                        + $"Consecuencia recomendada: {consecuencia}.";
+                        $"La evaluación de permanencia {refEvaluacion} del reporte académico {refReporte} "
+                        + $"para la beca {refBeca} registró incumplimiento de condiciones. "
+                        + $"Consecuencia recomendada: {consecuencia}. Revisa el caso en la sección «Reportes académicos» del portal.";
 
                     foreach (var coordinador in coordinadores)
                     {

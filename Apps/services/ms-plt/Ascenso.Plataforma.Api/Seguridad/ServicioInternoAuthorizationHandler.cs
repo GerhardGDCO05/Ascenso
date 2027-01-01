@@ -10,18 +10,24 @@ public sealed class ServicioInternoRequirement : IAuthorizationRequirement
 }
 
 /// <summary>
-/// Evalúa la política <see cref="PoliticasPermisosPlataforma.ServicioInterno"/> usando
-/// <see cref="OpcionesSeguridadPlataforma"/>. Si <c>ClientesInternosPermitidos</c> está vacío,
-/// acepta cualquier Bearer JWT autenticado; si tiene entradas, valida <c>client_id</c> o <c>azp</c>.
+/// Evalúa la política <see cref="PoliticasPermisosPlataforma.ServicioInterno"/> en modo fail-closed usando
+/// <see cref="OpcionesSeguridadPlataforma"/>. Exige autenticación y que <c>client_id</c>/<c>azp</c> figure en
+/// <c>ClientesInternosPermitidos</c>. El bypass <c>ExigirAutenticacionContratosInternos = false</c> solo surte
+/// efecto en <c>Development</c> o <c>Testing</c>.
 /// </summary>
 public sealed class ServicioInternoAuthorizationHandler : AuthorizationHandler<ServicioInternoRequirement>
 {
     private readonly OpcionesSeguridadPlataforma _opcionesSeguridad;
+    private readonly IHostEnvironment _environment;
 
-    public ServicioInternoAuthorizationHandler(OpcionesSeguridadPlataforma opcionesSeguridad)
+    public ServicioInternoAuthorizationHandler(
+        OpcionesSeguridadPlataforma opcionesSeguridad,
+        IHostEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(opcionesSeguridad);
+        ArgumentNullException.ThrowIfNull(environment);
         _opcionesSeguridad = opcionesSeguridad;
+        _environment = environment;
     }
 
     protected override Task HandleRequirementAsync(
@@ -31,7 +37,8 @@ public sealed class ServicioInternoAuthorizationHandler : AuthorizationHandler<S
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(requirement);
 
-        if (!_opcionesSeguridad.ExigirAutenticacionContratosInternos)
+        var permiteBypassEntorno = _environment.IsDevelopment() || _environment.IsEnvironment("Testing");
+        if (!_opcionesSeguridad.ExigirAutenticacionContratosInternos && permiteBypassEntorno)
         {
             context.Succeed(requirement);
             return Task.CompletedTask;

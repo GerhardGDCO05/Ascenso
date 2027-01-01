@@ -1,4 +1,5 @@
 using Ascenso.Plataforma.Application.Comunicaciones.Interfaces;
+using Ascenso.Plataforma.Application.Comunicaciones.Servicios;
 using Ascenso.Plataforma.Application.Mensajeria.Interfaces;
 using Ascenso.Plataforma.Domain.Mensajeria.Enums;
 using Hangfire;
@@ -68,20 +69,34 @@ public sealed partial class DespachadorAvisoRespuestaOffline : IDespachadorAviso
         var tipoExpediente = solicitud.TipoReferencia == TipoReferenciaConsulta.Postulacion
             ? "postulación"
             : "beca";
+        var referenciaConsulta = FormateadorReferenciaCorreo.Formatear(
+            FormateadorReferenciaCorreo.PrefijoConsulta,
+            solicitud.ConsultaId);
+        var urlSegura = NormalizarUrlPortalConsultas(solicitud.UrlConsulta);
 
         var cuerpo = string.Join(
             Environment.NewLine,
             "Hola,",
             string.Empty,
-            $"El equipo de la Fundación ha respondido una consulta asociada a tu {tipoExpediente}.",
+            $"El equipo de la Fundación ha respondido tu consulta ({referenciaConsulta}) asociada a tu {tipoExpediente}.",
             string.Empty,
-            "Para revisar la respuesta de forma segura, ingresa al portal:",
-            solicitud.UrlConsulta,
+            "Para revisar la respuesta de forma segura, ingresa a la sección «Consultas» del portal:",
+            urlSegura,
             string.Empty,
             "Este es un aviso automático y no contiene información confidencial ni socioeconómica.");
 
         await _servicioCorreo.EnviarAsync(destinatario.CorreoElectronico, AsuntoAviso, cuerpo, ct);
         LogAvisoEnviado(_logger, solicitud.ConsultaId, solicitud.UsuarioSolicitanteId);
+    }
+
+    private static string NormalizarUrlPortalConsultas(string? urlConsulta)
+    {
+        if (Uri.TryCreate(urlConsulta?.Trim(), UriKind.Absolute, out var uri))
+        {
+            return $"{uri.GetLeftPart(UriPartial.Authority)}/consultas";
+        }
+
+        return "/consultas";
     }
 
     [LoggerMessage(

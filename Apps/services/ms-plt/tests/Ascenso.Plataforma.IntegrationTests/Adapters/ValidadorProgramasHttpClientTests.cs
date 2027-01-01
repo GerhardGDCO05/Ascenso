@@ -9,12 +9,13 @@ using WireMock.Server;
 
 namespace Ascenso.Plataforma.IntegrationTests.Adapters;
 
+[Collection(ColeccionWireMock.Nombre)]
 public sealed class ValidadorProgramasHttpClientTests : IDisposable
 {
     private static readonly Guid _programaExistente = Guid.Parse("01950000-0000-7000-8000-00000000E001");
     private static readonly Guid _programaInexistente = Guid.Parse("01950000-0000-7000-8000-00000000E404");
 
-    private readonly WireMockServer _servidor = WireMockServer.Start();
+    private readonly WireMockServer _servidor = ColeccionWireMock.IniciarServidorPrecalentado();
 
     public void Dispose()
     {

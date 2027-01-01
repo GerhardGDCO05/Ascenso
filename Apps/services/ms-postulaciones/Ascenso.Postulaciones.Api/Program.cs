@@ -51,6 +51,14 @@ var keycloakAudience = builder.Configuration["Keycloak:Audience"];
 var keycloakIssuer = builder.Configuration["Keycloak:Issuer"];
 var requireHttpsMetadata = builder.Configuration.GetValue<bool?>("Keycloak:RequireHttpsMetadata")
     ?? !builder.Environment.IsDevelopment();
+var esEntornoDesarrolloOPruebas = builder.Environment.IsDevelopment()
+    || builder.Environment.IsEnvironment("Testing");
+
+if (!esEntornoDesarrolloOPruebas && string.IsNullOrWhiteSpace(keycloakAuthority))
+{
+    throw new InvalidOperationException(
+        "Configuración JWT incompleta en MS-POS: 'Keycloak:Authority' es obligatorio fuera de Development/Testing.");
+}
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

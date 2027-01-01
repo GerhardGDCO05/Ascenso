@@ -1,6 +1,8 @@
+using System.Text.RegularExpressions;
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.ProcesarAlertaReporteAcademicoTardio;
 using Ascenso.Plataforma.Application.Comunicaciones.DTOs;
 using Ascenso.Plataforma.Application.Comunicaciones.Interfaces;
+using Ascenso.Plataforma.Application.Comunicaciones.Servicios;
 using Ascenso.Plataforma.Application.Tests.RF_EventosAcademicosBecas.ObjectMothers;
 using Ascenso.Plataforma.Domain.Comunicaciones.Agregados;
 using Ascenso.Plataforma.Domain.Comunicaciones.Entidades;
@@ -45,14 +47,18 @@ public sealed class ProcesarAlertaReporteAcademicoTardioCommandHandlerTests
         notificacionesRepo.AgregarAsync(Arg.Do<Notificacion>(n => notificacionesCapturadas.Add(n)), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
 
-        var correosDestino = new List<string>();
+        var correosEnviados = new List<(string Destinatario, string Asunto, string Cuerpo)>();
         var servicioCorreo = Substitute.For<IServicioCorreoElectronico>();
         servicioCorreo.EnviarAsync(
-                Arg.Do<string>(dest => correosDestino.Add(dest)),
+                Arg.Any<string>(),
                 Arg.Any<string>(),
                 Arg.Any<string>(),
                 Arg.Any<CancellationToken>())
-            .Returns(Task.CompletedTask);
+            .Returns(call =>
+            {
+                correosEnviados.Add((call.ArgAt<string>(0), call.ArgAt<string>(1), call.ArgAt<string>(2)));
+                return Task.CompletedTask;
+            });
 
         var eventosRepo = Substitute.For<IEventoIntegracionProcesadoRepository>();
         var sut = CrearSut(
@@ -82,7 +88,16 @@ public sealed class ProcesarAlertaReporteAcademicoTardioCommandHandlerTests
             && !n.Mensaje.Contains("cédula", StringComparison.OrdinalIgnoreCase)
             && !n.Mensaje.Contains("promedio", StringComparison.OrdinalIgnoreCase));
 
-        correosDestino.Should().BeEquivalentTo(["coord1@ascenso.edu", "coord2@ascenso.edu"]);
+        var refReporte = FormateadorReferenciaCorreo.Formatear(FormateadorReferenciaCorreo.PrefijoReporte, comando.ReporteAcademicoId);
+        var refBeca = FormateadorReferenciaCorreo.Formatear(FormateadorReferenciaCorreo.PrefijoBeca, comando.BecaId);
+
+        correosEnviados.Select(c => c.Destinatario).Should().BeEquivalentTo(["coord1@ascenso.edu", "coord2@ascenso.edu"]);
+        correosEnviados.Should().OnlyContain(c =>
+            c.Cuerpo.Contains(refReporte, StringComparison.Ordinal)
+            && c.Cuerpo.Contains(refBeca, StringComparison.Ordinal)
+            && !Regex.IsMatch(c.Asunto, @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+            && !Regex.IsMatch(c.Cuerpo, @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+            && !Regex.IsMatch(c.Cuerpo, @"(?<![0-9a-fA-F])[0-9a-fA-F]{32}(?![0-9a-fA-F])"));
         await eventosRepo.Received(1).AgregarAsync(
             Arg.Is<EventoIntegracionProcesado>(e => e.EventId == comando.EventId),
             Arg.Any<CancellationToken>());

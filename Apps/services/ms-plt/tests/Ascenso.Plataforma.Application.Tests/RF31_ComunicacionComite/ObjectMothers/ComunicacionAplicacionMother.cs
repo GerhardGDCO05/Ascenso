@@ -62,8 +62,8 @@ internal static class ComunicacionAplicacionMother
     public static OpcionesComunicaciones OpcionesPorDefecto() => new()
     {
         UrlBaseFrontend = "https://plataforma.ascenso.edu",
-        RutaRubrica = "/evaluaciones/convocatorias/{convocatoriaId}/rubrica",
-        RutaFormularioCalificacion = "/evaluaciones/convocatorias/{convocatoriaId}"
+        RutaRubrica = "/rubricas",
+        RutaFormularioCalificacion = "/evaluaciones"
     };
 
     public static DestinatarioCorreo DestinatarioActivo(Guid? usuarioId = null, string correo = "evaluador@ascenso.edu") =>
@@ -106,7 +106,7 @@ internal static class ComunicacionAplicacionMother
             "Nuevas postulaciones asignadas",
             "Expedientes asignados: EXP-2026-001.",
             "Evaluar expedientes",
-            "https://plataforma.ascenso.edu/evaluaciones/convocatorias/01950000-0000-7000-8000-000000004120/rubrica",
+            "https://plataforma.ascenso.edu/rubricas",
             Notificacion.EntidadTipoConvocatoria,
             ConvocatoriaId,
             UsuarioSistema.Id,

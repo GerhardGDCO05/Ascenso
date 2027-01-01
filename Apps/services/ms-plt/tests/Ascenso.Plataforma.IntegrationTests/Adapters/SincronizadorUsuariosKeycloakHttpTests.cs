@@ -10,13 +10,14 @@ using WireMock.Server;
 
 namespace Ascenso.Plataforma.IntegrationTests.Adapters;
 
+[Collection(ColeccionWireMock.Nombre)]
 public sealed class SincronizadorUsuariosKeycloakHttpTests : IDisposable
 {
     private static readonly Guid _usuarioId = Guid.Parse("01950000-0000-7000-8000-000000009801");
     private static readonly Guid _programaId = Guid.Parse("01950000-0000-7000-8000-00000000D001");
     private static readonly string[] _accionesPrevias = ["UPDATE_PASSWORD"];
 
-    private readonly WireMockServer _servidor = WireMockServer.Start();
+    private readonly WireMockServer _servidor = ColeccionWireMock.IniciarServidorPrecalentado();
 
     public void Dispose()
     {

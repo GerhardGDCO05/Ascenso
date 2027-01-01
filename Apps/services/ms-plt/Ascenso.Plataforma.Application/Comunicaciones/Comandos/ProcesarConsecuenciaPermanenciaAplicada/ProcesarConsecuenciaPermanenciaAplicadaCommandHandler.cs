@@ -199,10 +199,20 @@ public sealed class ProcesarConsecuenciaPermanenciaAplicadaCommandHandler
             _ => "Notificación de consecuencia académica"
         };
 
+        var refEvaluacion = FormateadorReferenciaCorreo.Formatear(
+            FormateadorReferenciaCorreo.PrefijoEvaluacion,
+            command.EvaluacionPermanenciaId);
+        var refReporte = FormateadorReferenciaCorreo.Formatear(
+            FormateadorReferenciaCorreo.PrefijoReporte,
+            command.ReporteAcademicoId);
+        var refBeca = FormateadorReferenciaCorreo.Formatear(
+            FormateadorReferenciaCorreo.PrefijoBeca,
+            command.BecaId);
+
         var mensaje =
-            $"Se aplicó la consecuencia {consecuenciaNormalizada} asociada a la evaluación de permanencia "
-            + $"{command.EvaluacionPermanenciaId:D} (reporte académico {command.ReporteAcademicoId:D}) "
-            + $"de la beca {command.BecaId:D}.";
+            $"Se aplicó la consecuencia {consecuenciaNormalizada} en la evaluación de permanencia {refEvaluacion} "
+            + $"del reporte académico {refReporte} correspondiente a tu beca {refBeca}. "
+            + "Consulta el detalle en la sección «Mis becas» del portal.";
 
         return Notificacion.CrearParaSeguimientoAcademico(
             UuidV7.Nuevo(ahoraUtc),

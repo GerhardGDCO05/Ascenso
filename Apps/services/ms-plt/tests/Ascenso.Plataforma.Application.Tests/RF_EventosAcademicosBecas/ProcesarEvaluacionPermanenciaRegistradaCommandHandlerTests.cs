@@ -1,6 +1,8 @@
+using System.Text.RegularExpressions;
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.ProcesarEvaluacionPermanenciaRegistrada;
 using Ascenso.Plataforma.Application.Comunicaciones.DTOs;
 using Ascenso.Plataforma.Application.Comunicaciones.Interfaces;
+using Ascenso.Plataforma.Application.Comunicaciones.Servicios;
 using Ascenso.Plataforma.Application.Tests.RF_EventosAcademicosBecas.ObjectMothers;
 using Ascenso.Plataforma.Domain.Comunicaciones.Agregados;
 using Ascenso.Plataforma.Domain.Comunicaciones.Entidades;
@@ -64,6 +66,9 @@ public sealed class ProcesarEvaluacionPermanenciaRegistradaCommandHandlerTests
         resultado.NotificacionesGeneradas.Should().Be(2);
         resultado.CodigoAdvertencia.Should().BeNull();
 
+        var refEvaluacion = FormateadorReferenciaCorreo.Formatear(FormateadorReferenciaCorreo.PrefijoEvaluacion, comando.EvaluacionPermanenciaId);
+        var refBeca = FormateadorReferenciaCorreo.Formatear(FormateadorReferenciaCorreo.PrefijoBeca, comando.BecaId);
+
         notificacionesCapturadas.Should().HaveCount(2);
         notificacionesCapturadas.Should().OnlyContain(n =>
             n.TipoHito == TipoHitoNotificacion.EvaluacionPermanenciaIncumplimiento
@@ -71,12 +76,16 @@ public sealed class ProcesarEvaluacionPermanenciaRegistradaCommandHandlerTests
             && n.EntidadTipo == Notificacion.EntidadTipoEvaluacionPermanencia
             && n.EntidadId == comando.EvaluacionPermanenciaId
             && n.Mensaje.Contains("SUSPENSION", StringComparison.Ordinal)
-            && n.Mensaje.Contains(comando.BecaId.ToString("D"), StringComparison.Ordinal));
+            && n.Mensaje.Contains(refEvaluacion, StringComparison.Ordinal)
+            && n.Mensaje.Contains(refBeca, StringComparison.Ordinal));
 
         await servicioCorreo.Received(2).EnviarAsync(
             Arg.Any<string>(),
-            Arg.Any<string>(),
-            Arg.Any<string>(),
+            Arg.Is<string>(a => !Regex.IsMatch(a, @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")),
+            Arg.Is<string>(c =>
+                c.Contains(refBeca, StringComparison.Ordinal)
+                && !Regex.IsMatch(c, @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+                && !Regex.IsMatch(c, @"(?<![0-9a-fA-F])[0-9a-fA-F]{32}(?![0-9a-fA-F])")),
             Arg.Any<CancellationToken>());
     }
 
