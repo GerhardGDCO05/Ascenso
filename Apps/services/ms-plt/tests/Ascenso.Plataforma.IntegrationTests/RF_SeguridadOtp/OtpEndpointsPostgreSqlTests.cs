@@ -58,10 +58,13 @@ public sealed class OtpEndpointsPostgreSqlTests
                     PlataformaWebApplicationFactory.ReemplazarServicio(servicios, publicador);
                 }
 
-                if (opcionesSeguridad is not null)
-                {
-                    PlataformaWebApplicationFactory.ReemplazarServicio(servicios, opcionesSeguridad);
-                }
+                PlataformaWebApplicationFactory.ReemplazarServicio(
+                    servicios,
+                    opcionesSeguridad ?? new OpcionesSeguridadPlataforma
+                    {
+                        ExigirAutenticacionContratosInternos = true,
+                        ClientesInternosPermitidos = ["ms-bec-internal"]
+                    });
             });
 
     // RN-PLT-03: Flujo completo emitir (201) -> conciliar PENDIENTE -> consumir (200) -> reintento idempotente (200 mismo recibo) -> conflictos 409 -> conciliar CONSUMIDO.
@@ -280,7 +283,8 @@ public sealed class OtpEndpointsPostgreSqlTests
             claimsAdicionales: [new KeyValuePair<string, string>("email", "broker.test@ascenso.edu")]);
         using var clienteServicio = PlataformaWebApplicationFactory.CrearClienteConClaims(
             fabrica,
-            Guid.NewGuid());
+            Guid.NewGuid(),
+            claimsAdicionales: [new KeyValuePair<string, string>("client_id", "ms-bec-internal")]);
 
         var respEmitir = await clienteUsuario.PostAsJsonAsync(
             "/api/v1/otp/solicitar",

@@ -1,6 +1,8 @@
+using System.Text.RegularExpressions;
 using Ascenso.Plataforma.Application.Comunicaciones.Comandos.ProcesarReporteAcademicoEntregado;
 using Ascenso.Plataforma.Application.Comunicaciones.DTOs;
 using Ascenso.Plataforma.Application.Comunicaciones.Interfaces;
+using Ascenso.Plataforma.Application.Comunicaciones.Servicios;
 using Ascenso.Plataforma.Application.Tests.RF_EventosAcademicosBecas.ObjectMothers;
 using Ascenso.Plataforma.Domain.Comunicaciones.Agregados;
 using Ascenso.Plataforma.Domain.Comunicaciones.Entidades;
@@ -92,10 +94,17 @@ public sealed class ProcesarReporteAcademicoEntregadoCommandHandlerTests
         await eventosRepo.Received(1).AgregarAsync(
             Arg.Is<EventoIntegracionProcesado>(e => e.EventId == comando.EventId && e.BecaId == comando.BecaId),
             Arg.Any<CancellationToken>());
+        var refReporte = FormateadorReferenciaCorreo.Formatear(FormateadorReferenciaCorreo.PrefijoReporte, comando.ReporteAcademicoId);
+        var refBeca = FormateadorReferenciaCorreo.Formatear(FormateadorReferenciaCorreo.PrefijoBeca, comando.BecaId);
+
         await servicioCorreo.Received(1).EnviarAsync(
             "becario@ascenso.edu",
-            Arg.Any<string>(),
-            Arg.Is<string>(c => c.Contains(comando.ReporteAcademicoId.ToString("D"), StringComparison.Ordinal)),
+            Arg.Is<string>(a => !Regex.IsMatch(a, @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")),
+            Arg.Is<string>(c =>
+                c.Contains(refReporte, StringComparison.Ordinal)
+                && c.Contains(refBeca, StringComparison.Ordinal)
+                && !Regex.IsMatch(c, @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+                && !Regex.IsMatch(c, @"(?<![0-9a-fA-F])[0-9a-fA-F]{32}(?![0-9a-fA-F])")),
             Arg.Any<CancellationToken>());
     }
 

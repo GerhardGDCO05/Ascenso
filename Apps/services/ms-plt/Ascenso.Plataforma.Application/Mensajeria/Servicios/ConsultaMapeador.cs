@@ -142,20 +142,19 @@ public static class ConsultaMapeador
         Guid referenciaId)
     {
         var baseNormalizada = NormalizarUrlBase(urlBaseFrontend);
-        var segmento = tipoReferencia switch
+        return tipoReferencia switch
         {
-            TipoReferenciaConsulta.Postulacion => "postulaciones",
-            TipoReferenciaConsulta.Beca => "becas",
+            TipoReferenciaConsulta.Postulacion => $"{baseNormalizada}/postulaciones/{referenciaId:D}",
+            TipoReferenciaConsulta.Beca => $"{baseNormalizada}/becas/otorgadas",
             _ => throw new ArgumentOutOfRangeException(nameof(tipoReferencia), tipoReferencia, "Tipo de referencia no soportado.")
         };
-
-        return $"{baseNormalizada}/{segmento}/{referenciaId:D}";
     }
 
     public static string ConstruirUrlConsulta(string urlBaseFrontend, Guid consultaId)
     {
+        _ = consultaId;
         var baseNormalizada = NormalizarUrlBase(urlBaseFrontend);
-        return $"{baseNormalizada}/consultas/{consultaId:D}";
+        return $"{baseNormalizada}/consultas";
     }
 
     public static ConsultaBandejaEquipoDto MapearBandejaEquipo(

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Ascenso.Plataforma.Application.Mensajeria.Servicios;
 using Microsoft.AspNetCore.Authorization;
 
 namespace Ascenso.Plataforma.Api.Seguridad;
@@ -69,6 +70,17 @@ public static class PoliticasPermisosPlataforma
             .Any(valor => string.Equals(valor, esperado, StringComparison.Ordinal));
     }
 
+    public static bool TieneRolAdministrativo(ClaimsPrincipal usuario)
+    {
+        ArgumentNullException.ThrowIfNull(usuario);
+
+        var roles = usuario.FindAll("roles")
+            .Concat(usuario.FindAll(ClaimTypes.Role))
+            .SelectMany(claim => VerificadorSegundoFactorJwt.ExtraerValores(claim.Value));
+
+        return ValidadorAlcanceEquipoConsultas.EsOperadorAdministrativo(roles);
+    }
+
     public static bool EsClienteInternoPermitido(
         ClaimsPrincipal usuario,
         IReadOnlyCollection<string>? clientesPermitidos)
@@ -77,7 +89,7 @@ public static class PoliticasPermisosPlataforma
 
         if (clientesPermitidos is null || clientesPermitidos.Count == 0)
         {
-            return true;
+            return false;
         }
 
         var permitidosNormalizados = clientesPermitidos
@@ -87,7 +99,7 @@ public static class PoliticasPermisosPlataforma
 
         if (permitidosNormalizados.Length == 0)
         {
-            return true;
+            return false;
         }
 
         var clienteId = usuario.FindFirst("client_id")?.Value

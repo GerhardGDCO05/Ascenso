@@ -33,8 +33,11 @@ public sealed class ConstructorMensajeComiteTests
         resultado.Titulo.Should().Contain("Beca Excelencia");
         resultado.Mensaje.Should().Contain("EXP-2026-001, EXP-2026-002, EXP-2026-003");
         resultado.Mensaje.Should().Contain("2026-11-15");
-        resultado.UrlAccion.Should().Be(
-            $"https://plataforma.ascenso.edu/evaluaciones/convocatorias/{ComunicacionAplicacionMother.ConvocatoriaId}/rubrica");
+        resultado.UrlAccion.Should().Be("https://plataforma.ascenso.edu/rubricas");
+        resultado.Titulo.Should().NotMatchRegex(@"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+        resultado.Mensaje.Should().NotMatchRegex(@"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+        resultado.Mensaje.Should().NotMatchRegex(@"(?<![0-9a-fA-F])[0-9a-fA-F]{32}(?![0-9a-fA-F])");
+        resultado.Mensaje.Should().NotContain("/evaluaciones/convocatorias/");
         resultado.Mensaje.Should().NotContainAny("cédula", "ingreso", "postulante");
     }
 
@@ -89,8 +92,11 @@ public sealed class ConstructorMensajeComiteTests
         resultado.Titulo.Should().Contain(textoDiasEsperado);
         resultado.Mensaje.Should().Contain("3 postulación(es) pendiente(s)");
         resultado.Mensaje.Should().Contain("2026-11-15");
-        resultado.UrlAccion.Should().Be(
-            $"https://plataforma.ascenso.edu/evaluaciones/convocatorias/{ComunicacionAplicacionMother.ConvocatoriaId}");
+        resultado.UrlAccion.Should().Be("https://plataforma.ascenso.edu/evaluaciones");
+        resultado.Titulo.Should().NotMatchRegex(@"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+        resultado.Mensaje.Should().NotMatchRegex(@"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+        resultado.Mensaje.Should().NotMatchRegex(@"(?<![0-9a-fA-F])[0-9a-fA-F]{32}(?![0-9a-fA-F])");
+        resultado.Mensaje.Should().NotContain("/evaluaciones/convocatorias/");
     }
 
     // HU 31.1 (RF-31): Ante nombre de programa de 200 caracteres y lote extenso, acota título/mensaje conservando fecha límite y URL.

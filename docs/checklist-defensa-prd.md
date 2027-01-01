@@ -12,12 +12,12 @@
 
 | Integrante | Módulo asignado | RFs asignados | Completados | Pendientes / Parciales | Cobertura UI vs. Solo API |
 | :--- | :--- | :--- | :---: | :---: | :--- |
-| **Integrante 1** | Admisión, Registro, Convocatorias y Plataforma base (`MS-POS`, `MS-PRG`, `MS-PLT`) | `RF-01`, `RF-02`, `RF-03`, `RF-04`, `RF-05`, `RF-32`, `RF-37`, `RF-38` (8) | **8** | **0** | 2 con UI completa (`RF-37`, `RF-38`), 2 mixtos UI/Solo API (`RF-02`, `RF-03`), 4 Solo API (`RF-01`, `RF-04`, `RF-05`, `RF-32`) |
-| **Integrante 2** | Evaluación, Comités, Selección de Mérito e Indicadores (`MS-POS`, `MS-PLT`, `MS-AUD`) | `RF-06`, `RF-07`, `RF-08`, `RF-09`, `RF-10`, `RF-31`, `RF-39`, `RF-40` (8) | **7** | **1** (`RF-40` Pendiente) | 2 con UI (`RF-06`, `RF-07`), 5 Solo API (`RF-08`, `RF-09`, `RF-10`, `RF-31`, `RF-39`), 1 sin implementar (`RF-40`) |
+| **Integrante 1** | Admisión, Registro, Convocatorias y Plataforma base (`MS-POS`, `MS-PRG`, `MS-PLT`) | `RF-01`, `RF-02`, `RF-03`, `RF-04`, `RF-05`, `RF-32`, `RF-37`, `RF-38` (8) | **8** | **0** | 3 con UI completa (`RF-32`, `RF-37`, `RF-38`), 2 mixtos UI/Solo API (`RF-02`, `RF-03`), 3 Solo API (`RF-01`, `RF-04`, `RF-05`) |
+| **Integrante 2** | Evaluación, Comités, Selección de Mérito e Indicadores (`MS-POS`, `MS-PLT`, `MS-AUD`) | `RF-06`, `RF-07`, `RF-08`, `RF-09`, `RF-10`, `RF-31`, `RF-39`, `RF-40` (8) | **8** | **0** | **8 con UI** (`/comites`, `/rubricas`, `/evaluaciones`, `/ranking`, `/notificaciones` + `/administracion/recordatorios`, `/conflictos-interes`, `/indicadores`) |
 | **Integrante 3** | Programas, Fondos, Donantes, Convenios y Otorgamiento (`MS-PRG`, `MS-BEC`, `MS-AUD`) | `RF-11`, `RF-12`, `RF-13`, `RF-14`, `RF-15`, `RF-16`, `RF-17`, `RF-18` (8) | **8** | **0** | **8 con UI** (`/programas`, `/presupuesto`, `/donantes`, `/universidades`, `/becas/otorgamiento`, `/becas/ofertas`, `/becas/otorgadas`, `/becas/historial`) |
 | **Integrante 4** | Desembolsos, Pagos y Seguimiento Académico (`MS-BEC`, `MS-PRG`, `MS-AUD`) | `RF-19`, `RF-20`, `RF-21`, `RF-22`, `RF-23`, `RF-24`, `RF-25`, `RF-26` (8) | **8** | **0** | 8 con UI en `/becas/*`, `/mis-becas` y `/presupuesto` (Reporte financiero) |
 | **Integrante 5** | Pausas, Auditoría, Reportería y Comunicaciones (`MS-BEC`, `MS-AUD`, `MS-PLT`) | `RF-27`, `RF-28`, `RF-29`, `RF-30`, `RF-33`, `RF-34`, `RF-35`, `RF-36` (8) | **8** | **0** | 8 con UI (`RF-27` en `/becas/pausas`, `RF-28` en `/becas/historial`, `RF-29` en `/notificaciones`, `RF-30` en `/administracion/recordatorios`, `RF-33` en `/auditoria/impacto-donantes` + `/mis-becas/consentimientos`, `RF-34` en `/becas/reportes` pestaña institucional, `RF-35` en `/auditoria`, `RF-36` en `/auditoria/externa`) |
-| **TOTAL** | **5 microservicios + Portal Next.js** | **40 RFs (`RF-01` a `RF-40`)** | **39** | **1** | **28 con UI** (incluye 2 mixtos) · **12 Solo API / pendientes sin UI** |
+| **TOTAL** | **5 microservicios + Portal Next.js** | **40 RFs (`RF-01` a `RF-40`)** | **40** | **0** | **37 con UI** (incluye 2 mixtos) · **3 Solo API** |
 
 ---
 
@@ -157,13 +157,13 @@
 
 - [ ] **HU 8.1: Registro de puntuaciones y comentarios de evaluadores sobre postulaciones asignadas**
   - **Responsable:** Integrante 2
-  - **Dónde probar:** Solo API (probar vía Swagger/curl/Postman) — `PUT /api/v1/evaluaciones/asignaciones/{asignacionEvaluacionId}/borrador`, `POST /api/v1/evaluaciones/asignaciones/{asignacionEvaluacionId}/enviar`, `GET /api/v1/evaluaciones/mis-evaluaciones` (`MS-POS`)
+  - **Dónde probar:** UI `/evaluaciones` · API `PUT /api/v1/evaluaciones/asignaciones/{asignacionEvaluacionId}/borrador`, `POST /api/v1/evaluaciones/asignaciones/{asignacionEvaluacionId}/enviar`, `GET /api/v1/evaluaciones/mis-evaluaciones` (`MS-POS`)
   - **Rol / Precondición:** `MIEMBRO_COMITE` (2FA + `evaluaciones:calificar`) con asignación activa y dentro de la ventana de revisión.
   - **Qué verificar (criterio de paso):** Valida rango de puntaje por criterio; rechaza envío definitivo si falta algún criterio de la rúbrica; tras `enviar`, calcula puntaje ponderado y bloquea ediciones posteriores (inmutable).
 
 - [ ] **HU 8.2: Visibilidad post-cierre entre coevaluadores y validación del cierre del periodo de revisión**
   - **Responsable:** Integrante 2
-  - **Dónde probar:** Solo API (probar vía Swagger/curl/Postman) — `GET /api/v1/evaluaciones/postulaciones/{postulacionId}/coevaluadores` y `GET /api/v1/evaluaciones/postulaciones/{postulacionId}` (`MS-POS`)
+  - **Dónde probar:** UI `/evaluaciones` · API `GET /api/v1/evaluaciones/postulaciones/{postulacionId}/coevaluadores` y `GET /api/v1/evaluaciones/postulaciones/{postulacionId}` (`MS-POS`)
   - **Rol / Precondición:** `MIEMBRO_COMITE` (2FA) para `/coevaluadores`; `COORDINADOR_PROGRAMA` / `DIRECCION` (2FA) para supervisión.
   - **Qué verificar (criterio de paso):** Durante la ventana abierta, un evaluador NO puede ver puntuaciones de sus pares (evaluación ciega); una vez cerrado el periodo de revisión, `/coevaluadores` habilita la lectura cruzada.
 
@@ -173,13 +173,13 @@
 
 - [ ] **HU 9.1: Consolidación automática de puntuaciones definitivas, alertas de discrepancia y excepción de evaluador único**
   - **Responsable:** Integrante 2
-  - **Dónde probar:** Solo API (probar vía Swagger/curl/Postman) — `POST /api/v1/resultados-consolidados/postulaciones/{postulacionId}`, `POST .../discrepancia/revisar`, `GET /api/v1/resultados-consolidados/convocatorias/{convocatoriaId}` (`MS-POS`)
+  - **Dónde probar:** UI `/ranking` · API `POST /api/v1/resultados-consolidados/postulaciones/{postulacionId}`, `POST .../discrepancia/revisar`, `GET /api/v1/resultados-consolidados/convocatorias/{convocatoriaId}` (`MS-POS`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` (2FA + `evaluaciones:consolidar`). Todas las evaluaciones asignadas enviadas (o excepción de HU 6.3 activa).
   - **Qué verificar (criterio de paso):** Calcula puntaje consolidado determinista; si hay discrepancia alta entre evaluadores levanta alerta y permite marcarla revisada con trazabilidad.
 
 - [ ] **HU 9.2: Ranking de postulantes, línea de corte por cupo/presupuesto y confirmación final**
   - **Responsable:** Integrante 2
-  - **Dónde probar:** Solo API (probar vía Swagger/curl/Postman) — `GET /api/v1/rankings/convocatorias/{convocatoriaId}` y `POST /api/v1/rankings/convocatorias/{convocatoriaId}/confirmar` (`MS-POS`)
+  - **Dónde probar:** UI `/ranking` · API `GET /api/v1/rankings/convocatorias/{convocatoriaId}` y `POST /api/v1/rankings/convocatorias/{convocatoriaId}/confirmar` (`MS-POS`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` (2FA). Disponibilidad consultada en `MS-PRG` (`/internal/v1/programas/{id}/disponibilidad`). Sin empates sin resolver en la línea de corte.
   - **Qué verificar (criterio de paso):** Ordena elegibles y traza línea de corte respetando cupo y presupuesto; bloquea confirmación si hay empate sin resolver (`RN-POS-07`); al confirmar pasa de `PROVISIONAL` a `CONFIRMADO` y habilita adjudicabilidad para `MS-BEC`.
 
@@ -189,13 +189,13 @@
 
 - [ ] **HU 10.1: Resolución de empates y casos límite con justificación obligatoria**
   - **Responsable:** Integrante 2
-  - **Dónde probar:** Solo API (probar vía Swagger/curl/Postman) — `POST /api/v1/rankings/convocatorias/{convocatoriaId}/casos-limite/resolver` (`MS-POS`)
+  - **Dónde probar:** UI `/ranking` · API `POST /api/v1/rankings/convocatorias/{convocatoriaId}/casos-limite/resolver` (`MS-POS`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` o `DIRECCION` (2FA, sin conflicto de interés con los involucrados). Ranking provisional con empate o límite presupuestario.
   - **Qué verificar (criterio de paso):** Exige justificación obligatoria, registra decisión inalterable (`RN-AUD-01`), desbloquea la confirmación del ranking y clasifica no seleccionados en `LISTA_DE_ESPERA`.
 
 - [ ] **HU 10.2: Gestión de lista de espera y reasignación por vacante**
   - **Responsable:** Integrante 2
-  - **Dónde probar:** Solo API (probar vía Swagger/curl/Postman) — `GET /api/v1/lista-espera/convocatorias/{convocatoriaId}`, `GET .../siguiente`, `POST .../vacantes-liberadas`, `POST .../promover-siguiente` (`MS-POS`)
+  - **Dónde probar:** UI `/ranking` · API `GET /api/v1/lista-espera/convocatorias/{convocatoriaId}`, `GET .../siguiente`, `POST .../vacantes-liberadas`, `POST .../promover-siguiente` (`MS-POS`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` (2FA). Ranking confirmado con candidatos en `LISTA_DE_ESPERA`.
   - **Qué verificar (criterio de paso):** Genera entradas FIFO al confirmar ranking; al registrar vacante liberada marca al siguiente como `ELEGIBLE_POR_VACANTE` (sin autopromover); `promover-siguiente` valida presupuesto en `MS-PRG` y promueve en orden estricto.
 
@@ -506,13 +506,13 @@
 
 - [ ] **HU 31.1: Notificación agrupada y confidencial de nuevas asignaciones al evaluador**
   - **Responsable:** Integrante 2
-  - **Dónde probar:** Solo API (probar vía Swagger/curl/Postman) — `GET /api/v1/notificaciones/mias` y `POST /api/v1/notificaciones/{notificacionId}/lectura` (`MS-PLT`) tras asignar en `MS-POS` (RF-06/RF-39)
+  - **Dónde probar:** UI `/notificaciones` · API `GET /api/v1/notificaciones/mias` y `POST /api/v1/notificaciones/{notificacionId}/lectura` (`MS-PLT`) tras asignar en `MS-POS` (RF-06/RF-39)
   - **Rol / Precondición:** `MIEMBRO_COMITE` (2FA). RabbitMQ activo entre `MS-POS` y `MS-PLT`.
   - **Qué verificar (criterio de paso):** Genera 1 notificación agrupada por operación con `codigoExpediente`, programa, fecha límite y enlace a rúbrica, **sin incluir PII** (nombre, cédula ni ingresos del postulante).
 
 - [ ] **HU 31.2: Configuración y envío de recordatorios preventivos antes del cierre de evaluación**
   - **Responsable:** Integrante 2
-  - **Dónde probar:** Solo API (probar vía Swagger/curl/Postman) — `GET/PUT /api/v1/programas/{programaBecaId}/configuracion-recordatorios/evaluacion-comite` (`MS-PLT`)
+  - **Dónde probar:** UI `/administracion/recordatorios` (tipo de plazo `evaluacion-comite`) · API `GET/PUT /api/v1/programas/{programaBecaId}/configuracion-recordatorios/evaluacion-comite` (`MS-PLT`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` (2FA + `mensajeria:atender_postulaciones`).
   - **Qué verificar (criterio de paso):** Guarda días de anticipación por programa; el job envía recordatorio agrupado solo por asignaciones pendientes y cancela automáticamente el plazo al completarse la evaluación o retirarse por conflicto de interés.
 
@@ -522,13 +522,13 @@
 
 - [ ] **HU 32.1: Creación de consultas y mensajería en tiempo real lado postulante/becario**
   - **Responsable:** Integrante 1
-  - **Dónde probar:** Solo API (probar vía Swagger/curl/Postman + cliente SignalR) — `POST /api/v1/consultas`, `GET /api/v1/consultas/mias`, `GET/POST /api/v1/consultas/{consultaId}/mensajes` y SignalR `/hubs/consultas` (`MS-PLT`)
+  - **Dónde probar:** UI `/consultas` · API `POST /api/v1/consultas`, `GET /api/v1/consultas/mias`, `GET/POST /api/v1/consultas/{consultaId}/mensajes` y SignalR `/hubs/consultas` (`MS-PLT`)
   - **Rol / Precondición:** `POSTULANTE` o `BECARIO` (sin 2FA) propietario de la postulación o beca asociada.
   - **Qué verificar (criterio de paso):** Crea consulta ligada a postulación/beca en estado `ABIERTA`, entrega mensajes en tiempo real por SignalR sin recargar y bloquea acceso a consultas ajenas (`403`).
 
 - [ ] **HU 32.2: Bandeja de seguimiento, respuesta en tiempo real y cierre de consultas lado Fundación**
   - **Responsable:** Integrante 1
-  - **Dónde probar:** Solo API (probar vía Swagger/curl/Postman + cliente SignalR) — `GET /api/v1/equipo/consultas`, `GET /api/v1/equipo/consultas/{consultaId}`, `POST .../respuestas`, `POST .../cerrar` (`MS-PLT`)
+  - **Dónde probar:** UI `/consultas` · API `GET /api/v1/equipo/consultas`, `GET /api/v1/equipo/consultas/{consultaId}`, `POST .../respuestas`, `POST .../cerrar` (`MS-PLT`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` o personal con 2FA + `mensajeria:atender_postulaciones` / `mensajeria:atender_becas` y alcance del programa.
   - **Qué verificar (criterio de paso):** Al responder pasa a `RESPONDIDA` y llega en tiempo real al estudiante; al cerrar pasa a `CERRADA` (solo lectura) bloqueando nuevos mensajes; soporta control de concurrencia optimista.
 
@@ -628,25 +628,25 @@
 
 - [ ] **HU 39.1: Declaración de conflicto de interés por parte del evaluador**
   - **Responsable:** Integrante 2
-  - **Dónde probar:** Solo API (probar vía Swagger/curl/Postman) — `POST /api/v1/postulaciones/{postulacionId}/conflictos-interes`, `GET /api/v1/conflictos-interes` (`MS-POS`)
+  - **Dónde probar:** UI `/conflictos-interes` · API `POST /api/v1/postulaciones/{postulacionId}/conflictos-interes`, `GET /api/v1/conflictos-interes` (`MS-POS`)
   - **Rol / Precondición:** `MIEMBRO_COMITE` (2FA + `conflictos_interes:gestionar`). Consolidación aún no `CONFIRMADA`.
   - **Qué verificar (criterio de paso):** Registra conflicto irreversible con motivo obligatorio, invalida su asignación/evaluación, reasigna automáticamente (o crea alerta de reemplazo pendiente) y bloquea con `409 CONSOLIDACION_CERRADA` si el ranking ya está confirmado.
 
 - [ ] **HU 39.2: Declaración de conflicto de interés por parte del coordinador y delegación**
   - **Responsable:** Integrante 2
-  - **Dónde probar:** Solo API (probar vía Swagger/curl/Postman) — `POST /api/v1/postulaciones/{postulacionId}/conflictos-interes` y `POST .../conflictos-interes/{conflictoId}/delegacion` (`MS-POS`)
+  - **Dónde probar:** UI `/conflictos-interes` · API `POST /api/v1/postulaciones/{postulacionId}/conflictos-interes` y `POST .../conflictos-interes/{conflictoId}/delegacion` (`MS-POS`)
   - **Rol / Precondición:** `COORDINADOR_PROGRAMA` (2FA) para declarar; `DIRECCION` (2FA) para asignar delegado.
   - **Qué verificar (criterio de paso):** Deja el caso en `DELEGACION_PENDIENTE` y bloquea al coordinador con `403 CONFLICTO_INTERES_DECISOR` al intentar resolver casos límite (RF-10) o autorizar excepción de evaluador único (RF-06) sobre esa postulación, sin bloquear otras.
 
 ---
 
-### RF-40: Panel de indicadores para dirección · **Responsable:** Integrante 2 · **Microservicio(s):** `MS-AUD` · **Estado en roadmap:** `Pendiente`
+### RF-40: Panel de indicadores para dirección · **Responsable:** Integrante 2 · **Microservicio(s):** `MS-AUD` · **Estado en roadmap:** `Implementado`
 
-- [ ] **HU 40.1 / Panel de KPIs en tiempo real para Dirección (postulantes, aprobación, presupuesto, becarios en riesgo)**
+- [x] **HU 40.1 / Panel de KPIs en tiempo real para Dirección (postulantes, aprobación, presupuesto, becarios en riesgo)**
   - **Responsable:** Integrante 2
-  - **Dónde probar:** Pendiente de implementar (sin ruta UI ni endpoint dedicado en `MS-AUD`)
-  - **Rol / Precondición:** `DIRECCION` (2FA). Requiere proyección CQRS `IndicadorDireccion` + push en tiempo real (SignalR/SSE) en `MS-AUD`.
-  - **Qué verificar (criterio de paso):** Debe mostrar KPIs en vivo actualizados por eventos sin recargar la página y sin competir con operaciones transaccionales *(actualmente pendiente)*.
+  - **Dónde probar:** UI `/indicadores` · API `GET /api/v1/indicadores/direccion` (`IndicadoresDireccionController`) y SignalR `/hubs/indicadores-direccion` (`IndicadoresDireccionHub`) en `MS-AUD`
+  - **Rol / Precondición:** `DIRECCION` (2FA + política `IndicadoresDireccion`). Proyección CQRS `IndicadorDireccion` (migración `20261225190555_IndicadoresDireccion`) y hub SignalR activos en `MS-AUD`.
+  - **Qué verificar (criterio de paso):** Muestra KPIs ejecutivos globales y desglose por programa, periodo y moneda actualizados en vivo por eventos vía SignalR sin recargar la página y sin competir con los servicios transaccionales.
 
 ---
 
@@ -670,7 +670,7 @@
    - Swagger `MS-POS` (`RF-01`, `RF-02` HU 2.2, `RF-03` HU 3.2–3.4, `RF-04`, `RF-05` — Integrante 1) → Registrar postulante (`POSTULANTE`), crear borrador, subir documentos, enviar (verificar elegibilidad automática) y aprobar documentos para pasar a `EN_EVALUACION`.
    - `/rubricas` (`RF-07` — Integrante 2) → Crear rúbrica con suma `100%` y publicar.
    - `/comites` (`RF-06` — Integrante 2) → Conformar comité y asignar evaluadores (o excepción de evaluador único).
-   - Swagger `MS-POS` + `MS-PLT` (`RF-08`, `RF-31`, `RF-39`, `RF-09`, `RF-10` — Integrante 2) → Registrar puntuaciones, consolidar, resolver empates si aplica y **confirmar ranking** (deja la postulación adjudicable).
+   - `/evaluaciones`, `/conflictos-interes`, `/ranking`, `/notificaciones` y `/administracion/recordatorios` (`RF-08`, `RF-31`, `RF-39`, `RF-09`, `RF-10` — Integrante 2) → Registrar puntuaciones, revisar avisos/recordatorios del comité, declarar o delegar conflictos de interés, consolidar, resolver empates si aplica y **confirmar ranking** (deja la postulación adjudicable).
 
 4. **⭐ INTEGRANTE 3 — Otorgamiento, Aceptación y Compromiso (`MS-BEC` ↔ `MS-PRG` ↔ `MS-POS` ↔ `MS-AUD`)**
    - `/becas/otorgamiento` y `/becas/ofertas` (`RF-15`) → Como `COORDINADOR_PROGRAMA`, emitir carta/oferta formal → verificar reserva en `/presupuesto` (`MS-PRG`) y beca `OTORGADA`. *(Opcional: probar anulación en otra oferta para demostrar liberación de cupo).*
@@ -685,4 +685,5 @@
    - **`⭐ INTEGRANTE 3` (`RF-18`) + Integrante 5 (`RF-28`)** → `/becas/historial` → Verificar que los eventos de `RF-15`, `RF-16` y `RF-17` llegaron por RabbitMQ a `MS-AUD`, consultar la ficha por persona/programa/periodo y comprobar vista personal (`BECARIO`).
    - `/auditoria/impacto-donantes`, `/becas/reportes` (pestaña institucional), `/auditoria` y `/auditoria/externa` (`RF-33`, `RF-34`, `RF-35`, `RF-36` — Integrante 5) → Consultar reporte de impacto anonimizado y exportación con sello, panel institucional CQRS, bitácora inmutable con verificación de integridad, y generación de paquete de auditoría externa con 2FA.
    - `/notificaciones` y `/administracion/recordatorios` (`RF-29`, `RF-30` — Integrante 5) → Tras los pasos anteriores, entrar como el postulante o becario y ver en la bandeja los avisos de cada hito con su acción esperada; como coordinación, elegir un tipo de plazo del becario y cambiar sus días de recordatorio.
-   - Swagger `MS-PLT` (`RF-32` — Integrante 1) → Probar consulta contextual de postulante/becario y respuesta del equipo.
+   - `/indicadores` (`RF-40` — Integrante 2) → Verificar KPIs ejecutivos en tiempo real para `DIRECCION` alimentados por eventos en `MS-AUD`.
+   - `/consultas` (`RF-32` — Integrante 1) → Probar consulta contextual de postulante/becario y respuesta del equipo en tiempo real.

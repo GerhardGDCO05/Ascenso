@@ -1,8 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.RegularExpressions;
 using Ascenso.Plataforma.Api.Controllers.v1;
 using Ascenso.Plataforma.Api.Hubs;
+using Ascenso.Plataforma.Api.Seguridad;
 using Ascenso.Plataforma.Application.Comunicaciones.Interfaces;
+using Ascenso.Plataforma.Application.Comunicaciones.Servicios;
 using Ascenso.Plataforma.Application.Identidad.DTOs;
 using Ascenso.Plataforma.Application.Mensajeria.DTOs;
 using Ascenso.Plataforma.Domain.Identidad.Agregados;
@@ -115,7 +118,7 @@ public sealed class ConsultasEquipoControllerYHubTests
             Guid.CreateVersion7(),
             [CatalogoRbacSistema.RolAdminFinanciero],
             _permisoSoloBecas,
-            [],
+            [programaP2],
             con2Fa: true);
         using var clienteEvaluador = CrearClienteEquipo(
             fabrica,
@@ -303,11 +306,19 @@ public sealed class ConsultasEquipoControllerYHubTests
         // Assert
         respuesta.StatusCode.Should().Be(HttpStatusCode.Created);
 
+        var referenciaConsulta = FormateadorReferenciaCorreo.Formatear(
+            FormateadorReferenciaCorreo.PrefijoConsulta,
+            consulta.Id);
+
         await correo.Received(1).EnviarAsync(
             emailSolicitante,
             DespachadorAvisoRespuestaOffline.AsuntoAviso,
             Arg.Is<string>(cuerpo =>
-                cuerpo.Contains($"/consultas/{consulta.Id:D}", StringComparison.Ordinal)
+                cuerpo.Contains("/consultas", StringComparison.Ordinal)
+                && cuerpo.Contains(referenciaConsulta, StringComparison.Ordinal)
+                && !cuerpo.Contains($"/consultas/{consulta.Id:D}", StringComparison.Ordinal)
+                && !Regex.IsMatch(cuerpo, @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+                && !Regex.IsMatch(cuerpo, @"(?<![0-9a-fA-F])[0-9a-fA-F]{32}(?![0-9a-fA-F])")
                 && !cuerpo.Contains(textoConfidencial, StringComparison.Ordinal)
                 && !cuerpo.Contains("$150", StringComparison.Ordinal)
                 && !cuerpo.Contains("Ana Gómez", StringComparison.Ordinal)),
@@ -465,9 +476,128 @@ public sealed class ConsultasEquipoControllerYHubTests
         exSin2FaCerrar.Message.Should().Contain("SEGUNDO_FACTOR_REQUERIDO");
     }
 
+    // Seguridad RF-32: BECARIO/ENLACE_UNIVERSIDAD (aun con TOTP o Validar2Fa=false) y COORDINADOR sin programa_ids no ven consultas globales de becas; DIRECCION y COORDINADOR con programa operan normal.
+    [Fact]
+    public async Task BandejaYHubEquipo_BecarioConTotpOCoordinadorSinProgramas_NoAccedeAConsultasGlobalesDeBecas()
+    {
+        // Arrange
+        var programaId = Guid.CreateVersion7();
+        var titularId = Guid.CreateVersion7();
+        var consultaBeca = Consulta.Crear(
+            titularId,
+            CatalogoRbacSistema.RolBecario,
+            TipoReferenciaConsulta.Beca,
+            Guid.CreateVersion7(),
+            programaId,
+            "Consulta beca confidencial",
+            "Necesito revisión de mi desembolso",
+            2000,
+            _instanteBaseUtc);
+
+        await using (var ctx = _fixture.CrearContexto())
+        {
+            var repo = new ConsultaRepository(ctx);
+            await repo.AgregarAsync(consultaBeca);
+            await ctx.GuardarCambiosAsync();
+        }
+
+        using var fabrica = CrearFabricaConPostgres();
+        using var fabricaSin2Fa = CrearFabricaConPostgres(validar2Fa: false);
+
+        using var clienteBecarioConTotp = CrearClienteEquipo(
+            fabrica,
+            Guid.CreateVersion7(),
+            [CatalogoRbacSistema.RolBecario],
+            _permisoSoloBecas,
+            [],
+            con2Fa: true);
+        using var clienteBecarioValidar2FaFalse = CrearClienteEquipo(
+            fabricaSin2Fa,
+            Guid.CreateVersion7(),
+            [CatalogoRbacSistema.RolBecario],
+            _permisoSoloBecas,
+            [programaId],
+            con2Fa: false);
+        using var clienteEnlaceConTotp = CrearClienteEquipo(
+            fabrica,
+            Guid.CreateVersion7(),
+            [CatalogoRbacSistema.RolEnlaceUniversidad],
+            _permisoSoloBecas,
+            [],
+            con2Fa: true);
+        using var clienteCoordSinProgramas = CrearClienteEquipo(
+            fabrica,
+            Guid.CreateVersion7(),
+            [CatalogoRbacSistema.RolCoordinadorPrograma],
+            _permisosAmbos,
+            [],
+            con2Fa: true);
+        using var clienteCoordConPrograma = CrearClienteEquipo(
+            fabrica,
+            Guid.CreateVersion7(),
+            [CatalogoRbacSistema.RolCoordinadorPrograma],
+            _permisosAmbos,
+            [programaId],
+            con2Fa: true);
+        using var clienteDireccion = CrearClienteEquipo(
+            fabrica,
+            Guid.CreateVersion7(),
+            [CatalogoRbacSistema.RolDireccion],
+            _permisosAmbos,
+            [],
+            con2Fa: true);
+
+        await using var hubBecarioConTotp = CrearConexionHub(
+            fabrica,
+            Guid.CreateVersion7(),
+            [CatalogoRbacSistema.RolBecario],
+            _permisoSoloBecas,
+            [],
+            con2Fa: true);
+        await hubBecarioConTotp.StartAsync();
+
+        // Act
+        var respBecarioLista = await clienteBecarioConTotp.GetAsync("/api/v1/equipo/consultas");
+        var respBecarioDetalle = await clienteBecarioConTotp.GetAsync($"/api/v1/equipo/consultas/{consultaBeca.Id}");
+        var respBecarioSin2Fa = await clienteBecarioValidar2FaFalse.GetAsync("/api/v1/equipo/consultas");
+        var respEnlaceLista = await clienteEnlaceConTotp.GetAsync("/api/v1/equipo/consultas");
+        var respCoordSinProgLista = await clienteCoordSinProgramas.GetAsync("/api/v1/equipo/consultas");
+        var respCoordSinProgDetalle = await clienteCoordSinProgramas.GetAsync($"/api/v1/equipo/consultas/{consultaBeca.Id}");
+        var respCoordConProgLista = await clienteCoordConPrograma.GetAsync($"/api/v1/equipo/consultas?programaId={programaId}");
+        var respDireccionLista = await clienteDireccion.GetAsync($"/api/v1/equipo/consultas?programaId={programaId}");
+
+        // Assert
+        respBecarioLista.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        respBecarioDetalle.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        respBecarioSin2Fa.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        respEnlaceLista.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var exHubUnirse = await Assert.ThrowsAsync<HubException>(
+            () => hubBecarioConTotp.InvokeAsync("UnirseAConsulta", consultaBeca.Id));
+        exHubUnirse.Message.Should().Contain("ACCESO_CONSULTA_DENEGADO");
+        var exHubResponder = await Assert.ThrowsAsync<HubException>(
+            () => hubBecarioConTotp.InvokeAsync<MensajeConsultaDto>("ResponderComoEquipo", consultaBeca.Id, "Intento becario", 1));
+        exHubResponder.Message.Should().Contain("ACCESO_CONSULTA_DENEGADO");
+
+        respCoordSinProgLista.StatusCode.Should().Be(HttpStatusCode.OK);
+        var bandejaCoordSinProg = (await respCoordSinProgLista.Content.ReadFromJsonAsync<ListaPaginadaDto<ConsultaBandejaEquipoDto>>())!;
+        bandejaCoordSinProg.Elementos.Should().BeEmpty();
+        respCoordSinProgDetalle.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        respCoordConProgLista.StatusCode.Should().Be(HttpStatusCode.OK);
+        var bandejaCoordConProg = (await respCoordConProgLista.Content.ReadFromJsonAsync<ListaPaginadaDto<ConsultaBandejaEquipoDto>>())!;
+        bandejaCoordConProg.Elementos.Should().ContainSingle(c => c.Id == consultaBeca.Id);
+        bandejaCoordConProg.Elementos[0].UrlEntidadAsociada.Should().EndWith("/becas/otorgadas");
+
+        respDireccionLista.StatusCode.Should().Be(HttpStatusCode.OK);
+        var bandejaDireccion = (await respDireccionLista.Content.ReadFromJsonAsync<ListaPaginadaDto<ConsultaBandejaEquipoDto>>())!;
+        bandejaDireccion.Elementos.Should().ContainSingle(c => c.Id == consultaBeca.Id);
+    }
+
     private PlataformaWebApplicationFactory CrearFabricaConPostgres(
         FakeTimeProvider? reloj = null,
-        IServicioCorreoElectronico? servicioCorreo = null)
+        IServicioCorreoElectronico? servicioCorreo = null,
+        bool validar2Fa = true)
         => PlataformaWebApplicationFactory.Crear(
             _fixture.CadenaConexion,
             reloj,
@@ -476,6 +606,16 @@ public sealed class ConsultasEquipoControllerYHubTests
                 if (servicioCorreo is not null)
                 {
                     PlataformaWebApplicationFactory.ReemplazarServicio(servicios, servicioCorreo);
+                }
+
+                if (!validar2Fa)
+                {
+                    PlataformaWebApplicationFactory.ReemplazarServicio(
+                        servicios,
+                        new OpcionesSeguridadPlataforma
+                        {
+                            Validar2Fa = false
+                        });
                 }
 
                 PlataformaWebApplicationFactory.ReemplazarServicio(

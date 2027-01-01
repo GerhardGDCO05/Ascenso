@@ -555,6 +555,30 @@ public sealed class PeriodosAcademicosControllerTests
         dtoActual.EsActual.Should().BeTrue();
     }
 
+    // RF-38 (Seguridad S2S fail-closed): con ClientesInternosPermitidos vacío rechaza 403 a JWTs de POSTULANTE/BECARIO; con allowlist responde 200 al S2S permitido.
+    [Theory]
+    [InlineData(CatalogoRbacSistema.RolPostulante)]
+    [InlineData(CatalogoRbacSistema.RolBecario)]
+    public async Task ContratosInternos_ConClientesInternosPermitidosVacio_Rechaza403AUsuarioFinal(string rolExterno)
+    {
+        // Arrange
+        await LimpiarPeriodosAsync();
+        using var fabricaListaVacia = CrearFabrica(
+            exigirAuthInternos: true,
+            clientesInternosPermitidos: []);
+        using var clienteUsuarioFinal = PlataformaWebApplicationFactory.CrearClienteConClaims(
+            fabricaListaVacia,
+            Guid.Parse("01950000-0000-7000-8000-000000009904"),
+            roles: [rolExterno],
+            claimsAdicionales: [new KeyValuePair<string, string>("azp", "ascenso-web")]);
+
+        // Act
+        var respActual = await clienteUsuarioFinal.GetAsync("/internal/v1/periodos-academicos/actual");
+
+        // Assert
+        respActual.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
     // RF-38 (Contrato S2S): GET /internal/v1/periodos-academicos/{Guid.Empty} responde 400 Bad Request ProblemDetails sin consultar PostgreSQL.
     [Fact]
     public async Task ObtenerPorIdInterno_ConGuidVacio_Retorna400ProblemDetails()
@@ -895,24 +919,23 @@ public sealed class PeriodosAcademicosControllerTests
                     PlataformaWebApplicationFactory.ReemplazarServicio(servicios, verificadorUso);
                 }
 
-                if (exigirAuthInternos || clientesInternosPermitidos is not null)
-                {
-                    PlataformaWebApplicationFactory.ReemplazarServicio(
-                        servicios,
-                        new OpcionesSeguridadPlataforma
-                        {
-                            Validar2Fa = true,
-                            ExigirAutenticacionContratosInternos = true,
-                            ClientesInternosPermitidos = clientesInternosPermitidos ?? []
-                        });
-                }
+                PlataformaWebApplicationFactory.ReemplazarServicio(
+                    servicios,
+                    new OpcionesSeguridadPlataforma
+                    {
+                        Validar2Fa = true,
+                        ExigirAutenticacionContratosInternos = true,
+                        ClientesInternosPermitidos = clientesInternosPermitidos
+                            ?? (exigirAuthInternos ? [] : ["ms-bec-internal"])
+                    });
             });
 
     private static HttpClient CrearClienteServicioInterno(PlataformaWebApplicationFactory fabrica)
         => PlataformaWebApplicationFactory.CrearClienteConClaims(
             fabrica,
             Guid.Parse("01950000-0000-7000-8000-000000009901"),
-            roles: ["SERVICE_INTERNAL"]);
+            roles: ["SERVICE_INTERNAL"],
+            claimsAdicionales: [new KeyValuePair<string, string>("client_id", "ms-bec-internal")]);
 
     private static HttpClient CrearClienteGestionCon2Fa(PlataformaWebApplicationFactory fabrica)
         => PlataformaWebApplicationFactory.CrearClienteConClaims(

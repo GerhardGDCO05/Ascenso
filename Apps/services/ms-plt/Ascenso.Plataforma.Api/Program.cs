@@ -62,6 +62,15 @@ var keycloakAudience = builder.Configuration["Keycloak:Audience"];
 var keycloakIssuer = builder.Configuration["Keycloak:Issuer"];
 var requireHttpsMetadata = builder.Configuration.GetValue<bool?>("Keycloak:RequireHttpsMetadata")
     ?? !builder.Environment.IsDevelopment();
+var esEntornoDesarrolloOPruebas = builder.Environment.IsDevelopment()
+    || builder.Environment.IsEnvironment("Testing");
+
+if (!esEntornoDesarrolloOPruebas
+    && (string.IsNullOrWhiteSpace(keycloakAuthority) || string.IsNullOrWhiteSpace(keycloakAudience)))
+{
+    throw new InvalidOperationException(
+        "Configuración JWT incompleta en MS-PLT: 'Keycloak:Authority' y 'Keycloak:Audience' son obligatorios fuera de Development/Testing.");
+}
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -149,9 +158,11 @@ builder.Services.AddAuthorization(options =>
 
     options.AddPolicy(
         PoliticasPermisosPlataforma.AtencionMensajeria,
-        policy => policy.RequerirAlgunoDePermisos(
-            PoliticasPermisosPlataforma.PermisoMensajeriaAtenderPostulaciones,
-            PoliticasPermisosPlataforma.PermisoMensajeriaAtenderBecas));
+        policy => policy
+            .RequerirAlgunoDePermisos(
+                PoliticasPermisosPlataforma.PermisoMensajeriaAtenderPostulaciones,
+                PoliticasPermisosPlataforma.PermisoMensajeriaAtenderBecas)
+            .RequireAssertion(contexto => PoliticasPermisosPlataforma.TieneRolAdministrativo(contexto.User)));
 
     options.AddPolicy(
         PoliticasPermisosPlataforma.GestionCalendario,

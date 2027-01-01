@@ -9,10 +9,11 @@ using WireMock.Server;
 
 namespace Ascenso.Plataforma.IntegrationTests.Adapters;
 
+[Collection(ColeccionWireMock.Nombre)]
 public sealed class SincronizadorRolBecarioKeycloakWireMockTests : IDisposable
 {
     private static readonly Guid _postulanteId = Guid.Parse("22222222-2222-4222-8222-222222222222");
-    private readonly WireMockServer _servidor = WireMockServer.Start();
+    private readonly WireMockServer _servidor = ColeccionWireMock.IniciarServidorPrecalentado();
 
     public void Dispose()
     {

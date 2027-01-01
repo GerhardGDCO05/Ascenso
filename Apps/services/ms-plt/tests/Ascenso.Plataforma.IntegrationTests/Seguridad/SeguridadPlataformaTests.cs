@@ -4,6 +4,8 @@ using Ascenso.Plataforma.Api.Seguridad;
 using Ascenso.Plataforma.IntegrationTests.Compartido;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -148,6 +150,163 @@ public sealed class SeguridadPlataformaTests
         // Assert
         resultado.IsValid.Should().BeFalse();
         resultado.Exception.Should().BeOfType<SecurityTokenInvalidIssuerException>();
+    }
+
+    // Seguridad S2S (fail-closed): con ClientesInternosPermitidos vacío rechaza cualquier JWT, incluido usuario final; solo permite clientes explícitos.
+    [Fact]
+    public async Task PoliticaServicioInterno_ConListaVacia_FallaCerradoYRechazaUsuarioFinalYAceptaClientePermitido()
+    {
+        // Arrange
+        var usuarioPostulante = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim("sub", "11111111-1111-4111-8111-111111111111"),
+                new Claim("roles", "POSTULANTE"),
+                new Claim("azp", "ascenso-web")
+            ],
+            authenticationType: PlataformaWebApplicationFactory.EsquemaAutenticacionPrueba));
+        var clienteS2S = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim("sub", "22222222-2222-4222-8222-222222222222"),
+                new Claim("client_id", "ms-bec-internal")
+            ],
+            authenticationType: PlataformaWebApplicationFactory.EsquemaAutenticacionPrueba));
+
+        using var fabricaListaVacia = PlataformaWebApplicationFactory.Crear(configurarServicios: servicios =>
+        {
+            PlataformaWebApplicationFactory.ReemplazarServicio(
+                servicios,
+                new OpcionesSeguridadPlataforma
+                {
+                    ExigirAutenticacionContratosInternos = true,
+                    ClientesInternosPermitidos = []
+                });
+        });
+        using var fabricaAllowlist = PlataformaWebApplicationFactory.Crear(configurarServicios: servicios =>
+        {
+            PlataformaWebApplicationFactory.ReemplazarServicio(
+                servicios,
+                new OpcionesSeguridadPlataforma
+                {
+                    ExigirAutenticacionContratosInternos = true,
+                    ClientesInternosPermitidos = ["ms-bec-internal"]
+                });
+        });
+
+        var autorizadorListaVacia = fabricaListaVacia.Services.GetRequiredService<IAuthorizationService>();
+        var autorizadorAllowlist = fabricaAllowlist.Services.GetRequiredService<IAuthorizationService>();
+
+        // Act
+        var resPostulanteListaVacia = await autorizadorListaVacia.AuthorizeAsync(
+            usuarioPostulante, resource: null, PoliticasPermisosPlataforma.ServicioInterno);
+        var resS2SListaVacia = await autorizadorListaVacia.AuthorizeAsync(
+            clienteS2S, resource: null, PoliticasPermisosPlataforma.ServicioInterno);
+        var resPostulanteAllowlist = await autorizadorAllowlist.AuthorizeAsync(
+            usuarioPostulante, resource: null, PoliticasPermisosPlataforma.ServicioInterno);
+        var resS2SAllowlist = await autorizadorAllowlist.AuthorizeAsync(
+            clienteS2S, resource: null, PoliticasPermisosPlataforma.ServicioInterno);
+
+        // Assert
+        resPostulanteListaVacia.Succeeded.Should().BeFalse();
+        resS2SListaVacia.Succeeded.Should().BeFalse();
+        resPostulanteAllowlist.Succeeded.Should().BeFalse();
+        resS2SAllowlist.Succeeded.Should().BeTrue();
+    }
+
+    // Seguridad S2S: bypass ExigirAutenticacionContratosInternos=false solo funciona en Development/Testing y se ignora en Production/Staging.
+    [Theory]
+    [InlineData("Development", true)]
+    [InlineData("Testing", true)]
+    [InlineData("Staging", false)]
+    [InlineData("Production", false)]
+    public async Task PoliticaServicioInterno_BypassContratosInternos_SoloOperaEnDevelopmentYTesting(
+        string entorno,
+        bool esperado)
+    {
+        // Arrange
+        var usuarioAnonimo = new ClaimsPrincipal(new ClaimsIdentity());
+        using var fabricaBase = PlataformaWebApplicationFactory.Crear(configurarServicios: servicios =>
+        {
+            PlataformaWebApplicationFactory.ReemplazarServicio(
+                servicios,
+                new OpcionesSeguridadPlataforma
+                {
+                    ExigirAutenticacionContratosInternos = false,
+                    ClientesInternosPermitidos = []
+                });
+        });
+        using var fabrica = fabricaBase.WithWebHostBuilder(constructor =>
+        {
+            constructor.UseEnvironment(entorno);
+            constructor.UseSetting("Keycloak:Authority", AuthorityDocker);
+            constructor.UseSetting("Keycloak:Audience", AudienciaPlataforma);
+        });
+        var autorizador = fabrica.Services.GetRequiredService<IAuthorizationService>();
+
+        // Act
+        var resultado = await autorizador.AuthorizeAsync(
+            usuarioAnonimo,
+            resource: null,
+            PoliticasPermisosPlataforma.ServicioInterno);
+
+        // Assert
+        resultado.Succeeded.Should().Be(esperado);
+    }
+
+    // Fail-fast JWT: fuera de Development/Testing, arrancar sin Keycloak:Authority o sin Keycloak:Audience lanza InvalidOperationException.
+    [Theory]
+    [InlineData("Production", "", AudienciaPlataforma)]
+    [InlineData("Production", AuthorityDocker, "")]
+    [InlineData("Staging", "", "")]
+    public void ArranqueJwt_FueraDeDevelopmentYTestingSinAuthorityOAudience_LanzaInvalidOperationException(
+        string entorno,
+        string authority,
+        string audience)
+    {
+        // Arrange
+        using var fabricaBase = PlataformaWebApplicationFactory.Crear();
+        using var fabrica = fabricaBase.WithWebHostBuilder(constructor =>
+        {
+            constructor.UseEnvironment(entorno);
+            constructor.UseSetting("Keycloak:Authority", authority);
+            constructor.UseSetting("Keycloak:Audience", audience);
+        });
+
+        // Act
+        var accion = () => fabrica.CreateClient();
+
+        // Assert
+        accion.Should().Throw<InvalidOperationException>();
+    }
+
+    // Fail-fast JWT: en Development y Testing permite arrancar sin Authority/Audience; en Production arranca si ambos están definidos.
+    [Theory]
+    [InlineData("Development", "", "")]
+    [InlineData("Testing", "", "")]
+    [InlineData("Production", AuthorityDocker, AudienciaPlataforma)]
+    public void ArranqueJwt_ConConfiguracionValidaOEntornoPermitido_ArrancaCorrectamente(
+        string entorno,
+        string authority,
+        string audience)
+    {
+        // Arrange
+        using var fabricaBase = PlataformaWebApplicationFactory.Crear();
+        using var fabrica = fabricaBase.WithWebHostBuilder(constructor =>
+        {
+            constructor.UseEnvironment(entorno);
+            constructor.UseSetting("Keycloak:Authority", authority);
+            constructor.UseSetting("Keycloak:Audience", audience);
+            constructor.UseSetting("Keycloak:RequireHttpsMetadata", "false");
+        });
+
+        // Act
+        var accion = () =>
+        {
+            using var cliente = fabrica.CreateClient();
+            return cliente.BaseAddress;
+        };
+
+        // Assert
+        accion.Should().NotThrow().Subject.Should().NotBeNull();
     }
 
     private static (JsonWebTokenHandler Manejador, TokenValidationParameters Parametros, string Token)

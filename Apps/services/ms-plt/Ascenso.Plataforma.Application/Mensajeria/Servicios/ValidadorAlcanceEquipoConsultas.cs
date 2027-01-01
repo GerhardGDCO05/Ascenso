@@ -13,10 +13,44 @@ namespace Ascenso.Plataforma.Application.Mensajeria.Servicios;
 public static class ValidadorAlcanceEquipoConsultas
 {
     public const string RolEquipoPorDefecto = "EQUIPO_FUNDACION";
+    private const string RolMarcaSegundoFactor = "EXIGE_2FA";
+
+    private static readonly HashSet<string> _rolesNoAdministrativos = new(StringComparer.Ordinal)
+    {
+        CatalogoRbacSistema.RolPostulante,
+        CatalogoRbacSistema.RolBecario,
+        CatalogoRbacSistema.RolEnlaceUniversidad
+    };
+
+    public static bool EsOperadorAdministrativo(IEnumerable<string> roles)
+    {
+        ArgumentNullException.ThrowIfNull(roles);
+
+        var rolesNormalizados = roles
+            .Where(r => !string.IsNullOrWhiteSpace(r))
+            .Select(r => r.Trim().ToUpperInvariant())
+            .Where(r => !string.Equals(r, RolMarcaSegundoFactor, StringComparison.Ordinal))
+            .ToArray();
+
+        return rolesNormalizados.Length > 0
+            && rolesNormalizados.Any(rol => !_rolesNoAdministrativos.Contains(rol));
+    }
+
+    public static void ValidarRolEquipo(IUsuarioActual usuario)
+    {
+        ArgumentNullException.ThrowIfNull(usuario);
+
+        if (!EsOperadorAdministrativo(usuario.Roles))
+        {
+            throw new AccesoConsultaDenegadoException(
+                "Solo personal administrativo autorizado puede acceder a la bandeja de consultas del equipo.");
+        }
+    }
 
     public static IReadOnlyList<TipoReferenciaConsulta> ObtenerTiposPermitidos(IUsuarioActual usuario)
     {
         ArgumentNullException.ThrowIfNull(usuario);
+        ValidarRolEquipo(usuario);
 
         var permisos = usuario.Permisos
             .Where(p => !string.IsNullOrWhiteSpace(p))
@@ -45,13 +79,14 @@ public static class ValidadorAlcanceEquipoConsultas
     }
 
     /// <summary>
-    /// Retorna <c>null</c> cuando el operador tiene alcance global sobre los tipos permitidos,
-    /// una colección con los programas autorizados cuando su alcance está acotado por <c>programa_ids</c>,
-    /// o una colección vacía cuando un coordinador no posee programas asignados.
+    /// Retorna <c>null</c> únicamente cuando el operador posee rol <c>DIRECCION</c> sin restricción de programas
+    /// (alcance global), una colección con los programas autorizados cuando su alcance está acotado por
+    /// <c>programa_ids</c>, o una colección vacía (fail-closed) para cualquier otro rol administrativo sin programas.
     /// </summary>
     public static IReadOnlyCollection<Guid>? ObtenerProgramasRestringidos(IUsuarioActual usuario)
     {
         ArgumentNullException.ThrowIfNull(usuario);
+        ValidarRolEquipo(usuario);
 
         var programasValidos = usuario.ProgramaIds
             .Where(id => id != Guid.Empty)
@@ -64,13 +99,9 @@ public static class ValidadorAlcanceEquipoConsultas
         }
 
         var roles = NormalizarRoles(usuario);
-        if (roles.Contains(CatalogoRbacSistema.RolCoordinadorPrograma)
-            && !roles.Contains(CatalogoRbacSistema.RolDireccion))
-        {
-            return [];
-        }
-
-        return null;
+        return roles.Contains(CatalogoRbacSistema.RolDireccion)
+            ? null
+            : [];
     }
 
     public static void ValidarAccesoConsulta(IUsuarioActual usuario, Consulta consulta)

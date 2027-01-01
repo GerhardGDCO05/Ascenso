@@ -12,11 +12,12 @@ using WireMock.Server;
 namespace Ascenso.Plataforma.IntegrationTests.Adapters;
 
 // RF-29 / RF-30: MS-PLT obtiene de MS-POS el dueño del expediente y registra postulante_id en Keycloak.
+[Collection(ColeccionWireMock.Nombre)]
 public sealed class VinculacionPostulanteKeycloakYMsPosWireMockTests : IDisposable
 {
     private static readonly Guid _usuarioId = Guid.Parse("11111111-1111-4111-8111-111111111111");
     private static readonly Guid _postulanteId = Guid.Parse("22222222-2222-4222-8222-222222222222");
-    private readonly WireMockServer _servidor = WireMockServer.Start();
+    private readonly WireMockServer _servidor = ColeccionWireMock.IniciarServidorPrecalentado();
 
     public void Dispose()
     {

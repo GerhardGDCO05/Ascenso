@@ -131,11 +131,20 @@ public sealed class ProcesarReporteAcademicoEntregadoCommandHandler
                 else
                 {
                     var fechaLimiteTexto = command.FechaLimitePeriodo.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                    var refReporte = FormateadorReferenciaCorreo.Formatear(
+                        FormateadorReferenciaCorreo.PrefijoReporte,
+                        command.ReporteAcademicoId);
+                    var refBeca = FormateadorReferenciaCorreo.Formatear(
+                        FormateadorReferenciaCorreo.PrefijoBeca,
+                        command.BecaId);
+                    var refPeriodo = FormateadorReferenciaCorreo.Formatear(
+                        FormateadorReferenciaCorreo.PrefijoPeriodo,
+                        command.PeriodoAcademicoId);
                     var titulo = "Confirmación de recepción de reporte académico";
                     var mensaje =
-                        $"Se registró la recepción del reporte académico {command.ReporteAcademicoId:D} "
-                        + $"correspondiente a la beca {command.BecaId:D} para el periodo académico {command.PeriodoAcademicoId:D} "
-                        + $"(fecha límite {fechaLimiteTexto}).";
+                        $"Confirmamos la recepción de tu reporte académico {refReporte} "
+                        + $"para la beca {refBeca} en el periodo académico {refPeriodo} "
+                        + $"(fecha límite {fechaLimiteTexto}). Puedes consultar su estado en la sección «Mis becas» del portal.";
 
                     foreach (var destinatarioId in destinatarios)
                     {

@@ -11,6 +11,7 @@ using WireMock.Server;
 
 namespace Ascenso.Plataforma.IntegrationTests.Adapters;
 
+[Collection(ColeccionWireMock.Nombre)]
 public sealed class VerificadorTitularidadReferenciaHttpClientTests : IDisposable
 {
     private static readonly Guid _referenciaId = Guid.Parse("01950000-0000-7000-8000-00000000A001");
@@ -18,7 +19,7 @@ public sealed class VerificadorTitularidadReferenciaHttpClientTests : IDisposabl
     private static readonly Guid _postulanteId = Guid.Parse("01950000-0000-7000-8000-00000000A003");
     private static readonly Guid _programaId = Guid.Parse("01950000-0000-7000-8000-00000000A004");
 
-    private readonly WireMockServer _servidor = WireMockServer.Start();
+    private readonly WireMockServer _servidor = ColeccionWireMock.IniciarServidorPrecalentado();
 
     public void Dispose()
     {

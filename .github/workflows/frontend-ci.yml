@@ -1,0 +1,79 @@
+name: CI - Frontend Ascenso
+
+on:
+  push:
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-ci.yml'
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend-ci:
+    name: Build, Lint & Tests - Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout del código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Verificar tipos TypeScript
+        run: npm run typecheck
+
+      - name: Ejecutar linter ESLint
+        run: npm run lint
+
+      - name: Compilar aplicación Next.js
+        env:
+          AUTH_SECRET: ci-build-placeholder-not-a-secret
+          AUTH_URL: http://localhost:3000
+          AUTH_KEYCLOAK_ID: ascenso-web
+          AUTH_KEYCLOAK_ISSUER: http://localhost:8080/realms/ascenso
+          MS_PRG_API_URL: http://localhost:5121
+          MS_BECAS_API_URL: http://localhost:8081
+          MS_POSTULACIONES_API_URL: http://localhost:5001
+          MS_PLT_API_URL: http://localhost:5000
+          MS_AUD_API_URL: http://127.0.0.1:8085
+          NEXT_PUBLIC_MS_PLT_HUB_URL: http://localhost:5000/hubs/consultas
+          NEXT_PUBLIC_MS_AUD_HUB_URL: http://127.0.0.1:8085/hubs/indicadores-direccion
+          NEXT_PUBLIC_FIREBASE_API_KEY: ci-placeholder
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ci-placeholder.firebaseapp.com
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ci-placeholder
+          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ci-placeholder.appspot.com
+          NEXT_PUBLIC_FIREBASE_APP_ID: ci-placeholder
+          NEXT_PUBLIC_STORAGE_MAX_BYTES: '10485760'
+        run: npm run build
+
+      - name: Ejecutar pruebas unitarias con node --test
+        run: |
+          node --test \
+            src/lib/api/ms-becas/presentacion-beca.test.mjs \
+            src/lib/api/proxy-headers.test.mjs \
+            src/lib/auth/roles-portal.test.mjs \
+            tests/rf23/reporte-financiero.test.mjs \
+            tests/rf25/permanencia.test.mjs \
+            tests/uuid/presentacion.test.mjs

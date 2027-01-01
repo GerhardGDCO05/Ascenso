@@ -108,7 +108,7 @@ public sealed class BandejaEquipoConsultasApplicationTests
             _operadorId,
             [CatalogoRbacSistema.RolAdminFinanciero],
             _permisoSoloBecas,
-            []);
+            [_programaP2Id]);
 
         var handler = CrearHandlerListar(repo, usuario);
 
@@ -118,7 +118,55 @@ public sealed class BandejaEquipoConsultasApplicationTests
         // Assert
         resultado.TotalRegistros.Should().Be(1);
         resultado.Elementos[0].TipoReferencia.Should().Be("BECA");
-        resultado.Elementos[0].UrlEntidadAsociada.Should().Be($"https://portal.ascenso.edu/becas/{_referenciaBecaId:D}");
+        resultado.Elementos[0].UrlEntidadAsociada.Should().Be("https://portal.ascenso.edu/becas/otorgadas");
+    }
+
+    [Fact]
+    public async Task ListarBandejaEquipo_AdminFinancieroSinProgramasAsignados_FallaCerradoSinAlcanceGlobal()
+    {
+        // Arrange
+        var consultaBeca = CrearConsulta(_solicitanteBId, TipoReferenciaConsulta.Beca, _referenciaBecaId, _programaP2Id, "Duda beca", _instanteBaseUtc);
+        var repo = new FakeConsultaRepository([consultaBeca]);
+        var usuario = new FakeUsuarioActual(
+            _operadorId,
+            [CatalogoRbacSistema.RolAdminFinanciero],
+            _permisoSoloBecas,
+            []);
+
+        var handler = CrearHandlerListar(repo, usuario);
+
+        // Act
+        var resultado = await handler.EjecutarAsync(new ListarBandejaConsultasEquipoQuery());
+
+        // Assert
+        resultado.TotalRegistros.Should().Be(0);
+        resultado.Elementos.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(CatalogoRbacSistema.RolPostulante)]
+    [InlineData(CatalogoRbacSistema.RolBecario)]
+    [InlineData(CatalogoRbacSistema.RolEnlaceUniversidad)]
+    public async Task ListarBandejaEquipo_RolNoAdministrativoAunConPermisoBecas_LanzaAccesoConsultaDenegado403(
+        string rolExterno)
+    {
+        // Arrange
+        var consultaBeca = CrearConsulta(_solicitanteBId, TipoReferenciaConsulta.Beca, _referenciaBecaId, _programaP2Id, "Duda beca", _instanteBaseUtc);
+        var repo = new FakeConsultaRepository([consultaBeca]);
+        var usuario = new FakeUsuarioActual(
+            _operadorId,
+            [rolExterno],
+            _permisoSoloBecas,
+            [_programaP2Id]);
+
+        var handler = CrearHandlerListar(repo, usuario);
+
+        // Act
+        var accion = () => handler.EjecutarAsync(new ListarBandejaConsultasEquipoQuery());
+
+        // Assert
+        await accion.Should().ThrowAsync<AccesoConsultaDenegadoException>()
+            .Where(ex => ex.EstadoHttp == 403 && ex.Codigo == AccesoConsultaDenegadoException.CodigoError);
     }
 
     [Fact]
@@ -308,7 +356,7 @@ public sealed class BandejaEquipoConsultasApplicationTests
         notificador.MensajesRecibidos[0].EstadoActual.Should().Be(EstadoConsulta.Respondida);
         publicador.MensajesEnviados.Should().ContainSingle();
         despachador.Solicitudes.Should().ContainSingle();
-        despachador.Solicitudes[0].UrlConsulta.Should().Be($"https://portal.ascenso.edu/consultas/{consulta.Id:D}");
+        despachador.Solicitudes[0].UrlConsulta.Should().Be("https://portal.ascenso.edu/consultas");
         despachador.Solicitudes[0].UsuarioSolicitanteId.Should().Be(_solicitanteAId);
     }
 

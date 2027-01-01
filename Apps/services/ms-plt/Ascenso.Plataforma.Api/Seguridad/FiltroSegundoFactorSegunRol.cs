@@ -28,7 +28,7 @@ public sealed class FiltroSegundoFactorSegunRol : IAsyncActionFilter
 
         var usuario = context.HttpContext.User;
         if (_opcionesSeguridad.Validar2Fa
-            && RequiereSegundoFactor(usuario)
+            && RequiereSegundoFactor(usuario, _opcionesSeguridad.RolMarca2Fa)
             && !VerificadorSegundoFactorJwt.TieneSegundoFactorActivo(usuario))
         {
             throw new SegundoFactorRequeridoException();
@@ -37,7 +37,9 @@ public sealed class FiltroSegundoFactorSegunRol : IAsyncActionFilter
         return next();
     }
 
-    public static bool RequiereSegundoFactor(ClaimsPrincipal usuario)
+    public static bool RequiereSegundoFactor(
+        ClaimsPrincipal usuario,
+        string? rolMarca2Fa = null)
     {
         ArgumentNullException.ThrowIfNull(usuario);
 
@@ -46,6 +48,13 @@ public sealed class FiltroSegundoFactorSegunRol : IAsyncActionFilter
             .SelectMany(claim => VerificadorSegundoFactorJwt.ExtraerValores(claim.Value))
             .ToArray();
 
-        return roles.Length == 0 || roles.Any(CatalogoRbacSistema.EsRolCon2FaObligatorio);
+        var marca2Fa = string.IsNullOrWhiteSpace(rolMarca2Fa)
+            ? OpcionesSeguridadPlataforma.RolMarca2FaPorDefecto
+            : rolMarca2Fa.Trim();
+
+        return roles.Length == 0
+            || roles.Any(rol =>
+                CatalogoRbacSistema.EsRolCon2FaObligatorio(rol)
+                || string.Equals(rol, marca2Fa, StringComparison.OrdinalIgnoreCase));
     }
 }

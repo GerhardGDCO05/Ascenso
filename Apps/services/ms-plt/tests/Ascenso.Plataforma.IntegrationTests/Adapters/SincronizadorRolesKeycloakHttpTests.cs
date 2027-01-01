@@ -10,9 +10,10 @@ using WireMock.Server;
 
 namespace Ascenso.Plataforma.IntegrationTests.Adapters;
 
+[Collection(ColeccionWireMock.Nombre)]
 public sealed class SincronizadorRolesKeycloakHttpTests : IDisposable
 {
-    private readonly WireMockServer _servidor = WireMockServer.Start();
+    private readonly WireMockServer _servidor = ColeccionWireMock.IniciarServidorPrecalentado();
 
     public void Dispose()
     {
