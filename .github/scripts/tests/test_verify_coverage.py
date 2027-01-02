@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import verify_coverage
 
 NAMESPACE_PREFIX = "Ascenso.Becas"
+POSTULACIONES_NAMESPACE_PREFIX = "Ascenso.Postulaciones"
 
 
 class VerifyCoverageTests(unittest.TestCase):
@@ -39,7 +40,7 @@ class VerifyCoverageTests(unittest.TestCase):
             "Domain",
             verify_coverage.classify_layer(
                 "Ascenso.Postulaciones.Domain.Postulacion",
-                "Ascenso.Postulaciones",
+                POSTULACIONES_NAMESPACE_PREFIX,
             ),
         )
         self.assertIsNone(

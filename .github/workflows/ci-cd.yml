@@ -84,6 +84,7 @@ jobs:
           # Archivos de la raíz que afectan a todos los microservicios.
           shared_patterns=$(jq -n -c '[
             ".github/workflows/**",
+            ".github/scripts/**",
             "global.json",
             "Directory.Build.props",
             "Directory.Build.targets",
@@ -246,13 +247,29 @@ jobs:
 
       # Los proyectos *IntegrationTests se ejecutan en el job integration-tests.
       - name: Ejecutar pruebas unitarias y de arquitectura
-        if: steps.gate.outputs.changed == 'true' && matrix.service != 'ms-becas'
+        if: >-
+          steps.gate.outputs.changed == 'true' &&
+          matrix.service != 'ms-becas' &&
+          matrix.service != 'ms-postulaciones'
         run: |
           dotnet test "${{ matrix.solution }}" \
             --no-build \
             --no-restore \
             --configuration "$CONFIGURATION" \
             --filter "$UNIT_TEST_FILTER" \
+            --verbosity normal \
+            --logger "trx;LogFileName=test-results.trx" \
+            --results-directory "$RUNNER_TEMP/test-results"
+
+      - name: Ejecutar pruebas unitarias MS-POS con cobertura
+        if: steps.gate.outputs.changed == 'true' && matrix.service == 'ms-postulaciones'
+        run: |
+          dotnet test "${{ matrix.solution }}" \
+            --no-build \
+            --no-restore \
+            --configuration "$CONFIGURATION" \
+            --filter "$UNIT_TEST_FILTER" \
+            --collect:"XPlat Code Coverage;Format=cobertura" \
             --verbosity normal \
             --logger "trx;LogFileName=test-results.trx" \
             --results-directory "$RUNNER_TEMP/test-results"
@@ -361,7 +378,7 @@ jobs:
           while IFS= read -r project; do
             echo "Ejecutando pruebas de integración de $project"
             coverage_args=()
-            if [ "$SERVICE" = 'ms-becas' ]; then
+            if [ "$SERVICE" = 'ms-becas' ] || [ "$SERVICE" = 'ms-postulaciones' ]; then
               coverage_args+=(--collect:"XPlat Code Coverage;Format=cobertura")
             fi
             dotnet test "$project" \
@@ -416,11 +433,11 @@ jobs:
           path: ${{ runner.temp }}/coverage-results/integration-tests
 
       - name: Probar verificador de cobertura
-        run: python -m unittest discover -s Apps/services/ms-becas/scripts/tests -v
+        run: python -m unittest discover -s .github/scripts/tests -v
 
       - name: Verificar cobertura por capa
         run: |
-          python Apps/services/ms-becas/scripts/verify_coverage.py \
+          python .github/scripts/verify_coverage.py \
             "$RUNNER_TEMP/coverage-results" \
             --namespace-prefix Ascenso.Becas \
             --component-name MS-BEC \
@@ -447,6 +464,89 @@ jobs:
           script: |
             const fs = require('node:fs');
             const marker = '<!-- ascenso-ms-becas-coverage -->';
+            const body = `${marker}\n${fs.readFileSync(process.env.COVERAGE_SUMMARY, 'utf8')}`;
+            const issueNumber = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+            });
+            const existingComment = comments.find((comment) => comment.body?.includes(marker));
+
+            if (existingComment) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existingComment.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issueNumber,
+                body,
+              });
+            }
+
+  coverage-ms-pos:
+    name: Verificar cobertura completa - MS-POS
+    needs: [changes, build-and-test, integration-tests]
+    if: contains(fromJson(needs.changes.outputs.changed), 'ms-postulaciones')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Checkout del código
+        uses: actions/checkout@v4
+
+      - name: Descargar cobertura unitaria de MS-POS
+        uses: actions/download-artifact@v4
+        with:
+          name: test-results-ms-postulaciones
+          path: ${{ runner.temp }}/coverage-results/unit-tests
+
+      - name: Descargar cobertura de integración de MS-POS
+        uses: actions/download-artifact@v4
+        with:
+          name: integration-results-ms-postulaciones
+          path: ${{ runner.temp }}/coverage-results/integration-tests
+
+      - name: Probar verificador de cobertura
+        run: python -m unittest discover -s .github/scripts/tests -v
+
+      - name: Verificar cobertura por capa
+        run: |
+          python .github/scripts/verify_coverage.py \
+            "$RUNNER_TEMP/coverage-results" \
+            --namespace-prefix Ascenso.Postulaciones \
+            --component-name MS-POS \
+            --summary-file "$RUNNER_TEMP/coverage-results/coverage-summary.md"
+
+      - name: Publicar reporte de cobertura
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-ms-postulaciones
+          path: ${{ runner.temp }}/coverage-results
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Comentar cobertura en el pull request
+        if: >-
+          success() &&
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@v7
+        env:
+          COVERAGE_SUMMARY: ${{ runner.temp }}/coverage-results/coverage-summary.md
+        with:
+          script: |
+            const fs = require('node:fs');
+            const marker = '<!-- ascenso-ms-pos-coverage -->';
             const body = `${marker}\n${fs.readFileSync(process.env.COVERAGE_SUMMARY, 'utf8')}`;
             const issueNumber = context.issue.number;
             const comments = await github.paginate(github.rest.issues.listComments, {

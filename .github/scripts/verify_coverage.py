@@ -155,7 +155,7 @@ def render_summary(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description="Verify .NET coverage by layer.")
     parser.add_argument("test_results_directory")
     parser.add_argument("--namespace-prefix", required=True)
     parser.add_argument("--component-name", required=True)
