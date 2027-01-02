@@ -153,17 +153,19 @@ como si cumpliera el estándar.
 
 ## 8. Estado actual del repositorio
 
-Al redactar este estándar:
+Estado tras implementar la cobertura de MS-BEC:
 
 - `.github/workflows/ci-cd.yml` descubre microservicios y ejecuta sus pruebas
-  según los cambios detectados, pero solo recoge cobertura para MS-BEC.
-- El job actual calcula únicamente `Domain + Application` de MS-BEC y exige
-  al menos 80 %; no mide `Infrastructure` ni `Api`.
-- `Apps/services/ms-becas/scripts/verify_coverage.py` está ligado a los
-  namespaces de MS-BEC y no calcula las demás capas ni los otros servicios.
+  según los cambios detectados. La medición de cobertura está implementada
+  únicamente para MS-BEC.
+- Para MS-BEC, el job de cobertura combina los reportes unitarios y de
+  integración y verifica `Domain`, `Application`, `Infrastructure` y `Api`,
+  con un mínimo de 80 % por capa.
+- `Apps/services/ms-becas/scripts/verify_coverage.py` recibe el prefijo de
+  namespace y el nombre del componente para clasificar las capas; el workflow
+  todavía no aplica el verificador a los demás microservicios.
 - El workflow no configura cobertura del frontend. El `package.json` del
   frontend tampoco define actualmente un script de pruebas automatizadas.
 
-Por tanto, este documento define el estándar objetivo y el trabajo necesario
-para alcanzarlo; no afirma que la medición completa por capa y componente ya
-esté implementada.
+La medición completa por capa está implementada para MS-BEC, pero la cobertura
+del resto de microservicios y del frontend sigue pendiente.
